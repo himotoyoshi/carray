@@ -22,7 +22,7 @@ A few tools that are often useful on a column:
 | want | on a column |
 |---|---|
 | the order that would sort it | `sort_index` |
-| each value's rank | `order` (`descending: true`, ties with `method:`) |
+| each value's rank | `rank_index` (`descending: true`, ties with `method:`) |
 | running totals, maxima | `cumsum`, `cummax` |
 | percentiles | `percentile(90)`, `median`, `quantile` |
 | distinct values and how often | `unique`, `value_counts`, `nunique` |
@@ -43,7 +43,7 @@ A result with one value per row goes back into the frame as a column:
 
 ```ruby
 sales["z"] = z
-sales["rank"] = r.order(descending: true)
+sales["rank"] = r.rank_index(descending: true)
 sales.sort_by_key("rank").head(3)["date"].to_a.map(&:to_s)   # => ["2024-03-10", "2024-03-09", "2024-03-09"]
 ```
 

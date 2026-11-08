@@ -46,8 +46,8 @@ CA_BOOLEAN([1, 0, 1])              #  from a literal (1/0 or true/false)
 CArray.boolean(3) { |i| i < 2 }    #  block returning truthy/falsy → [1, 1, 0]
 CArray.boolean(2, 3)               #  uninitialised 2×3 boolean
 
-CA_INT([3, 0, 5]) > 0              #  comparison → [1, 0, 1]   (the usual way)
-CA_INT([1, 2, 3]).eq(CA_INT([1, 0, 3]))   #  element-wise equality → [1, 0, 1]
+CA_INT32([3, 0, 5]) > 0              #  comparison → [1, 0, 1]   (the usual way)
+CA_INT32([1, 2, 3]).eq(CA_INT32([1, 0, 3]))   #  element-wise equality → [1, 0, 1]
 ```
 
 Comparisons are the normal source of boolean arrays; building one by hand is rare.
@@ -57,10 +57,10 @@ Comparisons are the normal source of boolean arrays; building one by hand is rar
 `to_type(CA_BOOLEAN)` / `#boolean` require the values to already be `0` or `1` and **raise** otherwise — they do not "truthy-coerce":
 
 ```ruby
-CA_INT([0, 1, 0]).to_type(CA_BOOLEAN)   #  => [0, 1, 0]   ✓
-CA_INT([0, 3, 0]).to_type(CA_BOOLEAN)
+CA_INT32([0, 1, 0]).to_type(CA_BOOLEAN)   #  => [0, 1, 0]   ✓
+CA_INT32([0, 3, 0]).to_type(CA_BOOLEAN)
 #  RangeError: out of range to cast to boolean (0 or 1)
-CA_INT([2, 0]).boolean                  #  same error
+CA_INT32([2, 0]).boolean                  #  same error
 ```
 
 To turn an arbitrary numeric array into a truth array, use a **comparison**, which states the intent:
@@ -321,7 +321,7 @@ bm + 1   #  => [ 2, UNDEF, 2 ]   (mask carried through)
 A boolean array selects or assigns the cells where it is true — the everyday use of booleans, covered in [Indexing and slicing](02_indexing_and_slicing.md):
 
 ```ruby
-data = CA_INT([10, 20, 30, 40])
+data = CA_INT32([10, 20, 30, 40])
 
 data[data > 15]        #  => [ 20, 30, 40 ]     (gather where true)
 data[data > 15] = 0    #  => [ 10, 0, 0, 0 ]    (scatter where true)
@@ -349,7 +349,7 @@ x.ne(0)               #  arbitrary numeric → boolean
 | `b == c` for element-wise | `==` is whole-array equality (one boolean). Use `b.eq(c)`. |
 | `b.min` returns a boolean | No — `min` / `max` / `sum` / … return **Integer**. `all` / `any` / `none` return boolean. |
 | `b + b` stays boolean | No — arithmetic promotes to `int64`. `& \| ^` stay boolean. |
-| `CA_INT([2, 0]).boolean` | Raises — the cast is strict 0/1. Use `x.ne(0)` / `x > 0`. |
+| `CA_INT32([2, 0]).boolean` | Raises — the cast is strict 0/1. Use `x.ne(0)` / `x > 0`. |
 | `inspect` shows `1`/`0` but `b[i]` is `true` | Both are correct; the printed glyphs are cosmetic. |
 | `true & UNDEF` | Silently `true` (Ruby semantics). Do Kleene on arrays, not scalar `UNDEF`. |
 | `a && b` / `a \|\| b` to combine conditions | Ruby's own operators look only at whether `a` exists, so `a && b` is `b` whole: the first condition is dropped without a word. Use `a & b` / `a \| b`. |

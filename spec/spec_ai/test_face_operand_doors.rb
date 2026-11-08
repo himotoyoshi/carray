@@ -173,7 +173,7 @@ class TestFaceOperandDoors < Test::Unit::TestCase
       assert_raise(CArray::DataTypeError, op) { t.public_send(op, t[0]) }
       assert_raise(CArray::DataTypeError, op) { r.public_send(op, r[0]) }
     }
-    %w[pmax pmin maximum minimum fmax fmin].each { |op|
+    %w[pmax pmin maximum minimum].each { |op|
       assert_raise(CArray::DataTypeError, op) { r.public_send(op, r[0]) }
     }
     assert_raise(CArray::DataTypeError) { fix(%w[a b], 1).and("a") }
@@ -226,7 +226,7 @@ class TestFaceOperandDoors < Test::Unit::TestCase
     assert_equal(%w[5s 2s], texts(t.pmax(seconds(2, 2))))
     assert_equal(%w[2s 1s], texts(t.pmin(seconds(2, 2))))
     assert_equal(%w[5s 3s], texts(t.maximum(seconds(3, 3)[0])))
-    assert_equal(%w[3s 1s], texts(t.fmin(seconds(3, 3)[0])))
+    assert_equal(%w[3s 1s], texts(t.pmin(seconds(3, 3)[0])))
     assert_kind_of(CATimedelta, t.pmax(t))
     m = CA_INT64([1, 1]).timedelta(unit: :m)
     assert_equal(%w[60s 1s], texts(CA_INT64([60, 1]).timedelta(unit: :s).pmin(m)))
@@ -236,8 +236,8 @@ class TestFaceOperandDoors < Test::Unit::TestCase
     a = fix(%w[ab cd], 2)
     assert_equal(%w[bb cd], a.pmax("bb").to_a)
     assert_equal(%w[ab bb], a.minimum("bb").to_a)
-    assert_equal(%w[abcd cd], a.fmax(fix(%w[abcd aaaa], 4)).to_a)
-    assert_equal(4, a.fmax(fix(%w[abcd aaaa], 4)).bytes)
+    assert_equal(%w[abcd cd], a.pmax(fix(%w[abcd aaaa], 4)).to_a)
+    assert_equal(4, a.pmax(fix(%w[abcd aaaa], 4)).bytes)
     assert_equal(2, a.pmin(UNDEF).count_masked)
   end
 

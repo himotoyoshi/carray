@@ -83,7 +83,7 @@ a freshly allocated output back, instead of supplying one and matching
 dtypes by hand.  This is where chunking pays most, and not by coincidence
 — coercion is what the layer is for, and `rb_ca_wrap_readonly` implements
 it as a lazy readonly cast view, which is never attach-alias.  Declaring
-`CA_DOUBLE` over an int32 array is therefore the ordinary use of the typed
+`CA_FLOAT64` over an int32 array is therefore the ordinary use of the typed
 layer *and* exactly the operand kind the whole-buffer path copies whole:
 measured over 4M cells, 4.0 ms chunked against 9.2 ms per-cell, with a
 32KB scratch instead of a 32MB converted copy.

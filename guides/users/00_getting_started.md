@@ -77,10 +77,10 @@ CArray.float64(3).seq!(0, 0.5)     # start at 0, step by 0.5
 You can also build an array straight from Ruby values:
 
 ```ruby
-CA_INT([1, 2, 3, 4])
+CA_INT32([1, 2, 3, 4])
 #  => [ 1, 2, 3, 4 ]
 
-CA_DOUBLE([[1, 2], [3, 4]])
+CA_FLOAT64([[1, 2], [3, 4]])
 #  => [ [ 1.0, 2.0 ],
 #       [ 3.0, 4.0 ] ]
 ```
@@ -125,7 +125,7 @@ Full story in [Indexing and slicing](02_indexing_and_slicing.md).
 Operators apply element-wise and return a new array:
 
 ```ruby
-a = CA_INT([1, 2, 3, 4])
+a = CA_INT32([1, 2, 3, 4])
 
 a + 10        #  => [ 11, 12, 13, 14 ]
 a * a         #  => [  1,  4,  9, 16 ]
@@ -139,7 +139,7 @@ More — including comparisons and the usual math functions like `sqrt`, `exp`, 
 A reduction summarises an array down to fewer values — for example a sum, mean, or maximum:
 
 ```ruby
-a = CA_DOUBLE([2, 4, 6])
+a = CA_FLOAT64([2, 4, 6])
 a.sum         #  => 12.0
 a.mean        #  =>  4.0
 a.max         #  =>  6.0

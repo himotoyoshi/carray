@@ -158,12 +158,14 @@ class TestPercentileMedianAxis < Test::Unit::TestCase
   end
 
   def test_percentile_multi_p_with_axis_accepted_in_so4plus
-    # SO.4+ (rev8): multi-p with axis is now supported and returns
-    # Array of CArrays.  Detailed coverage in test_percentile_so4plus.rb.
+    # Multi-p with axis: several p give one CArray with the p axis in front,
+    # an Array of p an Array of CArrays.  Detailed coverage in
+    # test_percentile_so4plus.rb.
     a = CArray.float64(3, 5).seq
-    result = a.percentile(25, 75, axis: 1)
+    assert_equal([2, 3], a.percentile(25, 75, axis: 1).shape)
+    result = a.percentile([25, 75], axis: 1)
     assert_kind_of(Array, result)
-    assert_equal(2, result.length)
+    assert_equal(2, result.size)
     assert_kind_of(CArray, result[0])
     assert_kind_of(CArray, result[1])
   end
@@ -265,9 +267,9 @@ class TestPercentileMedianAxis < Test::Unit::TestCase
     # length) and picked the wrong k for masked fibers, returning a plausible
     # but wrong value without raising.  Row 0 has one masked cell so its
     # present run is [10,20,30] (n=3, median 20); a uniform n=4 would give 25.
-    a = CA_DOUBLE([[10, 20, 30, 99], [40, 50, 60, 70]])
+    a = CA_FLOAT64([[10, 20, 30, 99], [40, 50, 60, 70]])
     a[0, 3] = UNDEF
-    assert_equal [[20.0, 55.0], [20.0, 55.0]], a.percentile(50, 50, axis: 1).map(&:to_a)
+    assert_equal [[20.0, 55.0], [20.0, 55.0]], a.percentile([50, 50], axis: 1).map(&:to_a)
     assert_equal [[10.0, 40.0], [15.0, 47.5], [20.0, 55.0], [25.0, 62.5], [30.0, 70.0]],
                  a.quantile(axis: 1).map(&:to_a)
   end
@@ -276,7 +278,7 @@ class TestPercentileMedianAxis < Test::Unit::TestCase
     # A fully masked fiber has no present value: order statistic is UNDEF
     # (not a raise), matching mean(axis:).  The output gains a mask only
     # because one cell is UNDEF.
-    b = CA_DOUBLE([[10, 20], [30, 40]])
+    b = CA_FLOAT64([[10, 20], [30, 40]])
     b[0, 0] = UNDEF; b[0, 1] = UNDEF
     m = b.median(axis: 1)
     assert_equal [UNDEF, 35.0], m.to_a
@@ -284,7 +286,7 @@ class TestPercentileMedianAxis < Test::Unit::TestCase
   end
 
   def test_percentile_axis_mask_keep_axis
-    a = CA_DOUBLE([[10, 20, 30, 99], [40, 50, 60, 70]])
+    a = CA_FLOAT64([[10, 20, 30, 99], [40, 50, 60, 70]])
     a[0, 3] = UNDEF
     k = a.percentile(50, axis: 1, keep_axis: true)
     assert_equal [2, 1], k.shape

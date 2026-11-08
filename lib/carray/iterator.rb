@@ -8,11 +8,11 @@
 #  implement (surface uniformity is the value: "this is an iterator, so it must
 #  answer these").
 #
-#  `shape` is canonical; `dim` is a legacy alias.  A member exposes what it
-#  actually holds (source / reference / labels) and adds its own methods
-#  (min_index / max_index / map / correlate / convolve / sort_addr / ...);
-#  those are NOT part of the common contract because some members legitimately
-#  omit them (a window has no map, a group has no within-piece min_index).
+#  A member exposes what it actually holds (source / reference / labels) and
+#  adds its own methods (min_index / max_index / map / correlate / convolve /
+#  sort_addr / ...); those are NOT part of the common contract because some
+#  members legitimately omit them (a window has no map, a group has no
+#  within-piece min_index).
 #
 #  The 2.0 generic dispatch (calculate / filter / evaluate over a
 #  kernel_at_addr slot) was retired in 3.0.
@@ -27,7 +27,12 @@ class CAIterator
   # that a member does not define is a clean NoMethodError, not a wrong answer.
 
   attr_reader :ndim, :shape
-  alias dim shape
+
+  # @overload source
+  #   Returns the array the iterator was made from: the array being
+  #   sliced, tiled, rolled over, grouped or split into segments.
+  #   @return [CArray]
+  attr_reader :source
 
   # The keywords a member passes on to a core reduction over its own axes.
   # The member sets `axis:`, so one from the caller is refused; the rest go
@@ -63,7 +68,7 @@ class CAIterator
       return CArray.new(value.data_type, [1, 1], bytes: value.bytes)
     end
     flat = value.reshape(value.elements)
-    return flat[[0]].reshape(1, 1) if value.elements > 0
+    return flat[0..0].reshape(1, 1) if value.elements > 0
     begin
       flat.resize(1).reshape(1, 1)
     rescue StandardError
@@ -102,6 +107,22 @@ class CAIterator
     end)
   end
   private_class_method :read_source_per_call
+
+  # percentile with every form of p CArray#percentile takes: `answer` gives
+  # the answer for one p, and the answers come back in the form p was
+  # written in, as CArray#percentile returns them.
+  def self.percentile_in_form (pers) # :nodoc:
+    list, form = CArray.send(:percentile_arguments, pers)
+    CArray.send(:percentile_answer, list.map { |p| yield(p) }, form)
+  end
+
+  # quantile takes no p, as CArray#quantile takes none.
+  def self.refuse_quantile_arguments (args) # :nodoc:
+    return if args.empty?
+    raise ArgumentError,
+          "quantile: takes no positional arguments (got #{args.size}); " \
+          "for the value at p percent, use percentile(p)"
+  end
 
   def self.reduce_keywords (op, kw) # :nodoc:
     if kw.key?(:axis)
@@ -332,13 +353,13 @@ class CAIterator
   #   @param method [Symbol] `:forward`, `:ffill`, `:backward` or `:bfill`.
   #   @return [CArray] shaped like the source.
   #   @raise [NotImplementedError] for a member whose pieces overlap.
-  # @!method order(descending: false, method: :ordinal, kind: :quick)
+  # @!method rank_index(descending: false, method: :ordinal, kind: :quick)
   #   Returns a source-shaped int64 array of each cell's rank among the cells
-  #   of its piece, as `CArray#order` ranks them (`0` the smallest).
+  #   of its piece, as `CArray#rank_index` ranks them (`0` the smallest).
   #   @return [CArray] shaped like the source.
   #   @raise [NotImplementedError] for a member whose pieces overlap, where a
   #     cell has no single rank.
-  [:map, :sort_addr, :order, :strip_mask,
+  [:map, :sort_addr, :rank_index, :strip_mask,
    :cumsum, :cumprod, :cummax, :cummin, :cumcount, :lag].each do |name|
     # define_method: a stub that names itself in its own message
     define_method(name, &Ractor.make_shareable(proc do |*, **, &_blk|

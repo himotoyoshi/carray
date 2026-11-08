@@ -54,7 +54,7 @@ class CAKeyWindowIterator < CAIterator
   #            key's kind; the answers are then one per point.
   def initialize (value, on:, before: nil, after: nil, exclude: :lower,
                   by: nil, interval: nil, at: nil)
-    @value = value
+    @source = value
     unless on.is_a?(CArray) && on.ndim == 1 && on.elements == value.dim0
       raise ArgumentError,
             "windows: on: is a CArray of one key per row " \
@@ -156,7 +156,7 @@ class CAKeyWindowIterator < CAIterator
             "windows on a key take one row per key (#{@n} rows)"
     end
     other = dup
-    other.instance_variable_set(:@value, value)
+    other.instance_variable_set(:@source, value)
     other.instance_variable_set(:@segments, segments_of(value))
     other
   end
@@ -255,16 +255,20 @@ class CAKeyWindowIterator < CAIterator
   end
 
   # @overload percentile(p)
-  #   Returns each window's p-th percentile.
+  #   Returns each window's p-th percentile, with p in the forms
+  #   `CArray#percentile` takes and the answer in the form p was written in.
   #   @return [CArray, Array<CArray>]
-  def percentile (p, **kw)
-    over_columns { |seg| in_rows(seg.percentile(p, **kw)) }
+  def percentile (*pers, **kw)
+    CAIterator.percentile_in_form(pers) { |p|
+      over_columns { |seg| in_rows(seg.percentile(p, **kw)) }
+    }
   end
 
   # @overload quantile
   #   Returns each window's five-number summary `[min, Q1, median, Q3, max]`.
   #   @return [Array<CArray>]
-  def quantile (**kw)
+  def quantile (*args, **kw)
+    CAIterator.refuse_quantile_arguments(args)
     over_columns { |seg| in_rows(seg.quantile(**kw)) }
   end
 
@@ -293,14 +297,14 @@ class CAKeyWindowIterator < CAIterator
   #   Returns the row of each window's minimum (int64).
   #   @return [CArray]
   def min_addr (fill_value: nil, **kw)
-    over_columns { |seg| winner_row(seg.min_addr(**kw), fill_value) }
+    over_columns { |seg| winner_row(seg.min_addr(**kw), fill_value, :min_addr) }
   end
 
   # @overload max_addr(min_count: nil, fill_value: nil)
   #   Returns the row of each window's maximum (int64).
   #   @return [CArray]
   def max_addr (fill_value: nil, **kw)
-    over_columns { |seg| winner_row(seg.max_addr(**kw), fill_value) }
+    over_columns { |seg| winner_row(seg.max_addr(**kw), fill_value, :max_addr) }
   end
 
   # @overload reduce(*args, data_type: nil) { |piece| ... }
@@ -310,7 +314,7 @@ class CAKeyWindowIterator < CAIterator
     if @segments.is_a?(Array)
       raise NotImplementedError,
             "reduce: windows over a value of several columns (shape " \
-            "#{@value.shape.inspect}) have no block fold; reduce a column " \
+            "#{@source.shape.inspect}) have no block fold; reduce a column " \
             "at a time (value[nil, j])"
     end
     in_rows(@segments.reduce(*args, **kw, &block))
@@ -324,15 +328,15 @@ class CAKeyWindowIterator < CAIterator
     return to_enum(:each) unless block_given?
     pieces = []
     if @segments.is_a?(Array)
-      rest = [nil] * (@value.ndim - 1)
+      rest = [nil] * (@source.ndim - 1)
       (@offsets.elements - 1).times do |p|
         rows = @src_addr[@offsets[p]...@offsets[p + 1]]
-        pieces << @value[rows, *rest]
+        pieces << @source[rows, *rest]
       end
     else
       @segments.each { |piece| pieces << piece }
     end
-    empty = @value[0...0, *[nil] * (@value.ndim - 1)]
+    empty = @source[0...0, *[nil] * (@source.ndim - 1)]
     @nout.times do |r|
       p = @position[r]
       yield(UNDEF.equal?(p) ? empty : pieces[p])
@@ -352,10 +356,8 @@ class CAKeyWindowIterator < CAIterator
 
   # A winner's address among the gathered cells, as a row of self, in row
   # order; fill_value fills the windows with none, as the core fills it.
-  def winner_row (addr, fill_value)
-    out = in_rows(@src_addr.project(addr))
-    out[out.is_masked] = fill_value unless fill_value.nil?
-    out
+  def winner_row (addr, fill_value, op)
+    CArray.__fill_undefined_result_cells__(in_rows(@src_addr.project(addr)), fill_value, op)
   end
 
   # The row at sorted position pos[i] of the window of sorted row i, UNDEF
@@ -397,9 +399,9 @@ class CAKeyWindowIterator < CAIterator
   # column along the rows.
   def over_columns (&block)
     return block.call(@segments, nil) unless @segments.is_a?(Array)
-    trail = @value.shape[1..]
+    trail = @source.shape[1..]
     if @segments.empty?
-      one = block.call(CASegmentIterator.new(CArray.new(@value.data_type, [0], bytes: @value.bytes),
+      one = block.call(CASegmentIterator.new(CArray.new(@source.data_type, [0], bytes: @source.bytes),
                                              offsets: CArray.int64(1)), nil)
       return lay_out(Array.new(0), one, trail)
     end

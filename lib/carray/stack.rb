@@ -239,7 +239,7 @@ class CArray
   #
   #   CArray.stack(a.split(axis: k), axis: k) == a
   #
-  #   a = CA_INT([[1,2,3], [4,5,6]])
+  #   a = CA_INT32([[1,2,3], [4,5,6]])
   #   a.split(axis: 0)   #=> [ <[1,2,3]>, <[4,5,6]> ]      (row views)
   #   a.split(axis: 1)   #=> [ <[1,4]>, <[2,5]>, <[3,6]> ] (column views)
   #

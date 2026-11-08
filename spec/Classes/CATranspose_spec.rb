@@ -6,37 +6,37 @@ describe "TestCArrayCATranspose " do
 
   example "basic_feature" do
     # ---
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     t = a.transpose
-    is_asserted_by { CA_INT([[0,3,6],
+    is_asserted_by { CA_INT32([[0,3,6],
                          [1,4,7],
                          [2,5,8]]) == t }
 
     # ---
-    a = CArray.int(2,2,2).seq!
+    a = CArray.int32(2,2,2).seq!
     t1 = a.transpose(0,1,2)
     t2 = a.transpose(0,2,1) # 1 <-> 2
     t3 = a.transpose(2,1,0) # 0 <-> 2
     t4 = a.transpose(1,0,2) # 0 <-> 1
-    is_asserted_by { CA_INT([[[0,1],
+    is_asserted_by { CA_INT32([[[0,1],
                           [2,3]],
                          [[4,5],
                           [6,7]]]) == t1 }
-    is_asserted_by { CA_INT([[[0,2],
+    is_asserted_by { CA_INT32([[[0,2],
                           [1,3]],
                          [[4,6],
                           [5,7]]]) == t2 }
-    is_asserted_by { CA_INT([[[0,4],
+    is_asserted_by { CA_INT32([[[0,4],
                           [2,6]],
                          [[1,5],
                           [3,7]]]) == t3 }
-    is_asserted_by { CA_INT([[[0,1],
+    is_asserted_by { CA_INT32([[[0,1],
                           [4,5]],
                          [[2,3],
                           [6,7]]]) == t4 }
 
     # ---
-    a = CArray.int(2,2,2).seq!
+    a = CArray.int32(2,2,2).seq!
 
     x1 = a.transpose(1,2,0) # 0 -> 2, 1 -> 0, 2 -> 1
     y1 = a.transpose(2,1,0).transpose(1,0,2) # 1 <-> 2; 0 <-> 1

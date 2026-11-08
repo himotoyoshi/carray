@@ -10,7 +10,7 @@ class CArray
   #   sub-array when `axis:` is given -- each is repeated its own number
   #   of times, and a count of 0 drops that one:
   #
-  #     v = CA_INT([10, 20, 30])
+  #     v = CA_INT32([10, 20, 30])
   #     v.repeat(2)              #  => [ 10, 10, 20, 20, 30, 30 ]
   #     v.repeat([3, 1, 2])      #  => [ 10, 10, 10, 20, 30, 30 ]
   #     v.repeat([2, 0, 1])      #  => [ 10, 10, 30 ]
@@ -23,7 +23,7 @@ class CArray
   #   than the cells, so a 2-D array repeats whole rows and the result
   #   keeps its shape apart from that axis:
   #
-  #     t = CA_INT([[0, 1], [2, 3], [4, 5]])
+  #     t = CA_INT32([[0, 1], [2, 3], [4, 5]])
   #     t.repeat([2, 1, 1], axis: 0)
   #     #  => [ [ 0, 1 ],
   #     #       [ 0, 1 ],

@@ -5,7 +5,7 @@ require "rspec-power_assert"
 describe "TestCABlock " do
 
   example "virtual_array" do
-    a = CArray.int(3,3)
+    a = CArray.int32(3,3)
     b = a[0..1,0..1]
     r = b.parent
     t = b.root_array
@@ -142,7 +142,7 @@ describe "TestCABlock " do
 
     c[] = 1
 
-    is_asserted_by { a[0..1, 1, 1] == CArray.int(2) { 1 } }
+    is_asserted_by { a[0..1, 1, 1] == CArray.int32(2) { 1 } }
   end
 
   example "block_of_block_ref_address" do
@@ -151,11 +151,11 @@ describe "TestCABlock " do
     c = b[1..0, 0..1]
 
     is_asserted_by { c[2] == 0 }
-    is_asserted_by { c[[2]] == CA_INT32([0]) }
+    is_asserted_by { c[2..2] == CA_INT32([0]) }
     is_asserted_by { c[nil] == CA_INT32([4, 5, 0, 1]) }
     is_asserted_by { c[1..2] == CA_INT32([5, 0]) }
-    is_asserted_by { c[[nil, 2]] == CA_INT32([4, 0]) }
-    is_asserted_by { c[[(1..-1), 2]] == CA_INT32([5, 1]) }
+    is_asserted_by { c[(0..) % 2] == CA_INT32([4, 0]) }
+    is_asserted_by { c[(1..) % 2] == CA_INT32([5, 1]) }
 
     c[nil] = 1
     is_asserted_by { a[0..1, 0..1] == CArray.int32(2, 2) { 1 } }

@@ -46,23 +46,20 @@ regardless of how many tiles there are — see [performance](#performance).
 ## Construction
 
 ```ruby
-a.blocks(b0, b1, ...)      # integer tile size per axis (offset 0)
+a.blocks(b0, b1, ...)      # integer tile size per axis (tiles start at 0)
 a.blocks([b0, b1, ...])    # ... or one Array of sizes
-a.blocks(lo..hi, ...)      # a range: size = hi - lo + 1, start = lo (a leading offset)
 ```
 
-Give one size (or range) per axis, in Integers; a Float is refused. The tiles are read through a `block_view`
+Give one size per axis, as an Integer; a Float or a Range is refused. The tiles are read through a `block_view`
 with twice the source's rank, so `blocks` takes arrays up to rank 8 (half of
 `CA_RANK_MAX`, 16); a higher rank raises `ArgumentError` when `blocks` is
 called.
 
-A range block spec carries both a **size**
-(its length) and a **leading offset** (its start), kept for compatibility with
-2.0:
+To start the tiles somewhere other than index 0, slice first:
 
 ```ruby
-CArray.int32(10).seq.blocks(2..4).sum   # size-3 tiles starting at index 2
-#=> [9, 18, 17]                          # (2+3+4), (5+6+7), (8+9)
+CArray.int32(10).seq[2..-1].blocks(3).sum   # size-3 tiles starting at index 2
+#=> [9, 18, 17]                              # (2+3+4), (5+6+7), (8+9)
 ```
 
 The offset is absorbed by a zero-copy pre-slice, so the tiling below always
@@ -175,8 +172,8 @@ a.blocks(2, 2).lag[nil, 4]   # => [UNDEF, 4, UNDEF]   (the edge tiles 2x1 and 1x
 cells, counted row-major; a cell with nothing to carry in its tile stays
 masked.
 
-`order` ranks each cell among its tile's cells (int64, `0` the smallest), with
-the keywords of `CArray#order`; a partial edge tile ranks only the cells it has.
+`rank_index` ranks each cell among its tile's cells (int64, `0` the smallest), with
+the keywords of `CArray#rank_index`; a partial edge tile ranks only the cells it has.
 
 ## Winner address and sorting
 

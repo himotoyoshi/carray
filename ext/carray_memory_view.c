@@ -1306,11 +1306,9 @@ ca_mv_check_bits (const ca_mv_imported_holder_t *h, const char *who)
 
 /* Extract the optional data_type: and mask: keywords from argv.
    Returns the resolved data_type (-1 if not specified) and fills
-   *out_obj / *out_mask.  data_type: accepts symbols (:int32), integer
-   constants (CA_INT32), and data_type marker classes (CArray::Int32
-   etc.); marker classes are resolved via their `DataType` constant (set
-   up by lib/carray/construct.rb), since rb_ca_guess_type does not
-   natively recognise them. */
+   *out_obj / *out_mask.  data_type: accepts what rb_ca_guess_type
+   accepts: a name (:int32, "int32") or a data type constant
+   (CA_INT32). */
 static int8_t
 ca_mv_extract_type_and_mask_kwargs (int argc, VALUE *argv,
                                     VALUE *out_obj, VALUE *out_mask)
@@ -1325,10 +1323,6 @@ ca_mv_extract_type_and_mask_kwargs (int argc, VALUE *argv,
   *out_obj = robj;
   *out_mask = rmask;
   if (! NIL_P(rtype)) {
-    if (RB_TYPE_P(rtype, T_CLASS) &&
-        rb_const_defined(rtype, rb_intern("DataType"))) {
-      rtype = rb_const_get(rtype, rb_intern("DataType"));
-    }
     rb_ca_guess_type_and_bytes(rtype, INT2NUM(0), &data_type, &bytes);
   }
   return data_type;

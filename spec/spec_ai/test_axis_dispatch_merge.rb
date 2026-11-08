@@ -96,7 +96,7 @@ class TestAxisDispatchMerge < Test::Unit::TestCase
   def test_csa_3d_inner_two_stride_axes_mergeable_full
     # axes = [INDEX(mask), STRIDE(0,3,1), STRIDE(0,5,1)]
     # ebs_1 = 1 * (5*4) = 20; need 5*ebs_2 = 5*4 = 20 -> mergeable
-    a = CArray.int(4, 3, 5).seq
+    a = CArray.int32(4, 3, 5).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, nil, nil]
     assert_equal CASelectAxis, v.class
@@ -107,7 +107,7 @@ class TestAxisDispatchMerge < Test::Unit::TestCase
   def test_csa_3d_inner_two_stride_partial_inner_full_outer
     # axes = [INDEX, STRIDE(0,2,1)|partial, STRIDE(0,5,1)|full]
     # ebs_1 = 20; 5*ebs_2 = 20 -> still mergeable
-    a = CArray.int(4, 3, 5).seq
+    a = CArray.int32(4, 3, 5).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, 0..1, nil]
     assert_equal csa_3axis_gt(a, m, 0..1, nil).dump_binary,
@@ -117,7 +117,7 @@ class TestAxisDispatchMerge < Test::Unit::TestCase
   def test_csa_3d_inner_two_stride_full_inner_partial_outer
     # axes = [INDEX, STRIDE(0,3,1), STRIDE(0,3,1)]
     # ebs_1 = 20; 3*ebs_2 = 12 -> NOT mergeable (count[k+1]*ebs[k+1] != ebs[k])
-    a = CArray.int(4, 3, 5).seq
+    a = CArray.int32(4, 3, 5).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, nil, 0..2]
     assert_equal csa_3axis_gt(a, m, nil, 0..2).dump_binary,
@@ -129,7 +129,7 @@ class TestAxisDispatchMerge < Test::Unit::TestCase
     # axes = [INDEX, STRIDE(start=1,count=1,step=1), STRIDE(0,5,1)]
     # ebs_1 = 1*20 = 20; 5*4 = 20 -> mergeable.  start update:
     # new_start = 1*5 + 0 = 5, count=5, step=1, pstride=4
-    a = CArray.int(4, 3, 5).seq
+    a = CArray.int32(4, 3, 5).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, 1, nil]
     assert_equal csa_3axis_gt(a, m, 1, nil).dump_binary,
@@ -137,7 +137,7 @@ class TestAxisDispatchMerge < Test::Unit::TestCase
   end
 
   def test_csa_3d_negative_range
-    a = CArray.int(4, 3, 5).seq
+    a = CArray.int32(4, 3, 5).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, -2..-1, nil]
     assert_equal csa_3axis_gt(a, m, -2..-1, nil).dump_binary,
@@ -149,13 +149,13 @@ class TestAxisDispatchMerge < Test::Unit::TestCase
     # Innermost merge (axes 2,3): ebs_2 = 1*20=20; 5*4=20 -> merge to STRIDE(0,20,1) pstride=4
     # Next pass (axes 1, merged): ebs_1 = 1*(4*5*4)=80; 20*4=80 -> merge to STRIDE(0,40,1) pstride=4
     # Final: ndim 2 with [INDEX, STRIDE]
-    a = CArray.int(3, 2, 4, 5).seq
+    a = CArray.int32(3, 2, 4, 5).seq
     m = CArray.boolean(3).tap { |__a| __a[] = [1, 0, 1] }
     v = a[m, nil, nil, nil]
     # Build 4D ground truth manually
     idx0 = []
     m.shape[0].times { |i| idx0 << i if m[i] }
-    expected = CArray.int(idx0.size, 2, 4, 5)
+    expected = CArray.int32(idx0.size, 2, 4, 5)
     idx0.each_with_index do |i, vi|
       2.times do |j|
         4.times do |k|
@@ -177,14 +177,14 @@ class TestAxisDispatchMerge < Test::Unit::TestCase
     # Adjacent (0,1): kinds differ -> no merge.
     # Adjacent (1,2): kinds differ -> no merge.
     # ndim stays 3.
-    a = CArray.int(3, 4, 5).seq
+    a = CArray.int32(3, 4, 5).seq
     m0 = CArray.boolean(3).tap { |__a| __a[] = [1, 0, 1] }
     m2 = CArray.boolean(5).tap { |__a| __a[] = [0, 1, 0, 1, 1] }
     v = a[m0, nil, m2]
     # Ground truth
     idx0 = []; m0.shape[0].times { |i| idx0 << i if m0[i] }
     idx2 = []; m2.shape[0].times { |i| idx2 << i if m2[i] }
-    expected = CArray.int(idx0.size, 4, idx2.size)
+    expected = CArray.int32(idx0.size, 4, idx2.size)
     idx0.each_with_index do |i, vi|
       4.times do |j|
         idx2.each_with_index do |k, vk|
@@ -200,11 +200,11 @@ class TestAxisDispatchMerge < Test::Unit::TestCase
   # ----------------------------------------------------------------
 
   def test_csa_scatter_through_mergeable_axes
-    a = CArray.int(4, 3, 5).seq
+    a = CArray.int32(4, 3, 5).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, nil, nil]
     # Overwrite the view with a known pattern via sync_data (= scatter).
-    src = CArray.int(3, 3, 5).seq + 1000
+    src = CArray.int32(3, 3, 5).seq + 1000
     v[] = src
     # Verify every selected parent cell received the right value.
     idx0 = []; m.shape[0].times { |i| idx0 << i if m[i] }
@@ -234,7 +234,7 @@ class TestAxisDispatchMerge < Test::Unit::TestCase
   # ----------------------------------------------------------------
 
   def test_csa_fill_value_through_mergeable_axes
-    a = CArray.int(4, 3, 5).seq
+    a = CArray.int32(4, 3, 5).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, nil, nil]
     v[] = -7
@@ -265,7 +265,7 @@ class TestAxisDispatchMerge < Test::Unit::TestCase
 
   def test_csa_attach_bang_round_trip_through_mergeable_axes
     omit "requires CARRAY_DEV_BUILD (Ruby attach surface)" unless CArray.method_defined?(:attach!)
-    a = CArray.int(4, 3, 5).seq
+    a = CArray.int32(4, 3, 5).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, nil, nil]
     # attach -> mutate -> sync; both gather and scatter go through merge.
@@ -296,10 +296,10 @@ class TestAxisDispatchMerge < Test::Unit::TestCase
   # ----------------------------------------------------------------
 
   def test_csa_1d_single_index_axis_no_op
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     m = CArray.boolean(5).tap { |__a| __a[] = [1, 0, 1, 0, 1] }
     v = a[m]
-    expected = CArray.int(3).tap { |__a| __a[] = [0, 2, 4] }
+    expected = CArray.int32(3).tap { |__a| __a[] = [0, 2, 4] }
     assert_equal expected.dump_binary, v.to_ca.dump_binary
   end
 
@@ -309,13 +309,13 @@ class TestAxisDispatchMerge < Test::Unit::TestCase
   # ----------------------------------------------------------------
 
   def test_cagrid_3d_all_index_no_merge
-    a = CArray.int(4, 3, 5).seq
-    i0 = CArray.int(3).tap { |__a| __a[] = [0, 2, 3] }
-    i1 = CArray.int(2).tap { |__a| __a[] = [0, 1] }
+    a = CArray.int32(4, 3, 5).seq
+    i0 = CArray.int32(3).tap { |__a| __a[] = [0, 2, 3] }
+    i1 = CArray.int32(2).tap { |__a| __a[] = [0, 1] }
     v = a.grid(i0, i1, nil)
     # Ground truth
     idx0 = [0, 2, 3]; idx1 = [0, 1]; idx2 = (0...5).to_a
-    expected = CArray.int(idx0.size, idx1.size, idx2.size)
+    expected = CArray.int32(idx0.size, idx1.size, idx2.size)
     idx0.each_with_index do |i, vi|
       idx1.each_with_index do |j, vj|
         idx2.each_with_index do |k, vk|

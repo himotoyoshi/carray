@@ -6,7 +6,7 @@ describe "value-hash discovery over sub-arrays (along:)" do
   # 2026-09-13
   example "unique(along: 0) gives the distinct rows in first-appearance order" do
 
-    z = CA_INT([[0, 1, 1],
+    z = CA_INT32([[0, 1, 1],
                 [1, 0, 0],
                 [0, 1, 1],
                 [1, 1, 0],
@@ -20,7 +20,7 @@ describe "value-hash discovery over sub-arrays (along:)" do
   # 2026-09-13
   example "mask_duplicates(along: 0) masks a repeated row whole" do
 
-    z = CA_INT([[0, 1], [1, 0], [0, 1]])
+    z = CA_INT32([[0, 1], [1, 0], [0, 1]])
 
     is_asserted_by { z.mask_duplicates(along: 0).is_masked.to_a ==
                      [[false, false], [false, false], [true, true]] }
@@ -30,7 +30,7 @@ describe "value-hash discovery over sub-arrays (along:)" do
   # 2026-09-13
   example "along: 1 compares columns" do
 
-    c = CA_INT([[0, 1, 0],
+    c = CA_INT32([[0, 1, 0],
                 [1, 0, 1],
                 [2, 3, 2]])       # column 2 repeats column 0
 
@@ -44,7 +44,7 @@ describe "value-hash discovery over sub-arrays (along:)" do
   # sub-arrays, axis: counts the values inside each fiber.
   example "axis: keeps its own meaning" do
 
-    c = CA_INT([[0, 1, 0],
+    c = CA_INT32([[0, 1, 0],
                 [1, 0, 1],
                 [2, 3, 2]])
 
@@ -70,7 +70,7 @@ describe "value-hash discovery over sub-arrays (along:)" do
   # which a transpose is not.
   example "a transposed source is read through its own axes" do
 
-    t = CA_INT([[0, 1, 2], [3, 4, 5], [6, 7, 8]]).transpose
+    t = CA_INT32([[0, 1, 2], [3, 4, 5], [6, 7, 8]]).transpose
 
     is_asserted_by { t.unique(along: 0).to_a == [[0, 3, 6], [1, 4, 7], [2, 5, 8]] }
 
@@ -93,7 +93,7 @@ describe "value-hash discovery over sub-arrays (along:)" do
   example "float sub-arrays follow the value rule, not byte equality" do
 
     nan = Float::NAN
-    f = CA_DOUBLE([[nan,  1.0],
+    f = CA_FLOAT64([[nan,  1.0],
                    [-nan, 1.0],      # a different NaN bit pattern
                    [0.0,  2.0],
                    [-0.0, 2.0]])
@@ -105,7 +105,7 @@ describe "value-hash discovery over sub-arrays (along:)" do
   # 2026-09-13
   example "the source is not normalised in place" do
 
-    f = CA_DOUBLE([[-0.0, 1.0], [0.0, 1.0]])
+    f = CA_FLOAT64([[-0.0, 1.0], [0.0, 1.0]])
     f.nunique(along: 0)
 
     is_asserted_by { f[0, 0].to_s == "-0.0" }
@@ -117,7 +117,7 @@ describe "value-hash discovery over sub-arrays (along:)" do
   # counted, never appears in unique, and keeps the mask it came with.
   example "a sub-array with a masked cell does not participate" do
 
-    m = CA_INT([[1, 2], [1, 2], [9, 9]])
+    m = CA_INT32([[1, 2], [1, 2], [9, 9]])
     m[2, 0] = UNDEF
 
     is_asserted_by { m.nunique(along: 0) == 1 }
@@ -143,7 +143,7 @@ describe "value-hash discovery over sub-arrays (along:)" do
   # than copying them.
   example "unique(along:) returns a view" do
 
-    w = CA_INT([[1, 2], [1, 2], [3, 4]])
+    w = CA_INT32([[1, 2], [1, 2], [3, 4]])
     u = w.unique(along: 0)
     u[0, 0] = 99
 
@@ -154,12 +154,12 @@ describe "value-hash discovery over sub-arrays (along:)" do
   # 2026-09-13
   example "what along: refuses" do
 
-    z = CA_INT([[1, 2], [1, 2]])
+    z = CA_INT32([[1, 2], [1, 2]])
 
     #  an object array compares by identity, not by value
     expect { CA_OBJECT([[1, 2], [1, 2]]).unique(along: 0) }.to raise_error(ArgumentError)
     #  a 1-D array has no sub-arrays
-    expect { CA_INT([1, 2, 3]).unique(along: 0) }.to raise_error(ArgumentError)
+    expect { CA_INT32([1, 2, 3]).unique(along: 0) }.to raise_error(ArgumentError)
     #  sub-arrays have no order to sort by
     expect { z.unique(along: 0, sort: true) }.to raise_error(ArgumentError)
     #  and the axis still has to exist

@@ -63,19 +63,26 @@ module Kernel
   # @return [CArray]
   def CA_FIXLEN(obj, bytes: nil); end
 
-  # Alias of {#CA_UINT8}. @return [CArray]
+  # @deprecated Use {#CA_UINT8}.
+  # @return [CArray]
   def CA_BYTE(obj = nil, step = nil); end
-  # Alias of {#CA_INT16}. @return [CArray]
+  # @deprecated Use {#CA_INT16}.
+  # @return [CArray]
   def CA_SHORT(obj = nil, step = nil); end
-  # Alias of {#CA_INT32}. @return [CArray]
+  # @deprecated Use {#CA_INT32}.
+  # @return [CArray]
   def CA_INT(obj = nil, step = nil); end
-  # Alias of {#CA_FLOAT32}. @return [CArray]
+  # @deprecated Use {#CA_FLOAT32}.
+  # @return [CArray]
   def CA_FLOAT(obj = nil, step = nil); end
-  # Alias of {#CA_FLOAT64}. @return [CArray]
+  # @deprecated Use {#CA_FLOAT64}.
+  # @return [CArray]
   def CA_DOUBLE(obj = nil, step = nil); end
-  # Alias of {#CA_CMPLX64}. @return [CArray]
+  # @deprecated Use {#CA_CMPLX64}.
+  # @return [CArray]
   def CA_COMPLEX(obj = nil, step = nil); end
-  # Alias of {#CA_CMPLX128}. @return [CArray]
+  # @deprecated Use {#CA_CMPLX128}.
+  # @return [CArray]
   def CA_DCOMPLEX(obj = nil, step = nil); end
 
   # @!endgroup
@@ -178,25 +185,32 @@ class CArray
   def fixlen(bytes: nil); end
 
   # @overload byte
-  #   Alias of {#uint8}. @return [CArray]
+  #   @deprecated Use {#uint8}.
+  #   @return [CArray]
   def byte; end
   # @overload short
-  #   Alias of {#int16}. @return [CArray]
+  #   @deprecated Use {#int16}.
+  #   @return [CArray]
   def short; end
   # @overload int
-  #   Alias of {#int32}. @return [CArray]
+  #   @deprecated Use {#int32}.
+  #   @return [CArray]
   def int; end
   # @overload float
-  #   Alias of {#float32}. @return [CArray]
+  #   @deprecated Use {#float32}.
+  #   @return [CArray]
   def float; end
   # @overload double
-  #   Alias of {#float64}. @return [CArray]
+  #   @deprecated Use {#float64}.
+  #   @return [CArray]
   def double; end
   # @overload complex
-  #   Alias of {#cmplx64}. @return [CArray]
+  #   @deprecated Use {#cmplx64}.
+  #   @return [CArray]
   def complex; end
   # @overload dcomplex
-  #   Alias of {#cmplx128}. @return [CArray]
+  #   @deprecated Use {#cmplx128}.
+  #   @return [CArray]
   def dcomplex; end
 
   # -- as_type: reinterpreting view (no copy) ---------------------------
@@ -282,11 +296,6 @@ class CArray
   #   `as_type(:float64)`.
   #   @return [CAFake]
   def as_float64; end
-  # @overload as_float128
-  #   Returns a {CAFake} `:float128` view of `self`. Short-hand of
-  #   `as_type(:float128)`.
-  #   @return [CAFake]
-  def as_float128; end
   # @overload as_cmplx64
   #   Returns a {CAFake} `:cmplx64` view of `self`. Short-hand of
   #   `as_type(:cmplx64)`.
@@ -297,11 +306,6 @@ class CArray
   #   `as_type(:cmplx128)`.
   #   @return [CAFake]
   def as_cmplx128; end
-  # @overload as_cmplx256
-  #   Returns a {CAFake} `:cmplx256` view of `self`. Short-hand of
-  #   `as_type(:cmplx256)`.
-  #   @return [CAFake]
-  def as_cmplx256; end
   # @overload as_object
   #   Returns a {CAFake} `:object` view of `self`. Short-hand of
   #   `as_type(:object)`.
@@ -315,25 +319,32 @@ class CArray
   def as_fixlen(bytes: nil); end
 
   # @overload as_byte
-  #   Alias of {#as_uint8}. @return [CAFake]
+  #   @deprecated Use {#as_uint8}.
+  #   @return [CAFake]
   def as_byte; end
   # @overload as_short
-  #   Alias of {#as_int16}. @return [CAFake]
+  #   @deprecated Use {#as_int16}.
+  #   @return [CAFake]
   def as_short; end
   # @overload as_int
-  #   Alias of {#as_int32}. @return [CAFake]
+  #   @deprecated Use {#as_int32}.
+  #   @return [CAFake]
   def as_int; end
   # @overload as_float
-  #   Alias of {#as_float32}. @return [CAFake]
+  #   @deprecated Use {#as_float32}.
+  #   @return [CAFake]
   def as_float; end
   # @overload as_double
-  #   Alias of {#as_float64}. @return [CAFake]
+  #   @deprecated Use {#as_float64}.
+  #   @return [CAFake]
   def as_double; end
   # @overload as_complex
-  #   Alias of {#as_cmplx64}. @return [CAFake]
+  #   @deprecated Use {#as_cmplx64}.
+  #   @return [CAFake]
   def as_complex; end
   # @overload as_dcomplex
-  #   Alias of {#as_cmplx128}. @return [CAFake]
+  #   @deprecated Use {#as_cmplx128}.
+  #   @return [CAFake]
   def as_dcomplex; end
 
   # -- clip-then-cast ---------------------------------------------------
@@ -480,6 +491,9 @@ class CArray
   #   - Integer / Float / Complex / true / false / nil / Object -> *value*,
   #     data_type inferred (3 -> `:int64`, 3.14 -> `:float64`,
   #     1+2i -> `:cmplx128`, ...)
+  #   - Ruby Array -> no data type: beside an object array it is one more
+  #     object value, otherwise it is refused (make it a CArray of the type
+  #     you mean)
   #
   #   The arrays and data_type representations promote together. A
   #   scalar (a value, or a CScalar) then joins their type the way it
@@ -503,6 +517,7 @@ class CArray
   #   @param args [Array<CArray, Symbol, String, Class, Object>] operands.
   #   @return [Symbol]
   #   @raise [ArgumentError] when called with no arguments.
+  #   @raise [TypeError] when a Ruby Array is given beside no object array.
   #   @raise [CArray::DataTypeError] when two inputs are mutually incompatible
   #     (e.g. `:object` with `:fixlen`).
   #   @example

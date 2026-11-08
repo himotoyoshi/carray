@@ -6,13 +6,13 @@ require "carray"
 class TestLinearInterpAxisWrappers < Test::Unit::TestCase
 
   def test_linear_section_default_method_is_binary
-    y = CA_DOUBLE([0.0, 1.0, 3.0, 6.0, 10.0])
+    y = CA_FLOAT64([0.0, 1.0, 3.0, 6.0, 10.0])
     assert_in_delta y.linear_section(4.0, method: :binary),
                     y.linear_section(4.0), 1e-12
   end
 
   def test_linear_section_method_keyword
-    y = CA_DOUBLE([0.0, 1.0, 3.0, 6.0, 10.0])
+    y = CA_FLOAT64([0.0, 1.0, 3.0, 6.0, 10.0])
     # Both should produce the same answer for a value strictly inside range.
     a = y.linear_section(4.0, method: :binary)
     b = y.linear_section(4.0, method: :linear)
@@ -20,7 +20,7 @@ class TestLinearInterpAxisWrappers < Test::Unit::TestCase
   end
 
   def test_linear_section_unknown_method_raises
-    y = CA_DOUBLE([0.0, 1.0, 2.0])
+    y = CA_FLOAT64([0.0, 1.0, 2.0])
     assert_raise(ArgumentError) do
       y.linear_section(1.0, method: :bogus)
     end
@@ -61,12 +61,12 @@ class TestLinearInterpAxisWrappers < Test::Unit::TestCase
   end
 
   def test_linear_fetch_scalar
-    y = CA_DOUBLE([0.0, 2.0, 4.0, 6.0, 8.0])
+    y = CA_FLOAT64([0.0, 2.0, 4.0, 6.0, 8.0])
     assert_in_delta 5.0, y.linear_fetch(2.5), 1e-12
   end
 
   def test_linear_fetch_oob_returns_nil
-    y = CA_DOUBLE([0.0, 1.0, 2.0])
+    y = CA_FLOAT64([0.0, 1.0, 2.0])
     assert_nil y.linear_fetch(-0.5)
     assert_nil y.linear_fetch(99.0)
   end
@@ -93,7 +93,7 @@ class TestLinearInterpAxisWrappers < Test::Unit::TestCase
   # ----------------------------------------------------------------
 
   def test_linear_section_descending_interior_binary
-    d = CA_DOUBLE([10.0, 6.0, 3.0, 1.0, 0.0])
+    d = CA_FLOAT64([10.0, 6.0, 3.0, 1.0, 0.0])
     # 4.0 brackets d[1]=6, d[2]=3 -> 1 + (4-6)/(3-6) = 1.6666...
     assert_in_delta 1.6666666666666665, d.linear_section(4.0, method: :binary), 1e-12
     # 0.5 brackets d[3]=1, d[4]=0 -> 3 + (0.5-1)/(0-1) = 3.5
@@ -101,7 +101,7 @@ class TestLinearInterpAxisWrappers < Test::Unit::TestCase
   end
 
   def test_linear_section_descending_binary_matches_linear
-    d = CA_DOUBLE([10.0, 6.0, 3.0, 1.0, 0.0])
+    d = CA_FLOAT64([10.0, 6.0, 3.0, 1.0, 0.0])
     [9.5, 7.0, 4.0, 2.0, 1.0, 0.5].each do |v|
       assert_in_delta d.linear_section(v, method: :linear),
                       d.linear_section(v, method: :binary), 1e-12,
@@ -110,14 +110,14 @@ class TestLinearInterpAxisWrappers < Test::Unit::TestCase
   end
 
   def test_linear_section_descending_exact_endpoints
-    d = CA_DOUBLE([10.0, 6.0, 3.0, 1.0, 0.0])
+    d = CA_FLOAT64([10.0, 6.0, 3.0, 1.0, 0.0])
     assert_in_delta 0.0, d.linear_section(10.0, method: :binary), 1e-12
     assert_in_delta 4.0, d.linear_section(0.0,  method: :binary), 1e-12
     assert_in_delta 2.0, d.linear_section(3.0,  method: :binary), 1e-12
   end
 
   def test_self_mask_raises
-    y = CA_DOUBLE([0.0, 1.0, 2.0])
+    y = CA_FLOAT64([0.0, 1.0, 2.0])
     y[1] = UNDEF
     assert_raise(ArgumentError) { y.linear_section(1.0) }
     assert_raise(ArgumentError) { y.linear_fetch(1.0) }

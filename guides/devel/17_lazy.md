@@ -184,7 +184,7 @@ Two extra pitfalls to watch when adding a Ruby-facing op:
   `lib/carray/lazy.rb` for lazy dispatch, the alias keeps pointing at the
   original eager entry and silently falls to eager. Fix: `alias_method
   :<alias>, :<canonical>` in `lib/carray/lazy.rb` after the redefinition.
-  Precedents in the file (`pow`, `fmax`/`fmin`, `add`/`sub`/`mul`/…) show the
+  Precedents in the file (`pow`, `add`/`sub`/`mul`/…) show the
   pattern.
 - **Silent degradation review.** A missing lazy entry does not raise — the
   chain quietly materialises and runs eager. Ordinary users cannot tell, so

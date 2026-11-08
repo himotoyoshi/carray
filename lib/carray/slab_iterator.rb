@@ -18,30 +18,28 @@
 # `ca[..., :>]` evaluation.
 
 class CASlabIterator < CAIterator
-  # Built from C via `CASlabIterator.new(reference, slab_axes)`: `reference`
+  # Built from C via `CASlabIterator.new(source, slab_axes)`: `source`
   # is the sliced base view (with `:>` axes as full range), `slab_axes` are
   # the positions marked with `:>`.
-  def initialize (reference, slab_axes)
-    @reference = reference
+  def initialize (source, slab_axes)
+    @source = source
     @slab_axes = slab_axes
-    rdim = reference.shape
-    @outer_positions = (0...reference.ndim).reject { |k| slab_axes.include?(k) }.freeze
+    rdim = source.shape
+    @outer_positions = (0...source.ndim).reject { |k| slab_axes.include?(k) }.freeze
     @shape             = @outer_positions.map { |k| rdim[k] }
     @ndim            = @shape.size
     self
   end
 
-  # The array being iterated (slab exposes it as `reference`; block / window
-  # iterators expose theirs as `source`).  The base has no common accessor.
-  attr_reader :reference, :slab_axes
+  attr_reader :slab_axes
 
   # Slab view at outer index `idx` (Array, length = self.ndim).  Returns
-  # `@reference[*full_idx]` where slab axes are nil (full range) and
+  # `@source[*full_idx]` where slab axes are nil (full range) and
   # outer axes take their values from idx.
   def kernel_at_index (idx)
-    full = Array.new(@reference.ndim)        # nil at every position
+    full = Array.new(@source.ndim)        # nil at every position
     @outer_positions.each_with_index { |k, i| full[k] = idx[i] }
-    @reference[*full]
+    @source[*full]
   end
 
   # @overload each { |slab| ... }
@@ -50,8 +48,8 @@ class CASlabIterator < CAIterator
   #   @yieldparam slab [CArray]
   #   @return [Enumerator, self]
   def each (&block)
-    return @reference.each_slab(axis: @slab_axes) unless block
-    @reference.each_slab(axis: @slab_axes, &block)
+    return @source.each_slab(axis: @slab_axes) unless block
+    @source.each_slab(axis: @slab_axes, &block)
   end
 
   # @overload map { |slab| ... }
@@ -61,7 +59,7 @@ class CASlabIterator < CAIterator
   #   @yieldreturn [Object] per-slab result.
   #   @return [CArray]
   def map (&block)
-    @reference.map_slab(axis: @slab_axes, &block)
+    @source.map_slab(axis: @slab_axes, &block)
   end
 
   # @overload reduce { |acc, slab| ... }
@@ -79,9 +77,9 @@ class CASlabIterator < CAIterator
   #   @return [Object]
   def reduce (*args, &block)
     if args.empty?
-      @reference.reduce_slab(axis: @slab_axes, &block)
+      @source.reduce_slab(axis: @slab_axes, &block)
     else
-      @reference.reduce_slab(axis: @slab_axes, init: args[0], &block)
+      @source.reduce_slab(axis: @slab_axes, init: args[0], &block)
     end
   end
 
@@ -89,13 +87,13 @@ class CASlabIterator < CAIterator
   #
   # A per-slab reduction that folds each slab to one value is exactly the core
   # per-axis reduction over the slab axes, so every reduction is a direct
-  # delegation to `reference.<op>(axis: slab_axes)`. This inherits the core
+  # delegation to `source.<op>(axis: slab_axes)`. This inherits the core
   # data type, mask, empty/all-masked (identity vs UNDEF) and epsilon-close
   # contracts unchanged -- there is no separate slab reduction kernel. (Unlike
   # the map / reduce block surface, these are mask-aware: they route through the
   # core reduction, which handles masked sources.)
 
-  # Each reduction below delegates to `reference.<op>(axis: slab_axes)`, so it
+  # Each reduction below delegates to `source.<op>(axis: slab_axes)`, so it
   # inherits the core data type, mask, empty / all-masked and epsilon-close
   # contracts unchanged.  See {CAIterator} for what each one computes.
   #
@@ -161,7 +159,7 @@ class CASlabIterator < CAIterator
    :min_addr, :max_addr].each do |op|
     class_eval <<~RUBY, __FILE__, __LINE__ + 1
       def #{op} (min_count: nil, fill_value: nil)
-        @reference.#{op}(axis: @slab_axes, **reduce_options(min_count, fill_value))
+        @source.#{op}(axis: @slab_axes, **reduce_options(min_count, fill_value))
       end
     RUBY
   end
@@ -169,7 +167,7 @@ class CASlabIterator < CAIterator
   [:all, :any].each do |op|
     class_eval <<~RUBY, __FILE__, __LINE__ + 1
       def #{op} (**kw)
-        @reference.#{op}(axis: @slab_axes, **CAIterator.reduce_keywords(:#{op}, kw))
+        @source.#{op}(axis: @slab_axes, **CAIterator.reduce_keywords(:#{op}, kw))
       end
     RUBY
   end
@@ -190,21 +188,21 @@ class CASlabIterator < CAIterator
   [:first, :last, :nunique].each do |op|
     class_eval <<~RUBY, __FILE__, __LINE__ + 1
       def #{op} (**kw)
-        @reference.#{op}(axis: @slab_axes, **CAIterator.reduce_keywords(:#{op}, kw))
+        @source.#{op}(axis: @slab_axes, **CAIterator.reduce_keywords(:#{op}, kw))
       end
     RUBY
   end
 
   # @overload count(v = <none>)
-  #   Per-slab count, delegating to `reference.count(..., axis: slab_axes)`.
+  #   Per-slab count, delegating to `source.count(..., axis: slab_axes)`.
   #   No argument counts present (non-masked) cells; `count(UNDEF)` counts
   #   masked cells; `count(v)` counts cells equal to `v`.
   #   @return [CArray] one count per slab
   def count (*args, **kw)
     return count_not_masked(**kw) if args.empty?
-    # CABlock / CAWindow shadow #count with a geometry accessor, and @reference
+    # CABlock / CAWindow shadow #count with a geometry accessor, and @source
     # may be such a view, so dispatch CArray#count explicitly for count(v).
-    count_cells(@reference, *args, axis: @slab_axes,
+    count_cells(@source, *args, axis: @slab_axes,
                                              **CAIterator.reduce_keywords(:count, kw))
   end
 
@@ -212,7 +210,7 @@ class CASlabIterator < CAIterator
   #   Per-slab count of present (non-masked) cells.
   #   @return [CArray]
   def count_not_masked (**kw)
-    @reference.count_not_masked(axis: @slab_axes,
+    @source.count_not_masked(axis: @slab_axes,
                                 **CAIterator.reduce_keywords(:count_not_masked, kw))
   end
 
@@ -220,7 +218,7 @@ class CASlabIterator < CAIterator
   #   Per-slab count of masked cells.
   #   @return [CArray]
   def count_masked (**kw)
-    @reference.count_masked(axis: @slab_axes,
+    @source.count_masked(axis: @slab_axes,
                             **CAIterator.reduce_keywords(:count_masked, kw))
   end
 
@@ -230,10 +228,10 @@ class CASlabIterator < CAIterator
   #   space.
   #   @return [CArray]
   def elements
-    sz  = @slab_axes.inject(1) { |p, ax| p * @reference.shape[ax] }
+    sz  = @slab_axes.inject(1) { |p, ax| p * @source.shape[ax] }
     # count_not_masked gives the correct output shape (and, unlike bare #count,
     # is not shadowed by CABlock / CAWindow); overwrite with the constant size.
-    out = @reference.count_not_masked(axis: @slab_axes)
+    out = @source.count_not_masked(axis: @slab_axes)
     out[] = sz
     out
   end
@@ -251,23 +249,25 @@ class CASlabIterator < CAIterator
   def median (min_count: nil, fill_value: nil)
     opts = reduce_options(min_count, fill_value)
     if @slab_axes.size == 1
-      @reference.median(axis: @slab_axes[0], **opts)
+      @source.median(axis: @slab_axes[0], **opts)
     else
-      @reference.reduce_slab(axis: @slab_axes) { |s| s.median(**opts) }
+      @source.reduce_slab(axis: @slab_axes) { |s| s.median(**opts) }
     end
   end
 
-  # @overload percentile(*pers, min_count: nil, fill_value: nil)
-  #   Per-slab percentile(s). One argument returns one CArray; several return an
-  #   array of CArrays (as `CArray#percentile`).
+  # @overload percentile(p, min_count: nil, fill_value: nil)
+  #   Per-slab percentile(s), in the form `CArray#percentile` returns: one p
+  #   gives one CArray, an Array of p an Array of CArrays, and several p
+  #   (or a CArray of p) one CArray with the p axes in front.
   #   @return [CArray, Array<CArray>]
   def percentile (*pers, min_count: nil, fill_value: nil)
     opts = reduce_options(min_count, fill_value)
     if @slab_axes.size == 1
-      @reference.percentile(*pers, axis: @slab_axes[0], **opts)
+      @source.percentile(*pers, axis: @slab_axes[0], **opts)
     else
-      rs = pers.map { |p| @reference.reduce_slab(axis: @slab_axes) { |s| s.percentile(p, **opts) } }
-      pers.size == 1 ? rs[0] : rs
+      list, form = CArray.send(:percentile_arguments, pers)
+      answers = list.map { |p| @source.reduce_slab(axis: @slab_axes) { |s| s.percentile(p, **opts) } }
+      CArray.send(:percentile_answer, answers, form)
     end
   end
 
@@ -275,12 +275,13 @@ class CASlabIterator < CAIterator
   #   Per-slab five-number summary `[min, Q1, median, Q3, max]` (five CArrays),
   #   as `CArray#quantile`.
   #   @return [Array<CArray>]
-  def quantile
+  def quantile (*args)
+    CAIterator.refuse_quantile_arguments(args)
     if @slab_axes.size == 1
-      @reference.quantile(axis: @slab_axes[0])
+      @source.quantile(axis: @slab_axes[0])
     else
       [0, 25, 50, 75, 100].map { |p|
-        @reference.reduce_slab(axis: @slab_axes) { |s| s.percentile(p) }
+        @source.reduce_slab(axis: @slab_axes) { |s| s.percentile(p) }
       }
     end
   end
@@ -294,47 +295,47 @@ class CASlabIterator < CAIterator
 
   # @overload sort_addr
   #   Per-slab sort by flat source address. Delegates to
-  #   `reference.sort_addr(axis: slab_axis)`: reference-shaped, each slab's cells
+  #   `source.sort_addr(axis: slab_axis)`: source-shaped, each slab's cells
   #   carry the flat source addresses that sort that slab ascending.
-  #   @return [CArray] reference-shaped int64
+  #   @return [CArray] source-shaped int64
   def sort_addr
-    @reference.sort_addr(axis: single_sort_axis(:sort_addr))
+    @source.sort_addr(axis: single_sort_axis(:sort_addr))
   end
 
   # @overload sort_index
   #   Per-slab sort by axis-local index (usable with take_along_axis).
-  #   Delegates to `reference.sort_index(axis: slab_axis)`: reference-shaped, the
+  #   Delegates to `source.sort_index(axis: slab_axis)`: source-shaped, the
   #   axis-local rank order within the slab axis.
-  #   @return [CArray] reference-shaped int64
+  #   @return [CArray] source-shaped int64
   def sort_index
-    @reference.sort_index(axis: single_sort_axis(:sort_index))
+    @source.sort_index(axis: single_sort_axis(:sort_index))
   end
 
   # ---- weighted (tier 2) ------------------------------------------------
   #
   # Delegated to the core weighted reduction over the slab axes; `weights` has
-  # the same shape as the reference (one weight per cell). Core wsum / wmean
+  # the same shape as the source (one weight per cell). Core wsum / wmean
   # accept multi-axis, so this covers multi-axis slabs directly.
 
   # @overload wsum(weights, min_count: nil, fill_value: nil)
-  #   Per-slab weighted sum, `weights` shaped like the reference.
+  #   Per-slab weighted sum, `weights` shaped like the source.
   #   @return [CArray]
   def wsum (weights, min_count: nil, fill_value: nil)
-    @reference.wsum(weights, axis: @slab_axes, **reduce_options(min_count, fill_value))
+    @source.wsum(weights, axis: @slab_axes, **reduce_options(min_count, fill_value))
   end
 
   # @overload wmean(weights, min_count: nil, fill_value: nil)
-  #   Per-slab weighted mean, `weights` shaped like the reference.
+  #   Per-slab weighted mean, `weights` shaped like the source.
   #   @return [CArray]
   def wmean (weights, min_count: nil, fill_value: nil)
-    @reference.wmean(weights, axis: @slab_axes, **reduce_options(min_count, fill_value))
+    @source.wmean(weights, axis: @slab_axes, **reduce_options(min_count, fill_value))
   end
 
   # ---- segment scan: within-slab running statistics ---------------------
   #
   # A per-slab running accumulation along the slab axis is exactly the core
   # per-axis cumulative over that axis, so every scan delegates to
-  # `reference.<op>(axis: slab_axis)`, inheriting the core data type / mask (masked
+  # `source.<op>(axis: slab_axis)`, inheriting the core data type / mask (masked
   # cells hold the running total, output unmasked) contracts unchanged. Each
   # cell is in exactly one slab (a partition), so the running value is
   # well-defined; the surface is uniform with the family even though it
@@ -343,55 +344,55 @@ class CASlabIterator < CAIterator
   # scan one axis at a time, like the order surface.
 
   # @!method cumsum
-  #   Per-slab inclusive running sum (float64), reference-shaped.
+  #   Per-slab inclusive running sum (float64), source-shaped.
   #   @return [CArray]
   # @!method cumprod
-  #   Per-slab inclusive running product (float64), reference-shaped.
+  #   Per-slab inclusive running product (float64), source-shaped.
   #   @return [CArray]
   # @!method cummax
-  #   Per-slab inclusive running maximum (reference data type), reference-shaped.
+  #   Per-slab inclusive running maximum (source data type), source-shaped.
   #   @return [CArray]
   # @!method cummin
-  #   Per-slab inclusive running minimum (reference data type), reference-shaped.
+  #   Per-slab inclusive running minimum (source data type), source-shaped.
   #   @return [CArray]
   # @!method cumcount
-  #   Per-slab running count of present cells (int64), reference-shaped.
+  #   Per-slab running count of present cells (int64), source-shaped.
   #   @return [CArray]
   [:cumsum, :cumprod, :cummax, :cummin, :cumcount].each do |op|
     class_eval <<~RUBY, __FILE__, __LINE__ + 1
       def #{op}
-        @reference.#{op}(axis: single_scan_axis(:#{op}))
+        @source.#{op}(axis: single_scan_axis(:#{op}))
       end
     RUBY
   end
 
   # @overload lag(n = 1)
   #   Per-slab value `n` steps earlier along the slab axis (UNDEF where the
-  #   slab has none), as `reference.lag(n, axis: slab_axis)`: a view of the
-  #   reference. A multi-axis slab has no single direction to step in, so it
+  #   slab has none), as `source.lag(n, axis: slab_axis)`: a view of the
+  #   source. A multi-axis slab has no single direction to step in, so it
   #   raises, as the scans do.
-  #   @return [CArray] reference-shaped
+  #   @return [CArray] source-shaped
   def lag (n = 1)
-    @reference.lag(n, axis: single_scan_axis(:lag))
+    @source.lag(n, axis: single_scan_axis(:lag))
   end
 
   # @overload strip_mask(method:)
   #   Per-slab fill of the masked cells along the slab axis, as
-  #   `reference.strip_mask(method:, axis: slab_axis)`: `:forward` / `:ffill`
+  #   `source.strip_mask(method:, axis: slab_axis)`: `:forward` / `:ffill`
   #   or `:backward` / `:bfill`. A multi-axis slab raises, as the scans do.
-  #   @return [CArray] reference-shaped
+  #   @return [CArray] source-shaped
   def strip_mask (method:)
     CAIterator.hold_backward?(method)
-    @reference.strip_mask(method: method, axis: single_scan_axis(:strip_mask))
+    @source.strip_mask(method: method, axis: single_scan_axis(:strip_mask))
   end
 
-  # @overload order(descending: false, method: :ordinal, kind: :quick)
+  # @overload rank_index(descending: false, method: :ordinal, kind: :quick)
   #   Per-slab rank of each cell along the slab axis (int64), as
-  #   `reference.order(axis: slab_axis, ...)`. A multi-axis slab has no
+  #   `source.rank_index(axis: slab_axis, ...)`. A multi-axis slab has no
   #   single sort axis, so it raises, as sort_addr does.
-  #   @return [CArray] reference-shaped
-  def order (**kw)
-    @reference.order(axis: single_sort_axis(:order), **CAIterator.reduce_keywords(:order, kw))
+  #   @return [CArray] source-shaped
+  def rank_index (**kw)
+    @source.rank_index(axis: single_sort_axis(:rank_index), **CAIterator.reduce_keywords(:rank_index, kw))
   end
 
   private

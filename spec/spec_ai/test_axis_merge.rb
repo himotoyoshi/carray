@@ -152,7 +152,7 @@ class TestAxisMergeBehavior < Test::Unit::TestCase
 
   def test_repeat_view_to_ca_unchanged
     # CARepeat introduces stride==0 axes; merge must not collapse them.
-    a = CArray.int(1, 4).tap { |__a| __a[] = [10, 20, 30, 40] }
+    a = CArray.int32(1, 4).tap { |__a| __a[] = [10, 20, 30, 40] }
     rep = a.broadcast_to(3, 4)
     mat = rep.to_ca
     assert_equal [3, 4], mat.shape

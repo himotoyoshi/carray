@@ -28,20 +28,20 @@ class TestAtFamily < Test::Unit::TestCase
 
   def test_scatter_add_duplicates_unbuffered
     # PROPOSAL §3.3 example: addrs=[1,1,1], vals=[10,20,30] → [0,60,0]
-    a = CA_DOUBLE([0, 0, 0])
-    a.scatter_add!(CA_SIZE([1, 1, 1]), CA_DOUBLE([10, 20, 30]))
+    a = CA_FLOAT64([0, 0, 0])
+    a.scatter_add!(CA_SIZE([1, 1, 1]), CA_FLOAT64([10, 20, 30]))
     assert_equal([0.0, 60.0, 0.0], a.to_a)
 
     # Mixed: addrs=[0,1,1,2,1], vals=[10,1,2,3,4]  →  [10, 1+2+4, 3] = [10, 7, 3]
-    b = CA_DOUBLE([0, 0, 0])
-    b.scatter_add!(CA_SIZE([0, 1, 1, 2, 1]), CA_DOUBLE([10, 1, 2, 3, 4]))
+    b = CA_FLOAT64([0, 0, 0])
+    b.scatter_add!(CA_SIZE([0, 1, 1, 2, 1]), CA_FLOAT64([10, 1, 2, 3, 4]))
     assert_equal([10.0, 7.0, 3.0], b.to_a)
   end
 
   # ---- §3.2 (axis 2): vals = scalar broadcast ----
 
   def test_scatter_add_scalar_broadcast_float
-    a = CA_DOUBLE([0, 0, 0, 0])
+    a = CA_FLOAT64([0, 0, 0, 0])
     a.scatter_add!(CA_SIZE([0, 2, 0]), 1.5)
     assert_equal([3.0, 0.0, 1.5, 0.0], a.to_a)
   end
@@ -69,7 +69,7 @@ class TestAtFamily < Test::Unit::TestCase
   # ---- §3.7 (axis 7): mask handling — pair skip semantics ----
 
   def test_scatter_add_self_masked_skips_update
-    a = CA_DOUBLE([0, 0, 0])
+    a = CA_FLOAT64([0, 0, 0])
     a[1] = UNDEF
     a.scatter_add!(CA_SIZE([0, 1, 2]), 10.0)
     assert_equal(10.0, a[0])
@@ -78,7 +78,7 @@ class TestAtFamily < Test::Unit::TestCase
   end
 
   def test_scatter_add_addrs_masked_skips_pair
-    a = CA_DOUBLE([0, 0, 0])
+    a = CA_FLOAT64([0, 0, 0])
     addrs = CA_SIZE([0, 1, 2])
     addrs[1] = UNDEF
     a.scatter_add!(addrs, 10.0)
@@ -86,8 +86,8 @@ class TestAtFamily < Test::Unit::TestCase
   end
 
   def test_scatter_add_vals_masked_skips_pair
-    a = CA_DOUBLE([0, 0, 0])
-    vals = CA_DOUBLE([1, 2, 3])
+    a = CA_FLOAT64([0, 0, 0])
+    vals = CA_FLOAT64([1, 2, 3])
     vals[1] = UNDEF
     a.scatter_add!(CA_SIZE([0, 1, 2]), vals)
     assert_equal([1.0, 0.0, 3.0], a.to_a)
@@ -96,7 +96,7 @@ class TestAtFamily < Test::Unit::TestCase
   # ---- §3.9 (axis 9): bounds check raises IndexError ----
 
   def test_scatter_add_out_of_bounds_raises
-    a = CA_DOUBLE([0, 0, 0])
+    a = CA_FLOAT64([0, 0, 0])
     assert_raise(IndexError) {
       a.scatter_add!(CA_SIZE([0, 5]), 1.0)
     }
@@ -105,14 +105,14 @@ class TestAtFamily < Test::Unit::TestCase
   def test_scatter_add_negative_addr_normalizes_python_style
     # CArray convention (CA_CHECK_INDEX): negative addr normalizes from end.
     # -1 maps to elements-1, like ca[-1] / a.fetch_addr(-1).
-    a = CA_DOUBLE([0, 0, 0])
+    a = CA_FLOAT64([0, 0, 0])
     a.scatter_add!(CA_SIZE([-1, 0]), 1.0)
     assert_equal([1.0, 0.0, 1.0], a.to_a)
   end
 
   def test_scatter_add_truly_out_of_bounds_negative_raises
     # -5 for elements=3 normalizes to -2 → still out of range, raises.
-    a = CA_DOUBLE([0, 0, 0])
+    a = CA_FLOAT64([0, 0, 0])
     assert_raise(IndexError) {
       a.scatter_add!(CA_SIZE([-5, 0]), 1.0)
     }
@@ -122,16 +122,22 @@ class TestAtFamily < Test::Unit::TestCase
 
   def test_scatter_add_silent_truncate_float_to_int
     a = CA_INT32([0, 0, 0])
-    a.scatter_add!(CA_SIZE([0, 1, 2]), CA_DOUBLE([1.5, 2.7, 3.9]))
+    a.scatter_add!(CA_SIZE([0, 1, 2]), CA_FLOAT64([1.5, 2.7, 3.9]))
     assert_equal([1, 2, 3], a.to_a)
   end
 
-  # A scalar is converted as `self[i] = v` converts it: one that does not
-  # fit the type raises before any cell changes.
-  def test_scatter_add_int8_scalar_out_of_range_raises
+  # scatter_add! keeps its answer modulo 2 ** bits, as add! does, so an
+  # Integer the type can not hold is cut to it; scatter_max! picks by
+  # order and refuses it before any cell changes.
+  def test_scatter_add_int8_scalar_out_of_range_wraps
     a = CA_INT8([0, 0, 0])
-    assert_raise(RangeError) { a.scatter_add!(CA_SIZE([0]), 300) }
-    assert_equal([0, 0, 0], a.to_a)
+    a.scatter_add!(CA_SIZE([0]), 300)
+    assert_equal([44, 0, 0], a.to_a)
+    a.scatter_sub!(CA_SIZE([1, 1]), [300, 2**70 + 1])
+    assert_equal([44, -45, 0], a.to_a)
+    assert_raise(RangeError) { a.scatter_max!(CA_SIZE([0]), 300) }
+    assert_raise(RangeError) { a.scatter_replace!(CA_SIZE([0]), 300) }
+    assert_equal([44, -45, 0], a.to_a)
   end
 
   # ---- §2.1: empty addrs is a no-op ----
@@ -145,7 +151,7 @@ class TestAtFamily < Test::Unit::TestCase
   # ---- frozen self ----
 
   def test_scatter_add_frozen_raises
-    a = CA_DOUBLE([0, 0, 0]).freeze
+    a = CA_FLOAT64([0, 0, 0]).freeze
     assert_raise(FrozenError) {
       a.scatter_add!(CA_SIZE([0]), 1.0)
     }
@@ -170,9 +176,9 @@ class TestAtFamily < Test::Unit::TestCase
   # ---- length mismatch ----
 
   def test_scatter_add_length_mismatch_raises
-    a = CA_DOUBLE([0, 0, 0])
+    a = CA_FLOAT64([0, 0, 0])
     assert_raise(ArgumentError) {
-      a.scatter_add!(CA_SIZE([0, 1, 2]), CA_DOUBLE([1, 2]))
+      a.scatter_add!(CA_SIZE([0, 1, 2]), CA_FLOAT64([1, 2]))
     }
   end
 
@@ -223,8 +229,8 @@ class TestAtFamily < Test::Unit::TestCase
   end
 
   def test_scatter_sub_duplicates_unbuffered
-    a = CA_DOUBLE([100, 100, 100])
-    a.scatter_sub!(CA_SIZE([1, 1, 1]), CA_DOUBLE([10, 20, 30]))
+    a = CA_FLOAT64([100, 100, 100])
+    a.scatter_sub!(CA_SIZE([1, 1, 1]), CA_FLOAT64([10, 20, 30]))
     assert_equal([100.0, 40.0, 100.0], a.to_a)
   end
 
@@ -235,7 +241,7 @@ class TestAtFamily < Test::Unit::TestCase
   end
 
   def test_scatter_sub_mask_pair_skip
-    a = CA_DOUBLE([10, 10, 10])
+    a = CA_FLOAT64([10, 10, 10])
     a[1] = UNDEF
     a.scatter_sub!(CA_SIZE([0, 1, 2]), 3.0)
     assert_equal(7.0, a[0])
@@ -262,15 +268,15 @@ class TestAtFamily < Test::Unit::TestCase
 
   def test_scatter_min_nan_in_vals_treated_as_missing
     # fmin policy: NaN at vals side is treated as missing → keep self.
-    a = CA_DOUBLE([5.0, 5.0])
-    a.scatter_min!(CA_SIZE([0, 1]), CA_DOUBLE([Float::NAN, 3.0]))
+    a = CA_FLOAT64([5.0, 5.0])
+    a.scatter_min!(CA_SIZE([0, 1]), CA_FLOAT64([Float::NAN, 3.0]))
     assert_equal([5.0, 3.0], a.to_a)
   end
 
   def test_scatter_min_nan_in_self_treated_as_missing
     # fmin policy: NaN at self side is treated as missing → take vals.
-    a = CA_DOUBLE([Float::NAN, 5.0])
-    a.scatter_min!(CA_SIZE([0, 1]), CA_DOUBLE([3.0, Float::NAN]))
+    a = CA_FLOAT64([Float::NAN, 5.0])
+    a.scatter_min!(CA_SIZE([0, 1]), CA_FLOAT64([3.0, Float::NAN]))
     assert_equal([3.0, 5.0], a.to_a)
   end
 
@@ -299,8 +305,8 @@ class TestAtFamily < Test::Unit::TestCase
   end
 
   def test_scatter_max_nan_in_vals_treated_as_missing
-    a = CA_DOUBLE([5.0, 5.0])
-    a.scatter_max!(CA_SIZE([0, 1]), CA_DOUBLE([Float::NAN, 7.0]))
+    a = CA_FLOAT64([5.0, 5.0])
+    a.scatter_max!(CA_SIZE([0, 1]), CA_FLOAT64([Float::NAN, 7.0]))
     assert_equal([5.0, 7.0], a.to_a)
   end
 
@@ -312,8 +318,8 @@ class TestAtFamily < Test::Unit::TestCase
   end
 
   def test_scatter_max_mask_pair_skip
-    a = CA_DOUBLE([5, 5, 5])
-    vals = CA_DOUBLE([10, 20, 30])
+    a = CA_FLOAT64([5, 5, 5])
+    vals = CA_FLOAT64([10, 20, 30])
     vals[1] = UNDEF
     a.scatter_max!(CA_SIZE([0, 1, 2]), vals)
     assert_equal([10.0, 5.0, 30.0], a.to_a)
@@ -372,8 +378,8 @@ class TestAtFamily < Test::Unit::TestCase
 
   def test_scatter_mul_duplicates_accumulate_multiplicatively
     # Bayesian likelihood pattern: 1 * 2 * 3 * 4 = 24 at position 1
-    a = CA_DOUBLE([1, 1, 1])
-    a.scatter_mul!(CA_SIZE([1, 1, 1]), CA_DOUBLE([2, 3, 4]))
+    a = CA_FLOAT64([1, 1, 1])
+    a.scatter_mul!(CA_SIZE([1, 1, 1]), CA_FLOAT64([2, 3, 4]))
     assert_equal([1.0, 24.0, 1.0], a.to_a)
   end
 
@@ -386,7 +392,7 @@ class TestAtFamily < Test::Unit::TestCase
   def test_scatter_mul_nan_propagates_unlike_min_max
     # scatter_mul! uses standard C arithmetic (NOT fmin-style missing rule).
     # scatter_min!/scatter_max! treat NaN as missing; scatter_mul! lets NaN propagate.
-    a = CA_DOUBLE([2.0, 2.0])
+    a = CA_FLOAT64([2.0, 2.0])
     a.scatter_mul!(CA_SIZE([0]), Float::NAN)
     assert(a[0].nan?)
     assert_equal(2.0, a[1])
@@ -400,8 +406,8 @@ class TestAtFamily < Test::Unit::TestCase
   end
 
   def test_scatter_mul_mask_pair_skip
-    a = CA_DOUBLE([2, 2, 2])
-    vals = CA_DOUBLE([10, 20, 30])
+    a = CA_FLOAT64([2, 2, 2])
+    vals = CA_FLOAT64([10, 20, 30])
     vals[1] = UNDEF
     a.scatter_mul!(CA_SIZE([0, 1, 2]), vals)
     assert_equal([20.0, 2.0, 60.0], a.to_a)
@@ -415,7 +421,7 @@ class TestAtFamily < Test::Unit::TestCase
   end
 
   def test_scatter_mul_empty_addrs_noop
-    a = CA_DOUBLE([5, 5, 5])
+    a = CA_FLOAT64([5, 5, 5])
     a.scatter_mul!(CA_SIZE([]), 99.0)
     assert_equal([5.0, 5.0, 5.0], a.to_a)
   end
@@ -429,7 +435,7 @@ class TestAtFamily < Test::Unit::TestCase
 
   def test_scatter_mul_silent_truncate_float_to_int
     a = CA_INT32([10, 10, 10])
-    a.scatter_mul!(CA_SIZE([0, 1, 2]), CA_DOUBLE([1.7, 2.3, 3.9]))
+    a.scatter_mul!(CA_SIZE([0, 1, 2]), CA_FLOAT64([1.7, 2.3, 3.9]))
     # vals cast to int32: 1, 2, 3
     assert_equal([10, 20, 30], a.to_a)
   end

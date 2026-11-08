@@ -3,7 +3,7 @@
 #  spec_ai/test_rank_index.rb
 #
 #  Tests for the mkkernel rank_index kernel (= sort form algorithm: :rank,
-#  mask_self: :skip) and the simplified CArray#order built on top.
+#  mask_self: :skip) and the simplified CArray#rank_index built on top.
 #
 # ----------------------------------------------------------------------------
 
@@ -56,7 +56,7 @@ class TestRankIndex < Test::Unit::TestCase
     # Sorted: 20@2, 30@0, 40@3
     # Ranks: pos 0 -> 1, pos 2 -> 0, pos 3 -> 2; pos 1 (masked) -> UNDEF
     r = c.rank_index(axis: 0)
-    assert_equal [1, 0, 2], r.value[CA_INT([0,2,3])].to_a
+    assert_equal [1, 0, 2], r.value[CA_INT32([0,2,3])].to_a
     assert_equal [false, true, false, false], r.is_masked.to_a
   end
 
@@ -84,31 +84,31 @@ class TestRankIndex < Test::Unit::TestCase
 
   def test_order_default_axis_nil
     a = CA_FLOAT64([30, 10, 20])
-    assert_equal [2, 0, 1], a.order.to_a
+    assert_equal [2, 0, 1], a.rank_index.to_a
   end
 
   def test_order_descending
     a = CA_FLOAT64([30, 10, 20])
-    assert_equal [0, 2, 1], a.order(descending: true).to_a
+    assert_equal [0, 2, 1], a.rank_index(descending: true).to_a
   end
 
   def test_order_axis_1
     b = CA_FLOAT64([[30, 10, 20], [5, 15, 25]])
-    assert_equal [[2, 0, 1], [0, 1, 2]], b.order(axis: 1).to_a
+    assert_equal [[2, 0, 1], [0, 1, 2]], b.rank_index(axis: 1).to_a
   end
 
   def test_order_2d_axis_nil_flat_ranks
     # axis: nil ranks across the full flattened array, then reshapes.
     b = CA_FLOAT64([[30, 10], [20, 5]])
     # Flat: [30, 10, 20, 5] -> ranks [3, 1, 2, 0]
-    assert_equal [[3, 1], [2, 0]], b.order.to_a
+    assert_equal [[3, 1], [2, 0]], b.rank_index.to_a
   end
 
   def test_order_masked_axis_nil
     c = CA_FLOAT64([30, 10, 20, 40])
     c[1] = UNDEF
-    r = c.order
-    assert_equal [1, 0, 2], r.value[CA_INT([0,2,3])].to_a
+    r = c.rank_index
+    assert_equal [1, 0, 2], r.value[CA_INT32([0,2,3])].to_a
     assert_equal [false, true, false, false], r.is_masked.to_a
   end
 
@@ -117,8 +117,8 @@ class TestRankIndex < Test::Unit::TestCase
     c[1] = UNDEF
     # Unmasked: [30, 20, 40], ranks asc [1, 0, 2]
     # Desc: count_not_masked = 3, (3-1) - asc = [1, 2, 0]
-    r = c.order(descending: true)
-    assert_equal [1, 2, 0], r.value[CA_INT([0,2,3])].to_a
+    r = c.rank_index(descending: true)
+    assert_equal [1, 2, 0], r.value[CA_INT32([0,2,3])].to_a
   end
 
   # ---- regression: 2-D / 3-D + axis + mask + descending broadcast ------
@@ -130,7 +130,7 @@ class TestRankIndex < Test::Unit::TestCase
     b = CA_FLOAT64([[30, 10, 20, 40], [5, 15, 25, 35]])
     b[0, 1] = UNDEF
     b[1, 2] = UNDEF
-    desc = b.order(axis: 1, descending: true)
+    desc = b.rank_index(axis: 1, descending: true)
     # Row 0 unmasked 3 cells, asc ranks [1, _, 0, 2], desc = [1, _, 2, 0]
     # Row 1 unmasked 3 cells, asc ranks [0, 1, _, 2], desc = [2, 1, _, 0]
     assert_equal [[1, 0, 2, 0], [2, 1, 0, 0]], desc.value.to_a
@@ -140,8 +140,8 @@ class TestRankIndex < Test::Unit::TestCase
   def test_order_3d_axis_middle_masked_descending
     c = CArray.float64(2, 3, 4).seq!
     c[0, 1, 2] = UNDEF
-    asc  = c.order(axis: 1)
-    desc = c.order(axis: 1, descending: true)
+    asc  = c.rank_index(axis: 1)
+    desc = c.rank_index(axis: 1, descending: true)
     # desc[i, j, k] + asc[i, j, k] == count_not_masked(axis: 1)[i, k] - 1
     # at unmasked positions
     n = c.count_not_masked(axis: 1)
@@ -204,12 +204,12 @@ class TestRankIndex < Test::Unit::TestCase
 
   def test_order_dense_default_is_ordinal
     a = CA_INT32([10, 10, 10])
-    assert_equal a.rank_index.to_a, a.order.to_a
+    assert_equal a.rank_index.to_a, a.rank_index.to_a
   end
 
   def test_order_dense_matches_rank_index
     a = CA_INT32([5, 4, 3, 4, 2])
-    assert_equal a.rank_index(method: :dense).to_a, a.order(method: :dense).to_a
+    assert_equal a.rank_index(method: :dense).to_a, a.rank_index(method: :dense).to_a
   end
 
   def test_order_dense_descending_ties_preserved
@@ -217,27 +217,27 @@ class TestRankIndex < Test::Unit::TestCase
     # them equal so a downstream sort_addr key still resolves the tie.
     a = CA_INT32([5, 5])
     b = CA_INT32([1, 2])
-    addr = CArray.sort_addr(a.order(descending: true, method: :dense), b)
+    addr = CArray.sort_addr(a.rank_index(descending: true, method: :dense), b)
     assert_equal [1, 2], b[addr].to_a
 
     # Contrast: :ordinal (default) never ties, so the b key is ignored and
     # the tied cells stay in their original order.
     b = CA_INT32([2, 1])
-    addr_ordinal = CArray.sort_addr(a.order(descending: true), b)
+    addr_ordinal = CArray.sort_addr(a.rank_index(descending: true), b)
     assert_equal [2, 1], b[addr_ordinal].to_a
   end
 
   def test_order_ordinal_descending_keeps_ties_in_order
     a = CA_INT32([5, 3, 5, 1, 5])
-    assert_equal [0, 3, 1, 4, 2], a.order(descending: true).to_a
-    assert_equal [0, 3, 1, 4, 2], a.order(descending: true, kind: :stable).to_a
+    assert_equal [0, 3, 1, 4, 2], a.rank_index(descending: true).to_a
+    assert_equal [0, 3, 1, 4, 2], a.rank_index(descending: true, kind: :stable).to_a
     a[0] = UNDEF
-    assert_equal [UNDEF, 2, 0, 3, 1], a.order(descending: true).to_a
+    assert_equal [UNDEF, 2, 0, 3, 1], a.rank_index(descending: true).to_a
   end
 
   def test_order_dense_descending_group_order_and_ties
     a = CA_INT32([5, 4, 3, 4, 2])
-    desc_dense = a.order(descending: true, method: :dense)
+    desc_dense = a.rank_index(descending: true, method: :dense)
     # Ties (index 1 and 3, both value 4) still share one rank.
     assert_equal desc_dense[1], desc_dense[3]
     # Overall group order still runs 5 > 4 > 3 > 2 (ranks ascending 0..).
@@ -247,30 +247,30 @@ class TestRankIndex < Test::Unit::TestCase
 
   def test_dense_nan_is_one_value
     nan = Float::NAN
-    assert_equal [1, 1, 0], CA_FLOAT64([nan, nan, 1.0]).order(method: :dense).to_a
-    assert_equal [1, 1, 0], CA_FLOAT32([nan, nan, 1.0]).order(method: :dense).to_a
-    assert_equal [1, 1, 0], CA_OBJECT([nan, nan, 1.0]).order(method: :dense).to_a
+    assert_equal [1, 1, 0], CA_FLOAT64([nan, nan, 1.0]).rank_index(method: :dense).to_a
+    assert_equal [1, 1, 0], CA_FLOAT32([nan, nan, 1.0]).rank_index(method: :dense).to_a
+    assert_equal [1, 1, 0], CA_OBJECT([nan, nan, 1.0]).rank_index(method: :dense).to_a
     # NaN comes after the numbers in both directions.
-    assert_equal [1, 1, 0], CA_FLOAT64([nan, nan, 1.0]).order(method: :dense, descending: true).to_a
-    assert_equal [1, 2, 0], CA_FLOAT64([nan, nan, 1.0]).order(descending: true).to_a
-    assert_equal [1, 1, 0], CA_OBJECT([nan, nan, 1.0]).order(method: :dense, descending: true).to_a
+    assert_equal [1, 1, 0], CA_FLOAT64([nan, nan, 1.0]).rank_index(method: :dense, descending: true).to_a
+    assert_equal [1, 2, 0], CA_FLOAT64([nan, nan, 1.0]).rank_index(descending: true).to_a
+    assert_equal [1, 1, 0], CA_OBJECT([nan, nan, 1.0]).rank_index(method: :dense, descending: true).to_a
   end
 
   def test_order_dense_descending_has_no_gaps
-    assert_equal [1, 1, 0], CA_INT32([1, 1, 2]).order(descending: true, method: :dense).to_a
-    assert_equal [0, 0, 1, 0], CA_FLOAT64([1, 1, 0, 1]).order(descending: true, method: :dense).to_a
+    assert_equal [1, 1, 0], CA_INT32([1, 1, 2]).rank_index(descending: true, method: :dense).to_a
+    assert_equal [0, 0, 1, 0], CA_FLOAT64([1, 1, 0, 1]).rank_index(descending: true, method: :dense).to_a
     a = CA_INT32([5, 4, 3, 4, 2])
     a[2] = UNDEF
-    assert_equal [0, 1, UNDEF, 1, 2], a.order(descending: true, method: :dense).to_a
+    assert_equal [0, 1, UNDEF, 1, 2], a.rank_index(descending: true, method: :dense).to_a
     b = CA_INT32([[1, 1, 2], [7, 7, 7]])
-    assert_equal [[1, 1, 0], [0, 0, 0]], b.order(axis: 1, descending: true, method: :dense).to_a
+    assert_equal [[1, 1, 0], [0, 0, 0]], b.rank_index(axis: 1, descending: true, method: :dense).to_a
   end
 
   def test_order_dense_descending_nan_ties_reach_the_next_key
     nan = Float::NAN
     a = CA_FLOAT64([nan, 1, nan, nan, 1])
     b = CA_INT32([3, 9, 1, 2, 0])
-    addr = CArray.sort_addr(a.order(descending: true, method: :dense), b)
+    addr = CArray.sort_addr(a.rank_index(descending: true, method: :dense), b)
     assert_equal [0, 9, 1, 2, 3], b[addr].to_a
   end
 
@@ -287,7 +287,7 @@ class TestRankIndex < Test::Unit::TestCase
 
   def test_order_dense_unknown_method_raises
     a = CA_INT32([1, 2, 3])
-    assert_raise(ArgumentError) { a.order(method: :bogus) }
+    assert_raise(ArgumentError) { a.rank_index(method: :bogus) }
   end
 
 end

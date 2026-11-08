@@ -14,7 +14,7 @@ class TestIteratorSourceAddr < Test::Unit::TestCase
   # ---- CABlockIterator ------------------------------------------------------
 
   def test_block_min_max_addr_roundtrip
-    src = CA_DOUBLE([[5, 2, 8], [9, 3, 7], [4, 6, 1]])   # 3x3, ragged under 2x2
+    src = CA_FLOAT64([[5, 2, 8], [9, 3, 7], [4, 6, 1]])   # 3x3, ragged under 2x2
     bi  = src.blocks(2, 2)
     sf  = src.reshape(src.elements)
     assert_equal [2, 2], bi.min_addr.shape
@@ -23,7 +23,7 @@ class TestIteratorSourceAddr < Test::Unit::TestCase
   end
 
   def test_block_addr_masked_tile
-    src = CA_DOUBLE([[5, 2, 8], [9, 3, 7], [4, 6, 1]])
+    src = CA_FLOAT64([[5, 2, 8], [9, 3, 7], [4, 6, 1]])
     src[2, 2] = UNDEF                                    # the 1x1 corner tile is all-masked
     bi = src.blocks(2, 2)
     assert_equal true, bi.min_addr.is_masked[1, 1]         # empty tile -> masked address
@@ -31,7 +31,7 @@ class TestIteratorSourceAddr < Test::Unit::TestCase
   end
 
   def test_block_sort_addr_source_shaped
-    src = CA_DOUBLE([[5, 2, 8], [9, 3, 7], [4, 6, 1]])
+    src = CA_FLOAT64([[5, 2, 8], [9, 3, 7], [4, 6, 1]])
     bi  = src.blocks(2, 2)
     sa  = bi.sort_addr
     assert_equal src.shape, sa.shape                    # source-shaped
@@ -67,7 +67,7 @@ class TestIteratorSourceAddr < Test::Unit::TestCase
   # ---- CAWindowIterator -----------------------------------------------------
 
   def test_window_min_max_addr_nearest
-    a = CA_DOUBLE([5, 2, 8, 1, 9])
+    a = CA_FLOAT64([5, 2, 8, 1, 9])
     w = a.windows(-1..1, bounds: :nearest)
     af = a.reshape(5)
     assert_equal a.shape, w.min_addr.shape
@@ -76,18 +76,18 @@ class TestIteratorSourceAddr < Test::Unit::TestCase
   end
 
   def test_window_min_addr_truncate_and_2d
-    a = CA_DOUBLE([5, 2, 8, 1, 9])
+    a = CA_FLOAT64([5, 2, 8, 1, 9])
     wt = a.windows(-1..1, bounds: :truncate)            # valid mode, shrunk output
     assert_equal [3], wt.min_addr.shape
     assert_equal wt.min.to_a, a.reshape(5)[wt.min_addr.reshape(3)].to_a
-    a2 = CA_DOUBLE([[5, 2, 8], [1, 9, 3]])
+    a2 = CA_FLOAT64([[5, 2, 8], [1, 9, 3]])
     w2 = a2.windows(-1..1, -1..1, bounds: :nearest)
     assert_equal a2.shape, w2.min_addr.shape
     assert_equal w2.min.reshape(6).to_a, a2.reshape(6)[w2.min_addr.reshape(6)].to_a
   end
 
   def test_window_constant_margin_winner_is_masked
-    a = CA_DOUBLE([5, 2, 8, 1, 9])
+    a = CA_FLOAT64([5, 2, 8, 1, 9])
     # a very small constant margin becomes the window minimum at the edges, and a
     # padded margin cell has no source address -> that result is masked.
     w = a.windows(-1..1, bounds: :constant, fill_value: -100.0)

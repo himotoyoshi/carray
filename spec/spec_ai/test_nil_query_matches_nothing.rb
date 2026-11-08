@@ -9,7 +9,7 @@ class TestNilQueryMatchesNothing < Test::Unit::TestCase
     "int32"    => proc { CA_INT32([1, 2]) },
     "uint8"    => proc { CA_UINT8([1, 2]) },
     "float32"  => proc { CA_FLOAT32([1.0, 2.0]) },
-    "float64"  => proc { CA_DOUBLE([1.0, 2.0]) },
+    "float64"  => proc { CA_FLOAT64([1.0, 2.0]) },
     "boolean"  => proc { CA_BOOLEAN([true, false]) },
     "fixlen"   => proc { CArray.fixlen_string(%w[ab cd], bytes: 2) },
     "string"   => proc { CArray.string(%w[a b]) },
@@ -58,7 +58,7 @@ class TestNilQueryMatchesNothing < Test::Unit::TestCase
   end
 
   def test_a_masked_cell_stays_masked
-    a = CA_DOUBLE([1.0, 2.0, 3.0])
+    a = CA_FLOAT64([1.0, 2.0, 3.0])
     a[1] = UNDEF
     assert_equal [false, UNDEF, false], a.eq(nil).to_a
     assert_equal [true, UNDEF, true], a.ne(nil).to_a
@@ -67,7 +67,7 @@ class TestNilQueryMatchesNothing < Test::Unit::TestCase
 
   def test_nil_among_other_values_of_a_set
     assert_equal [true, false], CA_INT32([1, 2]).is_in([1, nil]).to_a
-    assert_equal [true, false], CA_DOUBLE([1.0, 2.0]).is_in([1.0, nil]).to_a
+    assert_equal [true, false], CA_FLOAT64([1.0, 2.0]).is_in([1.0, nil]).to_a
     assert_equal [true, false],
                  CArray.fixlen_string(%w[ab cd], bytes: 2).is_in(["ab", nil]).to_a
     t = CArray.time(%w[2024-01-01 2024-01-02], unit: :D)
@@ -94,7 +94,7 @@ class TestNilQueryMatchesNothing < Test::Unit::TestCase
   end
 
   def test_lazy_answers_the_same
-    a = CA_DOUBLE([1.0, 2.0])
+    a = CA_FLOAT64([1.0, 2.0])
     assert_equal [false, false], a.lazy.eq(nil).to_a
     assert_equal [true, true], (a.lazy + 1).ne(nil).to_a
     o = CA_OBJECT([1, nil])
@@ -103,7 +103,7 @@ class TestNilQueryMatchesNothing < Test::Unit::TestCase
 
   def test_an_order_comparison_is_still_an_error
     assert_raise(ArgumentError) { CA_INT32([1]) < nil }
-    assert_raise(ArgumentError) { CA_DOUBLE([1.0]) < nil }
+    assert_raise(ArgumentError) { CA_FLOAT64([1.0]) < nil }
     assert_raise(TypeError)     { CA_INT32([1]).bsearch(nil) }
   end
 

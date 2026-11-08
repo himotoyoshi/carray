@@ -70,7 +70,7 @@ d                               #  => [ 0, 1, 2, _, _ ]
 The same idea works for IEEE-special values on a float array, using the `:is_invalid` key (NaN or any infinity):
 
 ```ruby
-e = CA_DOUBLE([1.0, Float::NAN, 3.0, Float::INFINITY, 5.0])
+e = CA_FLOAT64([1.0, Float::NAN, 3.0, Float::INFINITY, 5.0])
 e[:is_invalid] = UNDEF
 e                               #  => [ 1.0, _, 3.0, _, 5.0 ]
 ```
@@ -89,7 +89,7 @@ x                               #  => [ 0, 1, 2, 3, 4 ]   unchanged
 `mask_invalid` is the dedicated form for masking NaN / Inf in a float array. It is how IEEE-special cells stop poisoning a calculation and start being left out of it:
 
 ```ruby
-y = CA_DOUBLE([1.0, Float::NAN, 3.0, Float::INFINITY, 5.0])
+y = CA_FLOAT64([1.0, Float::NAN, 3.0, Float::INFINITY, 5.0])
 y.mask_invalid                  #  => [ 1.0, _, 3.0, _, 5.0 ]
 
 y.sum                           #  => NaN    IEEE rules poison the sum
@@ -117,9 +117,9 @@ a + 10
 The same holds for any binary operation with another array — only positions present in *both* operands stay present:
 
 ```ruby
-p = CA_DOUBLE([1.0, 2.0, 3.0])
+p = CA_FLOAT64([1.0, 2.0, 3.0])
 p[1] = UNDEF
-q = CA_DOUBLE([10.0, 20.0, 30.0])
+q = CA_FLOAT64([10.0, 20.0, 30.0])
 
 p + q       #  => [ 11.0,  _, 33.0 ]
 p * q       #  => [ 10.0,  _, 90.0 ]
@@ -155,7 +155,7 @@ t.count_masked         #  => 0
 A query can be handed `UNDEF` or `nil` as its value. `eq`, `ne` and `count` read `UNDEF` as a question about the mask. The search and set methods read it as a value that is not there, and find nothing:
 
 ```ruby
-m = CA_DOUBLE([1.0, 2.0, 3.0])
+m = CA_FLOAT64([1.0, 2.0, 3.0])
 m[1] = UNDEF
 
 m.eq(UNDEF).to_a        #  => [false, true, false]    the same as is_masked
@@ -195,7 +195,7 @@ s                                #  => [ _, _, 2.0, 3.0 ]      cond's masked cel
 `is_invalid` is the matching probe for IEEE-special values. It returns a boolean without mutating the input:
 
 ```ruby
-v = CA_DOUBLE([1.0, Float::NAN, Float::INFINITY, 4.0])
+v = CA_FLOAT64([1.0, Float::NAN, Float::INFINITY, 4.0])
 v.is_invalid                    #  => [ 0, 1, 1, 0 ]
 v.is_invalid.count(true)        #  => 2
 ```
@@ -241,7 +241,7 @@ c
 Instead of one value everywhere, `method:` derives each gap from the cells around it. `:forward` carries the last present value forward, `:backward` carries the next one back, and `:linear` interpolates between the two.
 
 ```ruby
-g = CA_DOUBLE([1.0, 2.0, 3.0, 4.0, 5.0])
+g = CA_FLOAT64([1.0, 2.0, 3.0, 4.0, 5.0])
 g[1] = UNDEF
 g[2] = UNDEF
 
@@ -253,7 +253,7 @@ g.strip_mask(method: :linear)     #  => [ 1.0, 2.0, 3.0, 4.0, 5.0 ]
 A gap with no neighbour to draw from stays masked — a leading run has nothing before it to carry forward:
 
 ```ruby
-h = CA_DOUBLE([1.0, 2.0, 3.0, 4.0])
+h = CA_FLOAT64([1.0, 2.0, 3.0, 4.0])
 h[0] = UNDEF
 h.strip_mask(method: :forward)    #  => [ _, 2.0, 3.0, 4.0 ]
 ```

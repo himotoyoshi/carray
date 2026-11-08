@@ -62,6 +62,13 @@ class TestReshapeNilBackwardMirror < Test::Unit::TestCase
     assert_raise(ArgumentError) { b.reshape(nil, nil, nil) }
   end
 
+def test_mismatch_names_the_shape_with_nil_resolved
+  # The message shows each nil as the axis it copied, so the count
+  # of 27 is traceable to [9, 3].
+  e = assert_raise(ArgumentError) { CArray.int32(9).reshape(nil, 3) }
+  assert_match(/into the shape \[9, 3\] of 27 elements/, e.message)
+end
+
   def test_view_shares_data
     b = CArray.int32(3).seq(2, 2)
     v = b.reshape(1, nil)

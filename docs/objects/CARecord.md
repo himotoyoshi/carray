@@ -143,7 +143,7 @@ a = CARecord.new(GeoCoord, 5)
 a.mask = 0
 a[2] = UNDEF
 a.count_masked              # => 1
-a.mask.to_a                 # => [0, 0, 1, 0, 0]
+a.mask.to_a                 # => [false, false, true, false, false]
 ```
 
 ## Ordering — by the members the struct declares
@@ -163,7 +163,7 @@ a < a[0]                    # boolean, compared by the same order
 a[1] < a[0]                 # => true   (the records compare too)
 ```
 
-`sort`, `sort_copy`, `sort_addr`, `sort_index`, `rank_index`, `order`, `min`,
+`sort`, `sort_copy`, `sort_addr`, `sort_index`, `rank_index`, `min`,
 `max`, `minmax`, `min_index`, `max_index`, `partition_copy`, `partition_index`
 and the comparison operators follow it.  NaN sorts after every number, and a
 masked record stays masked.  `order_by:` names members that hold one ordered

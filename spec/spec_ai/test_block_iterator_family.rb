@@ -55,8 +55,8 @@ class TestCABlockIteratorFamily < Test::Unit::TestCase
     assert_equal [3], CArray.float64(7).seq.blocks(3).mean.shape       # ceil(7/3)
     assert_equal [1], CArray.float64(2).seq.blocks(5).mean.shape       # b > N
     assert_equal [3, 3], CArray.float64(7, 5).seq.blocks(3, 2).mean.shape
-    # range form: offset absorbed by pre-slice, remainder covered
-    assert_equal [9, 18, 17], CArray.int32(10).seq.blocks(2..4).sum.to_a
+    # a slice starts the tiles elsewhere; the remainder is covered
+    assert_equal [9, 18, 17], CArray.int32(10).seq[2..-1].blocks(3).sum.to_a
   end
 
   def test_min_count_marks_partial_tile_undef
@@ -87,7 +87,8 @@ class TestCABlockIteratorFamily < Test::Unit::TestCase
     bi = CArray.float64(7).seq.blocks(3)
     assert_equal [1.0, 4.0, 6.0], bi.median.to_a
     assert_equal [1.0, 4.0, 6.0], bi.percentile(50).to_a
-    p25, p75 = bi.percentile(25, 75)
+    p25, p75 = bi.percentile([25, 75])
+    assert_equal [[0.5, 3.5, 6.0], [1.5, 4.5, 6.0]], bi.percentile(25, 75).to_a
     assert_equal [0.5, 3.5, 6.0], p25.to_a
     q = bi.quantile
     assert_equal 5, q.size

@@ -136,7 +136,7 @@ rearranged.
 
 The String Faces mix in a common operation surface (numeric arrays have none of
 these — that is the point of the Faces).  Output follows the return category:
-a String result is a **`CAString`**, an Integer result an `:int` CArray, a
+a String result is a **`CAString`**, an Integer result an `:int32` CArray, a
 Boolean result a `:boolean` CArray.  Mask and shape are carried.
 
 ```ruby
@@ -157,7 +157,7 @@ s.end_with?("Z")     # also: include?(sub), match?(regexp)
 # set membership -> :boolean  (marks EVERY matching cell)
 s.in?("bar", "BAZ")  # => [false, true, true]
 
-# lengths / positions -> :int      (str_ prefix where a bare name is an array op)
+# lengths / positions -> :int32      (str_ prefix where a bare name is an array op)
 s.str_len            # per-cell character length   (#length/#size = element count)
 s.bytesize
 s.str_index("a")     # per-cell substring position (#index is an array method)
@@ -219,7 +219,7 @@ a.bsearch("foo")  # same, on a sorted column, in log time (CAString / CAFixlenSt
 ```
 
 The whole ordering family — `sort` / `sort_copy` / `sort_addr` / `sort_index` /
-`rank_index` / `order` / `min` / `max` / `minmax` / `min_index` / `max_index` /
+`rank_index` / `min` / `max` / `minmax` / `min_index` / `max_index` /
 `partition_copy` / `partition_index` — works on all three Faces and takes
 `axis:` (`CAConstString` and raw fixlen order by `memcmp`, `CAString` by
 `String#<=>`; within one encoding the two agree). `sort` on `CAConstString` is

@@ -59,13 +59,12 @@ class CABlockIterator < CAIterator
 
   # @overload initialize(source, *blocks)
   #   Builds a block iterator tiling `source` with a per-axis tile size.  Each
-  #   `blocks[i]` is either an Integer tile size (offset 0) or a `lo..hi` range
-  #   whose length is the tile size and whose start is a leading offset
-  #   (backward compatible with the 2.0 `a.blocks(2..4)` form).  A single Array
-  #   argument is taken as the per-axis size list.
+  #   `blocks[i]` is an Integer tile size; the tiles start at index 0.  A
+  #   single Array argument is taken as the per-axis size list.  To start the
+  #   tiles elsewhere, slice first: `a[2..-1].blocks(3)`.
   #
   #   @param source [CArray] the array to tile.
-  #   @param blocks [Array<Integer, Range>] per-axis tile sizes (or ranges).
+  #   @param blocks [Array<Integer>] per-axis tile sizes.
   def initialize (source, *blocks)
     blocks = blocks[0] if blocks.size == 1 && blocks[0].is_a?(Array)
 
@@ -84,15 +83,12 @@ class CABlockIterator < CAIterator
     end
 
     @sndim   = source.ndim
-    offsets  = Array.new(@sndim, 0)
     @sizes   = Array.new(@sndim)
     blocks.each_with_index do |b, i|
       if b.is_a?(Range)
-        unless b.begin.is_a?(Integer) && b.end.is_a?(Integer)
-          raise TypeError, "blocks: axis #{i} takes a Range of Integer positions, got #{b.inspect}"
-        end
-        offsets[i] = b.begin
-        @sizes[i]  = b.end - b.begin + (b.exclude_end? ? 0 : 1)
+        raise TypeError,
+              "blocks: a tile size must be an Integer (got #{b.inspect}); " \
+              "to start the tiles elsewhere, slice first: a[2..-1].blocks(3)"
       elsif b.is_a?(Integer)
         @sizes[i]  = b
       else
@@ -103,16 +99,8 @@ class CABlockIterator < CAIterator
       end
     end
 
-    # Absorb a leading offset with a zero-copy pre-slice, so the tile geometry
-    # below always starts at index 0.
-    @source =
-      if source.scalar?
-        source.flatten        # a CScalar takes no index; its one-cell view does
-      elsif offsets.all?(&:zero?)
-        source
-      else
-        source[*offsets.map { |o| o..-1 }]
-      end
+    # A CScalar takes no index; its one-cell view does.
+    @source = source.scalar? ? source.flatten : source
 
     n     = @source.shape
     @q    = @sndim.times.map { |i| n[i] / @sizes[i] }   # full tiles per axis
@@ -126,11 +114,6 @@ class CABlockIterator < CAIterator
     @tile_axes = (@sndim...(2 * @sndim)).to_a
     self
   end
-
-  # @overload source
-  #   Returns the array being tiled (with any leading offset already applied).
-  #   @return [CArray]
-  attr_reader :source
 
   # ---- region decomposition ---------------------------------------------
   #
@@ -560,6 +543,7 @@ class CABlockIterator < CAIterator
   # Broadcast a full-tile weight kernel over each region (sliced to the region's
   # possibly-ragged tile) and yield (view, broadcast weights) for the reduction.
   def weighted (weights)
+    CArray.send(:refuse_ruby_array, "wsum/wmean", "a weight array") if weights.is_a?(Array)
     unless weights.shape == @sizes
       raise ArgumentError,
             "wsum/wmean: weights shape #{weights.shape.inspect} != " \
@@ -591,19 +575,23 @@ class CABlockIterator < CAIterator
     order_stat { |v, axis| v.median(axis: axis, **kw) }
   end
 
-  # @overload percentile(*pers)
-  #   Per-tile percentile(s).  One argument returns one CArray, several an array
-  #   of CArrays (as `CArray#percentile`).
+  # @overload percentile(p)
+  #   Per-tile percentile(s), in the form `CArray#percentile` returns: one p
+  #   gives one CArray, an Array of p an Array of CArrays, and several p
+  #   (or a CArray of p) one CArray with the p axes in front.
   #   @return [CArray, Array<CArray>]
   def percentile (*pers, **kw)
     kw = CAIterator.reduce_keywords(:percentile, kw)
-    order_stat { |v, axis| v.percentile(*pers, axis: axis, **kw) }
+    list, form = CArray.send(:percentile_arguments, pers)
+    answers = order_stat { |v, axis| v.percentile(list, axis: axis, **kw) }
+    CArray.send(:percentile_answer, answers, form)
   end
 
   # @overload quantile
   #   Per-tile five-number summary `[min, Q1, median, Q3, max]` (five CArrays).
   #   @return [Array<CArray>]
-  def quantile
+  def quantile (*args)
+    CAIterator.refuse_quantile_arguments(args)
     order_stat { |v, axis| v.quantile(axis: axis) }
   end
 
@@ -768,13 +756,13 @@ class CABlockIterator < CAIterator
     tile_wise { |rows, axis| rows.strip_mask(method: method, axis: axis) }
   end
 
-  # @overload order(descending: false, method: :ordinal, kind: :quick)
+  # @overload rank_index(descending: false, method: :ordinal, kind: :quick)
   #   Per-tile rank of each cell among the tile's cells (int64, `0` the
-  #   smallest), as `CArray#order` ranks them; a partial edge tile ranks only
-  #   the cells it has. The keywords are those of `CArray#order`.
+  #   smallest), as `CArray#rank_index` ranks them; a partial edge tile ranks only
+  #   the cells it has. The keywords are those of `CArray#rank_index`.
   #   @return [CArray] source-shaped
-  def order (**kw)
-    tile_wise { |rows, axis| rows.order(axis: axis, **kw) }
+  def rank_index (**kw)
+    tile_wise { |rows, axis| rows.rank_index(axis: axis, **kw) }
   end
 
   private
@@ -890,11 +878,11 @@ end
 class CArray
   # @overload blocks(*blocks)
   #   Returns a {CABlockIterator} tiling `self` with non-overlapping tiles of a
-  #   per-axis size.  Each argument is an Integer tile size (offset 0) or a
-  #   `lo..hi` range (length = tile size, start = leading offset).  The
-  #   remainder is covered by present-only edge tiles (ceil tile grid); slice
-  #   first for "valid" tiling.
-  #   @param blocks [Array<Integer, Range>] per-axis tile sizes (or ranges).
+  #   per-axis size.  Each argument is an Integer tile size; the tiles start
+  #   at index 0.  The remainder is covered by present-only edge tiles (ceil
+  #   tile grid).  Slice first to start the tiles elsewhere
+  #   (`a[2..-1].blocks(3)`) or to keep only whole tiles.
+  #   @param blocks [Array<Integer>] per-axis tile sizes.
   #   @return [CABlockIterator]
   #   @raise [ArgumentError] when `self` has a rank above `CA_RANK_MAX / 2`
   #     (8): the tiles are read through a view of twice the rank.

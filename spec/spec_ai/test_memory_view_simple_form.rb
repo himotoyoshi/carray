@@ -74,7 +74,7 @@ class TestMemoryViewSimpleForm < Test::Unit::TestCase
   # --- explicit data_type marker class dispatch ---------------------------
 
   def test_explicit_class_dispatch
-    ca = CArray::Int32.from_memory_view(simple([1, 2, 3], "l*", "l", 4))
+    ca = CArray.from_memory_view(simple([1, 2, 3], "l*", "l", 4), data_type: :int32)
     assert_equal(CA_INT32, ca.data_type)
     assert_equal([1, 2, 3], ca.to_a)
   end

@@ -43,7 +43,7 @@ Anything that exposes a MemoryView can be taken in. `fiddle` is in the standard 
 require "fiddle"
 
 buf = Fiddle::Pointer[[1.5, 2.5, 3.5].pack("d*")]   #  a foreign buffer
-ca  = CArray::Float64.wrap_memory_view(buf)         #  no copy
+ca  = CArray.wrap_memory_view(buf, data_type: :float64)   #  no copy
 ca.sum                                              #  => 7.5
 ```
 

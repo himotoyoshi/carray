@@ -19,8 +19,8 @@ n_per = 30
 k     = 3
 n     = n_per * k
 
-true_centres_x = CA_DOUBLE([ 10.0, 30.0, 50.0 ])
-true_centres_y = CA_DOUBLE([ 15.0,  6.0, 15.0 ])
+true_centres_x = CA_FLOAT64([ 10.0, 30.0, 50.0 ])
+true_centres_y = CA_FLOAT64([ 15.0,  6.0, 15.0 ])
 true_label     = CArray.int32(n).seq / n_per   #  0, 0, ..., 1, 1, ..., 2, 2, ...
 
 srand(1)

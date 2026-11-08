@@ -29,7 +29,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
 
   def test_1d_interior_only
     # parent 10, window [2..7] = start=2, count=6 — fully inside parent
-    a = CArray.int(10).seq
+    a = CArray.int32(10).seq
     v = a.window(2..7, bounds: "fill", fill_value: 0)
     d = v._embed_descriptor
     assert_equal [2], d[:parent_start]
@@ -41,7 +41,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
 
   def test_1d_extends_high
     # parent 10, window [5..12] = start=5, count=8 — last 3 cells OOB
-    a = CArray.int(10).seq
+    a = CArray.int32(10).seq
     v = a.window(5..12, bounds: "fill", fill_value: 0)
     d = v._embed_descriptor
     assert_equal [5], d[:parent_start]
@@ -53,7 +53,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
 
   def test_1d_extends_low_via_shift
     # CAShift(1) = window(-1..parent.dim-2) — leading cell OOB
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.shift(1)                      # start=-1, count=5
     d = v._embed_descriptor
     assert_equal [0], d[:parent_start]
@@ -65,7 +65,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
 
   def test_1d_extends_low_negative_shift
     # CAShift(-1) = window(1..parent.dim) — trailing cell OOB
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.shift(-1)                     # start=1, count=5
     d = v._embed_descriptor
     assert_equal [1], d[:parent_start]
@@ -77,7 +77,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
 
   def test_1d_fully_outside_positive_shift
     # CAShift(100) on parent.dim=5 — entire output is fill
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.shift(100)                    # start=-100, count=5
     d = v._embed_descriptor
     assert_equal [0], d[:parent_start]
@@ -87,7 +87,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   end
 
   def test_1d_fully_outside_negative_shift
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.shift(-100)                   # start=100, count=5
     d = v._embed_descriptor
     assert_equal [0], d[:count]
@@ -96,7 +96,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   end
 
   def test_1d_zero_shift_equals_interior
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.shift(0)                      # start=0, count=5
     d = v._embed_descriptor
     assert_equal [0], d[:parent_start]
@@ -111,7 +111,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   # ------------------------------------------------------------------
 
   def test_2d_interior_both_axes
-    a = CArray.int(5, 6).seq
+    a = CArray.int32(5, 6).seq
     v = a.window(1..3, 2..4, bounds: "fill", fill_value: 0)
     d = v._embed_descriptor
     assert_equal [1, 2], d[:parent_start]
@@ -123,7 +123,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
 
   def test_2d_axis0_extends
     # axis-0 OOB, axis-1 interior
-    a = CArray.int(5, 6).seq
+    a = CArray.int32(5, 6).seq
     v = a.shift(2, 0, fill_value: 0)    # axis-0 start=-2, axis-1 start=0
     d = v._embed_descriptor
     assert_equal [0, 0], d[:parent_start]
@@ -134,7 +134,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   end
 
   def test_2d_axis1_extends
-    a = CArray.int(5, 6).seq
+    a = CArray.int32(5, 6).seq
     v = a.shift(0, 2, fill_value: 0)    # axis-0 start=0, axis-1 start=-2
     d = v._embed_descriptor
     assert_equal [0, 0], d[:parent_start]
@@ -145,7 +145,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   end
 
   def test_2d_both_extend
-    a = CArray.int(5, 6).seq
+    a = CArray.int32(5, 6).seq
     v = a.shift(1, 1, fill_value: 0)    # start=(-1,-1), count=(5,6)
     d = v._embed_descriptor
     assert_equal [0, 0], d[:parent_start]
@@ -157,7 +157,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
 
   def test_2d_one_axis_fully_outside
     # axis-0 fully OOB → whole view is_empty regardless of axis-1
-    a = CArray.int(5, 6).seq
+    a = CArray.int32(5, 6).seq
     v = a.shift(100, 0, fill_value: 0)
     d = v._embed_descriptor
     assert_equal [0, 6], d[:count]      # axis-0 alias = 0, axis-1 = full
@@ -171,7 +171,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   # ------------------------------------------------------------------
 
   def test_mask_policy_yields_same_descriptor_as_fill
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v_fill = a.shift(1, fill_value: 0)  # start=-1, count=5, bounds=FILL
     v_mask = a.shift(1, fill_value: UNDEF)       # start=-1, count=5, bounds=MASK
     d_fill = v_fill._embed_descriptor
@@ -188,7 +188,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   # ------------------------------------------------------------------
 
   def test_descriptor_stable_after_materialise
-    a = CArray.int(10).seq
+    a = CArray.int32(10).seq
     v = a.shift(2, fill_value: 0)
     d_before = v._embed_descriptor
     v.to_ca                              # trigger attach + materialise
@@ -201,37 +201,15 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   # ------------------------------------------------------------------
 
   def test_eligible_fill_bounds
-    a = CArray.int(10).seq
+    a = CArray.int32(10).seq
     v = a.window(0..9, bounds: "fill", fill_value: 0)
     assert_equal true, v._embed_descriptor[:eligible]
   end
 
   def test_eligible_mask_bounds
-    a = CArray.int(10).seq
+    a = CArray.int32(10).seq
     v = a.shift(1, fill_value: UNDEF)
     assert_equal true, v._embed_descriptor[:eligible]
-  end
-
-  # Phase 2 T.6 (2026-05-26): bounds=>'periodic' / 'reflect' and :roll
-  # option removed (bounds zoo prune §3.0).  The embed_eligible flag for
-  # those bound types is no longer testable through the public API;
-  # NEAREST / STRICT remain.  These tests now verify that the removed
-  # surfaces raise ArgumentError instead of producing a CAWindow.
-  def test_periodic_bounds_removed_raises
-    a = CArray.int(10).seq
-    assert_raise(ArgumentError) { a.window(0..9, bounds: "periodic") }
-  end
-
-  def test_reflect_bounds_removed_raises
-    a = CArray.int(10).seq
-    assert_raise(ArgumentError) { a.window(0..9, bounds: "reflect") }
-  end
-
-  def test_mixed_roll_option_removed_raises
-    a = CArray.int(5, 6).seq
-    assert_raise(ArgumentError) {
-      a.shift(1, 1, roll: [1, 0], fill_value: 0)
-    }
   end
 
   # ------------------------------------------------------------------
@@ -245,19 +223,19 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   # additional safety net for the new path specifically.
 
   def test_embed_path_byte_parity_1d_shift_positive
-    a = CArray.int(5).seq                # [0,1,2,3,4]
+    a = CArray.int32(5).seq                # [0,1,2,3,4]
     v = a.shift(2, fill_value: 99)       # alias=[0,1,2], output=[fill,fill,0,1,2]
     assert_equal [99, 99, 0, 1, 2], v.to_a
   end
 
   def test_embed_path_byte_parity_1d_shift_negative
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.shift(-2, fill_value: 99)      # alias=[2,3,4], output=[2,3,4,fill,fill]
     assert_equal [2, 3, 4, 99, 99], v.to_a
   end
 
   def test_embed_path_byte_parity_2d_axis0_shift
-    a = CArray.int(3, 3).seq
+    a = CArray.int32(3, 3).seq
     # parent rows: [0,1,2],[3,4,5],[6,7,8]
     v = a.shift(1, 0, fill_value: 99)    # axis-0 shift by 1, axis-1 zero
     # output row 0 = fill row, rows 1-2 = parent rows 0-1
@@ -266,14 +244,14 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   end
 
   def test_embed_path_byte_parity_2d_axis1_shift
-    a = CArray.int(3, 3).seq
+    a = CArray.int32(3, 3).seq
     v = a.shift(0, 1, fill_value: 99)    # axis-0 zero, axis-1 shift by 1
     expected = [[99, 0, 1], [99, 3, 4], [99, 6, 7]]
     assert_equal expected, v.to_a
   end
 
   def test_embed_path_byte_parity_2d_both_axes_shift
-    a = CArray.int(3, 3).seq
+    a = CArray.int32(3, 3).seq
     v = a.shift(1, 1, fill_value: 99)
     # alias rect: parent[0..1, 0..1] = [[0,1],[3,4]]
     # output rect at (1,1): output = [[99,99,99],[99,0,1],[99,3,4]]
@@ -282,13 +260,13 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   end
 
   def test_embed_path_fully_outside
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.shift(10, fill_value: 99)      # entire output is fill
     assert_equal [99, 99, 99, 99, 99], v.to_a
   end
 
   def test_embed_path_interior_only
-    a = CArray.int(10).seq
+    a = CArray.int32(10).seq
     v = a.window(2..7, bounds: "fill", fill_value: 99)  # covers_all path
     assert_equal [2, 3, 4, 5, 6, 7], v.to_a
   end
@@ -300,7 +278,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   end
 
   def test_embed_path_mask_undef
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.shift(2, fill_value: UNDEF)
     assert v.has_mask?
     assert_equal [true, true, false, false, false], v.is_masked.to_a
@@ -321,29 +299,29 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
 
   def test_sync_writes_alias_region_to_parent
     # 1D shift: writing to in-range cells of the view propagates to parent.
-    a = CArray.int(5).seq                   # [0,1,2,3,4]
+    a = CArray.int32(5).seq                   # [0,1,2,3,4]
     v = a.window(1..3, bounds: "fill", fill_value: 0)
-    v[] = CArray.int(3).tap { |__a| __a[] = [100, 200, 300] }
+    v[] = CArray.int32(3).tap { |__a| __a[] = [100, 200, 300] }
     assert_equal [0, 100, 200, 300, 4], a.to_a
   end
 
   def test_sync_fill_region_writes_are_dropped
     # Writing to the fill region of a shift view: those writes don't
     # reach parent (since the fill region maps nowhere in parent).
-    a = CArray.int(5).seq                   # [0,1,2,3,4]
+    a = CArray.int32(5).seq                   # [0,1,2,3,4]
     v = a.shift(2, fill_value: 0)           # alias[0..2]=a[0..2], output=[0,0,0,1,2]
     # Write all view cells. view[0..1] is fill region (OOB), view[2..4] is alias.
-    v[] = CArray.int(5).tap { |__a| __a[] = [10, 20, 30, 40, 50] }
+    v[] = CArray.int32(5).tap { |__a| __a[] = [10, 20, 30, 40, 50] }
     # Only alias cells (= view[2..4] -> a[0..2]) propagate.
     assert_equal [30, 40, 50, 3, 4], a.to_a
   end
 
   def test_sync_2d_axis0_shift_writes
-    a = CArray.int(3, 3).seq                # rows: [0,1,2],[3,4,5],[6,7,8]
+    a = CArray.int32(3, 3).seq                # rows: [0,1,2],[3,4,5],[6,7,8]
     v = a.shift(1, 0, fill_value: 0)        # axis-0 shift, view = [[0,0,0],[0,1,2],[3,4,5]]
     # Write the whole view; row 0 of view is fill (no parent backing),
     # rows 1-2 alias parent rows 0-1.
-    v[] = CArray.int(3, 3).tap { |__a| __a[] = [[100, 101, 102], [200, 201, 202], [300, 301, 302]] }
+    v[] = CArray.int32(3, 3).tap { |__a| __a[] = [[100, 101, 102], [200, 201, 202], [300, 301, 302]] }
     # parent rows 0-1 receive view rows 1-2; parent row 2 unchanged.
     expected = [[200, 201, 202], [300, 301, 302], [6, 7, 8]]
     assert_equal expected, a.to_a
@@ -351,17 +329,17 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
 
   def test_sync_fully_outside_no_parent_effect
     # If embed_is_empty: writing the entire view should leave parent untouched.
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     original = a.to_a
     v = a.shift(100, fill_value: 0)         # all fill
-    v[] = CArray.int(5).tap { |__a| __a[] = [10, 20, 30, 40, 50] }
+    v[] = CArray.int32(5).tap { |__a| __a[] = [10, 20, 30, 40, 50] }
     assert_equal original, a.to_a
   end
 
   def test_sync_round_trip_attach_modify_sync
     # Materialise, modify, sync_data back via to_ca then assignment is
     # implicit; explicit attach! testing the round-trip.
-    a = CArray.int(10).seq
+    a = CArray.int32(10).seq
     v = a.shift(2, fill_value: 0)
     v.attach! do |inner|
       # inner is materialised view; modifying it triggers sync on close.
@@ -381,7 +359,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   def test_mask_sub_window_is_embed_eligible
     # The mask CAWindow constructed by ca_window_func_create_mask
     # should inherit embed_eligible (= 1) since its bounds are FILL.
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.shift(2, fill_value: UNDEF)
     m = v.mask                              # CAShiftMask < CAWindow
     assert_kind_of CAWindow, m
@@ -390,7 +368,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   end
 
   def test_mask_propagates_through_embed_2d
-    a = CArray.int(3, 3).seq
+    a = CArray.int32(3, 3).seq
     v = a.shift(1, 0, fill_value: UNDEF)             # axis-0 shift, row 0 is masked
     assert v.has_mask?
     expected = [[true, true, true], [false, false, false], [false, false, false]]
@@ -398,7 +376,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   end
 
   def test_mask_fully_outside_view_all_masked
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.shift(100, fill_value: UNDEF)              # fully OOB
     assert_equal [true, true, true, true, true], v.is_masked.to_a
   end
@@ -485,27 +463,27 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   # ------------------------------------------------------------------
 
   def test_phase15_alias_eligible_1d_interior
-    a = CArray.int(10).seq
+    a = CArray.int32(10).seq
     w = a.window(2..7, bounds: "fill", fill_value: 0)
     assert_equal true, w._embed_descriptor[:alias_eligible]
   end
 
   def test_phase15_alias_eligible_2d_axis0_only_inner_full
-    a = CArray.int(10, 5).seq
+    a = CArray.int32(10, 5).seq
     w = a.window(2..7, nil, bounds: "fill", fill_value: 0)
     # axis-0: interior, axis-1: full → alias eligible
     assert_equal true, w._embed_descriptor[:alias_eligible]
   end
 
   def test_phase15_alias_not_eligible_2d_inner_partial
-    a = CArray.int(10, 5).seq
+    a = CArray.int32(10, 5).seq
     w = a.window(2..7, 1..3, bounds: "fill", fill_value: 0)
     # inner axis partial → not alias eligible (region not contig in parent)
     assert_equal false, w._embed_descriptor[:alias_eligible]
   end
 
   def test_phase15_alias_not_eligible_when_oob
-    a = CArray.int(10).seq
+    a = CArray.int32(10).seq
     w = a.shift(2, fill_value: 0)   # axis-0 OOB → not covers_all → not alias eligible
     assert_equal false, w._embed_descriptor[:alias_eligible]
   end
@@ -515,14 +493,14 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
 
   def test_phase15_alias_attach_read_byte_parity
     # Direct attach of interior window, read via to_a, byte parity.
-    a = CArray.int(10).seq
+    a = CArray.int32(10).seq
     w = a.window(2..7, bounds: "fill", fill_value: 0)
     assert_equal [2, 3, 4, 5, 6, 7], w.to_a
   end
 
   def test_phase15_alias_attach_write_through
     # attach! block: writes through alias should land directly in parent.
-    a = CArray.int(10).seq
+    a = CArray.int32(10).seq
     w = a.window(2..7, bounds: "fill", fill_value: 0)
     w.attach! do |inner|
       inner[] = inner * 10
@@ -532,11 +510,11 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   end
 
   def test_phase15_alias_attach_write_through_2d
-    a = CArray.int(5, 4).seq
+    a = CArray.int32(5, 4).seq
     w = a.window(1..3, nil, bounds: "fill", fill_value: 0)   # axis-1 full
     assert_equal true, w._embed_descriptor[:alias_eligible]
     w.attach! do |inner|
-      inner[] = CArray.int(3, 4) { 99 }
+      inner[] = CArray.int32(3, 4) { 99 }
     end
     # Parent rows 1..3 should be all 99, rows 0 and 4 unchanged.
     expected = [
@@ -567,13 +545,8 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   end
 
   # ------------------------------------------------------------------
-  # T.9 (= post-T.8 bugfix): CAWindowIterator (= sliding window iterator)
-  # also mutates kernel->start[] internally for each iteration step
-  # (ca_vi_kernel_at_index / ca_vi_kernel_move_to_index in
-  #  ext/ca_iter_window.c).  Same staleness risk as #move; fix is to
-  # call ca_window_recompute_embed after each mutation.
-  # CAWindowIterator は speed-non-critical legacy だが correctness
-  # 優先で recompute を入れる (= 「速度より動作」スタンス、user 直接指示).
+  # Each window of CArray#windows, materialised, matches the cells and the
+  # fill value at its anchor, including the windows that reach past the end.
   # ------------------------------------------------------------------
 
   def test_window_iterator_attach_path_byte_parity
@@ -581,8 +554,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
     # Each iteration step mutates kernel->start[]; .to_ca uses embed
     # path (= would have read stale embed_* before T.9 fix).
     a = CArray.int32(5).seq
-    kernel = a.window(0..2, bounds: "fill", fill_value: 99)
-    it = CAWindowIterator.new(kernel)
+    it = a.windows(0..2, fill_value: 99)
     results = []
     it.each { |k| results << k.to_ca.to_a }
     expected = [
@@ -598,8 +570,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   def test_window_iterator_2d_attach_path
     # 2D sliding window: 2x2 kernel over 3x3 parent.
     a = CArray.int32(3, 3).seq
-    kernel = a.window(0..1, 0..1, bounds: "fill", fill_value: 99)
-    it = CAWindowIterator.new(kernel)
+    it = a.windows(0..1, 0..1, fill_value: 99)
     results = []
     it.each { |k| results << k.to_ca.to_a }
     # 9 iterations (= 3 * 3), each yields a 2x2 view

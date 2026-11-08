@@ -29,11 +29,11 @@ class TestLazyRootPartialMaterialize < Test::Unit::TestCase
     mono = raw.swap_bytes             # CAMonOp
     ref  = raw.swap_bytes.copy        # same values, entity root
     assert_equal CAMonOp, mono.class
-    assert_view_matches(mono, ref, "reshape(20,2)")   { |r| r[[100, 40]].reshape(20, 2).copy }
-    assert_view_matches(mono, ref, "reshape 3-D")     { |r| r[[100, 120]].reshape(20, 3, 2).copy }
-    assert_view_matches(mono, ref, "transpose")       { |r| r[[100, 40]].reshape(2, 20).transpose.copy }
-    assert_view_matches(mono, ref, "flip reshape")    { |r| r[[100, 40]].reshape(20, 2)[-1..0, nil].copy }
-    assert_view_matches(mono, ref, "reshape+colslice"){ |r| r[[100, 80]].reshape(20, 4)[nil, 1..2].copy }
+    assert_view_matches(mono, ref, "reshape(20,2)")   { |r| r[100...140].reshape(20, 2).copy }
+    assert_view_matches(mono, ref, "reshape 3-D")     { |r| r[100...220].reshape(20, 3, 2).copy }
+    assert_view_matches(mono, ref, "transpose")       { |r| r[100...140].reshape(2, 20).transpose.copy }
+    assert_view_matches(mono, ref, "flip reshape")    { |r| r[100...140].reshape(20, 2)[-1..0, nil].copy }
+    assert_view_matches(mono, ref, "reshape+colslice"){ |r| r[100...180].reshape(20, 4)[nil, 1..2].copy }
   end
 
   def test_reshape_over_fake_root
@@ -41,7 +41,7 @@ class TestLazyRootPartialMaterialize < Test::Unit::TestCase
     fake = raw.fake(:float64)         # CAFake
     ref  = raw.fake(:float64).copy
     assert_equal CAFake, fake.class
-    assert_view_matches(fake, ref, "fake f64 reshape") { |r| r[[100, 40]].reshape(20, 2).copy }
+    assert_view_matches(fake, ref, "fake f64 reshape") { |r| r[100...140].reshape(20, 2).copy }
   end
 
   # store (PUT) through a reshape-over-lazy view writes the right bytes.
@@ -49,8 +49,8 @@ class TestLazyRootPartialMaterialize < Test::Unit::TestCase
     raw  = CArray.int32(4000) { |i| i * 7 + 1 }
     mono = raw.swap_bytes
     ref  = raw.swap_bytes.copy
-    got  = CArray.int32(20, 2) { 0 }; got[nil, nil]  = mono[[100, 40]].reshape(20, 2)
-    want = CArray.int32(20, 2) { 0 }; want[nil, nil] = ref[[100, 40]].reshape(20, 2)
+    got  = CArray.int32(20, 2) { 0 }; got[nil, nil]  = mono[100...140].reshape(20, 2)
+    want = CArray.int32(20, 2) { 0 }; want[nil, nil] = ref[100...140].reshape(20, 2)
     assert_equal want.to_a, got.to_a
   end
 
@@ -84,7 +84,7 @@ class TestLazyRootPartialMaterialize < Test::Unit::TestCase
     large = 5_000_000
     copy_view = lambda do |root_elems|
       mono = CArray.int32(root_elems) { |i| i & 0x3ff }.swap_bytes
-      v = mono[[100, n * 2]].reshape(n, 2)
+      v = mono[100...100 + n * 2].reshape(n, 2)
       best = Float::INFINITY
       5.times do
         GC.start

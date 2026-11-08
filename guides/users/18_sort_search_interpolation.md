@@ -9,7 +9,7 @@ A recurring convention: a **miss** — a query with no answer — comes back as 
 `sort(axis:)` returns a **view** sorted along the axis; the original is untouched (see [Views](06_views.md) for why a sort is a view). Use `sort_copy(axis:)` to get an independent, materialised array instead of a view — it is cheaper than `sort(axis:).copy` and clearer in intent.
 
 ```ruby
-m = CA_INT([[3, 1, 4, 1, 5],
+m = CA_INT32([[3, 1, 4, 1, 5],
             [9, 2, 6, 5, 3]])
 
 m.sort(axis: 1)
@@ -32,7 +32,7 @@ m.sort_index(axis: 1)
 The index form can reorder a *parallel* array — labels, weights, anything that lives in lock-step with `m`:
 
 ```ruby
-labels = CA_INT([[10, 20, 30, 40, 50],
+labels = CA_INT32([[10, 20, 30, 40, 50],
                  [10, 20, 30, 40, 50]])
 idx    = m.sort_index(axis: 1)
 
@@ -50,7 +50,7 @@ When `idx` has the same leading axes as `labels`, the trailing axis is treated a
 `partition_index(k, axis:)` returns the positions of a permutation in which the k-th smallest element sits at position `k` of each slab: everything before position `k` is no larger than it, everything after is no smaller. It is much cheaper than a full sort when only a small `k` matters (a top-K or a median split).
 
 ```ruby
-v = CA_INT([7, 3, 8, 1, 5, 2, 6, 4])
+v = CA_INT32([7, 3, 8, 1, 5, 2, 6, 4])
 
 idx = v.partition_index(3, axis: 0)
 #  => [ 3, 5, 1, 7, 4, 6, 0, 2 ]    positions of a partitioned permutation
@@ -68,7 +68,7 @@ Only the pivot guarantee holds — positions `[0..k-1]` ≤ `v.project(idx)[k]` 
 `rank_index` gives the rank of each cell within its slab — `0` for the smallest, `1` for the next, and so on. It is the natural building block for percentile / quantile work.
 
 ```ruby
-v = CA_INT([3, 1, 4, 1, 5])
+v = CA_INT32([3, 1, 4, 1, 5])
 v.rank_index
 #  => [ 2, 0, 3, 1, 4 ]    3 is third-smallest; the two 1s rank 0 and 1
 ```
@@ -80,8 +80,8 @@ v.rank_index
 `bsearch(query)` performs a binary search of each query value in self, which must be sorted. Misses come back as `UNDEF` (masked), so the missing-ness propagates through any downstream arithmetic:
 
 ```ruby
-prices  = CA_INT([100, 200, 300, 400, 500])    # sorted
-queries = CA_INT([200, 250, 400])
+prices  = CA_INT32([100, 200, 300, 400, 500])    # sorted
+queries = CA_INT32([200, 250, 400])
 
 prices.bsearch(queries)
 #  => [ 1, _, 3 ]    250 is not present → masked
@@ -90,10 +90,10 @@ prices.bsearch(queries)
 For 2-D input, `axis:` chooses the search axis; the query is searched in each slab. The result shape is the source shape with the search axis replaced by the query length, and misses are masked the same way:
 
 ```ruby
-m = CA_INT([[10, 20, 30, 40],
+m = CA_INT32([[10, 20, 30, 40],
             [ 5, 15, 25, 35]])    # each row sorted
 
-m.bsearch(CA_INT([25, 12]), axis: 1)
+m.bsearch(CA_INT32([25, 12]), axis: 1)
 #  => [ [ _, _ ],
 #       [ 2, _ ] ]    only row 1 contains 25
 ```
@@ -107,8 +107,8 @@ m.bsearch(CA_INT([25, 12]), axis: 1)
 `search_nearest(query, axis:)` always returns a valid position: the index of the closest cell. There is no miss, so the output is never masked.
 
 ```ruby
-grid = CA_DOUBLE([0.0, 1.0, 2.0, 4.0, 8.0])
-qs   = CA_DOUBLE([0.4, 1.6, 3.0, 100.0])
+grid = CA_FLOAT64([0.0, 1.0, 2.0, 4.0, 8.0])
+qs   = CA_FLOAT64([0.4, 1.6, 3.0, 100.0])
 
 grid.search_nearest(qs, axis: 0)
 #  => [ 0, 2, 2, 4 ]    closest grid index for each query
@@ -119,7 +119,7 @@ grid.search_nearest(qs, axis: 0)
 `linear_section` and `linear_fetch` are a complementary pair built around one idea — the **fractional address**. A value's fractional address says *where between two array positions it lies*: `2.5` means "halfway between element 2 and element 3". The one takes a value and returns its fractional address; the other takes a fractional address and returns the interpolated value; and because they are exact inverses on a monotone grid, chaining them does 1-D piecewise-linear interpolation in one line.
 
 ```ruby
-grid = CA_DOUBLE([0.0, 1.0, 2.0, 4.0, 8.0])
+grid = CA_FLOAT64([0.0, 1.0, 2.0, 4.0, 8.0])
 
 grid.linear_section(3.0)   # => 2.5     (3.0 is halfway between grid[2]=2 and grid[3]=4)
 grid.linear_fetch(2.5)     # => 3.0     (back again)
@@ -130,8 +130,8 @@ grid.linear_fetch(2.5)     # => 3.0     (back again)
 The pair is useful for two arrays sampled on the same grid, an independent variable `x` and a dependent variable `y`, when `y` is needed at an `x` that falls between sample points. Two steps: find the fractional address of the query along `x`, then read `y` at the same address.
 
 ```ruby
-xs = CA_DOUBLE([10.0, 20.0, 30.0, 40.0, 50.0])   # the grid (monotonic)
-ys = CA_DOUBLE([ 1.0,  4.0,  9.0, 16.0, 25.0])   # values on that grid
+xs = CA_FLOAT64([10.0, 20.0, 30.0, 40.0, 50.0])   # the grid (monotonic)
+ys = CA_FLOAT64([ 1.0,  4.0,  9.0, 16.0, 25.0])   # values on that grid
 
 frac = xs.linear_section(35.0)   # => 2.5   (35 is halfway between xs[2] and xs[3])
 ys.linear_fetch(frac)            # => 12.5
@@ -144,11 +144,11 @@ Piecewise-linear interpolation, decomposed into a **search** and a **gather**. K
 `linear_section(val)` returns the fractional address `pos` such that linearly interpolating between `grid[floor(pos)]` and `grid[floor(pos) + 1]` gives back `val`. Both ascending and descending monotonic grids work:
 
 ```ruby
-grid = CA_DOUBLE([0.0, 1.0, 2.0, 4.0, 8.0])
-grid.linear_section(CA_DOUBLE([1.5, 3.0, 7.0]))
+grid = CA_FLOAT64([0.0, 1.0, 2.0, 4.0, 8.0])
+grid.linear_section(CA_FLOAT64([1.5, 3.0, 7.0]))
 #  => [ 1.5, 2.5, 3.75 ]
 
-d = CA_DOUBLE([10.0, 6.0, 3.0, 1.0, 0.0])
+d = CA_FLOAT64([10.0, 6.0, 3.0, 1.0, 0.0])
 d.linear_section(4.0)       #  => 1.666...   (between d[1]=6 and d[2]=3)
 ```
 
@@ -169,7 +169,7 @@ The grid **must be monotonic** (ascending or descending). Interpolation on non-m
 `linear_fetch(pos)` reads a value at a fractional position by blending the two neighbouring elements:
 
 ```ruby
-grid.linear_fetch(CA_DOUBLE([0.5, 1.5, 3.5]))
+grid.linear_fetch(CA_FLOAT64([0.5, 1.5, 3.5]))
 #  => [ 0.5, 1.5, 6.0 ]
 
 grid.linear_fetch(2.5)     # => 3.0    (halfway between grid[2]=2 and grid[3]=4)
@@ -181,10 +181,10 @@ grid.linear_fetch(4.0)     # => 8.0    (n-1 is the last valid address)
 Neither method extrapolates. A query outside the grid, or an address outside `0..n-1`, has no interval to interpolate against, so:
 
 ```ruby
-grid.linear_section(CA_DOUBLE([-100.0, 3.0, 1000.0]))
+grid.linear_section(CA_FLOAT64([-100.0, 3.0, 1000.0]))
 #  => [ NaN, 2.5, NaN ]
 
-grid.linear_fetch(CA_DOUBLE([-1.0, 2.0, 100.0]))
+grid.linear_fetch(CA_FLOAT64([-1.0, 2.0, 100.0]))
 #  => [ NaN, 2.0, NaN ]
 ```
 
@@ -193,7 +193,7 @@ In the array form the miss is `NaN`; in the 1-D scalar shortcut (a 1-D `self` wi
 Lift the misses into the mask when downstream work should skip them:
 
 ```ruby
-grid.linear_fetch(CA_DOUBLE([-1.0, 2.0, 100.0])).mask_invalid
+grid.linear_fetch(CA_FLOAT64([-1.0, 2.0, 100.0])).mask_invalid
 #  => [ _, 2.0, _ ]
 ```
 
@@ -202,9 +202,9 @@ grid.linear_fetch(CA_DOUBLE([-1.0, 2.0, 100.0])).mask_invalid
 Both methods take an `axis:` keyword. Without it the array is flattened into one 1-D sequence; with it the operation runs along that axis once for every position of the other axes, keeping each as an independent problem and consuming the named axis.
 
 ```ruby
-g  = CA_DOUBLE([[0, 1, 2, 3],
+g  = CA_FLOAT64([[0, 1, 2, 3],
                 [0, 2, 4, 6]])
-qs = CA_DOUBLE([1.5, 3.0])
+qs = CA_FLOAT64([1.5, 3.0])
 
 g.linear_section(qs, axis: 1)
 #  => [ [ 1.5,  3.0 ],
@@ -228,7 +228,7 @@ When the query itself is a CArray, four broadcast layouts are accepted, picked b
 self_3d = CArray.float64(4, 5, 6) { |i, j, k| k.to_f }
 
 self_3d.linear_fetch(2.5, axis: -1).shape          #  => [4, 5]        (A1)
-self_3d.linear_section(CA_DOUBLE([1.5, 3.0, 4.5]),
+self_3d.linear_section(CA_FLOAT64([1.5, 3.0, 4.5]),
                        axis: -1).shape             #  => [4, 5, 3]     (A2)
 
 val = CArray.float64(4, 5) { |i, j| ((i + j) % 6).to_f }
@@ -253,7 +253,7 @@ CA_INT64([0, 1, 2, 3, 4]).linear_section(2.5)   # => 2.5
 A **masked cell in `self`** makes the monotonic grid ill-defined, so a masked `self` is rejected outright:
 
 ```ruby
-y = CA_DOUBLE([0.0, 1.0, 2.0]); y[1] = UNDEF
+y = CA_FLOAT64([0.0, 1.0, 2.0]); y[1] = UNDEF
 y.linear_section(1.0)   # => raises ArgumentError
 ```
 
@@ -290,8 +290,8 @@ ys.linear_fetch(xs.linear_section(x_query))
 `locate_addr(ref)` gives, for each element of self, the flat address into `ref` where the value lives, or `UNDEF` where it is not present. Internally it sorts `ref` once, `bsearch`es each query, then permutes the answer back so the result maps into `ref`'s original layout.
 
 ```ruby
-ref  = CA_INT([10, 20, 30, 40, 50])
-mine = CA_INT([30, 50, 99])
+ref  = CA_INT32([10, 20, 30, 40, 50])
+mine = CA_INT32([30, 50, 99])
 
 addr = mine.locate_addr(ref)
 #  => [ 2, 4, _ ]    99 is not in ref → UNDEF
@@ -333,9 +333,9 @@ Each `ref`-shaped array reads back at the observation positions with no extra so
 Pair `locate_addr` with `scatter_replace!` to fill a reference-shaped grid with sparse observations in one chain:
 
 ```ruby
-ref_hour  = CArray.int(24).seq                # 0..23 hourly slots
-obs_hour  = CA_INT([3, 9, 18])                # scattered observation hours
-obs_value = CA_DOUBLE([12.4, 18.7, 22.1])
+ref_hour  = CArray.int32(24).seq                # 0..23 hourly slots
+obs_hour  = CA_INT32([3, 9, 18])                # scattered observation hours
+obs_value = CA_FLOAT64([12.4, 18.7, 22.1])
 
 addr = obs_hour.locate_addr(ref_hour)
 grid = ref_hour.template(obs_value.data_type)

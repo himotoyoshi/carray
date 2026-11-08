@@ -9,8 +9,8 @@ require_relative "../../lib/carray"
 class TestCABlockIteratorDupFull < Test::Unit::TestCase
 
   def setup
-    @a = CArray.int(6).tap { |__a| __a[] = [1, 2, 3, 4, 5, 6] }
-    @iter = @a.blocks(0..1)   # 2要素ブロック × 3個
+    @a = CArray.int32(6).tap { |__a| __a[] = [1, 2, 3, 4, 5, 6] }
+    @iter = @a.blocks(2)      # size-2 tiles, 3 tiles
   end
 
   def test_dup_copy_each_works
@@ -42,9 +42,8 @@ end
 class TestCAWindowIteratorDupFull < Test::Unit::TestCase
 
   def setup
-    @a = CArray.int(6).tap { |__a| __a[] = [1, 2, 3, 4, 5, 6] }
-    @ker = @a.window(-1..1)
-    @iter = CAWindowIterator.new(@ker)
+    @a = CArray.int32(6).tap { |__a| __a[] = [1, 2, 3, 4, 5, 6] }
+    @iter = @a.windows(-1..1, fill_value: 0)
   end
 
   def test_dup_copy_each_works
@@ -76,7 +75,7 @@ end
 class TestCASlabIteratorDupFull < Test::Unit::TestCase
 
   def setup
-    @a = CArray.int(3, 4).tap { |__a| __a[] = [*1..12] }
+    @a = CArray.int32(3, 4).tap { |__a| __a[] = [*1..12] }
     @iter = @a[nil, :>]   # row iterator (slab axis 1, outer axis 0)
   end
 

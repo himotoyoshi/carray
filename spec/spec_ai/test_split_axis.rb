@@ -13,7 +13,7 @@ require "carray"
 
 class TestSplitAxis < Test::Unit::TestCase
   def setup
-    @a = CA_INT([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    @a = CA_INT32([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
   end
 
   def test_axis_single_rows

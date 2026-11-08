@@ -56,14 +56,11 @@ class CArray
   class << self
     # @!group Construction (typed shorthands)
     #
-    # `CArray.<type>` (no args) returns the typed class
-    # (`CArray::Float64`, `CArray::Int32`, ...). `CArray.<type>(*shape)`
-    # is a shorthand for `CArray.new(:<type>, shape)`. The shorthands
-    # accept the same optional block as `initialize`.
+    # `CArray.<type>(*shape)` is a shorthand for
+    # `CArray.new(:<type>, shape)`. The shorthands accept the same
+    # optional block as `initialize`. Without a shape they raise
+    # `ArgumentError`.
 
-    # @overload fixlen
-    #   Returns the typed class `CArray::Fixlen`.
-    #   @return [Class]
     # @overload fixlen(*shape, bytes:) { ... }
     #   Equivalent to `CArray.new(:fixlen, shape, bytes: bytes) { ... }`.
     #   The `bytes:` keyword is required for `:fixlen`, and is 1 or more.
@@ -72,114 +69,72 @@ class CArray
     #   @return [CArray]
     def fixlen(*shape, bytes: nil); end
 
-    # @overload boolean
-    #   Returns the typed class `CArray::Boolean`.
-    #   @return [Class]
     # @overload boolean(*shape) { ... }
     #   Equivalent to `CArray.new(:boolean, shape) { ... }`.
     #   @param shape [Array<Integer>]
     #   @return [CArray]
     def boolean(*shape); end
 
-    # @overload int8
-    #   Returns the typed class `CArray::Int8`.
-    #   @return [Class]
     # @overload int8(*shape) { ... }
     #   Equivalent to `CArray.new(:int8, shape) { ... }`.
     #   @return [CArray]
     def int8(*shape); end
 
-    # @overload uint8
-    #   Returns the typed class `CArray::UInt8`.
-    #   @return [Class]
     # @overload uint8(*shape) { ... }
     #   Equivalent to `CArray.new(:uint8, shape) { ... }`.
     #   @return [CArray]
     def uint8(*shape); end
 
-    # @overload int16
-    #   Returns the typed class `CArray::Int16`.
-    #   @return [Class]
     # @overload int16(*shape) { ... }
     #   Equivalent to `CArray.new(:int16, shape) { ... }`.
     #   @return [CArray]
     def int16(*shape); end
 
-    # @overload uint16
-    #   Returns the typed class `CArray::UInt16`.
-    #   @return [Class]
     # @overload uint16(*shape) { ... }
     #   Equivalent to `CArray.new(:uint16, shape) { ... }`.
     #   @return [CArray]
     def uint16(*shape); end
 
-    # @overload int32
-    #   Returns the typed class `CArray::Int32`.
-    #   @return [Class]
     # @overload int32(*shape) { ... }
     #   Equivalent to `CArray.new(:int32, shape) { ... }`.
     #   @return [CArray]
     def int32(*shape); end
 
-    # @overload uint32
-    #   Returns the typed class `CArray::UInt32`.
-    #   @return [Class]
     # @overload uint32(*shape) { ... }
     #   Equivalent to `CArray.new(:uint32, shape) { ... }`.
     #   @return [CArray]
     def uint32(*shape); end
 
-    # @overload int64
-    #   Returns the typed class `CArray::Int64`.
-    #   @return [Class]
     # @overload int64(*shape) { ... }
     #   Equivalent to `CArray.new(:int64, shape) { ... }`.
     #   @return [CArray]
     def int64(*shape); end
 
-    # @overload uint64
-    #   Returns the typed class `CArray::UInt64`.
-    #   @return [Class]
     # @overload uint64(*shape) { ... }
     #   Equivalent to `CArray.new(:uint64, shape) { ... }`.
     #   @return [CArray]
     def uint64(*shape); end
 
-    # @overload float32
-    #   Returns the typed class `CArray::Float32`.
-    #   @return [Class]
     # @overload float32(*shape) { ... }
     #   Equivalent to `CArray.new(:float32, shape) { ... }`.
     #   @return [CArray]
     def float32(*shape); end
 
-    # @overload float64
-    #   Returns the typed class `CArray::Float64`.
-    #   @return [Class]
     # @overload float64(*shape) { ... }
     #   Equivalent to `CArray.new(:float64, shape) { ... }`.
     #   @return [CArray]
     def float64(*shape); end
 
-    # @overload cmplx64
-    #   Returns the typed class `CArray::Cmplx64`.
-    #   @return [Class]
     # @overload cmplx64(*shape) { ... }
     #   Equivalent to `CArray.new(:cmplx64, shape) { ... }`.
     #   @return [CArray]
     def cmplx64(*shape); end
 
-    # @overload cmplx128
-    #   Returns the typed class `CArray::Cmplx128`.
-    #   @return [Class]
     # @overload cmplx128(*shape) { ... }
     #   Equivalent to `CArray.new(:cmplx128, shape) { ... }`.
     #   @return [CArray]
     def cmplx128(*shape); end
 
-    # @overload object
-    #   Returns the typed class `CArray::Object`.
-    #   @return [Class]
     # @overload object(*shape) { ... }
     #   Equivalent to `CArray.new(:object, shape) { ... }`.
     #   @return [CArray]
@@ -187,34 +142,34 @@ class CArray
 
     # @!endgroup
 
-    # @!group Construction (legacy-name aliases)
+    # @!group Construction (deprecated C type names)
 
     # @overload byte(*shape)
-    #   Alias of {.uint8}.
+    #   @deprecated Use {.uint8}.
     def byte(*shape); end
 
     # @overload short(*shape)
-    #   Alias of {.int16}.
+    #   @deprecated Use {.int16}.
     def short(*shape); end
 
     # @overload int(*shape)
-    #   Alias of {.int32}.
+    #   @deprecated Use {.int32}.
     def int(*shape); end
 
     # @overload float(*shape)
-    #   Alias of {.float32}.
+    #   @deprecated Use {.float32}.
     def float(*shape); end
 
     # @overload double(*shape)
-    #   Alias of {.float64}.
+    #   @deprecated Use {.float64}.
     def double(*shape); end
 
     # @overload complex(*shape)
-    #   Alias of {.cmplx64}.
+    #   @deprecated Use {.cmplx64}.
     def complex(*shape); end
 
     # @overload dcomplex(*shape)
-    #   Alias of {.cmplx128}.
+    #   @deprecated Use {.cmplx128}.
     def dcomplex(*shape); end
 
     # @!endgroup
@@ -375,34 +330,34 @@ class CScalar
 
     # @!endgroup
 
-    # @!group Construction (legacy-name aliases)
+    # @!group Construction (deprecated C type names)
 
     # @overload byte
-    #   Alias of {.uint8}.
+    #   @deprecated Use {.uint8}.
     def byte; end
 
     # @overload short
-    #   Alias of {.int16}.
+    #   @deprecated Use {.int16}.
     def short; end
 
     # @overload int
-    #   Alias of {.int32}.
+    #   @deprecated Use {.int32}.
     def int; end
 
     # @overload float
-    #   Alias of {.float32}.
+    #   @deprecated Use {.float32}.
     def float; end
 
     # @overload double
-    #   Alias of {.float64}.
+    #   @deprecated Use {.float64}.
     def double; end
 
     # @overload complex
-    #   Alias of {.cmplx64}.
+    #   @deprecated Use {.cmplx64}.
     def complex; end
 
     # @overload dcomplex
-    #   Alias of {.cmplx128}.
+    #   @deprecated Use {.cmplx128}.
     def dcomplex; end
 
     # @!endgroup

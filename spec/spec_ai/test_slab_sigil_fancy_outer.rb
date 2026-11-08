@@ -43,7 +43,7 @@ class TestSlabSigilFancyOuter < Test::Unit::TestCase
     v = @ca[2, nil, :>, :>]
     assert_kind_of CASlabIterator, v
     assert_equal [2, 3], v.slab_axes
-    ref = v.instance_variable_get(:@reference)
+    ref = v.source
     assert_equal [1, 5, 3, 3], ref.shape
     slabs = []; v.each { |s| slabs << s.copy }
     assert_equal 5, slabs.size
@@ -57,7 +57,7 @@ class TestSlabSigilFancyOuter < Test::Unit::TestCase
     v = @ca[@s > 3, nil, :>, :>]
     assert_kind_of CASlabIterator, v
     assert_equal [2, 3], v.slab_axes
-    ref = v.instance_variable_get(:@reference)
+    ref = v.source
     assert_kind_of CASelectAxis, ref
     assert_equal [1, 5, 3, 3], ref.shape
     slabs = []; v.each { |s| slabs << s.copy }
@@ -70,7 +70,7 @@ class TestSlabSigilFancyOuter < Test::Unit::TestCase
     v = @ca[2..3, @s > 3, :>, :>]
     assert_kind_of CASlabIterator, v
     assert_equal [2, 3], v.slab_axes
-    ref = v.instance_variable_get(:@reference)
+    ref = v.source
     assert_kind_of CAGrid, ref
     assert_equal [2, 1, 3, 3], ref.shape
     slabs = []; v.each { |s| slabs << s.copy }
@@ -80,7 +80,7 @@ class TestSlabSigilFancyOuter < Test::Unit::TestCase
   end
 
   def test_carray_index_outer
-    idx = CA_INT([0, 2, 4])
+    idx = CA_INT32([0, 2, 4])
     v = @ca[idx, nil, :>, :>]
     assert_kind_of CASlabIterator, v
     assert_equal [2, 3], v.slab_axes

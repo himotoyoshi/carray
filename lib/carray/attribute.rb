@@ -59,7 +59,7 @@
 #  source shows, as its own Hash; `concatenate`, `mosaic` and `tabulate`
 #  give it the keys every piece shows with the same value, as the views
 #  do.  A conversion to another type or representation (`to_type`,
-#  `categorize`, a CAFrame `cast` / `parse_to_time` / `to_time`) carries
+#  `categorize`, a CAFrame `cast` / `parse_time` / `to_time`) carries
 #  them.  Arithmetic and reductions do not -- the result is a different
 #  quantity -- including those that pick a value (`first`, `last`, `min`,
 #  `max`, `unique`) and the element-wise ones that keep the unit (`abs`,

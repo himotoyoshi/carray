@@ -27,17 +27,18 @@ class CArray
   # the other way.  Each `shift[k]` is normalised into
   # `[0, self.shape[k])` before use, so any integer is accepted.
   #
-  # Fewer args than `ndim` treats the missing axes as `shift = 0`.
-  # More args than `ndim` raises `ArgumentError`.
+  # Give one shift for every axis, as {#shift} takes; write `0` for an axis
+  # that does not move (`a.roll(1, 0)` rolls a 2-D array along axis 0).
   #
   # The in-place idiom is `ca[] = ca.roll(...)`; there is no `roll!`.
   # For a non-cyclic translation with a fill value use {#shift}.
   #
   # @overload roll(*shifts)
-  #   @param shifts [Array<Integer>] one shift per axis; may be
-  #     shorter than `ndim` (missing axes default to `0`).
+  #   @param shifts [Array<Integer>] one shift per axis; the count must
+  #     equal `self.ndim`.
   #   @return [CARoll]
-  #   @raise [ArgumentError] when more than `ndim` shifts are given.
+  #   @raise [ArgumentError] when the number of shifts does not equal
+  #     `ndim`.
   def roll(*shifts); end
 
   # @!endgroup

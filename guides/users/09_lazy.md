@@ -114,7 +114,7 @@ end
 magnus(25.0)
 #  => 31.6767     a Float
 
-magnus(CA_DOUBLE([0.0, 15.0, 25.0, 35.0])).to_ca
+magnus(CA_FLOAT64([0.0, 15.0, 25.0, 35.0])).to_ca
 #  => [ 6.1078, 17.0529, 31.6767, 56.2250 ]
 ```
 
@@ -249,7 +249,7 @@ def normalised(arr)
   CArray.fuse { (arr - arr.mean) / arr.stddev }
 end
 
-expr = normalised(CA_DOUBLE([1, 2, 3, 4, 5]))
+expr = normalised(CA_FLOAT64([1, 2, 3, 4, 5]))
 expr.class
 #  => CABinOp                   still an expression
 
@@ -282,7 +282,7 @@ No special handling is needed: missingness carries through the tree, and only va
 Comparisons (`gt`, `eq`, `lt`, `<`, `>=`, ...) and the boolean combinations (`&`, `|`, `^`) build lazy nodes just like arithmetic does:
 
 ```ruby
-a = CA_DOUBLE([0.0, 1.0, 2.0, 3.0, 4.0])
+a = CA_FLOAT64([0.0, 1.0, 2.0, 3.0, 4.0])
 
 mask = (a.lazy.gt(1.0) & a.lazy.lt(4.0))
 mask.to_ca

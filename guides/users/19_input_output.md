@@ -7,7 +7,7 @@ This chapter covers getting data into a CArray and back out again. CArray's buil
 The most common exchange is with ordinary Ruby `Array`s. To build a CArray from existing values, use a `CA_*` constructor (see [Creating arrays](01_creating_arrays.md)); the nesting of the Ruby array determines the shape.
 
 ```ruby
-CA_INT([[1, 2, 3],
+CA_INT32([[1, 2, 3],
         [4, 5, 6]])
 #  => [ [ 1, 2, 3 ],
 #       [ 4, 5, 6 ] ]      a 2-D int32 CArray
@@ -24,7 +24,7 @@ a.to_a
 The two are inverses, so a round-trip through Ruby preserves shape and values:
 
 ```ruby
-CA_INT(a.to_a).to_a == a.to_a    #  => true
+CA_INT32(a.to_a).to_a == a.to_a    #  => true
 ```
 
 `to_a` returns plain Ruby objects (`Integer`, `Float`, …). A masked element comes back as the `UNDEF` constant, so the mask survives a `to_a` but a plain Ruby `Array` has no separate notion of it — see [Masks and missing values](05_masks.md).

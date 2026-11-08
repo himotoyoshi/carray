@@ -10,7 +10,7 @@ require "carray"
 
 class TestKeyWindowsProfile < Test::Unit::TestCase
 
-  KEY = CA_DOUBLE([0, 1, 2, 3, 5, Float::NAN])
+  KEY = CA_FLOAT64([0, 1, 2, 3, 5, Float::NAN])
 
   def value
     v = CArray.float64(6, 2, 3) { |i, j, k| i * 10 + j * 3 + k }
@@ -43,7 +43,7 @@ class TestKeyWindowsProfile < Test::Unit::TestCase
     w = value.windows(on: KEY, before: 1.5)
     assert_equal [[6, 2, 3], [6, 2, 3]], w.minmax.map(&:shape)
     assert_equal [6, 2, 3], w.percentile(50).shape
-    assert_equal [6, 2, 3], w.wsum(CA_DOUBLE([1, 2, 1, 1, 1, 1])).shape
+    assert_equal [6, 2, 3], w.wsum(CA_FLOAT64([1, 2, 1, 1, 1, 1])).shape
   end
 
   def test_each_yields_the_rows_of_a_window

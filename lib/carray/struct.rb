@@ -35,7 +35,7 @@
 #   char_p :str3, :str4, :bytes => 3
 # 
 #   # array type
-#   array  :ary1, :ary2, :type => CArray.int(3)
+#   array  :ary1, :ary2, :type => CArray.int32(3)
 #
 #   # struct type
 #   struct(:st1, :st2) { uint8 :a, :b, :c }
@@ -55,7 +55,7 @@
 #   member :int8, :mem0, :mem1
 #   member "int8", :mem0, :mem1
 #   member :uint8, nil            ### anonymous
-#   member CArray.int(3), :ary3
+#   member CArray.int32(3), :ary3
 #   member struct{ int8 :a, :b, :c }, :st5, :st6
 #   member union{ int8 :a; int16 :b; float :c }, :st5, :st6
 #

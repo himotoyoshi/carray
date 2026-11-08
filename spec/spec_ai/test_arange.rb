@@ -1,8 +1,7 @@
 # CArray.arange is part of the NumPy / Numo soft-compatibility layer in
-# lib/carray/data_type_extension.rb: the count of elements comes from the
-# arguments (start, stop, step) as written, the values come from seq, and the
-# data type comes either from the receiving typed class or from a guess over
-# the arguments.  The stop bound is exclusive in every form.
+# lib/carray/factories.rb: the count of elements comes from the arguments
+# (start, stop, step) as written, the values come from seq, and the data type
+# comes either from data_type: or from a guess over the arguments.  The stop bound is exclusive in every form.
 
 require "test/unit"
 require "carray"
@@ -53,11 +52,11 @@ class TestArange < Test::Unit::TestCase
   end
 
   def test_typed_class_fixes_the_data_type
-    a = CArray::Int32.arange(5)
+    a = CArray.arange(5, data_type: :int32)
     assert_equal "int32", a.data_type_name
     assert_equal [0, 1, 2, 3, 4], a.to_a
 
-    b = CArray::Float64.arange(5)
+    b = CArray.arange(5, data_type: :float64)
     assert_equal "float64", b.data_type_name
     assert_equal [0.0, 1.0, 2.0, 3.0, 4.0], b.to_a
   end
@@ -65,7 +64,7 @@ class TestArange < Test::Unit::TestCase
   def test_typed_class_counts_from_the_arguments_not_the_data_type
     #  The four elements are decided by the float step; the int32 storage
     #  truncates them on store.
-    a = CArray::Int32.arange(0, 1, 0.25)
+    a = CArray.arange(0, 1, 0.25, data_type: :int32)
     assert_equal 4, a.elements
     assert_equal [0, 0, 0, 0], a.to_a
   end

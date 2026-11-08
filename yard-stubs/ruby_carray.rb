@@ -122,8 +122,8 @@ CA_RANK_MAX = nil
 # @!group Data type symbols
 #
 # Each constant is a `Symbol` matching the canonical `data_type`
-# name. Aliases share Symbol identity with their canonical form
-# (e.g. `CA_DOUBLE == CA_FLOAT64` via Symbol equality).
+# name. The C type names (`CA_BYTE`, `CA_DOUBLE`, ...) are deprecated
+# aliases and hold the same Symbol (`CA_DOUBLE == CA_FLOAT64`).
 
 # `:fixlen` — fixed-length opaque byte blob; element byte size set
 # per array.
@@ -157,19 +157,19 @@ CA_CMPLX128 = :cmplx128
 # `:object` — boxed Ruby object slot.
 CA_OBJECT = :object
 
-# Alias of {CA_UINT8}.
+# @deprecated Use {CA_UINT8}.
 CA_BYTE = :uint8
-# Alias of {CA_INT16}.
+# @deprecated Use {CA_INT16}.
 CA_SHORT = :int16
-# Alias of {CA_INT32}.
+# @deprecated Use {CA_INT32}.
 CA_INT = :int32
-# Alias of {CA_FLOAT32}.
+# @deprecated Use {CA_FLOAT32}.
 CA_FLOAT = :float32
-# Alias of {CA_FLOAT64}.
+# @deprecated Use {CA_FLOAT64}.
 CA_DOUBLE = :float64
-# Alias of {CA_CMPLX64}.
+# @deprecated Use {CA_CMPLX64}.
 CA_COMPLEX = :cmplx64
-# Alias of {CA_DCOMPLEX}.
+# @deprecated Use {CA_CMPLX128}.
 CA_DCOMPLEX = :cmplx128
 # Platform-native size type alias; resolves to `:int64` on 64-bit
 # builds and `:int32` on 32-bit builds.

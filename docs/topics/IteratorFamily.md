@@ -15,8 +15,8 @@ once you know one, you can read the others; each supplies its own fast engine.
 | [`CASegmentIterator`](CASegmentIterator.md) | a run of consecutive cells between two offsets | `value.segments(offsets: o)` | length-`k` (one per segment) |
 
 They descend from a **form-only base**, `CAIterator`, which carries no engine of
-its own — it only declares the shared shape accessors (`shape` / `ndim`; `dim`
-is a legacy alias) and the common reduction surface every member is expected to
+its own — it only declares the shared shape accessors (`shape` / `ndim`) and
+the common reduction surface every member is expected to
 provide. There is deliberately **no** `include Enumerable`: names like `min` /
 `sum` / `to_a` are not allowed to leak in and silently fold the pieces the wrong
 way. A method a member does not provide raises a clean `NotImplementedError`,
@@ -79,7 +79,7 @@ a piece *is*.
 | `sort_addr` (per-piece sort → source addresses) | ✓ | — ⁴ | ✓ | ✓ | ✓ | ✓ |
 | `cumsum` / `cumprod` / `cummax` / `cummin` / `cumcount` (per-cell running scan) | ✓ | — ⁴ | ✓ | ✓ | ✓ ⁵ | ✓ |
 | `lag(n)` (the value `n` steps earlier in the same piece) | ✓ ⁶ | — ⁴ | ✓ | ✓ | ✓ ⁵ | ✓ |
-| `order` (each cell's rank within its piece) | ✓ ⁶ | — ⁴ | ✓ | ✓ | ✓ ⁵ | ✓ |
+| `rank_index` (each cell's rank within its piece) | ✓ ⁶ | — ⁴ | ✓ | ✓ | ✓ ⁵ | ✓ |
 | `strip_mask(method: :forward / :backward)` (fill within the piece) | ✓ ⁶ | — ⁴ | ✓ | ✓ | ✓ ⁵ | ✓ |
 
 1. Window order statistics, `first` / `last` and `nunique` leave the UNDEF
@@ -96,12 +96,12 @@ a piece *is*.
    address, so a scatter-back (`map`), a per-cell running scan (`cumsum` etc.,
    a cell would land in many windows with no single running value), a
    per-cell source `sort_addr`, a `lag` (a cell has no single position to
-   step back from), an `order` (no single rank) and a fill (no single value
+   step back from), an `rank_index` (no single rank) and a fill (no single value
    to be filled with) are all ill-defined; use `reduce` for a custom per-window
-   fold, and `CArray#lag(n, axis:)` / `CArray#order(axis:)` along an axis.
-5. A group's scans, `lag`, `order` and `strip_mask` take `axis: :group`; its `cumcount` is the running member
+   fold, and `CArray#lag(n, axis:)` / `CArray#rank_index(axis:)` along an axis.
+5. A group's scans, `lag`, `rank_index` and `strip_mask` take `axis: :group`; its `cumcount` is the running member
    ordinal within each group.
-6. A slab's `lag`, `order` and `strip_mask` run along its one slab axis (a multi-axis slab
+6. A slab's `lag`, `rank_index` and `strip_mask` run along its one slab axis (a multi-axis slab
    raises, as its scans do); its `lag` is a view of the source, as
    `CArray#lag` is, where the other members return a new array.
 

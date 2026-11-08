@@ -61,7 +61,7 @@ class TestCAConstStringOrdering < Test::Unit::TestCase
     assert_equal [[3, 0], [1, 2]], @cs.rank_index.to_a
     assert_equal [[1, 0], [0, 1]], @cs.sort_index(axis: 0).to_a
     assert_equal [[1, 0], [0, 1]], @cs.rank_index(axis: 0).to_a
-    assert_equal [[3, 0], [1, 2]], @cs.order.to_a
+    assert_equal [[3, 0], [1, 2]], @cs.rank_index.to_a
   end
 
   def test_partition
@@ -89,7 +89,7 @@ class TestCAConstStringOrdering < Test::Unit::TestCase
     "sort_index"         => ->(a) { a.sort_index },
     "sort_index(axis:1)" => ->(a) { a.sort_index(axis: 1) },
     "rank_index"         => ->(a) { a.rank_index },
-    "order"              => ->(a) { a.order },
+    "rank_index"              => ->(a) { a.rank_index },
     "partition_copy(1)"  => ->(a) { a.partition_copy(1) },
     "partition_index(1)" => ->(a) { a.partition_index(1) },
   }.freeze

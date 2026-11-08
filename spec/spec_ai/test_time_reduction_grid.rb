@@ -214,7 +214,10 @@ class TestTimeReductionGrid < Test::Unit::TestCase
   def test_multi_p_and_quantile_keep_the_plain_array_shapes
     t = CArray.time(%w[2024-06-15 2024-06-17 2024-06-19 2024-06-21],
                     unit: :D).reshape(2, 2)
-    per_axis = t.percentile(25, 75, axis: 1)
+    listed = t.percentile(25, 75, axis: 1)
+    assert_instance_of CATime, listed
+    assert_equal [2, 2], listed.shape
+    per_axis = t.percentile([25, 75], axis: 1)
     assert_instance_of Array, per_axis
     assert_equal 2, per_axis.size
     per_axis.each {|x| assert_instance_of CATime, x }
@@ -222,7 +225,7 @@ class TestTimeReductionGrid < Test::Unit::TestCase
     assert_instance_of Array, q
     assert_equal 5, q.size
     q.each {|x| assert_instance_of CATime, x }
-    # single p is unwrapped, as in the plain surface
+    # single p answers alone, as in the plain surface
     assert_instance_of CATime, t.percentile(50, axis: 1)
   end
 

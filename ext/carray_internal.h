@@ -469,6 +469,17 @@ void ca_cast_block_skip_masked (ca_size_t n, void *ap1, void *ptr1,
 
 /* carray_utils.c */
 const char *ca_calling_method_name (void);
+
+/* Refuse a Ruby Array read as one value of a cell; kind is "an integer",
+   "a float" or "a boolean" (carray_cast.c). */
+NORETURN(void ca_refuse_array_value (const char *kind));
+
+/* Refuse nil read as one value of a cell (carray_cast.c). */
+NORETURN(void ca_refuse_nil_value (const char *kind));
+
+/* Refuse v when it is a Ruby Array given where an array with a data type
+   is expected; role names what it would have been (carray_cast.c). */
+void    ca_refuse_ruby_array (VALUE v, const char *role);
 VALUE       ca_answer_as_caller (VALUE (*body)(VALUE), VALUE arg);
 long        ca_integer_arg (VALUE v, const char *arg, const char *name);
 /* 1 with the position of an index key (an Integer, or a Float with no
@@ -493,6 +504,18 @@ VALUE       ca_bitfield_wrap_integer (CArray *ca, VALUE v);
    decimal integer, any other value through Integer() (1.5 is 1). */
 VALUE       ca_integer_wrap_bits (VALUE v, int bits, int sign_extend);
 int         ca_integer_range_side (VALUE v, int8_t data_type);
+VALUE       ca_integer_wrap_to_type (VALUE v, int8_t data_type);
+enum {
+  CA_SCALAR_FOR_RING,
+  CA_SCALAR_FOR_MIN,
+  CA_SCALAR_FOR_MAX,
+  CA_SCALAR_FOR_ORDER,
+  CA_SCALAR_FOR_COMPARE
+};
+void        ca_scalar_operand_for_op (volatile VALUE *scalar, VALUE array,
+                                      int how);
+void        ca_scalar_operands_for_op (volatile VALUE *self,
+                                       volatile VALUE *other, int how);
 int         ca_obj_number_fits_integer (VALUE v, int8_t data_type);
 int         ca_bincmp_integer_prepare (volatile VALUE *self, volatile VALUE *other,
                                        int op_id, int *signed_side);
@@ -678,7 +701,19 @@ ca_too_few_present (ca_size_t present, ca_size_t min_count, ca_size_t least)
 }
 
 long        ca_min_count_arg (VALUE v, const char *name);
+
+/* The sum and the product of an integer array: the exact int64 / uint64
+   total, or the float64 one where that is out of range
+   (carray_integer_total.c).  The generated sum / prod dispatchers call it
+   with their float64 fold (`general`) and their wrapping integer fold. */
+enum { CA_INTEGER_TOTAL_SUM, CA_INTEGER_TOTAL_PROD };
+VALUE       ca_integer_total (int argc, VALUE *argv, VALUE self,
+                              VALUE (*general) (int, VALUE *, VALUE),
+                              VALUE (*wrapping) (int, VALUE *, VALUE),
+                              int kind);
 VALUE       ca_reduce_fill (VALUE result, VALUE fill, int whole);
+VALUE       ca_reduce_fill_widening (VALUE result, VALUE fill, int whole,
+                                     const char *name);
 int         ca_symbol_choice (VALUE v, const char *arg, const char *c0,
                               const char *c1, const char *name);
 
@@ -918,15 +953,24 @@ VALUE   ca_truth_as_number (CArray *ca, VALUE v);
 /* eq / ne when no cell can match (carray_operator.c). */
 VALUE   ca_bincmp_no_match (VALUE self, int ne);
 
+/* A value a Face says none of its cells can be (its private method
+   foreign_value?, asked when the Face defines it) (ca_cast.c). */
+int     ca_face_value_foreign (VALUE self, VALUE v);
+
 /* A value an array can not hold matches no cell as a value query: eq, ne,
    count and search answer as they do for an Integer outside the array's
    type.  nil is such a value for every array but an object one, which
-   holds nil and is asked. */
+   holds nil and is asked.  A Face answers for itself (ca_face_value_foreign):
+   a time array, for one, is asked about a time and a time written as a
+   String, and a Symbol or a Float is no time. */
 static inline int
-ca_query_matches_nothing (CArray *ca, VALUE query)
+ca_query_matches_nothing (VALUE self, CArray *ca, VALUE query)
 {
   if ( NIL_P(query) ) {
     return ca->data_type != CA_OBJECT;
+  }
+  if ( ca_is_face(ca) ) {
+    return ca_face_value_foreign(self, query);
   }
   return ca_value_foreign_to(ca, query);
 }

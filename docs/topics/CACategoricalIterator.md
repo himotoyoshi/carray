@@ -127,7 +127,7 @@ does not join any group.
 
 ```ruby
 keys   = %w[x y z x q x]                        # 'q' is out of vocabulary
-values = CA_DOUBLE([1, 2, 3, 4, 5, 6])
+values = CA_FLOAT64([1, 2, 3, 4, 5, 6])
 cat    = CA_OBJECT(keys).categorize(labels: %w[x y z w])   # 'w' never appears
 
 grp = values.group_by_category(cat)
@@ -150,7 +150,7 @@ They agree unless `value` carries a mask.
 
 ```ruby
 keys = %w[a a a b]
-vals = CA_DOUBLE([10, 20, 30, 40]); vals[1] = UNDEF   # one value missing
+vals = CA_FLOAT64([10, 20, 30, 40]); vals[1] = UNDEF   # one value missing
 cat  = CA_OBJECT(keys).categorize(labels: %w[a b c])
 
 grp = vals.group_by_category(cat)
@@ -209,7 +209,7 @@ one-element array. The population variance of one value is `0.0`:
 
 ```ruby
 cat = CA_OBJECT(%w[a b b]).categorize
-grp = CA_DOUBLE([5, 10, 20]).group_by_category(cat)
+grp = CA_FLOAT64([5, 10, 20]).group_by_category(cat)
 grp.variance    #  => [ UNDEF, 50.0 ]   'a' has one value
 grp.variancep   #  => [ 0.0, 25.0 ]
 ```
@@ -223,7 +223,7 @@ compute it yourself — the same escape hatch as `each_slab` / `reduce_slab` /
 
 ```ruby
 cat = CA_OBJECT(%w[a a b b]).categorize
-grp = CA_DOUBLE([10, 20, 30, 40]).group_by_category(cat)
+grp = CA_FLOAT64([10, 20, 30, 40]).group_by_category(cat)
 
 grp.each { |members| p members.to_a }      # side effect only; returns self
 #  => [10.0, 20.0]
@@ -288,13 +288,13 @@ cell from its category's members (the last present one before it, or the next
 one after it), never from another category; a cell with nothing to carry
 stays masked, and the value itself is not modified.
 
-`order` ranks each cell among its category's members (int64, `0` the
-smallest), with the keywords of `CArray#order` (`descending:`, `method:
+`rank_index` ranks each cell among its category's members (int64, `0` the
+smallest), with the keywords of `CArray#rank_index` (`descending:`, `method:
 :ordinal` or `:dense`, `kind:`); a masked cell, and a cell in no category, is
 `UNDEF`.
 
 ```ruby
-grp.order      #  => [0, 0, 1, 1, 2]
+grp.rank_index      #  => [0, 0, 1, 1, 2]
 ```
 
 ## N-dimensional value and categorical
@@ -305,7 +305,7 @@ regardless of position.
 
 ```ruby
 keys = CA_OBJECT([%w[a b], %w[b a]])      # 2x2
-vals = CA_DOUBLE([[1, 2], [3, 4]])
+vals = CA_FLOAT64([[1, 2], [3, 4]])
 grp  = vals.group_by_category(keys.categorize)
 grp.labels   #  => ["a", "b"]
 grp.sum      #  => [ 5.0, 5.0 ]     a = {(0,0), (1,1)}, b = {(0,1), (1,0)}
@@ -319,7 +319,7 @@ fibers along that axis, each fiber is grouped, and the axes that were not reduce
 are kept.
 
 ```ruby
-temp = CA_DOUBLE([[10, 12, 14],          # 4 days x 3 stations
+temp = CA_FLOAT64([[10, 12, 14],          # 4 days x 3 stations
                   [11, 13, 15],
                   [20, 22, 24],
                   [21, 23, 25]])

@@ -133,7 +133,7 @@ to `outer + rest`) into the coordinates. Duplicate coordinates are
 ```ruby
 a = CArray.float64(3, 4).seq
 
-a.put_nd([CA_INT64([0, 1]), CA_INT64([1, 2])], CA_DOUBLE([100, 200]))
+a.put_nd([CA_INT64([0, 1]), CA_INT64([1, 2])], CA_FLOAT64([100, 200]))
 a[0, 1]    # => 100.0
 a[1, 2]    # => 200.0
 ```

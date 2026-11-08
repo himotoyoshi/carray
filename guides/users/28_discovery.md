@@ -25,7 +25,7 @@ The methods:
 `unique` returns a 1-D CArray of the distinct values in the input, in first-seen order:
 
 ```ruby
-a = CA_INT([1, 2, 2, 3, 1])
+a = CA_INT32([1, 2, 2, 3, 1])
 
 a.unique          #  => [ 1, 2, 3 ]   (an int32 CArray, not a Ruby Array)
 ```
@@ -35,10 +35,10 @@ The result is always 1-D, regardless of the input shape: an N-D array is flatten
 Masked cells are excluded, and NaN cells collapse into a single NaN:
 
 ```ruby
-m = CA_INT([1, 2, 2, 3, 1]); m[1] = UNDEF
+m = CA_INT32([1, 2, 2, 3, 1]); m[1] = UNDEF
 m.unique          #  => [ 1, 3 ]           (2 was the only cell masked)
 
-f = CA_DOUBLE([1.0, Float::NAN, 2.0, Float::NAN, 1.0])
+f = CA_FLOAT64([1.0, Float::NAN, 2.0, Float::NAN, 1.0])
 f.unique          #  => [ 1.0, NaN, 2.0 ]  (both NaNs folded into one)
 ```
 
@@ -51,7 +51,7 @@ Historically CArray 2.x had a `uniq` method that returned the same first-seen li
 `value_counts` returns a pair `[values, counts]` — two CArrays of the same length, one listing the distinct values and the other the number of occurrences of each:
 
 ```ruby
-a = CA_INT([1, 2, 2, 3, 1, 3, 3])
+a = CA_INT32([1, 2, 2, 3, 1, 3, 3])
 
 vals, cnts = a.value_counts
 vals.to_a          #  => [1, 2, 3]
@@ -84,10 +84,10 @@ Masked cells are excluded (they contribute nothing to counts, and no `UNDEF` app
 `nunique` is the count of distinct values. It takes `axis:`, so it can count for each row or each column:
 
 ```ruby
-a = CA_INT([1, 2, 2, 3, 1])
+a = CA_INT32([1, 2, 2, 3, 1])
 a.nunique          #  => 3
 
-m = CA_INT([[1, 2, 2, 1],
+m = CA_INT32([[1, 2, 2, 1],
             [3, 3, 3, 4]])
 m.nunique                    #  => 4       (over the whole array)
 m.nunique(axis: 1).to_a      #  => [2, 2]  (per row)
@@ -101,10 +101,10 @@ Masked cells are excluded, and NaNs collapse to one distinct value.
 `mode` returns the most frequent value(s) as a CArray. When there is a unique winner, the result has one element; when several values tie for the top count, all of them are returned:
 
 ```ruby
-a = CA_INT([1, 2, 3, 3, 3, 4, 4])
+a = CA_INT32([1, 2, 3, 3, 3, 4, 4])
 a.mode.to_a         #  => [3]
 
-b = CA_INT([1, 2, 2, 3, 1, 3])
+b = CA_INT32([1, 2, 2, 3, 1, 3])
 b.mode.to_a         #  => [1, 2, 3]        (three-way tie: each appears twice)
 ```
 
@@ -120,7 +120,7 @@ b.is_mode.to_a      #  => [true, true, true, true, true, true]              (eve
 For `mode` along an axis, each line of cells along the axis can have a different number of modes (from 1 for a clear winner up to the length of the axis for a total tie), so a rectangular result is impossible. `mode(axis: k)` therefore returns a **Ruby `Array` of CArrays**, one CArray per line, giving that line's mode values:
 
 ```ruby
-m = CA_INT([[1, 2, 2, 1],
+m = CA_INT32([[1, 2, 2, 1],
             [3, 3, 3, 4]])
 
 r = m.mode(axis: 1)          #  => Ruby Array of length 2
@@ -142,10 +142,10 @@ m.is_mode(axis: 1).to_a
 `is_in(set)` asks "is each cell one of these values?" and returns a boolean array of the same shape:
 
 ```ruby
-a = CA_INT([1, 2, 3, 4, 5])
+a = CA_INT32([1, 2, 3, 4, 5])
 
 a.is_in([2, 4]).to_a          #  => [false, true, false, true, false]
-a.is_in(CA_INT([1, 3, 5])).to_a  #  => [true, false, true, false, true]
+a.is_in(CA_INT32([1, 3, 5])).to_a  #  => [true, false, true, false, true]
 ```
 
 The `set` argument may be a Ruby `Array` or a CArray. Types are promoted symmetrically (`int32` and `float64` operands promote to `float64` on both sides), so integers are not truncated: a Float `1.5` query against an `int32` array will not accidentally match `1`.
@@ -165,8 +165,8 @@ Masks propagate on the array side (a masked cell in `self` yields a masked outpu
 The two-array set operations treat both operands as sets of distinct values (each flattened first, mask cells dropped, NaN folded) and return a flat CArray of the resulting set values:
 
 ```ruby
-a = CA_INT([1, 2, 3])
-b = CA_INT([2, 3, 4])
+a = CA_INT32([1, 2, 3])
+b = CA_INT32([2, 3, 4])
 
 a.intersection(b).to_a  #  => [2, 3]      (in both)
 a.union(b).to_a         #  => [1, 2, 3, 4]  (in either)
@@ -186,14 +186,14 @@ Data types are promoted the same way as `is_in`.
 `mask_duplicates` masks every cell whose value was seen earlier, keeping the first occurrence. It paints over the repeats rather than squeezing them out, so the shape stays as it was (see [Masks and missing values](05_masks.md) for what a mask is):
 
 ```ruby
-a = CA_INT([10, 20, 20, 30, 10])
+a = CA_INT32([10, 20, 20, 30, 10])
 a.mask_duplicates      #  => [ 10, 20, _, 30, _ ]
 ```
 
 Keeping the shape is what lets it work per axis. Rows hold different numbers of distinct values, so a squeezed answer would be ragged and could not be a rectangular array:
 
 ```ruby
-m = CA_INT([[1, 2, 1],
+m = CA_INT32([[1, 2, 1],
             [1, 2, 3],
             [4, 2, 1]])
 
@@ -210,7 +210,7 @@ m.mask_duplicates(axis: 1)        #  along each row
 Everything above compares **cells**. `along:` widens the unit to a whole sub-array, so a row, a column, or a slab is compared as one value:
 
 ```ruby
-z = CA_INT([[0, 1, 1],
+z = CA_INT32([[0, 1, 1],
             [1, 0, 0],
             [0, 1, 1],        # the same row as the first
             [1, 1, 0],
@@ -235,7 +235,7 @@ z.mask_duplicates(along: 0)
 **`along:` and `axis:` are different questions, and neither is a spelling of the other.** `axis:` names the axis to run *along* and asks about the values in each line of cells along it; `along:` asks which sub-arrays are distinct. For a 2-D array both end up talking about rows, with different numbers:
 
 ```ruby
-c = CA_INT([[0, 1, 0],
+c = CA_INT32([[0, 1, 0],
             [1, 0, 1],
             [2, 3, 2]])       # column 2 repeats column 0
 

@@ -51,7 +51,7 @@ CArray.int32(6).seq.blocks(3).mean
 Every named reduction is the ordinary `CArray` reduction **lifted to one tile**. It inherits the core's element type, its mask handling, its empty / all-masked rule (identity for `sum` / `prod` / `count`, `UNDEF` for ratios and extrema), and its ε-close numeric contract — the iterator adds no new behaviour of its own.
 
 ```ruby
-img = CA_DOUBLE([[ 1,  2,  3,  4],
+img = CA_FLOAT64([[ 1,  2,  3,  4],
                  [ 5,  6,  7,  8],
                  [ 9, 10, 11, 12],
                  [13, 14, 15, 16]])
@@ -104,11 +104,11 @@ CArray.int32(4, 4).seq.blocks(2, 2).elements
 `wsum(weights)` and `wmean(weights)` weight each cell before summing. The `weights` array is shaped like **one full tile** (`sz0 × sz1 × …`):
 
 ```ruby
-w = CArray.double(2, 2)
+w = CArray.float64(2, 2)
 w[] = 1.0
 w[0, 0] = 2.0                     # weight the tile's top-left cell double
 
-CArray.double(4, 4).seq.blocks(2, 2).wsum(w)
+CArray.float64(4, 4).seq.blocks(2, 2).wsum(w)
 #  => [ [ 10.0, 20.0 ],
 #       [ 50.0, 60.0 ] ]          top-left tile: 2*0 + 1 + 4 + 5 = 10
 ```
@@ -194,7 +194,7 @@ a[0...4].blocks(2).sum
 A masked source is passed straight through: each tile carries the mask, and the reduction of each tile skips the masked cells exactly as it would on a whole array (see [Masks and missing values](05_masks.md)).
 
 ```ruby
-a = CArray.double(4, 4).seq
+a = CArray.float64(4, 4).seq
 a[1, 1] = UNDEF
 
 a.blocks(2, 2).mean
@@ -219,7 +219,7 @@ a.strip_mask(0.0).blocks(2, 2).mean
 `map` is the shape-preserving cousin of the reductions. The block receives each tile and returns a same-shaped tile (or a scalar to broadcast); the transformed tiles are scattered back into a **new array shaped like the source**. Because tiles do not overlap, this is well-defined and unambiguous. The source is not modified.
 
 ```ruby
-a = CArray.double(4, 4).seq
+a = CArray.float64(4, 4).seq
 a.blocks(2, 2).map { |tile| tile - tile.mean }    # centre each tile
 #  => [ [ -2.5, -1.5, -2.5, -1.5 ],
 #       [  1.5,  2.5,  1.5,  2.5 ],
@@ -245,20 +245,18 @@ CArray.int32(4, 4).seq.blocks(2, 2).reduce { |tile| tile.max - tile.min }
 
 At a partial edge tile these forms see a uniform full-shaped tile whose out-of-bounds cells are masked . The shape is never ragged, because the mask absorbs the remainder.
 
-## A leading offset
+## Starting the tiles elsewhere
 
-Any tile size may be given as a `lo..hi` **range** instead of an integer. The range's length is the tile size and its start is a leading offset applied before tiling — the cells before `lo` on that axis are skipped:
+The tiles always start at index 0. To start them somewhere else, slice the array first; the slice is a view, so nothing is copied:
 
 ```ruby
-CArray.int32(6).seq.blocks(1..2).sum   # offset 1, tile size 2
-#  => [ 3.0, 7.0, 5.0 ]                # skip cell 0, tile [1,2] [3,4] [5]
+CArray.int32(6).seq[1..-1].blocks(2).sum   # tiles start at cell 1
+#  => [ 3.0, 7.0, 5.0 ]                     # tiles [1,2] [3,4] [5]
 ```
-
-The plain integer form `blocks(2)` is the common case (offset `0`); the range form aligns tiles to a boundary other than the start.
 
 ## Method reference
 
-Built with `a.blocks(sz0, sz1, …)` — one tile size per axis (an Integer, or a `lo..hi` Range whose length is the size and whose start is a leading offset). The output is the ceil tile grid; every reduction returns a grid-shaped CArray unless noted.
+Built with `a.blocks(sz0, sz1, …)` — one Integer tile size per axis. The output is the ceil tile grid; every reduction returns a grid-shaped CArray unless noted.
 
 | method | what it returns per tile |
 |---|---|
@@ -271,7 +269,7 @@ Built with `a.blocks(sz0, sz1, …)` — one tile size per axis (an Integer, or 
 | `variancep` / `stddevp` | population variance / standard deviation |
 | `all` / `any` | boolean fold (needs a boolean payload) |
 | `median` | median |
-| `percentile(*p)` | percentile(s) — one grid, or an array of grids for several `p` |
+| `percentile(p)` | percentile(s) — one grid for one `p`, a Ruby Array of grids for an Array of `p`, one array with the `p` in front for several `p` |
 | `quantile` | five-number summary `[min, Q1, median, Q3, max]` (five grids) |
 | `first` / `last` | first / last present value, row-major within the tile |
 | `nunique` | distinct present values (int64) |
@@ -287,7 +285,7 @@ Built with `a.blocks(sz0, sz1, …)` — one tile size per axis (an Integer, or 
 | `each { \|tile\| … }` | run the block per tile for side-effects; returns `self` |
 | `reduce { \|tile\| … }` | custom fold of each tile to one value |
 | `reduce(init) { \|acc, x\| … }` | element-by-element fold of each tile |
-| `source` | the array being tiled (leading offset already applied) |
+| `source` | the array being tiled |
 | `shape` / `ndim` | the tile-grid shape / its rank |
 
 Reduction keywords (accepted by `sum`, `prod`, `mean`, `min`, `max`, `variance`, `stddev`, `variancep`, `stddevp`, `minmax`):

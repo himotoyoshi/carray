@@ -369,7 +369,7 @@ class CAFrame
   # @return [CAFrame, CArray] one row; with +keep_rows: true+ the frame's
   #   rows, one name giving the CArray.
   def percentile (p, *names, min_count: nil, fill_value: nil, keep_rows: false)
-    CAFrame.__send__(:check_percentage, p)
+    p = CAFrame.__send__(:check_percentage, p)
     reduce_all_rows(:percentile, *names, min_count: min_count, fill_value: fill_value,
                     keep_rows: keep_rows, args: [p])
   end
@@ -450,9 +450,9 @@ class CAFrame
   # the operation. A frame is on the frame's rows and index.
   #
   #   df["total"] = df.cumsum("rain")
-  #   df["rank"]  = df.order("temp", descending: true)
+  #   df["rank"]  = df.rank_index("temp", descending: true)
   #
-  # @!method order(*names, descending: false, method: :ordinal, kind: :quick)
+  # @!method rank_index(*names, descending: false, method: :ordinal, kind: :quick)
   #   @return [CAFrame, CArray]
   # @!method cumsum(*names)
   #   @return [CAFrame, CArray]
@@ -465,7 +465,7 @@ class CAFrame
   # @!method cumcount(*names)
   #   @return [CAFrame, CArray]
   CArray.send(:define_named_methods, self,
-              [:order, :cumsum, :cumprod, :cummax, :cummin, :cumcount], :run_down_all_rows)
+              [:rank_index, :cumsum, :cumprod, :cummax, :cummin, :cumcount], :run_down_all_rows)
 
   private def run_down_all_rows (operation, *names, **keywords)
     # The keywords are the core's to check, before any column is read.
@@ -686,7 +686,7 @@ class GroupedFrame
   end
 
   # Number of groups.
-  def ngroup
+  def ngroups
     @labels.size
   end
 
@@ -718,9 +718,9 @@ class GroupedFrame
   # @yieldparam rows [CAFrame] the group's rows.
   # @return [GroupedFrame] self
   def each
-    return enum_for(:each) { ngroup } unless block_given?
+    return enum_for(:each) { ngroups } unless block_given?
     refuse_changed_rows("each")
-    ngroup.times { |k| yield @labels[k], @frame[group_address(k)] }
+    ngroups.times { |k| yield @labels[k], @frame[group_address(k)] }
     return self
   end
 
@@ -947,7 +947,7 @@ class GroupedFrame
   #   a percentile.
   # @return [CAFrame, CArray] one row per group, as {#sum} returns.
   def percentile (p, *names, min_count: nil, fill_value: nil, keep_rows: false)
-    CAFrame.__send__(:check_percentage, p)
+    p = CAFrame.__send__(:check_percentage, p)
     refuse_changed_rows(:percentile)
     reduce_columns(:percentile, names, keep_rows, args: [p], min_count: min_count, fill_value: fill_value)
   end
@@ -1017,7 +1017,7 @@ class GroupedFrame
   # columns (several) on the frame's rows and index. An N-D column runs along the rows.
   #
   #   df["dtemp"] = df["temp"] - grp.lag("temp")   # change since the station's previous row
-  #   grp.order("temp", descending: true)          # rank within the station
+  #   grp.rank_index("temp", descending: true)          # rank within the station
   #   grp.cumsum("rain")                           # running total per station
   #
   # "Previous" is the previous row of the frame: sort the frame first
@@ -1030,9 +1030,9 @@ class GroupedFrame
   #   (the index, or the column +on:+ names) is that distance earlier (or
   #   later), as +CAFrame#lag+ gives it.
   #   @return [CAFrame, CArray]
-  # @!method order(*names, descending: false, method: :ordinal, kind: :quick)
+  # @!method rank_index(*names, descending: false, method: :ordinal, kind: :quick)
   #   Returns each row's rank among its group's rows (int64, 0 the
-  #   smallest), as +CArray#order+ ranks them.
+  #   smallest), as +CArray#rank_index+ ranks them.
   #   @return [CAFrame, CArray]
   # @!method cumsum(*names)
   #   Returns the running sum within each group, as +CArray#cumsum+.
@@ -1054,7 +1054,7 @@ class GroupedFrame
     return transform_columns(:lag, names, [n.nil? ? 1 : n], {}) if distance.nil?
     refuse_changed_rows("lag")
     refuse_key_on_rows(:lag, names)
-    addr = @frame.__send__(:lag_addresses, "lag", (0...ngroup).map { |k| group_address(k) }, *distance)
+    addr = @frame.__send__(:lag_addresses, "lag", (0...ngroups).map { |k| group_address(k) }, *distance)
     out = over_named_columns(:lag, names, @key_names | [distance.first], [1], {}) do |col|
       col[addr, *([nil] * (col.ndim - 1))].copy
     end
@@ -1062,8 +1062,8 @@ class GroupedFrame
     CAFrame.new(out, axis_name: @frame.axis_name, index: @frame.index&.copy)
   end
 
-  def order (*names, descending: false, method: :ordinal, kind: :quick)
-    transform_columns(:order, names, [], { descending: descending, method: method, kind: kind })
+  def rank_index (*names, descending: false, method: :ordinal, kind: :quick)
+    transform_columns(:rank_index, names, [], { descending: descending, method: method, kind: kind })
   end
 
   CArray.send(:define_named_methods, self,
@@ -1133,7 +1133,7 @@ class GroupedFrame
       # on no rows, so a call without groups is refused as one with groups.
       @frame.__send__(:select_rows, CA_INT64([])).fill(key, :linear)
       # Each group's rows as a frame of views, so its fill writes through.
-      ngroup.times do |k|
+      ngroups.times do |k|
         @frame.__send__(:select_rows, group_address(k)).fill(key, :linear)
       end
     when Symbol
@@ -1173,7 +1173,7 @@ class GroupedFrame
       raise TypeError, "#{verb}: the count is an Integer (got #{n.inspect})"
     end
     raise ArgumentError, "#{verb}: the count must be 0 or more (got #{n})" if n < 0
-    picked = (0...ngroup).flat_map { |k| yield(group_address(k).to_a) }.sort
+    picked = (0...ngroups).flat_map { |k| yield(group_address(k).to_a) }.sort
     return @frame[CA_INT64(picked)]
   end
 
@@ -1215,7 +1215,7 @@ class GroupedFrame
     cols = keys.map do |key|
       @frame.__send__(:key_column, @frame.__send__(:column_key, key, verb), verb)
     end
-    sort_keys = cols.map { |col| descending ? col.order(descending: true, method: :dense) : col }
+    sort_keys = cols.map { |col| descending ? col.rank_index(descending: true, method: :dense) : col }
     # Rows sorted by group, then by the keys; a row in no group comes last.
     addr = CArray.sort_addr(group_codes, *sort_keys, masked_position: :last).to_a
     picked = []
@@ -1244,7 +1244,7 @@ class GroupedFrame
   # @yieldreturn [CArray] boolean, one value per group.
   # @return [CAFrame]
   # @raise [ArgumentError] when the block does not return a boolean CArray of
-  #   shape [ngroup].
+  #   shape [ngroups].
   def filter (**options)
     CAFrame.__send__(:refuse_filter_keywords, options, "filter")
     raise ArgumentError, "filter: give a block" unless block_given?
@@ -1255,10 +1255,10 @@ class GroupedFrame
             "filter block must return a boolean CArray (got #{chosen.is_a?(CArray) ? "a #{CArray::Inspector.type_label(chosen)} CArray" : chosen.class})" +
             CAFrame.__send__(:equality_hint, chosen)
     end
-    unless chosen.shape == [ngroup]
+    unless chosen.shape == [ngroups]
       raise ArgumentError,
             "filter mask has shape #{chosen.shape.inspect}, " \
-            "expected [#{ngroup}] (one value per group)"
+            "expected [#{ngroups}] (one value per group)"
     end
     rows = spread_to_rows(chosen)
     @frame.filter(rows)
@@ -1282,7 +1282,7 @@ class GroupedFrame
 
   # @return [String]
   def inspect
-    "#<GroupedFrame ngroup=#{ngroup} by=#{@axis_name.inspect}>"
+    "#<GroupedFrame ngroups=#{ngroups} by=#{@axis_name.inspect}>"
   end
 
   # A within-group transform of the named columns, or of every column whose
@@ -1420,11 +1420,11 @@ class GroupedFrame
     end
     out.each_with_object({}) do |(name, col), cols|
       name = @frame.__send__(:column_name_arg, name, "aggregate")
-      unless col.is_a?(CArray) && col.ndim >= 1 && col.shape[0] == ngroup
+      unless col.is_a?(CArray) && col.ndim >= 1 && col.shape[0] == ngroups
         got = col.is_a?(CArray) ? "shape #{col.shape.inspect}" : col.class.to_s
         raise ArgumentError,
               "aggregate: #{name.inspect} must be a CArray with one value per group " \
-              "(#{ngroup}), got #{got}"
+              "(#{ngroups}), got #{got}"
       end
       cols[name] = col
     end
@@ -1456,13 +1456,13 @@ class GroupedFrame
 
   private def each_group_slice(in_name)
     col = @frame.__send__(:named_column, in_name, "aggregate")
-    ngroup.times do |k|
+    ngroups.times do |k|
       yield col[group_address(k), *([nil] * (col.ndim - 1))]
     end
   end
 
   private def each_group_frame
-    ngroup.times { |k| yield @frame[group_address(k)] }
+    ngroups.times { |k| yield @frame[group_address(k)] }
   end
 
   # The first row of each group, in code order.
@@ -1472,13 +1472,13 @@ class GroupedFrame
   # group without rows keeps no row (UNDEF). With more groups the columns
   # are gathered through the sort anyway, so the first rows are read off it.
   private def first_rows
-    if ngroup > CACategoricalIterator::SCATTER_CATEGORIES_MAX
-      return group_perm[group_bounds[0...ngroup]]
+    if ngroups > CACategoricalIterator::SCATTER_CATEGORIES_MAX
+      return group_perm[group_bounds[0...ngroups]]
     end
     n     = @cat.elements
-    first = CArray.int64(ngroup).fill(n)
+    first = CArray.int64(ngroups).fill(n)
     first.scatter_min!(@cat.codes, CArray.int64(n).seq!)
-    first[first.eq(n)] = UNDEF if ngroup > 0
+    first[first.eq(n)] = UNDEF if ngroups > 0
     first
   end
 

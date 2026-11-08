@@ -76,8 +76,8 @@ class TestFlattenRefer < Test::Unit::TestCase
   def test_reversed_block_flat_array_index
     # The CA_REG_ADDRESS_COMPLEX dispatch also handles array-form
     # flat indices.  Same iteration order must apply.
-    assert_equal [0],    @c[[2]].to_a
-    assert_equal [5, 0], @c[[1, 2]].to_a
+    assert_equal [0],    @c[2..2].to_a
+    assert_equal [5, 0], @c[1...3].to_a
   end
 
   def test_reversed_block_flat_write_propagates_to_entity
@@ -112,7 +112,7 @@ class TestFlattenRefer < Test::Unit::TestCase
     a = CArray.new(CA_INT32, [5, 5]).seq!
     # Every other row + every other column: 3x3 picking
     # 0, 2, 4, 10, 12, 14, 20, 22, 24
-    v = a[[0..4, 2], [0..4, 2]]   # carray's stepped-block syntax
+    v = a[(0..4) % 2, (0..4) % 2]   # carray's stepped-block syntax
     assert_equal [0, 2, 4, 10, 12, 14, 20, 22, 24], v[nil].to_a
     assert_equal [2, 4, 10],  v[1..3].to_a       # spans row boundary
     assert_equal [14, 20],    v[5..6].to_a

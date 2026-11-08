@@ -30,7 +30,6 @@ class TestFaceStoreConvertsOnce < Test::Unit::TestCase
 
   STORES = {
     point:      [->(t) { t[1] = E.new(1) },                       [10.0, 10.0, 30.0], 1],
-    address:    [->(t) { t[[1]] = E.new(1) },                     [10.0, 10.0, 30.0], 1],
     all:        [->(t) { t[] = E.new(1) },                        [10.0, 10.0, 10.0], 1],
     block:      [->(t) { t[0..1] = E.new(1) },                    [10.0, 10.0, 30.0], 1],
     select:     [->(t) { t[t.parent.gt(15.0)] = E.new(1) },       [10.0, 10.0, 10.0], 1],
@@ -57,7 +56,7 @@ class TestFaceStoreConvertsOnce < Test::Unit::TestCase
     storage = CArray.float64(2, 2) { 0.0 }
     t = Tenths.new(storage)
     Tenths.calls = 0
-    t[[3]] = E.new(2)
+    t[3..3] = E.new(2)
     assert_equal [[0.0, 0.0], [0.0, 20.0]], storage.to_a
     assert_equal 1, Tenths.calls
   end

@@ -430,7 +430,7 @@ class TestCAStack < Test::Unit::TestCase
       assert_equal eager.mask.to_a, via.mask.to_a
     end
     eager.each_index do |*idx|
-      next if eager.mask && eager.mask[*idx]
+      next if eager.has_mask? && eager.mask[*idx]
       assert_in_delta eager[*idx], via[*idx], 1e-12
     end
   end
@@ -447,7 +447,7 @@ class TestCAStack < Test::Unit::TestCase
     via   = s.mean(axis: 2)
     assert_equal eager.shape, via.shape
     eager.each_index do |*idx|
-      next if eager.mask && eager.mask[*idx]
+      next if eager.has_mask? && eager.mask[*idx]
       assert_in_delta eager[*idx], via[*idx], 1e-12
     end
   end
@@ -498,7 +498,7 @@ class TestCAStack < Test::Unit::TestCase
     eager = s.to_ca.mean(axis: 1)
     assert_equal eager.shape, via.shape
     eager.each_index do |*idx|
-      next if eager.mask && eager.mask[*idx]
+      next if eager.has_mask? && eager.mask[*idx]
       assert_in_delta eager[*idx], via[*idx], 1e-10
     end
   end

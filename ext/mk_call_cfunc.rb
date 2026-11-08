@@ -338,7 +338,7 @@ end
 # what this layer is for, and rb_ca_wrap_readonly implements it as a lazy
 # readonly cast view -- which is never attach-alias, so it is exactly the
 # operand kind the whole-buffer path materialises with
-# xmalloc(elements * bytes).  Declaring CA_DOUBLE over an int32 array
+# xmalloc(elements * bytes).  Declaring CA_FLOAT64 over an int32 array
 # therefore costs a full converted copy through ca_call_cfunc_M_N and one
 # chunk of arena scratch through ca_call_cslab_M_N.  The typical use of the
 # typed layer is the case chunking was built for.

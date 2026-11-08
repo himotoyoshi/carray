@@ -13,7 +13,7 @@ require "objspace"
 class TestCABlock < Test::Unit::TestCase
 
   def setup
-    @a   = CArray.int(3, 4).tap { |__a| __a[] = [*1..12] }
+    @a   = CArray.int32(3, 4).tap { |__a| __a[] = [*1..12] }
     @blk = @a[0..1, 1..2]   # 2×2 block
   end
 
@@ -33,7 +33,7 @@ class TestCABlock < Test::Unit::TestCase
   end
 
   def test_1d_block
-    a  = CArray.int(10).tap { |__a| __a[] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90] }
+    a  = CArray.int32(10).tap { |__a| __a[] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90] }
     b  = a[2..5]
     assert_equal CABlock, b.class
     assert_equal [4], b.shape.to_a
@@ -48,7 +48,7 @@ class TestCABlock < Test::Unit::TestCase
   end
 
   def test_gc_safety
-    a = CArray.int(100, 100).tap { |i| i[] = i }
+    a = CArray.int32(100, 100).tap { |i| i[] = i }
     100.times { a[0..49, 0..49] }
     GC.start
     assert true, "GC did not crash after allocating many CABlocks"

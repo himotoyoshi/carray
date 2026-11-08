@@ -39,14 +39,14 @@ class TestXferFoldStride < Test::Unit::TestCase
   # ---- CAGrid: singleton-INDEX axis bakes into base, folds ----
 
   def test_grid_singleton_index_fold
-    si = CArray.int(1).tap { |__a| __a[] = [3] }
+    si = CArray.int32(1).tap { |__a| __a[] = [3] }
     g = @a.grid(si, nil)
     assert_equal [@a[3, nil].to_a], g.to_a
   end
 
   def test_grid_singleton_index_fold_write
     b = CArray.int32(6, 5).seq
-    si = CArray.int(1).tap { |__a| __a[] = [2] }
+    si = CArray.int32(1).tap { |__a| __a[] = [2] }
     b.grid(si, nil)[nil] = -1
     assert_equal [-1] * 5, b[2, nil].to_a
     assert_equal (5..9).to_a, b[1, nil].to_a   # untouched
@@ -55,14 +55,14 @@ class TestXferFoldStride < Test::Unit::TestCase
   # ---- CAGrid: multi-element INDEX declines fold (descriptor engine) ----
 
   def test_grid_multi_index_declines_still_correct
-    idx = CArray.int(3).tap { |__a| __a[] = [0, 2, 4] }
+    idx = CArray.int32(3).tap { |__a| __a[] = [0, 2, 4] }
     g = @a.grid(idx, nil)
     assert_equal [@a[0, nil].to_a, @a[2, nil].to_a, @a[4, nil].to_a], g.to_a
   end
 
   def test_grid_multi_index_write
     b = CArray.int32(6, 5).seq
-    idx = CArray.int(3).tap { |__a| __a[] = [0, 2, 4] }
+    idx = CArray.int32(3).tap { |__a| __a[] = [0, 2, 4] }
     b.grid(idx, nil)[nil] = -1
     assert_equal [-1] * 5, b[0, nil].to_a
     assert_equal [-1] * 5, b[4, nil].to_a
@@ -157,21 +157,21 @@ class TestXferFoldStride < Test::Unit::TestCase
 
   def test_partial_through_cagrid_outer_index
     a = CArray.int32(10, 10).seq
-    idx = CArray.int(3).tap { |__a| __a[] = [1, 5, 8] }
+    idx = CArray.int32(3).tap { |__a| __a[] = [1, 5, 8] }
     g = a.grid(idx, nil)         # axis0 multi-INDEX -> declines fold -> boundary
     assert_equal [[12, 13, 14], [52, 53, 54], [82, 83, 84]], g[nil, 2..4].to_a
   end
 
   def test_partial_through_cagrid_inner_index
     a = CArray.int32(10, 10).seq
-    idx = CArray.int(3).tap { |__a| __a[] = [1, 5, 8] }
+    idx = CArray.int32(3).tap { |__a| __a[] = [1, 5, 8] }
     g = a.grid(nil, idx)         # axis1 multi-INDEX (inner) -> xfer_addrs gather
     assert_equal((3..5).map { |r| [a[r, 1], a[r, 5], a[r, 8]] }, g[3..5, nil].to_a)
   end
 
   def test_partial_through_cagrid_write
     b = CArray.int32(10, 10).seq
-    idx = CArray.int(3).tap { |__a| __a[] = [1, 5, 8] }
+    idx = CArray.int32(3).tap { |__a| __a[] = [1, 5, 8] }
     b.grid(idx, nil)[nil, 2..4] = -1
     assert_equal(-1, b[1, 2]); assert_equal(-1, b[5, 4]); assert_equal(-1, b[8, 3])
     assert_equal 11, b[1, 1]   # untouched
@@ -179,15 +179,15 @@ class TestXferFoldStride < Test::Unit::TestCase
 
   def test_grid_all_stride_write_folds_not_xfer_stride
     # grid(nil,nil) is all-STRIDE -> folds; must NOT take the xfer_stride path.
-    c = CArray.int(4, 3).seq
-    c.grid(nil, nil)[nil] = CArray.int(4, 3).seq * -1
+    c = CArray.int32(4, 3).seq
+    c.grid(nil, nil)[nil] = CArray.int32(4, 3).seq * -1
     assert_equal [[0, -1, -2], [-3, -4, -5], [-6, -7, -8], [-9, -10, -11]], c.to_a
   end
 
   def test_reshape_over_grid_ndim_mismatch_falls_back
     # flatten over a 2-D grid: request ndim != grid ndim -> bulk fallback, correct.
-    d = CArray.int(4, 3).seq
-    g = d.grid(CArray.int(2).tap { |__a| __a[] = [0, 2] }, nil)   # 2x3
+    d = CArray.int32(4, 3).seq
+    g = d.grid(CArray.int32(2).tap { |__a| __a[] = [0, 2] }, nil)   # 2x3
     assert_equal [0, 1, 2, 6, 7, 8], g.flatten.to_a
   end
 
@@ -248,13 +248,13 @@ class TestXferFoldStride < Test::Unit::TestCase
 
   def test_partial_through_cabitarray_read
     u = CArray.uint8(8).seq
-    ba = u.bits                  # boolean view [8,8]
+    ba = u.bitarray                  # boolean view [8,8]
     assert_equal ba.to_ca[2..4, nil].to_a, ba[2..4, nil].to_a
   end
 
   def test_partial_through_cabitarray_write
     v = CArray.uint8(4); 4.times { |i| v[i] = 0 }
-    v.bits[1..2, nil] = 1        # set all bits of bytes 1,2 via slice
+    v.bitarray[1..2, nil] = 1        # set all bits of bytes 1,2 via slice
     assert_equal 0, v[0]
     assert_equal 0xFF, v[1]
     assert_equal 0xFF, v[2]

@@ -39,8 +39,7 @@ class CArray
   #     `UNDEF` masks them instead.
   #   @return [CAShift]
   #   @raise [ArgumentError] when the number of shifts does not equal
-  #     `ndim`, when the removed `:roll` option is given, or when a block
-  #     is passed (the block form was removed in 3.0).
+  #     `ndim`, or when a block is passed.
   def shift(*shifts, fill_value: 0); end
 
   # @!endgroup

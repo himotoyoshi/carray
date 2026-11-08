@@ -170,15 +170,15 @@ describe "TestCArrayAttribute " do
     is_asserted_by {  b.entity? == true }
   end
 
-  example "virtual?" do
+  example "view?" do
     a = CArray.int32(3)
-    is_asserted_by {  a.virtual? == false }
-    is_asserted_by {  a[].virtual? == true }
-    is_asserted_by {  a[0..1].virtual? == true }
-    is_asserted_by {  a[a > 0].virtual? == true }
+    is_asserted_by {  a.view? == false }
+    is_asserted_by {  a[].view? == true }
+    is_asserted_by {  a[0..1].view? == true }
+    is_asserted_by {  a[a > 0].view? == true }
 
     b = CScalar.int32()
-    is_asserted_by {  b.virtual? == false }
+    is_asserted_by {  b.view? == false }
   end
 
   example "valid_index?" do

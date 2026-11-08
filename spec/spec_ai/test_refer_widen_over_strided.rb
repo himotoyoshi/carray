@@ -21,7 +21,7 @@ class TestReferWidenOverStrided < Test::Unit::TestCase
       flip:       -> { CArray.float64(4, 2).seq!.flip(1) },
       column_cut: -> { CArray.float64(4, 4).seq![nil, 1..2] },
       every_other: -> { CArray.float64(8, 2).seq![CA_INT64([0, 2, 4, 6]), nil] },
-      stepped:    -> { CArray.float64(4, 3).seq![nil, [0, 2]] },
+      stepped:    -> { CArray.float64(4, 3).seq![nil, 0...2] },
       transpose_of_block: -> { CArray.float64(3, 6).seq![0..1, 1..4].transpose },
     }
   end

@@ -9,7 +9,7 @@ require "carray"
 
 class TestFakeMaskedRead < Test::Unit::TestCase
   def setup
-    @b = CA_DOUBLE([1.5, Float::NAN, 3.5, 2.0]).mask_invalid
+    @b = CA_FLOAT64([1.5, Float::NAN, 3.5, 2.0]).mask_invalid
     @w = @b.fake(:int32)
   end
 
@@ -33,6 +33,6 @@ class TestFakeMaskedRead < Test::Unit::TestCase
   def test_writes_and_unmasked_reads_are_unchanged
     @w[0] = 9
     assert_equal [9.0, UNDEF, 3.5, 2.0], @b.to_a
-    assert_equal [1, 2], CA_DOUBLE([1.5, 2.5]).fake(:int32).copy.to_a
+    assert_equal [1, 2], CA_FLOAT64([1.5, 2.5]).fake(:int32).copy.to_a
   end
 end

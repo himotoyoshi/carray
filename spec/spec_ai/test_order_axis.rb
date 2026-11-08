@@ -29,19 +29,19 @@ class TestOrderAxis < Test::Unit::TestCase
   def test_1d_axis_matches_flat
     a = CArray.int32(5)
     [3, 1, 4, 1, 5].each_with_index { |v, i| a[i] = v }
-    assert_equal(a.order.to_a, a.order(axis: 0).to_a)
+    assert_equal(a.rank_index.to_a, a.rank_index(axis: 0).to_a)
   end
 
   def test_1d_axis_negative
     a = CArray.int32(5)
     [3, 1, 4, 1, 5].each_with_index { |v, i| a[i] = v }
-    assert_equal(a.order(axis: 0).to_a, a.order(axis: -1).to_a)
+    assert_equal(a.rank_index(axis: 0).to_a, a.rank_index(axis: -1).to_a)
   end
 
   def test_1d_descending_matches_flat
     a = CArray.int32(5)
     [3, 1, 4, 1, 5].each_with_index { |v, i| a[i] = v }
-    assert_equal(a.order(descending: true).to_a, a.order(axis: 0, descending: true).to_a)
+    assert_equal(a.rank_index(descending: true).to_a, a.rank_index(axis: 0, descending: true).to_a)
   end
 
   # ---- 2-D axis 0 (per-column rank) -------------------------------------
@@ -56,7 +56,7 @@ class TestOrderAxis < Test::Unit::TestCase
     # col 1 = [1, 9, 7]   -> [0, 2, 1]
     # col 2 = [4, 2, 3]   -> [2, 0, 1]
     # col 3 = [1, 6, 5]   -> [0, 2, 1]
-    assert_equal([[0,0,2,0], [1,2,0,2], [2,1,1,1]], b.order(axis: 0).to_a)
+    assert_equal([[0,0,2,0], [1,2,0,2], [2,1,1,1]], b.rank_index(axis: 0).to_a)
   end
 
   def test_2d_axis_1_per_row
@@ -68,7 +68,7 @@ class TestOrderAxis < Test::Unit::TestCase
     # row 0 = [3, 1, 4, 1] -> [2, 0, 3, 1]
     # row 1 = [5, 9, 2, 6] -> [1, 3, 0, 2]
     # row 2 = [8, 7, 3, 5] -> [3, 2, 0, 1]
-    assert_equal([[2,0,3,1], [1,3,0,2], [3,2,0,1]], b.order(axis: 1).to_a)
+    assert_equal([[2,0,3,1], [1,3,0,2], [3,2,0,1]], b.rank_index(axis: 1).to_a)
   end
 
   def test_2d_descending
@@ -77,21 +77,21 @@ class TestOrderAxis < Test::Unit::TestCase
       row.each_with_index { |v, j| b[i, j] = v }
     end
     # 0 is the largest; the tied 1s keep their order, as they do ascending.
-    assert_equal([[1, 2, 0, 3], [2, 0, 3, 1]], b.order(axis: 1, descending: true).to_a)
-    assert_equal([[2, 0, 3, 1], [1, 3, 0, 2]], b.order(axis: 1).to_a)
+    assert_equal([[1, 2, 0, 3], [2, 0, 3, 1]], b.rank_index(axis: 1, descending: true).to_a)
+    assert_equal([[2, 0, 3, 1], [1, 3, 0, 2]], b.rank_index(axis: 1).to_a)
   end
 
   # ---- shape and data_type --------------------------------------------------
 
   def test_axis_output_shape_equals_input
     a = CArray.int32(2, 3, 4).seq
-    o = a.order(axis: 1)
+    o = a.rank_index(axis: 1)
     assert_equal(a.dim.to_a, o.dim.to_a)
   end
 
   def test_axis_output_data_type_is_int64
     a = CArray.float64(5).seq
-    assert_equal(CA_INT64, a.order(axis: 0).data_type)
+    assert_equal(CA_INT64, a.rank_index(axis: 0).data_type)
   end
 
   # ---- stable ties -------------------------------------------------------
@@ -101,7 +101,7 @@ class TestOrderAxis < Test::Unit::TestCase
     a = CArray.int32(2, 4)
     4.times { |j| a[0, j] = 7 }
     4.times { |j| a[1, j] = 7 }
-    o = a.order(axis: 1)
+    o = a.rank_index(axis: 1)
     # Stable -> sequential 0,1,2,3 in each row
     assert_equal([[0,1,2,3], [0,1,2,3]], o.to_a)
   end
@@ -116,7 +116,7 @@ class TestOrderAxis < Test::Unit::TestCase
         [5, 1, 4, 2, 3].each_with_index { |v, j| a[i, j, k] = v + 10 * (i * 3 + k) }
       end
     end
-    o = a.order(axis: 1)
+    o = a.rank_index(axis: 1)
     assert_equal([2, 5, 3], o.shape.to_a)
     2.times do |i|
       3.times do |k|
@@ -136,8 +136,8 @@ class TestOrderAxis < Test::Unit::TestCase
 
   def test_axis_out_of_range
     a = CArray.int32(3, 4).seq
-    assert_raise(ArgumentError) { a.order(axis: 2) }
-    assert_raise(ArgumentError) { a.order(axis: -3) }
+    assert_raise(ArgumentError) { a.rank_index(axis: 2) }
+    assert_raise(ArgumentError) { a.rank_index(axis: -3) }
   end
 
   def test_actually_masked_skips_via_rank_index
@@ -146,13 +146,13 @@ class TestOrderAxis < Test::Unit::TestCase
     # propagates UNDEF at masked positions instead of rejecting.
     a = CArray.float64(5).seq
     a[2] = UNDEF
-    r = a.order(axis: 0)
+    r = a.rank_index(axis: 0)
     # unmasked values [0, 1, 3, 4] at axis positions [0, 1, 3, 4]
     # sorted asc -> ranks [0, 1, 2, 3] at those positions;
     # masked position 2 -> UNDEF.
     assert_equal [false, false, true, false, false],
                  r.is_masked.to_a
-    assert_equal [0, 1, 2, 3], r.value[CA_INT([0, 1, 3, 4])].to_a
+    assert_equal [0, 1, 2, 3], r.value[CA_INT32([0, 1, 3, 4])].to_a
   end
 
   def test_has_mask_field_but_no_masked_passes
@@ -166,7 +166,7 @@ class TestOrderAxis < Test::Unit::TestCase
     assert_predicate(src, :has_mask?)
     assert_not_predicate(src, :any_masked?)
     # Should not raise; strip via value
-    result = src.order(axis: 0)
+    result = src.rank_index(axis: 0)
     assert_equal(4, result.elements)
   end
 
@@ -179,7 +179,7 @@ class TestOrderAxis < Test::Unit::TestCase
     end
     # Flat order = global rank reshaped
     expected = [[3, 0], [4, 1], [5, 2]]
-    assert_equal(expected, a.order.to_a)
+    assert_equal(expected, a.rank_index.to_a)
   end
 
 end

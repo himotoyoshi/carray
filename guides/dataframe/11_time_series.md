@@ -66,16 +66,16 @@ orders["time"].hour.to_a   # => [8, 8, 9, 11, 11, 14, 14, 16]
 | your times are… | turn them into a time column with |
 |---|---|
 | written year first: `2024-03-04`, `2024-03-04 08:12` | `read_csv` (inferred) or `types: { "time" => :time }` when reading |
-| text in another layout: `04/03/2024`, `Mar 4, 2024` | `parse_to_time(name, format)` |
-| numbers counted from a starting date: seconds since 1970, a spreadsheet's day numbers | `to_time(name, unit:, epoch:)` |
+| text in another layout: `04/03/2024`, `Mar 4, 2024` | `parse_time(name, format)` |
+| numbers counted from a starting date: seconds since 1970, a spreadsheet's day numbers | `time(name, unit:, origin:)` |
 
-#### Text — `parse_to_time`
+#### Text — `parse_time`
 
-`parse_to_time` gives a new frame with a text column converted:
+`parse_time` gives a new frame with a text column converted:
 
 ```ruby
 d = CAFrame.new("day" => CArray.string(["04/03/2024", "15/03/2024", "01/04/2024"]))
-d = d.parse_to_time("day", "%d/%m/%Y")
+d = d.parse_time("day", "%d/%m/%Y")
 d["day"].to_a.map(&:to_s)   # => ["2024-03-04", "2024-03-15", "2024-04-01"]
 ```
 
@@ -90,7 +90,7 @@ The second argument says how the text is written:
 
 ```ruby
 e = CAFrame.new("day" => CArray.string(["04/03/2024", "05/03/2024"]))
-e.parse_to_time("day", :infer)   # raises CAFrame::AmbiguousTimeFormat
+e.parse_time("day", :infer)   # raises CAFrame::AmbiguousTimeFormat
 ```
 
 The error lists the candidates in `formats`, so you can choose one and pass it. `infer_time_format` gives the format `:infer` would use, without converting, so you can write it into your program:
@@ -103,7 +103,7 @@ A cell that does not fit the format becomes missing; `on_error: :warn` or `:rais
 
 #### Counts from a starting date — `to_time`
 
-Some systems store a time as a count: seconds since 1970, hours since some date, a spreadsheet's day number. `to_time` reads such a column, given the unit and the starting date (the **epoch**, 1970-01-01 when left out):
+Some systems store a time as a count: seconds since 1970, hours since some date, a spreadsheet's day number. `to_time` reads such a column, given the unit and the starting date (the **origin**, 1970-01-01 when left out):
 
 ```ruby
 x = CAFrame.new("t" => CA_INT64([1709510400, 1709514000]))
@@ -111,7 +111,7 @@ x = x.to_time("t", unit: :s)
 x["t"].to_a.map(&:to_s)   # => ["2024-03-04T00:00:00Z", "2024-03-04T01:00:00Z"]
 
 sheet = CAFrame.new("day" => CA_INT64([45355, 45356]))
-sheet = sheet.to_time("day", unit: :D, epoch: "1899-12-30")   # spreadsheet day numbers
+sheet = sheet.to_time("day", unit: :D, origin: "1899-12-30")   # spreadsheet day numbers
 sheet["day"].to_a.map(&:to_s)   # => ["2024-03-04", "2024-03-05"]
 ```
 

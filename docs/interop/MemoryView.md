@@ -53,15 +53,13 @@ mv.release
 
 ### Bytes with no type (typeless producer)
 
-Some producers publish raw bytes with no data type (`format == NULL`); `Fiddle::Pointer` is one. Supply `data_type:`, or use the data-type-class factory, to read them:
+Some producers publish raw bytes with no data type (`format == NULL`); `Fiddle::Pointer` is one. Supply `data_type:` to read them:
 
 ```ruby
 ptr = Fiddle::Pointer.malloc(32, Fiddle::RUBY_FREE)
 ptr[0, 32] = [1.0, 2.0, 3.0, 4.0].pack("d*")
 
 arr = CArray.wrap_memory_view(ptr, data_type: :float64).reshape(2, 2)
-# or
-arr = CArray::Float64.wrap_memory_view(ptr).reshape(2, 2)
 arr.to_a       # => [[1.0, 2.0], [3.0, 4.0]]
 ```
 
@@ -125,19 +123,6 @@ src[0, 0]   # => -1.0
 # typeless producer: name the data_type with `data_type:`, then reshape
 buf = CArray.wrap_memory_view(ptr, data_type: :float64).reshape(2, 2)
 ```
-
-### Dtype-class factories
-
-Each data-type class takes the same two methods:
-
-```ruby
-CArray::Float64.from_memory_view(obj)
-CArray::Int32.wrap_memory_view(obj)
-CArray::UInt8.from_memory_view(obj)
-# etc. for every numeric data_type class
-```
-
-This is a thin wrapper for `CArray.{from,wrap}_memory_view(obj, data_type: <data_type>)` and takes `mask:` as they do — useful when you want the data_type obvious at the call site, or when bridging typeless producers. A typed producer keeps its shape (and must agree with the class's type); a typeless one is read as 1-D.
 
 ---
 
@@ -394,7 +379,7 @@ The wrap gives the view back when it is garbage-collected, not when your code st
 
 ```ruby
 buf = IO::Buffer.map(File.open("data.bin"), nil, 0, IO::Buffer::READONLY)
-w   = CArray::Float32.wrap_memory_view(buf).reshape(nt, ny, nx)
+w   = CArray.wrap_memory_view(buf, data_type: :float32).reshape(nt, ny, nx)
 # ... use w ...
 w = nil
 buf.free          # may raise IO::Buffer::LockedError: w is not collected yet
@@ -418,7 +403,7 @@ For row-major `CArray.float64(M, N)`:
 | `ca[nil, j]` (single column) | no |
 | `ca[nil, j..k]` (column range) | no |
 | `ca[i..j, k..l]` (inner range not full) | no |
-| `ca[[0, M, 2]]` (step > 1) | no |
+| `ca[(0..) % 2]` (step > 1) | no |
 
 A consumer that asks for a contiguous view, as `Fiddle::MemoryView` does, gets one for an outer-axis slice and is refused one for an inner slice. To hand slices of a large array to such a consumer one at a time, put the axis you step along first:
 
@@ -474,7 +459,7 @@ These three CArray methods return view-style results but differ in what they do 
 | `spec/spec_ai/test_memory_view_borrower.rb` | end-to-end via the C borrower test ext |
 | `spec/spec_ai/test_memory_view_import.rb` | from / wrap import path matrix |
 | `spec/spec_ai/test_memory_view_import_contract.rb` | producers that misstate their geometry, typeless producers, the format vocabulary |
-| `spec/spec_ai/test_memory_view_typeless.rb` | typeless producer + data_type-class factory |
+| `spec/spec_ai/test_memory_view_typeless.rb` | typeless producer + `data_type:` |
 | `spec/spec_ai/test_memory_view_masked_wrap.rb` | `mask:` on import |
 | `spec/spec_ai/test_memory_view_wrap_class.rb` | the class of the result of `wrap_memory_view` |
 | `spec/spec_ai/test_memory_view_fixlen_bytes.rb` | `CA_FIXLEN` as `Ns` |

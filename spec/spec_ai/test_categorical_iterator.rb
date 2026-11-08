@@ -70,7 +70,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
 
   def test_autoload_via_plain_require
     cat = CA_OBJECT(%w[a b a]).categorize
-    grp = CA_DOUBLE([1, 2, 3]).group_by_category(cat)
+    grp = CA_FLOAT64([1, 2, 3]).group_by_category(cat)
     assert_kind_of CACategoricalIterator, grp
     assert_kind_of CAIterator, grp
   end
@@ -81,7 +81,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
     keys   = %w[b a b c a b]
     values = [10, 20, 30, 40, 50, 60]
     cat    = CA_OBJECT(keys).categorize
-    grp    = CA_DOUBLE(values).group_by_category(cat)
+    grp    = CA_FLOAT64(values).group_by_category(cat)
 
     assert_equal %w[b a c], grp.labels
     labels = grp.labels
@@ -104,9 +104,9 @@ class TestCategoricalIterator < Test::Unit::TestCase
     assert_equal CA_INT64,   grp.elements.data_type
     assert_equal CA_INT64,   grp.count_not_masked.data_type
     # Every reduction answers in the type the core promotes the value to.
-    assert_equal CA_FLOAT64, grp.sum.data_type          # core sum promotes
+    assert_equal CA_INT64,   grp.sum.data_type          # core sum: int64
     assert_equal CA_INT32,   grp.accumulate.data_type   # the in-type fold
-    assert_equal CA_FLOAT64, grp.prod.data_type
+    assert_equal CA_INT64,   grp.prod.data_type
     assert_equal CA_INT32,   grp.max.data_type          # core min / max keep it
     assert_equal CA_INT32,   grp.min.data_type
     assert_equal CA_FLOAT64, grp.mean.data_type
@@ -126,8 +126,8 @@ class TestCategoricalIterator < Test::Unit::TestCase
                                      prod: CA_UINT64,  min: CA_UINT64,  max: CA_UINT64,
                                      mean: CA_FLOAT64, variance: CA_FLOAT64,
                                      stddev: CA_FLOAT64 },
-      CA_INT32([1, 2, 3, 4])    => { sum: CA_FLOAT64,  accumulate: CA_INT32,
-                                     prod: CA_FLOAT64, min: CA_INT32,   max: CA_INT32,
+      CA_INT32([1, 2, 3, 4])    => { sum: CA_INT64,    accumulate: CA_INT32,
+                                     prod: CA_INT64,   min: CA_INT32,   max: CA_INT32,
                                      mean: CA_FLOAT64, variance: CA_FLOAT64,
                                      stddev: CA_FLOAT64 },
       CA_CMPLX128([1, 2, 3, 4]) => { sum: CA_CMPLX128, accumulate: CA_CMPLX128,
@@ -177,7 +177,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
     keys   = %w[x y z x q x]                                # 'q' out-of-vocab
     values = [1, 2, 3, 4, 5, 6]
     cat    = CA_OBJECT(keys).categorize(labels: %w[x y z w]) # 'w' empty
-    grp    = CA_DOUBLE(values).group_by_category(cat)
+    grp    = CA_FLOAT64(values).group_by_category(cat)
 
     assert_equal %w[x y z w], grp.labels
     assert_equal [3, 1, 1, 0], grp.elements.to_a               # 'q' skipped
@@ -195,7 +195,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
   # ---- ddof consistency: group == flat CArray#stddev/#variance --------------
 
   def test_ddof_matches_flat_single_category
-    values = CA_DOUBLE([2, 4, 6, 8, 11])
+    values = CA_FLOAT64([2, 4, 6, 8, 11])
     cat    = CA_OBJECT(%w[g g g g g]).categorize
     grp    = values.group_by_category(cat)
     assert_in_delta values.stddev,   grp.stddev[0],   1e-12
@@ -207,12 +207,12 @@ class TestCategoricalIterator < Test::Unit::TestCase
   def test_single_value_group_variance_is_masked
     # 'a' has 1 element -> masked (n-1 is zero); 'b' has 2 -> defined; empty -> masked
     cat = CA_OBJECT(%w[a b b]).categorize(labels: %w[a b c])
-    grp = CA_DOUBLE([5, 10, 20]).group_by_category(cat)
+    grp = CA_FLOAT64([5, 10, 20]).group_by_category(cat)
     assert_group grp.variance, [:masked, ref_variance([10, 20]), :masked]
     assert_group grp.stddev,   [:masked, ref_stddev([10, 20]),   :masked]
     assert_group grp.variancep, [0.0, 25.0, :masked]
     # matches flat CArray on the singleton
-    assert_same UNDEF, CA_DOUBLE([5]).variance
+    assert_same UNDEF, CA_FLOAT64([5]).variance
     assert_same UNDEF, grp.variance[0]
   end
 
@@ -221,7 +221,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
   def test_masked_value_count_and_mean
     # 'a' = [10, _, 30] (one value masked); 'b' = [40]
     keys = %w[a a a b]
-    vals = CA_DOUBLE([10, 20, 30, 40]); vals[1] = UNDEF
+    vals = CA_FLOAT64([10, 20, 30, 40]); vals[1] = UNDEF
     cat  = CA_OBJECT(keys).categorize(labels: %w[a b])
     grp  = vals.group_by_category(cat)
 
@@ -236,7 +236,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
   def test_all_value_masked_group
     # 'a' fully value-masked (n=0 present), 'b' present
     keys = %w[a a b]
-    vals = CA_DOUBLE([10, 20, 30]); vals[0] = UNDEF; vals[1] = UNDEF
+    vals = CA_FLOAT64([10, 20, 30]); vals[0] = UNDEF; vals[1] = UNDEF
     cat  = CA_OBJECT(keys).categorize(labels: %w[a b])
     grp  = vals.group_by_category(cat)
 
@@ -256,7 +256,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
     codes = CA_UINT8([0, 1, 0, 1, 0, 1])
     codes.mask = CA_BOOLEAN([0, 0, 1, 0, 0, 0])   # mask j=2 (valid code 0)
     cat = CACategorical.from_codes(codes, %w[a b])
-    grp = CA_DOUBLE([10, 20, 30, 40, 50, 60]).group_by_category(cat)
+    grp = CA_FLOAT64([10, 20, 30, 40, 50, 60]).group_by_category(cat)
 
     assert_equal false, cat.codes.is_not_masked[2]     # j=2 excluded
     assert_equal [2, 3], grp.elements.to_a            # a={j0,j4}, b={j1,j3,j5}
@@ -268,7 +268,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
   def test_all_excluded
     codes = CA_UINT8([255, 255, 255])              # all sentinel -> all excluded
     cat   = CACategorical.from_codes(codes, %w[a b])
-    grp   = CA_DOUBLE([1, 2, 3]).group_by_category(cat)
+    grp   = CA_FLOAT64([1, 2, 3]).group_by_category(cat)
 
     assert_equal 2, grp.elements.elements             # length == k
     assert_equal [0, 0], grp.elements.to_a
@@ -279,7 +279,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
 
   def test_single_category
     cat = CA_OBJECT(%w[g g g g]).categorize
-    grp = CA_DOUBLE([2, 4, 6, 8]).group_by_category(cat)
+    grp = CA_FLOAT64([2, 4, 6, 8]).group_by_category(cat)
     assert_equal %w[g], grp.labels
     assert_equal [4], grp.elements.to_a
     assert_in_delta 5.0, grp.mean[0], 1e-12
@@ -287,7 +287,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
 
   def test_length_equals_k_and_aligned_to_labels
     cat = CA_OBJECT(%w[c a b a c c]).categorize(labels: %w[a b c d])
-    grp = CA_DOUBLE([1, 2, 3, 4, 5, 6]).group_by_category(cat)
+    grp = CA_FLOAT64([1, 2, 3, 4, 5, 6]).group_by_category(cat)
     k = cat.labels.size
     assert_equal 4, k
     [grp.elements, grp.count_not_masked, grp.sum, grp.max, grp.min, grp.mean,
@@ -301,7 +301,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
 
   def test_sizes_equals_bincount_and_count_not_masked
     cat = CA_OBJECT(%w[c a b a c c]).categorize(labels: %w[a b c d])
-    grp = CA_DOUBLE([1, 2, 3, 4, 5, 6]).group_by_category(cat)
+    grp = CA_FLOAT64([1, 2, 3, 4, 5, 6]).group_by_category(cat)
     assert_equal cat.category_sizes.to_a, grp.elements.to_a
     # no value mask -> count_not_masked == elements
     assert_equal grp.elements.to_a, grp.count_not_masked.to_a
@@ -312,13 +312,13 @@ class TestCategoricalIterator < Test::Unit::TestCase
   def test_elements_mismatch_raises
     cat = CA_OBJECT(%w[a b]).categorize
     assert_raise(ArgumentError) do
-      CA_DOUBLE([1, 2, 3]).group_by_category(cat)
+      CA_FLOAT64([1, 2, 3]).group_by_category(cat)
     end
   end
 
   def test_percentile
     cat    = CA_OBJECT(%w[a a a a a]).categorize
-    values = CA_DOUBLE([1, 2, 3, 4, 5])
+    values = CA_FLOAT64([1, 2, 3, 4, 5])
     grp    = values.group_by_category(cat)
     assert_in_delta values.percentile(25),  grp.percentile(25)[0],  1e-12
     assert_in_delta values.percentile(50),  grp.percentile(50)[0],  1e-12
@@ -330,14 +330,14 @@ class TestCategoricalIterator < Test::Unit::TestCase
     # quantile (no argument) is the five-number summary, matching CArray#quantile
     # -- no collision. The single-fraction case stays percentile(q*100).
     cat = CA_OBJECT(%w[a a b]).categorize
-    grp = CA_DOUBLE([1, 2, 3]).group_by_category(cat)
+    grp = CA_FLOAT64([1, 2, 3]).group_by_category(cat)
     assert grp.respond_to?(:quantile)
     assert_equal 5, grp.quantile.size                        # [min, Q1, median, Q3, max]
   end
 
   def test_nd_value_and_keys_are_raveled
     keys = CA_OBJECT([%w[a b], %w[b a]])           # 2x2
-    vals = CA_DOUBLE([[1, 2], [3, 4]])
+    vals = CA_FLOAT64([[1, 2], [3, 4]])
     cat  = keys.categorize
     grp  = vals.group_by_category(cat)
     assert_equal %w[a b], grp.labels
@@ -398,10 +398,10 @@ class TestCategoricalIterator < Test::Unit::TestCase
     assert_equal [0, 1, 0], grp.count(50).to_a
     # count(UNDEF) == count_masked
     assert_equal grp.count_masked.to_a, grp.count(UNDEF).to_a
-    # prod: float64, per-group product; empty -> 1.0 (identity)
-    assert_equal CA_FLOAT64, grp.prod.data_type
-    assert_in_delta 10 * 30 * 60, grp.prod[0], 1e-9
-    assert_in_delta 20 * 50,      grp.prod[1], 1e-9
+    # prod: int64 for an int32 value, per-group product; empty -> 1 (identity)
+    assert_equal CA_INT64, grp.prod.data_type
+    assert_equal 10 * 30 * 60, grp.prod[0]
+    assert_equal 20 * 50,      grp.prod[1]
     assert_in_delta 40,           grp.prod[2], 1e-9
   end
 
@@ -453,7 +453,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
   def test_tier2_minmax_variancep_position
     keys = %w[b a b c a b]
     cat  = CA_OBJECT(keys).categorize                         # labels [b,a,c]
-    val  = CA_DOUBLE([10, 20, 30, 40, 50, 60])
+    val  = CA_FLOAT64([10, 20, 30, 40, 50, 60])
     grp  = val.group_by_category(cat)
     members = grp.labels.map { |l| val[cat.eq(l)] }
     mn, mx = grp.minmax
@@ -469,7 +469,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
 
   def test_tier2_empty_and_singleton
     cat = CA_OBJECT(%w[a a b]).categorize(labels: %w[a b c])  # 'b' singleton, 'c' empty
-    grp = CA_DOUBLE([5, 10, 20]).group_by_category(cat)
+    grp = CA_FLOAT64([5, 10, 20]).group_by_category(cat)
     assert_in_delta 0.0, grp.variancep[1], 1e-12              # singleton -> pop var 0.0
     [grp.variancep, grp.stddevp, grp.min_index, grp.max_index].each do |r|
       assert_equal true, r.is_masked[2]                          # empty 'c' -> masked
@@ -481,8 +481,8 @@ class TestCategoricalIterator < Test::Unit::TestCase
   def test_weighted_wsum_wmean
     keys = %w[b a b c a b]
     cat  = CA_OBJECT(keys).categorize                         # labels [b,a,c]
-    val  = CA_DOUBLE([10, 20, 30, 40, 50, 60])
-    wts  = CA_DOUBLE([1, 1, 2, 1, 3, 1])
+    val  = CA_FLOAT64([10, 20, 30, 40, 50, 60])
+    wts  = CA_FLOAT64([1, 1, 2, 1, 3, 1])
     grp  = val.group_by_category(cat)
     grp.labels.each_index do |i|
       v = val[cat.eq(grp.labels[i])]; w = wts[cat.eq(grp.labels[i])]
@@ -490,21 +490,21 @@ class TestCategoricalIterator < Test::Unit::TestCase
       assert_in_delta v.wmean(w), grp.wmean(wts)[i], 1e-9
     end
     assert_equal CA_FLOAT64, grp.wsum(wts).data_type
-    assert_raise(ArgumentError) { grp.wsum(CA_DOUBLE([1, 2])) }   # elements mismatch
+    assert_raise(ArgumentError) { grp.wsum(CA_FLOAT64([1, 2])) }   # elements mismatch
   end
 
   def test_weighted_empty_and_masked
     cat = CA_OBJECT(%w[a a b]).categorize(labels: %w[a b c])  # 'c' empty
-    v   = CA_DOUBLE([10, 20, 30]); v[0] = UNDEF                # 'a' = [_, 20]
+    v   = CA_FLOAT64([10, 20, 30]); v[0] = UNDEF                # 'a' = [_, 20]
     grp = v.group_by_category(cat)
-    w   = CA_DOUBLE([2, 3, 1])
+    w   = CA_FLOAT64([2, 3, 1])
     assert_equal [60.0, 30.0, 0.0], grp.wsum(w).to_a          # a=20*3; b=30; empty c=0
     assert_in_delta 20.0, grp.wmean(w)[0], 1e-9               # 60/3 (masked value skipped)
     assert_equal true, grp.wmean(w).is_masked[2]                 # empty c -> masked
     # a masked weight is skipped too
     cat2 = CA_OBJECT(%w[b a b c a b]).categorize
-    g2   = CA_DOUBLE([10, 20, 30, 40, 50, 60]).group_by_category(cat2)
-    wm   = CA_DOUBLE([1, 1, 2, 1, 3, 1]); wm[2] = UNDEF
+    g2   = CA_FLOAT64([10, 20, 30, 40, 50, 60]).group_by_category(cat2)
+    wm   = CA_FLOAT64([1, 1, 2, 1, 3, 1]); wm[2] = UNDEF
     assert_equal 70.0, g2.wsum(wm)[0]                          # 'b' skips masked weight (30)
   end
 
@@ -513,7 +513,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
   def test_min_max_addr
     keys = %w[b a b c a b]
     cat  = CA_OBJECT(keys).categorize                        # labels [b,a,c]
-    val  = CA_DOUBLE([10, 20, 30, 40, 50, 60])
+    val  = CA_FLOAT64([10, 20, 30, 40, 50, 60])
     grp  = val.group_by_category(cat)
     assert_equal [0, 1, 3], grp.min_addr.to_a               # source positions of the minima
     assert_equal [5, 4, 3], grp.max_addr.to_a
@@ -521,7 +521,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
     assert_equal grp.min.to_a, val.reshape(6)[grp.min_addr].to_a
     assert_equal grp.max.to_a, val.reshape(6)[grp.max_addr].to_a
     # empty category -> masked
-    g2 = CA_DOUBLE([10, 20, 30]).group_by_category(
+    g2 = CA_FLOAT64([10, 20, 30]).group_by_category(
            CA_OBJECT(%w[a a b]).categorize(labels: %w[a b c]))
     assert_equal true, g2.min_addr.is_masked[2]
   end
@@ -548,7 +548,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
   def test_sort_addr_min_max_invariant
     keys = %w[b a b c a b]
     cat  = CA_OBJECT(keys).categorize
-    val  = CA_DOUBLE([10, 30, 60, 40, 50, 20])
+    val  = CA_FLOAT64([10, 30, 60, 40, 50, 20])
     grp  = val.group_by_category(cat)
     sa     = grp.sort_addr
     starts = [0]; grp.elements.to_a.each { |n| starts << starts[-1] + n }
@@ -562,7 +562,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
   def test_sort_addr_masked_value_to_tail
     # a masked value sorts to the tail of its segment (matching CArray#sort)
     keys = %w[a a a b]
-    val  = CA_DOUBLE([30, 10, 20, 40]); val[0] = UNDEF        # a = {UNDEF, 10, 20}
+    val  = CA_FLOAT64([30, 10, 20, 40]); val[0] = UNDEF        # a = {UNDEF, 10, 20}
     grp  = val.group_by_category(CA_OBJECT(keys).categorize)
     sa   = grp.sort_addr
     # segment for 'a' is [0, 3): present values ascending first, masked address last
@@ -577,7 +577,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
   def test_tier3_quantile_five_number
     keys = %w[b a b c a b]
     cat  = CA_OBJECT(keys).categorize                         # labels [b,a,c]
-    val  = CA_DOUBLE([10, 20, 30, 40, 50, 60])
+    val  = CA_FLOAT64([10, 20, 30, 40, 50, 60])
     grp  = val.group_by_category(cat)
     q = grp.quantile
     assert_equal 5, q.size
@@ -593,14 +593,14 @@ class TestCategoricalIterator < Test::Unit::TestCase
 
   def test_tier3_quantile_empty_masked
     cat = CA_OBJECT(%w[a a b]).categorize(labels: %w[a b c]) # 'c' empty
-    q = CA_DOUBLE([5, 10, 20]).group_by_category(cat).quantile
+    q = CA_FLOAT64([5, 10, 20]).group_by_category(cat).quantile
     q.each { |arr| assert_equal true, arr.is_masked[2] }        # empty -> all five masked
   end
 
   # ---- map: group-wise element-wise transform (new array, source unchanged) --
 
   def test_map_group_relative_and_broadcast
-    val = CA_DOUBLE([10, 20, 30, 40, 50, 60])
+    val = CA_FLOAT64([10, 20, 30, 40, 50, 60])
     grp = val.group_by_category(CA_OBJECT(%w[b a b c a b]).categorize) # b=33.3 a=35 c=40
     centered = grp.map { |m| m - m.mean }
     assert_equal [6], centered.shape
@@ -615,13 +615,13 @@ class TestCategoricalIterator < Test::Unit::TestCase
 
   def test_map_excluded_cells_masked
     cat = CA_OBJECT(%w[x y x q y x]).categorize(labels: %w[x y])        # 'q' excluded
-    out = CA_DOUBLE([1, 2, 3, 4, 5, 6]).group_by_category(cat).map { |m| m * 0 + 1 }
+    out = CA_FLOAT64([1, 2, 3, 4, 5, 6]).group_by_category(cat).map { |m| m * 0 + 1 }
     assert_equal true, out.is_masked[3]                                    # excluded -> UNDEF
     assert_equal false, out.is_masked[0]
   end
 
   def test_map_nd_preserves_shape_and_needs_block
-    vnd = CA_DOUBLE([[10, 20], [30, 40]])
+    vnd = CA_FLOAT64([[10, 20], [30, 40]])
     gnd = vnd.group_by_category(CA_OBJECT([%w[a b], %w[b a]]).categorize) # a,b means 25
     r   = gnd.map { |m| m - m.mean }
     assert_equal [2, 2], r.shape
@@ -652,8 +652,8 @@ class TestCategoricalIterator < Test::Unit::TestCase
 
   def test_a_nan_loses_every_contest_and_the_answer_does_not_move_with_it
     [[NAN, 1.0, 5.0], [1.0, NAN, 5.0], [1.0, 5.0, NAN]].each do |vals|
-      grp = CA_DOUBLE(vals).group_by_category(CA_INT32([0, 0, 0]).categorize)
-      ref = CA_DOUBLE(vals)
+      grp = CA_FLOAT64(vals).group_by_category(CA_INT32([0, 0, 0]).categorize)
+      ref = CA_FLOAT64(vals)
       assert_same_float(ref.min, grp.min[0], "min #{vals.inspect}")
       assert_same_float(ref.max, grp.max[0], "max #{vals.inspect}")
       assert_equal(ref.min_index, grp.min_index[0], "min_index #{vals.inspect}")
@@ -662,7 +662,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
   end
 
   def test_a_group_of_nothing_but_nan
-    grp = CA_DOUBLE([NAN, NAN]).group_by_category(CA_INT32([0, 0]).categorize)
+    grp = CA_FLOAT64([NAN, NAN]).group_by_category(CA_INT32([0, 0]).categorize)
     # the extremum is that NaN, as in the core; the position of it is UNDEF,
     # the same answer the core gives for a group with no present cell at all
     assert_true(grp.min[0].nan?)
@@ -674,15 +674,15 @@ class TestCategoricalIterator < Test::Unit::TestCase
   def test_an_order_statistic_puts_nan_last
     # NaN sorts last, so a position is picked out of [numbers..., NaN...];
     # a position whose upper neighbour is a NaN interpolates against it
-    g2 = CA_DOUBLE([NAN, -9.0]).group_by_category(CA_INT32([0, 0]).categorize)
+    g2 = CA_FLOAT64([NAN, -9.0]).group_by_category(CA_INT32([0, 0]).categorize)
     assert_true(g2.median[0].nan?)
     assert_true(g2.percentile(75)[0].nan?)
     assert_equal(-9.0, g2.percentile(0)[0])
-    g4 = CA_DOUBLE([NAN, 1.0, 7.0, -8.0]).group_by_category(CA_INT32([0] * 4).categorize)
+    g4 = CA_FLOAT64([NAN, 1.0, 7.0, -8.0]).group_by_category(CA_INT32([0] * 4).categorize)
     assert_equal(4.0, g4.median[0])
     assert_equal(7.0, g4.percentile(200.0 / 3)[0])
     assert_true(g4.percentile(75)[0].nan?)
-    gi = CA_DOUBLE([1.0, Float::INFINITY]).group_by_category(CA_INT32([0, 0]).categorize)
+    gi = CA_FLOAT64([1.0, Float::INFINITY]).group_by_category(CA_INT32([0, 0]).categorize)
     assert_equal(Float::INFINITY, gi.median[0])
     assert_equal(1.0, gi.percentile(0)[0])
   end
@@ -697,7 +697,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
         k = 1 + rand(3)
         vals  = Array.new(n) { rand < 0.35 ? NAN : (rand(20) - 10).to_f }
         codes = Array.new(n) { rand(k) }
-        h = CArray.new(dt, [n]); h[] = CA_DOUBLE(vals)
+        h = CArray.new(dt, [n]); h[] = CA_FLOAT64(vals)
         grp = h.group_by_category(CA_INT32(codes).categorize(labels: (0...k).to_a))
         got = { min: grp.min, max: grp.max, min_index: grp.min_index,
                 median: grp.median, p25: grp.percentile(25) }
@@ -705,7 +705,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
           members = (0...n).select { |i| codes[i] == c }
           next if members.empty?
           ref = CArray.new(dt, [members.size])
-          ref[] = CA_DOUBLE(members.map { |i| vals[i] })
+          ref[] = CA_FLOAT64(members.map { |i| vals[i] })
           what = "#{CArray.data_type_name(dt)} #{members.map { |i| vals[i] }.inspect}"
           assert_same_float(ref.min,       got[:min][c],       "min #{what}")
           assert_same_float(ref.max,       got[:max][c],       "max #{what}")
@@ -720,12 +720,12 @@ class TestCategoricalIterator < Test::Unit::TestCase
   def test_the_axis_form_handles_nan_like_the_flat_one
     rows  = [[NAN, 2.0], [1.0, NAN], [5.0, NAN], [NAN, NAN]]
     codes = [0, 0, 1, 1]
-    grp = CA_DOUBLE(rows).group_by_category(CA_INT32(codes).categorize)
+    grp = CA_FLOAT64(rows).group_by_category(CA_INT32(codes).categorize)
     mn, mx = grp.min(axis: 0), grp.max(axis: 0)
     2.times do |c|
       2.times do |j|
         members = (0...rows.size).select { |r| codes[r] == c }
-        ref = CA_DOUBLE(members.map { |r| rows[r][j] })
+        ref = CA_FLOAT64(members.map { |r| rows[r][j] })
         assert_same_float(ref.min, mn[c, j], "min at [#{c}, #{j}]")
         assert_same_float(ref.max, mx[c, j], "max at [#{c}, #{j}]")
       end
@@ -747,7 +747,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
                   :min_index, :max_index].freeze
 
   def test_no_member_hands_back_the_memo_itself
-    grp = CA_DOUBLE([1.0, 2.0, 3.0, 4.0]).group_by_category(CA_INT32([0, 0, 1, 1]).categorize)
+    grp = CA_FLOAT64([1.0, 2.0, 3.0, 4.0]).group_by_category(CA_INT32([0, 0, 1, 1]).categorize)
     FLAT_MEMBERS.each do |op|
       a = grp.public_send(op)
       next unless a.is_a?(CArray)
@@ -760,7 +760,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
   end
 
   def test_no_axis_member_hands_back_the_memo_itself
-    h = CA_DOUBLE([[1, 2], [3, 4], [5, 6], [7, 8]])
+    h = CA_FLOAT64([[1, 2], [3, 4], [5, 6], [7, 8]])
     grp = h.group_by_category(CA_INT32([0, 0, 1, 1]).categorize)
     [:sum, :min, :max, :count, :count_not_masked, :mean, :prod, :variance].each do |op|
       a = grp.public_send(op, axis: 0)
@@ -770,7 +770,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
   end
 
   def test_writing_into_a_result_does_not_change_the_iterator
-    grp = CA_DOUBLE([1.0, 2.0, 3.0, 4.0]).group_by_category(CA_INT32([0, 0, 1, 1]).categorize)
+    grp = CA_FLOAT64([1.0, 2.0, 3.0, 4.0]).group_by_category(CA_INT32([0, 0, 1, 1]).categorize)
     before = { max: grp.max.to_a, minmax: grp.minmax.map(&:to_a),
                count: grp.count.to_a, elements: grp.elements.to_a }
 
@@ -876,7 +876,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
                       :cumsum, :cumprod, :cummax, :cummin, :cumcount].freeze
 
   def test_a_write_through_the_source_reaches_no_member
-    h = CA_DOUBLE([1.0, 2.0, 3.0, 4.0])
+    h = CA_FLOAT64([1.0, 2.0, 3.0, 4.0])
     grp = h.group_by_category(CA_INT32([0, 0, 1, 1]).categorize)
     before = SNAPSHOT_MEMBERS.to_h { |op| [op, grp.public_send(op).to_a] }
 
@@ -890,7 +890,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
 
   def test_a_write_before_the_first_reduction_reaches_no_member
     SNAPSHOT_MEMBERS.each do |op|
-      h = CA_DOUBLE([1.0, 2.0, 3.0, 4.0])
+      h = CA_FLOAT64([1.0, 2.0, 3.0, 4.0])
       expected = h.group_by_category(CA_INT32([0, 0, 1, 1]).categorize).public_send(op).to_a
       grp = h.group_by_category(CA_INT32([0, 0, 1, 1]).categorize)
 
@@ -902,7 +902,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
   end
 
   def test_a_fresh_iterator_sees_the_write
-    h = CA_DOUBLE([1.0, 2.0, 3.0, 4.0])
+    h = CA_FLOAT64([1.0, 2.0, 3.0, 4.0])
     cat = CA_INT32([0, 0, 1, 1]).categorize
     h.group_by_category(cat).cumsum        # take the old snapshot
     h[0] = 100.0
@@ -913,7 +913,7 @@ class TestCategoricalIterator < Test::Unit::TestCase
   def test_the_scan_snapshot_carries_masks_and_exclusions
     # it is rebuilt from the permutation and the grouped copy rather than
     # copied again, so this pins that the rebuild is faithful
-    h = CA_DOUBLE([1, 2, 3, 4, 5, 6])
+    h = CA_FLOAT64([1, 2, 3, 4, 5, 6])
     h[2] = UNDEF                                        # masked, still classified
     codes = CArray.uint8(6) { |i| [0, 0, 0, 1, 1, 255][i] }   # cell 5 excluded
     grp = h.group_by_category(CACategorical.from_codes(codes, %w[a b]))

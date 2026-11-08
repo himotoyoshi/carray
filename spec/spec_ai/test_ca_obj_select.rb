@@ -13,7 +13,7 @@ require "objspace"
 class TestCASelect < Test::Unit::TestCase
 
   def setup
-    @a    = CArray.int(6).tap { |__a| __a[] = [10, 20, 30, 40, 50, 60] }
+    @a    = CArray.int32(6).tap { |__a| __a[] = [10, 20, 30, 40, 50, 60] }
     @mask = CArray.boolean(6).tap { |__a| __a[] = [1, 0, 1, 0, 1, 0] }
     @s    = @a[@mask]
   end
@@ -51,7 +51,7 @@ class TestCASelect < Test::Unit::TestCase
   end
 
   def test_gc_safety
-    a    = CArray.int(100).tap { |i| i[] = i }
+    a    = CArray.int32(100).tap { |i| i[] = i }
     mask = CArray.boolean(100).tap { |i| i[] = i % 2 }
     100.times { a[mask] }
     GC.start
@@ -60,6 +60,21 @@ class TestCASelect < Test::Unit::TestCase
 
   def test_memsize
     assert_operator ObjectSpace.memsize_of(@s), :>, 0
+  end
+
+  # A boolean selector that does not fit names the method and both sizes.
+  def test_a_selector_that_does_not_fit_is_named
+    a = CArray.int32(3, 4).seq
+    e = assert_raise(ArgumentError) { a[CA_BOOLEAN([true] * 4)] }
+    assert_match(/\A\[\]: boolean selector of 4 elements for an array of 12 elements/, e.message)
+    e = assert_raise(ArgumentError) { a[CA_BOOLEAN([true] * 4)] = 0 }
+    assert_match(/\A\[\]=: boolean selector of 4 elements for an array of 12 elements/, e.message)
+    e = assert_raise(ArgumentError) { a[a.reshape(2, 6) > 5] }
+    assert_match(/\A\[\]: boolean selector of shape \[2, 6\] for an array of shape \[3, 4\]/, e.message)
+    e = assert_raise(ArgumentError) { a[CA_BOOLEAN([true, false]), nil] }
+    assert_match(/\A\[\]: boolean selector of 2 elements for axis 0 of length 3/, e.message)
+    e = assert_raise(ArgumentError) { a[nil, CA_BOOLEAN([true, false])] = 1 }
+    assert_match(/\A\[\]=: boolean selector of 2 elements for axis 1 of length 4/, e.message)
   end
 
 end

@@ -48,7 +48,7 @@ class TestProjectFace < Test::Unit::TestCase
   end
 
   def test_non_face_unchanged
-    num = CA_DOUBLE([10.0, 20.0, 30.0])
+    num = CA_FLOAT64([10.0, 20.0, 30.0])
     r = num.project(@addr)
     assert_equal CArray, r.class
     assert_equal [30.0, UNDEF, 10.0], r.to_a
@@ -60,7 +60,7 @@ class TestProjectFace < Test::Unit::TestCase
   end
 
   def test_non_face_fill_still_works
-    num = CA_DOUBLE([10.0, 20.0, 30.0])
+    num = CA_FLOAT64([10.0, 20.0, 30.0])
     oob = CA_INT32([-1, 1, 5])                  # lower / valid / upper
     assert_equal [-1.0, 20.0, 99.0], num.project(oob, -1.0, 99.0).to_a
     assert_equal [-1.0, 20.0, -1.0], num.project(oob, -1.0).to_a  # uval defaults to lval

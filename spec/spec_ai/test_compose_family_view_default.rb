@@ -203,7 +203,7 @@ class TestComposeFamilyViewDefault < Test::Unit::TestCase
   # ------------ tabulate: assemble column blocks into a 2-D table ------------
 
   def test_tabulate_uniform_columns
-    c1 = CA_INT([1, 2, 3]); c2 = CA_INT([4, 5, 6]); c3 = CA_INT([7, 8, 9])
+    c1 = CA_INT32([1, 2, 3]); c2 = CA_INT32([4, 5, 6]); c3 = CA_INT32([7, 8, 9])
     t = CArray.tabulate([c1, c2, c3])
     assert_equal CArray, t.class
     assert_equal [3, 3], t.shape
@@ -214,18 +214,18 @@ class TestComposeFamilyViewDefault < Test::Unit::TestCase
     # tabulate does not pad: unequal length (row count) must raise (not
     # silently 0-fill the first column's length, nor truncate longer ones).
     assert_raise(ArgumentError) {
-      CArray.tabulate([CA_INT([1, 2, 3]), CA_INT([4, 5])])
+      CArray.tabulate([CA_INT32([1, 2, 3]), CA_INT32([4, 5])])
     }
     assert_raise(ArgumentError) {
-      CArray.tabulate([CA_INT([1, 2]), CA_INT([4, 5, 6, 7])])
+      CArray.tabulate([CA_INT32([1, 2]), CA_INT32([4, 5, 6, 7])])
     }
   end
 
   def test_tabulate_ragged_column_counts
     # equal length L=3, but column counts 1 + 2 + 1 -> 4-column table.
-    c1 = CA_INT([1, 2, 3])
-    c2 = CA_INT([[4, 40], [5, 50], [6, 60]])
-    c3 = CA_INT([7, 8, 9])
+    c1 = CA_INT32([1, 2, 3])
+    c2 = CA_INT32([[4, 40], [5, 50], [6, 60]])
+    c3 = CA_INT32([7, 8, 9])
     t = CArray.tabulate([c1, c2, c3])
     assert_equal CArray, t.class
     assert_equal [3, 4], t.shape
@@ -233,12 +233,12 @@ class TestComposeFamilyViewDefault < Test::Unit::TestCase
   end
 
   def test_tabulate_promotes_data_type
-    t = CArray.tabulate([CA_INT([1, 2, 3]), CA_DOUBLE([1.5, 2.5, 3.5])])
+    t = CArray.tabulate([CA_INT32([1, 2, 3]), CA_FLOAT64([1.5, 2.5, 3.5])])
     assert_equal :float64, t.data_type
   end
 
   def test_tabulate_coerces_to_given_data_type
-    t = CArray.tabulate([CA_INT([1, 2, 3]), CA_DOUBLE([1.5, 2.5, 3.5])],
+    t = CArray.tabulate([CA_INT32([1, 2, 3]), CA_FLOAT64([1.5, 2.5, 3.5])],
                         data_type: :int32)
     assert_equal :int32, t.data_type
     assert_equal [[1, 1], [2, 2], [3, 3]], t.to_a
@@ -246,7 +246,7 @@ class TestComposeFamilyViewDefault < Test::Unit::TestCase
 
   def test_tabulate_rejects_3d
     assert_raise(ArgumentError) {
-      CArray.tabulate([CA_INT([[[1, 2], [3, 4]]])])
+      CArray.tabulate([CA_INT32([[[1, 2], [3, 4]]])])
     }
   end
 

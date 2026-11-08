@@ -649,7 +649,7 @@ rb_ca_bincmp_build (VALUE l_cary, VALUE r_cary, uint16_t op_id, double eps)
     CArray *lc;
     GetCArray(l_resolved, lc);
     if ( ( op_id == CA_BINCMP_EQ || op_id == CA_BINCMP_NE ) &&
-         ca_query_matches_nothing(lc, r_resolved) ) {
+         ca_query_matches_nothing(l_resolved, lc, r_resolved) ) {
       return ca_bincmp_no_match(l_resolved, op_id == CA_BINCMP_NE);
     }
     if ( op_id <= CA_BINCMP_GE && ! ca_is_complex_type(lc) ) {

@@ -73,36 +73,27 @@ class CAWindowIterator < CAIterator
   #   Over a categorical or a const string, which hold no new value, it has
   #   to be a value some cell already holds.
   #
-  #   For backward compatibility `initialize(window_view)` with no ranges
-  #   accepts a CAWindow view (the old `CAWindowIterator.new(a.window(...))`
-  #   form): the geometry (offset ranges, bounds, fill value) is read back
-  #   from the view.  Given ranges, a CAWindow view is rolled over like any
-  #   other array.
+  #   A CAWindow view is rolled over like any other array.
   #
-  #   @param source [CArray, CAWindow] the array to roll over, or a CAWindow
-  #     view to read the geometry from.
+  #   @param source [CArray] the array to roll over.
   #   @param ranges [Array<Range>] per-axis offset ranges.
   #   @param bounds [Symbol] `:skip` / `:nearest` / `:truncate`.
   #   @param fill_value [Object, nil] constant margin value, overriding :skip.
   #   @raise [ArgumentError] when a categorical or const string source holds
   #     no cell with `fill_value` (raised when the windows are first read).
+  # The boundary policies a window takes.
+  BOUNDS = [:skip, :nearest, :constant, :truncate].freeze
+
   def initialize (source, *ranges, bounds: :skip, fill_value: nil)
-    if ranges.empty? && source.is_a?(CArray) && source.obj_type == CA_OBJ_WINDOW
-      # Backward-compat: read geometry from a CAWindow view built by #window.
-      # start[i] = lo, shape[i] (window width) = w, so hi = lo + w - 1.
-      win     = source
-      @source = win.parent
-      widths  = win.shape
-      @ranges = win.start.each_with_index.map { |lo, i| lo..(lo + widths[i] - 1) }
-      # The legacy #window default is FILL (constant), whose value is the
-      # view's fill_value; map that to a :constant margin.
-      @bounds     = :constant
-      @fill_value = win.fill_value
-    else
-      @source     = source
-      @ranges     = ranges.flatten(0)
-      @bounds     = bounds
-      @fill_value = fill_value
+    @source     = source
+    @ranges     = ranges.flatten(0)
+    @bounds     = bounds
+    @fill_value = fill_value
+
+    unless BOUNDS.include?(@bounds)
+      raise ArgumentError,
+            "windows: unknown bounds: #{@bounds.inspect} " \
+            "(use :skip, :nearest, :constant or :truncate)"
     end
 
     unless @ranges.size == @source.ndim
@@ -150,11 +141,6 @@ class CAWindowIterator < CAIterator
     @ndim = @shape.size
     self
   end
-
-  # @overload source
-  #   Returns the array being rolled over.
-  #   @return [CArray]
-  attr_reader :source
 
   # @overload bounds
   #   Returns the boundary policy symbol.
@@ -233,10 +219,6 @@ class CAWindowIterator < CAIterator
     when :skip     then :masked
     when :nearest  then :edge
     when :constant then :constant
-    else
-      raise ArgumentError,
-            "windows: unknown bounds #{@bounds.inspect} " \
-            "(expected :skip, :nearest, :truncate)"
     end
   end
 
@@ -597,12 +579,27 @@ class CAWindowIterator < CAIterator
     # neutral value; the core answers NaN there.
     return nil if (op == :min || op == :max) && source_has_nan?
     return nil if neutral_value(op).nil?
+    return nil if offset_fold_can_leave_the_range?(op)
 
     folded = op == :mean ? fold_mean : accumulate_offsets(op)
     folded = mask_empty_windows(folded) if EMPTY_WINDOW_IS_UNDEFINED.include?(op)
     folded = apply_min_count(folded, need)
     # A `fill_value:` on the call replaces a result that came out undefined.
-    CArray.__fill_undefined_result_cells__(folded, fill_value)
+    CArray.__fill_undefined_result_cells__(folded, fill_value, op)
+  end
+
+  # The core answers an integer sum or product in int64 / uint64, and in
+  # float64 where the total is out of that range; this path accumulates in
+  # the answer's type and would wrap instead.  A window of at most
+  # OFFSET_FOLD_MAX_WIDTH cells per axis can not take a sum of cells of 4
+  # bytes or fewer out of int64, but a sum of 8-byte cells, or a product, can.
+  def offset_fold_can_leave_the_range? (op)
+    return false unless @source.integer?
+    case op
+    when :prod                  then true
+    when :sum, :mean            then @source.bytes >= 8
+    else                             false
+    end
   end
 
   # The mean is the sum over the same offsets, divided by the number of cells
@@ -891,6 +888,7 @@ class CAWindowIterator < CAIterator
   #   @param kernel [CArray] weights shaped like a single window.
   #   @return [CArray]
   def correlate (kernel, min_count: nil, fill_value: nil)
+    CArray.send(:refuse_ruby_array, "correlate", "a kernel") if kernel.is_a?(Array)
     unless kernel.shape == @widths
       raise ArgumentError,
             "correlate: kernel shape #{kernel.shape.inspect} != " \
@@ -918,6 +916,7 @@ class CAWindowIterator < CAIterator
   #   @param kernel [CArray] weights shaped like a single window.
   #   @return [CArray]
   def convolve (kernel, min_count: nil, fill_value: nil)
+    CArray.send(:refuse_ruby_array, "convolve", "a kernel") if kernel.is_a?(Array)
     correlate(reverse_all_axes(kernel), min_count: min_count, fill_value: fill_value)
   end
 
@@ -945,9 +944,10 @@ class CAWindowIterator < CAIterator
     order_stat { |view, axis| view.median(axis: axis, **kw) }
   end
 
-  # @overload percentile(*pers, min_count: nil, fill_value: nil)
-  #   Rolling percentile(s).  One argument returns one CArray, several return
-  #   an array of CArrays (as `CArray#percentile`).
+  # @overload percentile(p, min_count: nil, fill_value: nil)
+  #   Rolling percentile(s), in the form `CArray#percentile` returns: one p
+  #   gives one CArray, an Array of p an Array of CArrays, and several p
+  #   (or a CArray of p) one CArray with the p axes in front.
   #   @return [CArray, Array<CArray>]
   def percentile (*pers, **kw)
     kw = CAIterator.reduce_keywords(:percentile, kw)
@@ -958,7 +958,8 @@ class CAWindowIterator < CAIterator
   #   Rolling five-number summary `[min, Q1, median, Q3, max]` (five CArrays),
   #   as `CArray#quantile`.
   #   @return [Array<CArray>]
-  def quantile
+  def quantile (*args)
+    CAIterator.refuse_quantile_arguments(args)
     order_stat { |view, axis| view.quantile(axis: axis) }
   end
 
@@ -1003,6 +1004,7 @@ class CAWindowIterator < CAIterator
   private
 
   def weighted (weights)
+    CArray.send(:refuse_ruby_array, "wsum/wmean", "a weight array") if weights.is_a?(Array)
     unless weights.shape == @widths
       raise ArgumentError,
             "wsum/wmean: weights shape #{weights.shape.inspect} != " \
@@ -1176,13 +1178,13 @@ class CAWindowIterator < CAIterator
 
   # @!method order
   #   Not supported for a window iterator: a cell belongs to many overlapping
-  #   windows, so it has no single rank. Use `source.order(axis:)` for the
+  #   windows, so it has no single rank. Use `source.rank_index(axis:)` for the
   #   rank along an axis.
   #   @raise [NotImplementedError]
-  def order (*, **)
+  def rank_index (*, **)
     raise NotImplementedError,
           "#{self.class} has no order: a cell belongs to many overlapping windows, " \
-          "so it has no single rank; use source.order(axis:) for the rank along " \
+          "so it has no single rank; use source.rank_index(axis:) for the rank along " \
           "an axis."
   end
 
@@ -1205,9 +1207,7 @@ class CArray
   # @overload windows(*ranges, bounds: :skip, fill_value: nil)
   #   Returns a {CAWindowIterator} rolling a per-axis offset window over
   #   `self`.  Each `ranges[i]` is a `lo..hi` offset span (`a.windows(-1..1)`
-  #   is a centred width-3 window); `bounds:` selects the margin policy.  With
-  #   no ranges (`a.windows(a.window(...))` passing a CAWindow view) the
-  #   geometry is read from the view for backward compatibility.
+  #   is a centred width-3 window); `bounds:` selects the margin policy.
   #   @param ranges [Array<Range>] per-axis offset ranges.
   #   @param bounds [Symbol] `:skip` / `:nearest` / `:truncate`.
   #   @param fill_value [Object, nil] constant margin value.
@@ -1249,9 +1249,6 @@ class CArray
       raise ArgumentError,
             "windows: #{key_window.keys.map { |k| "#{k}:" }.join(', ')} " \
             "need on:, the key the widths are measured on"
-    end
-    if ranges.size == 1 && ranges[0].is_a?(CArray) && ranges[0].obj_type == CA_OBJ_WINDOW
-      return CAWindowIterator.new(ranges[0])
     end
     CAWindowIterator.new(self, *ranges, bounds: bounds, fill_value: fill_value)
   end

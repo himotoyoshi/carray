@@ -4,17 +4,17 @@ require 'rspec-power_assert'
 describe "Feature: Indexing" do
 
   example "index" do
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     expect { a[0, 0, 0] }.to raise_error(IndexError)
-    expect { a[[0,1,1,2], 0] }.to raise_error(IndexError)
-    expect { a[[0,4], 0] }.to raise_error(IndexError)
-    expect { a[[0,3,2], 0] }.to raise_error(IndexError)
+    expect { a[[0,1,1,2], 0] }.to raise_error(TypeError)
+    expect { a[[0,4], 0] }.to raise_error(TypeError)
+    expect { a[[0,3,2], 0] }.to raise_error(TypeError)
     expect { a[:abcdefg, 0] }.to raise_error(NoMethodError)
     expect { a[0, :abcdefg] }.to raise_error(IndexError)
   end
 
   example "rubber_dim" do
-    a = CArray.int(3,3,3,3,3).seq!
+    a = CArray.int32(3,3,3,3,3).seq!
 
     is_asserted_by { a[false] == a[nil, nil, nil, nil, nil] }
 
@@ -46,12 +46,12 @@ describe "Feature: Indexing" do
     is_asserted_by { [info.type, info.index] == [CA_REG_POINT, [1,1]] }
     info = CArray.scan_index([3,3],[1,nil])
     is_asserted_by { [info.type, info.index] == [CA_REG_BLOCK, [1,[0,3,1]]] }
-    a = CArray.int(3,3).seq!
-    i = CArray.int(3).seq!
+    a = CArray.int32(3,3).seq!
+    i = CArray.int32(3).seq!
     info = CArray.scan_index([3,3],[a.eq(4)])
     is_asserted_by { [info.type, info.index] == [CA_REG_SELECT, []] }
     info = CArray.scan_index([3,3],[a])
-    is_asserted_by { [info.type, info.index] == [CA_REG_MAPPING, []] }
+    is_asserted_by { [info.type, info.index] == [CA_REG_ADDRESS_ARRAY, []] }
     info = CArray.scan_index([3,3],[i,i])
     is_asserted_by { [info.type, info.index] == [CA_REG_GRID, []] }
     info = CArray.scan_index([3,3],[:%, :%, 2])
@@ -59,7 +59,7 @@ describe "Feature: Indexing" do
   end
 
   example "addr2index" do
-    a = CArray.int(3,3,3)
+    a = CArray.int32(3,3,3)
     is_asserted_by { [1,1,1] == a.addr2index(13) }
     is_asserted_by { 13 == a.index2addr(1,1,1) }
   end

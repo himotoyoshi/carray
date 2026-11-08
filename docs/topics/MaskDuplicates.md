@@ -5,7 +5,7 @@ returns a **shape-preserving copy** in which every cell that repeats an
 earlier-seen value is **masked**, keeping only the first occurrence.
 
 ```ruby
-a = CA_INT([10, 20, 20, 30, 10])
+a = CA_INT32([10, 20, 20, 30, 10])
 
 a.mask_duplicates
 # => <CArray.int32(5): elem=5 mask=2 ...
@@ -30,7 +30,7 @@ This is the single idea worth internalizing. Consider deduplicating each
 **row** of a matrix:
 
 ```ruby
-a = CA_INT([[1, 2, 1],
+a = CA_INT32([[1, 2, 1],
             [1, 2, 3],
             [4, 2, 1]])
 ```
@@ -60,7 +60,7 @@ out of the masking design. **Compression cannot express it; masking can.**
 Same matrix, three values of `axis:`.
 
 ```ruby
-a = CA_INT([[1, 2, 1],
+a = CA_INT32([[1, 2, 1],
             [1, 2, 3],
             [4, 2, 1]])
 ```
@@ -116,7 +116,7 @@ The unmasked cells *are* the first-seen positions. Pull them out as a
 boolean / value view:
 
 ```ruby
-a = CA_INT([[1, 2, 1],
+a = CA_INT32([[1, 2, 1],
             [1, 2, 3],
             [4, 2, 1]])
 
@@ -143,8 +143,8 @@ repeated values but keep `times` aligned. Masking never shifts indices,
 so the duplicate mask from one array applies directly to the other:
 
 ```ruby
-values = CA_INT([10, 20, 20, 30, 10])
-times  = CA_INT([ 1,  2,  3,  4,  5])
+values = CA_INT32([10, 20, 20, 30, 10])
+times  = CA_INT32([ 1,  2,  3,  4,  5])
 
 dup = values.mask_duplicates.is_masked   # => [ 0, 0, 1, 0, 1 ]  (boolean)
 times[dup] = UNDEF            # mask times wherever values repeated
@@ -178,7 +178,7 @@ Duplicate judging compares values, as the rest of the value-hash family
 value as `0.0`. The second NaN is a duplicate of the first:
 
 ```ruby
-f = CA_DOUBLE([1.0, Float::NAN, 2.0, Float::NAN, 1.0])
+f = CA_FLOAT64([1.0, Float::NAN, 2.0, Float::NAN, 1.0])
 
 f.mask_duplicates
 # => [ 1.0, NaN, 2.0, _, _ ]   # the 2nd NaN and the 2nd 1.0 masked
@@ -199,7 +199,7 @@ to duplicate detection — it neither becomes a duplicate nor blocks a
 later cell from being "first-seen":
 
 ```ruby
-m = CA_INT([1, 2, 2, 3, 1])
+m = CA_INT32([1, 2, 2, 3, 1])
 m[1] = UNDEF                  # mask out the first 2
 
 m.mask_duplicates

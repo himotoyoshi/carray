@@ -163,16 +163,10 @@ class CAConstString
     to_string.sort_index(*args, **kw)
   end
 
-  # @overload rank_index(axis: nil)
+  # @overload rank_index(axis: nil, descending: false, method: :ordinal, kind: :quick)
   #   @return [CArray] each cell's rank in string order.
   def rank_index (*args, **kw)
     to_string.rank_index(*args, **kw)
-  end
-
-  # @overload order(*args)
-  #   @return [CArray] the ordering of the cells by string order.
-  def order (*args, **kw)
-    to_string.order(*args, **kw)
   end
 
   # @overload min(axis: nil, keep_axis: false)
@@ -277,14 +271,8 @@ class CAConstString
   # @!method minimum(other)
   #   Another name of {#pmin}.
   #   @return [CAConstString]
-  # @!method fmax(other)
-  #   Another name of {#pmax}.
-  #   @return [CAConstString]
-  # @!method fmin(other)
-  #   Another name of {#pmin}.
-  #   @return [CAConstString]
   CArray.send(:define_named_methods, self,
-              [:pmax, :pmin, :maximum, :minimum, :fmax, :fmin], :pick_among_strings)
+              [:pmax, :pmin, :maximum, :minimum], :pick_among_strings)
 
   private def pick_among_strings (op, other)
     refuse_unordered_operands(op, other)

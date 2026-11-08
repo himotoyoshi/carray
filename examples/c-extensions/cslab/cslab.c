@@ -126,7 +126,7 @@ demo_cfunc_3_r (VALUE self, VALUE r_out, VALUE r_a, VALUE r_b, VALUE r_scale)
  * hand.  It is the layer a math-function wrapper actually uses.
  *
  * It is also where chunking pays most.  The coercion is a lazy readonly
- * cast view, which is never attach-alias, so declaring CA_DOUBLE over an
+ * cast view, which is never attach-alias, so declaring CA_FLOAT64 over an
  * int32 array is exactly the operand kind the whole-buffer path copies
  * whole -- and the chunked path gathers 32KB at a time.
  * -------------------------------------------------------------------------- */
@@ -151,7 +151,7 @@ slab_scale (char **base, ca_size_t *stride, ca_size_t n,
   }
 }
 
-/* The input may be of any data_type: CA_DOUBLE is what the callback reads,
+/* The input may be of any data_type: CA_FLOAT64 is what the callback reads,
    and the dispatcher wraps whatever arrives into that.  Returns
    [y, chunks, gathered?] so example.rb can show what the coercion cost. */
 static VALUE
@@ -159,7 +159,7 @@ demo_cslab_1_1_r (VALUE self, VALUE r_x, VALUE r_scale)
 {
   ud_t ud = { NUM2DBL(r_scale), 0, 0, NULL, NULL };
   VALUE y, gathered;
-  y = ca_call_cslab_1_1_r(CA_DOUBLE, CA_DOUBLE, slab_scale, r_x, &ud);
+  y = ca_call_cslab_1_1_r(CA_FLOAT64, CA_FLOAT64, slab_scale, r_x, &ud);
   gathered = ( ud.chunks < 2 ) ? Qnil
            : ( ud.first_base == ud.second_base ? Qtrue : Qfalse );
   return rb_ary_new3(3, y, SIZE2NUM(ud.chunks), gathered);
@@ -177,7 +177,7 @@ static VALUE
 demo_cfunc_1_1_r (VALUE self, VALUE r_x, VALUE r_scale)
 {
   ud_t ud = { NUM2DBL(r_scale), 0, 0, NULL, NULL };
-  return ca_call_cfunc_1_1_r(CA_DOUBLE, CA_DOUBLE, cell_scale, r_x, &ud);
+  return ca_call_cfunc_1_1_r(CA_FLOAT64, CA_FLOAT64, cell_scale, r_x, &ud);
 }
 
 void

@@ -296,7 +296,7 @@ Init_ca_group_iter (void)
 
   rb_define_private_method(rb_singleton_class(rb_cCAGroupIterator), "build_for",
                            rb_ca_group_iter_build, 2);
-  rb_define_method(rb_cCAGroupIterator, "value",  rb_ca_group_iter_value,  0);
+  rb_define_method(rb_cCAGroupIterator, "source", rb_ca_group_iter_value,  0);
   rb_define_method(rb_cCAGroupIterator, "spec",   rb_ca_group_iter_spec,   0);
   rb_define_method(rb_cCAGroupIterator, "labels", rb_ca_group_iter_labels, -1);
 

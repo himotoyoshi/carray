@@ -52,7 +52,7 @@ class CArray
 
   # @overload mask
   #   Returns a new boolean view of the mask state of `self`. Each
-  #   element is `1` where `self` is masked and `0` where it is not.
+  #   element is `true` where `self` is masked and `false` where it is not.
   #   The returned view itself cannot carry a mask.
   #
   #   The mask of a view is a view over its parent's mask: it follows
@@ -60,7 +60,11 @@ class CArray
   #   `clone`, which is another view onto the same parent mask (a write
   #   to it lands in the parent's mask). Use `copy` for a mask of its own.
   #
-  #   Returns `0` (Integer) if `self` has no mask array attached.
+  #   Returns `0` (Integer) if `self` has no mask array attached. The
+  #   `0` stands for a mask with no cell masked: `c.mask = a.mask` makes
+  #   no cell of `c` masked, and `a.mask | b.mask` has the cells of
+  #   `b.mask` set. `0` is true in Ruby, so use `has_mask?` to ask
+  #   whether `self` has a mask.
   #   @return [CArray, Integer]
   def mask; end
 
@@ -73,22 +77,24 @@ class CArray
   #   `new_mask` makes the cell masked, as a masked value does in any
   #   store. To mask the cells where a condition holds, prefer
   #   `self[cond] = UNDEF`. There a masked cell of `cond` selects nothing,
-  #   as it does in any index.
+  #   as it does in any index. To clear the mask, assign `false` or
+  #   call `unmask`.
   #   @param new_mask [CArray, Boolean, Integer] mask values. A
   #     non-CArray value is broadcast and stored elementwise; a CArray
   #     of any type is coerced to boolean.
   #   @return [Object] `new_mask`.
+  #   @raise [TypeError] if `new_mask` is `nil`.
   def mask=(new_mask); end
 
   # @overload is_masked
   #   Returns a new boolean CArray of the same shape as `self`, with
-  #   `1` at masked positions and `0` elsewhere.
+  #   `true` at masked positions and `false` elsewhere.
   #   @return [CArray]
   def is_masked; end
 
   # @overload is_not_masked
   #   Returns a new boolean CArray of the same shape as `self`, with
-  #   `1` at not-masked positions and `0` elsewhere.
+  #   `true` at not-masked positions and `false` elsewhere.
   #   @return [CArray]
   def is_not_masked; end
 

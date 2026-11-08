@@ -14,6 +14,7 @@
 #include "carray_internal.h"   /* ca_lazy_arena_* */
 #include "ca_binop_dispatch.h"  /* ca_binop_op_id_of_table */
 #include "ca_monop_dispatch.h"  /* ca_monop_op_id_of_table */
+#include "ca_triop_dispatch.h"  /* ca_triop_fma, ca_triop_fms */
 
 /* Operand scratch for a chunked / gathered kernel run.
 
@@ -1156,6 +1157,7 @@ ca_kleene_bool_fixup (VALUE vout, VALUE vself, VALUE vother, int is_or)
   /* Re-normalise the operands the same way rb_ca_call_binop did, so scalar /
      CScalar / view operands all present as boolean CArrays. */
   va = vself; vb = vother;
+  ca_binop_read_boolean_as_truth(1, &va, &vb);
   rb_ca_cast_self_or_other(&va, &vb);
   TypedData_Get_Struct(va, CArray, &carray_data_type, a);
   TypedData_Get_Struct(vb, CArray, &carray_data_type, b);
@@ -1253,6 +1255,64 @@ ca_value_is_type (VALUE v, int8_t data_type)
    boolean array and an object array reads the boolean cells as true /
    false.  The eager binop and the lazy builder both call this before
    anything else decides the operands' types, so both read them alike. */
+/* The other operand of a logical operator beside a boolean array.  A
+   boolean array takes true / false, and the integers 1 / 0 as true /
+   false, as it does in a store; a scalar Integer or an integer CScalar
+   holding 1 / 0 is read as true / false here.  Any other number, and an
+   array of numbers, has no truth value for the operator, which refuses
+   it.  Any other value is left to the operator. */
+static VALUE
+ca_boolean_logical_operand (VALUE v)
+{
+  CArray *ca;
+  VALUE x;
+  ca_size_t idx0 = 0;
+
+  if ( RB_INTEGER_TYPE_P(v) ) {
+    x = v;
+  }
+  else if ( rb_obj_is_carray(v) ) {
+    GetCArray(v, ca);
+    if ( ca->data_type == CA_BOOLEAN || ca->data_type == CA_OBJECT ) {
+      return v;
+    }
+    if ( ! RTEST(rb_obj_is_cscalar(v)) || ca_is_face(ca) ||
+         ! ca_is_integer_type(ca) ) {
+      rb_raise(rb_eCADataTypeError,
+               "%s: the other operand of a boolean array is an array of %s; "
+               "compare it (ne(0)) for its truth, or cast the boolean "
+               "array (to_type) for integer bits",
+               ca_calling_method_name(), ca_type_name[ca->data_type]);
+    }
+    x = rb_ca_fetch_index(v, &idx0);
+    if ( x == CA_UNDEF ) {
+      return x;
+    }
+  }
+  else if ( rb_obj_is_kind_of(v, rb_cNumeric) ) {
+    x = v;   /* a Float or other number has no truth value here */
+  }
+  else {
+    return v;
+  }
+  if ( x == INT2FIX(0) ) {
+    return Qfalse;
+  }
+  if ( x == INT2FIX(1) ) {
+    return Qtrue;
+  }
+  rb_raise(rb_eCADataTypeError,
+           "%s: a boolean array takes true / false / 1 / 0 as the other "
+           "operand, got %" PRIsVALUE,
+           ca_calling_method_name(), x);
+  return Qnil;
+}
+
+/* A logical operator (`logical`: one with a boolean kernel) beside a
+   boolean array reads the other operand by its truth: the cells of an
+   object array as true / false, and 1 / 0 as true / false.  The eager
+   binop and the lazy builder both call this before anything else decides
+   the operands' types, so both read them alike. */
 void
 ca_binop_read_boolean_as_truth (int logical, volatile VALUE *pa,
                                 volatile VALUE *pb)
@@ -1265,6 +1325,36 @@ ca_binop_read_boolean_as_truth (int logical, volatile VALUE *pa,
   }
   else if ( ca_value_is_type(*pb, CA_BOOLEAN) && ca_value_is_type(*pa, CA_OBJECT) ) {
     *pb = ca_boolean_as_truth_objects(*pb);
+  }
+  else if ( ca_value_is_type(*pa, CA_BOOLEAN) ) {
+    *pb = ca_boolean_logical_operand(*pb);
+  }
+  else if ( ca_value_is_type(*pb, CA_BOOLEAN) ) {
+    *pa = ca_boolean_logical_operand(*pa);
+  }
+}
+
+/* An integer array an operator has no kernel for says so before its
+   scalar operand is looked at: an Integer beside it keeps the array's
+   type, so the range of the Integer is not what stops the operation. */
+static void
+ca_binop_refuse_unimplemented_integer (VALUE array, VALUE scalar,
+                                       ca_binop_func_t func[])
+{
+  CArray *ca;
+
+  if ( ! rb_obj_is_carray(array) || RTEST(rb_obj_is_cscalar(array)) ) {
+    return;
+  }
+  if ( ! RB_INTEGER_TYPE_P(scalar) &&
+       ! ( rb_obj_is_carray(scalar) && RTEST(rb_obj_is_cscalar(scalar)) &&
+           RTEST(rb_ca_is_integer_type(scalar)) ) ) {
+    return;
+  }
+  GetCArray(array, ca);
+  if ( ca_is_integer_type(ca) && ! ca_is_face(ca) &&
+       func[ca->data_type] == ca_binop_not_implement ) {
+    ca_op_refuse_unimplemented(array, ca->data_type, rb_eCADataTypeError);
   }
 }
 
@@ -1283,6 +1373,12 @@ rb_ca_call_binop (volatile VALUE self, volatile VALUE other,
                                  &self, &other);
 
   receiver = rb_obj_is_carray(other) ? Qnil : self;
+
+  ca_binop_refuse_unimplemented_integer(self, other, func);
+  ca_binop_refuse_unimplemented_integer(other, self, func);
+
+  ca_scalar_operands_for_op(&self, &other,
+      ca_binop_scalar_operand_mode(ca_binop_op_id_of_table(func)));
 
   /* pmax and its kin pick by order, so a value the array can not hold is
      refused as an ordering refuses it. */
@@ -1697,6 +1793,19 @@ rb_ca_call_binop_bang (VALUE self, VALUE other, ca_binop_func_t func[])
 
   rb_ca_modify(self);
 
+  /* a boolean receiver reads the other operand by its truth, as the
+     operator does */
+  if ( func[CA_BOOLEAN] != ca_binop_not_implement &&
+       ca_value_is_type(self, CA_BOOLEAN) ) {
+    other = ca_boolean_logical_operand(other);
+  }
+
+  ca_binop_refuse_unimplemented_integer(self, other, func);
+
+  /* the receiver is the write target and stays as it is */
+  ca_scalar_operand_for_op((volatile VALUE *) &other, self,
+      ca_binop_scalar_operand_mode(ca_binop_op_id_of_table(func)));
+
   /* do implicit casting */
   rb_ca_cast_other(&self, &other);
 
@@ -1877,12 +1986,30 @@ ca_triop_chunk_kernel (ca_chunked_run_t *run, ca_size_t off, ca_size_t n,
   }
 }
 
+/* clip is max with its lower bound and min with its upper one, so a bound
+   the receiver's type can not hold is taken as those take it
+   (ca_scalar_operand_for_op).  fma and fms promote their three operands
+   together and are left to that promotion. */
+static void
+ca_triop_scalar_operands (volatile VALUE *self, volatile VALUE *other2,
+                          volatile VALUE *other3, ca_triop_func_t func[])
+{
+  if ( func != ca_triop_clip ) {
+    return;
+  }
+  ca_scalar_operand_for_op(other2, *self, CA_SCALAR_FOR_MAX);
+  ca_scalar_operand_for_op(other3, *self, CA_SCALAR_FOR_MIN);
+}
+
 VALUE
 rb_ca_call_triop (VALUE self, VALUE other2, VALUE other3,
                   ca_triop_func_t func[])
 {
   volatile VALUE out;
   CArray *ca1, *ca2, *ca3, *cao;
+
+  ca_triop_scalar_operands((volatile VALUE *) &self, (volatile VALUE *) &other2,
+                           (volatile VALUE *) &other3, func);
 
   /* After this, all three CArrays share the same data_type. */
   rb_ca_cast_three(&self, &other2, &other3);
@@ -2057,6 +2184,9 @@ rb_ca_call_triop_bang (VALUE self, VALUE other2, VALUE other3,
   CArray *ca1, *ca2, *ca3;
 
   rb_ca_modify(self);
+
+  ca_triop_scalar_operands((volatile VALUE *) &self, (volatile VALUE *) &other2,
+                           (volatile VALUE *) &other3, func);
 
   rb_ca_cast_other(&self, &other2);
   rb_ca_cast_other(&self, &other3);
@@ -2365,6 +2495,9 @@ ca_bincmp_integer_prepare (volatile VALUE *self, volatile VALUE *other,
 
   if ( op_id < CA_BINCMP_LT || op_id > CA_BINCMP_NE ) return 0;
 
+  /* an integer CScalar compares by its value, as an Integer does */
+  ca_scalar_operands_for_op(self, other, CA_SCALAR_FOR_COMPARE);
+
   if ( RB_INTEGER_TYPE_P(*other) &&
        ca_bincmp_plain_integer_array(*self, &dt1) ) {
     side = ca_integer_range_side(*other, dt1);
@@ -2492,7 +2625,7 @@ rb_ca_call_bincmp (volatile VALUE self, volatile VALUE other,
   if ( (ca_bincmp_func_t) func == (ca_bincmp_func_t) ca_bincmp_eq
        || (ca_bincmp_func_t) func == (ca_bincmp_func_t) ca_bincmp_ne ) {
     TypedData_Get_Struct(self, CArray, &carray_data_type, ca1);
-    if ( ca_query_matches_nothing(ca1, other) ) {
+    if ( ca_query_matches_nothing(self, ca1, other) ) {
       return ca_bincmp_no_match(self,
                (ca_bincmp_func_t) func == (ca_bincmp_func_t) ca_bincmp_ne);
     }
@@ -2775,7 +2908,26 @@ rb_ca_coerce (VALUE self, VALUE other)
     return rb_ca_coerce(self, rb_funcall(other,rb_intern("to_ca"),0));
   }
   else {
-    /* do implicit casting */
+    /* A boolean array beside an Integer on its left keeps its type, so the
+       operator decides: 1 / 0 come as true / false, and any other Integer
+       as an int64 the operator promotes the array to (+ - * ...) or
+       refuses (& | ^). */
+    if ( RB_INTEGER_TYPE_P(other) ) {
+      CArray *cs;
+      GetCArray(self, cs);
+      if ( cs->data_type == CA_BOOLEAN && ! ca_is_face(cs) ) {
+        if ( other == INT2FIX(0) || other == INT2FIX(1) ) {
+          other = rb_ca_wrap_readonly(other == INT2FIX(1) ? Qtrue : Qfalse,
+                                      INT2NUM(CA_BOOLEAN));
+        }
+        else {
+          other = rb_ca_wrap_readonly(other, INT2NUM(CA_INT64));
+        }
+        return rb_assoc_new(other, self);
+      }
+    }
+    /* do implicit casting; an Integer the array's type can not hold
+       raises, and the coerce in lib/carray/lazy.rb takes it from there */
     rb_ca_cast_self_or_other(&self, &other);
     return rb_assoc_new(other, self);
   }

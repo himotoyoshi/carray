@@ -12,8 +12,8 @@ describe "TestCArray " do
   end
 
   example "drop_axis" do
-    a = CArray.int(4,1,3,1,2,1).seq!
-    b = CArray.int(4,3,2).seq!
+    a = CArray.int32(4,1,3,1,2,1).seq!
+    b = CArray.int32(4,3,2).seq!
 
     # 3.0: drop_axis returns a view (CAStride for representable reshapes,
     # CARefer for the fallback).
@@ -28,17 +28,17 @@ describe "TestCArray " do
 
   example "to_a" do
     # ---
-    a = CArray.int(3).seq!
+    a = CArray.int32(3).seq!
     is_asserted_by { [0, 1, 2] == a.to_a }
 
     # ---
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     is_asserted_by { [[0, 1, 2], [3, 4, 5], [6, 7, 8]] == a.to_a }
   end
 
   example "convert" do
     # ---
-    a = CArray.int(3).seq!
+    a = CArray.int32(3).seq!
     if RUBY_VERSION >= "1.9.0"
       b = a.convert(CA_OBJECT) {|x| (x+"a".ord).chr }
     else  

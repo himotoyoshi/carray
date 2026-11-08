@@ -27,7 +27,7 @@ The constructor is a class method named for the data type
 (`CArray.float64(3)`), and takes one integer per axis. Then the ways to put
 values in it: a generator block called once per cell, `seq` for an arithmetic
 progression, `span` for evenly spaced values across a range, `random` for
-uniform samples, and `Array#to_ca` / `CA_DOUBLE(...)` to convert from Ruby.
+uniform samples, and `Array#to_ca` / `CA_FLOAT64(...)` to convert from Ruby.
 
 ### `02_indexing.rb` — getting at elements
 

@@ -25,8 +25,24 @@ class CArray
   #     to land in and is discarded.
   #   - `:_` — newaxis: insert a size-1 axis at this position.
   #   - `:%` — repeat / tiling sugar.
+  #   - `:~` — all the remaining axes.
   #   - `:>` — slab axis: wrap the result in a `CASlabIterator`.
-  #   - a member name Symbol — project a struct field (see `CARecord`).
+  #   - a member name String — project a struct field (see `CARecord`).
+  #
+  #   Any other one-character Symbol raises IndexError.
+  #
+  #   A single boolean CArray as the whole index selects the cells where it
+  #   is true, in row-major order, as a 1-D view.  It must have the shape
+  #   of `self`, or be 1-D with as many elements as `self` (a 1-D selector
+  #   picks by position in the flattened array).  A boolean array of any
+  #   other shape raises ArgumentError -- a transposed one included; use
+  #   `.flatten` to pick by position on purpose.
+  #
+  #   A Symbol of two characters or more names a predicate: `a[:gt, 0]` is
+  #   `a[a.gt(0)]`, with the arguments after the Symbol (keywords included)
+  #   passed to the method. The method must return a boolean array of the
+  #   shape of `self`; any other answer raises, so that a number, a list of
+  #   addresses or an array of ranks is never read as an index.
   #
   #   A single flat Integer (fewer indices than `ndim`) addresses the
   #   array in row-major flat order.
@@ -35,8 +51,12 @@ class CArray
   #   @return [CArray, Object] a view for a slicing form, or the element
   #     value (or `UNDEF` if masked) for an all-scalar index.
   #   @raise [IndexError] on an out-of-range index or an unrecognised form.
-  #   @see file:docs/drafts/02_indexing_and_slicing.md Indexing and slicing
-  #   @see file:docs/drafts/16_indexer_reference.md Indexer reference
+  #   @raise [TypeError] when a predicate named by a Symbol returns
+  #     anything but a boolean array.
+  #   @raise [ArgumentError] when a boolean selector, or the answer of a
+  #     predicate, has another shape.
+  #   @see file:guides/users/02_indexing_and_slicing.md Indexing and slicing
+  #   @see file:docs/topics/Indexer_decision_tree.md Indexer decision tree
   def [](*index); end
 
   # @overload []=(*index, value)
@@ -56,7 +76,9 @@ class CArray
   #     `UNDEF` to mask.
   #   @return [Object] `value`.
   #   @raise [IndexError] on an out-of-range index or an unsupported form.
-  #   @see file:docs/drafts/16_indexer_reference.md Indexer reference
+  #   @raise [ArgumentError] when a boolean selector has another shape
+  #     (the rule of {#[]}).
+  #   @see file:docs/topics/Indexer_decision_tree.md Indexer decision tree
   def []=(*index, value); end
 
   # @!endgroup

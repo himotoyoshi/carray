@@ -10,8 +10,8 @@ class CArray
   #   @return [String] byte string of length `ceil(nb * elements / 8)`.
   def to_bit_string (nb)
     hex = CArray.uint8(((nb*elements)/8.0).ceil)
-    hex.bits[nil].paste([0], self.bits[false,[(nb-1)..0]].flatten)
-    hex.bits[] = hex.bits[nil,[-1..0]]
+    hex.bitarray[nil].paste([0], self.bitarray[false, (nb-1)..0].flatten)
+    hex.bitarray[] = hex.bitarray[nil, -1..0]
     return hex.to_s
   end
 
@@ -23,9 +23,9 @@ class CArray
   #   @return [self]
   def from_bit_string (bstr, nb)
     hex = CArray.uint8(bstr.length).load_binary(bstr)
-    hex.bits[] = hex.bits[nil,[-1..0]]
-    bits = hex.bits.flatten
-    self.bits[false,[(nb-1)..0]][nil].paste([0], bits)
+    hex.bitarray[] = hex.bitarray[nil, -1..0]
+    bits = hex.bitarray.flatten
+    self.bitarray[false, (nb-1)..0][nil].paste([0], bits)
     return self
   end
 

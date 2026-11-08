@@ -32,7 +32,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   # ---------------------------------------------------------------
 
   def test_dispatch_2d_mask_with_nil
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, nil]
     assert_equal CASelectAxis, v.class
@@ -41,7 +41,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_dispatch_2d_mask_with_range
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, 0..1]
     assert_equal CASelectAxis, v.class
@@ -50,7 +50,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_dispatch_2d_mask_with_negative_range
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, -2..-1]
     assert_equal CASelectAxis, v.class
@@ -58,7 +58,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_dispatch_2d_mask_with_scalar
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, 1]                        # the Integer's axis is dropped
     assert_equal CASelectAxis, v.parent.class
@@ -67,7 +67,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_dispatch_2d_mask_with_negative_scalar
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, -1]
     assert_equal CASelectAxis, v.parent.class
@@ -75,7 +75,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_dispatch_3d_mask_outer
-    a = CArray.int(3, 2, 2).seq
+    a = CArray.int32(3, 2, 2).seq
     m = CArray.boolean(3).tap { |__a| __a[] = [1, 0, 1] }
     v = a[m, nil, nil]
     assert_equal CASelectAxis, v.class
@@ -84,7 +84,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_dispatch_3d_mask_outer_with_mixed_ap
-    a = CArray.int(3, 4, 2).seq
+    a = CArray.int32(3, 4, 2).seq
     m = CArray.boolean(3).tap { |__a| __a[] = [1, 0, 1] }
     v = a[m, 1..2, 0]
     assert_equal CASelectAxis, v.parent.class
@@ -102,7 +102,7 @@ class TestCASelectAxis < Test::Unit::TestCase
 
   def test_fallback_mask_not_at_axis_zero
     # Pattern B (interleaved AP/INDIRECT): CSA defers to CAGrid in Phase 1.
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(3).tap { |__a| __a[] = [1, 0, 1] }
     v = a[nil, m]
     assert_equal CAGrid, v.class
@@ -113,7 +113,7 @@ class TestCASelectAxis < Test::Unit::TestCase
     # argc == 1 with a single boolean parent path goes through CASelect,
     # not CASelectAxis (CSA requires argc == ndim for parent.ndim >= 1
     # but the 1-D boolean indexer hits CASelect first by design).
-    a = CArray.int(6).seq
+    a = CArray.int32(6).seq
     m = CArray.boolean(6).tap { |__a| __a[] = [0, 1, 1, 0, 1, 0] }
     v = a[m]
     assert_equal CASelect, v.class
@@ -126,7 +126,7 @@ class TestCASelectAxis < Test::Unit::TestCase
 
   def test_csa_bypass_routes_to_cagrid
     omit "requires CARRAY_DEV_BUILD" unless CArray.respond_to?(:_csa_bypass=)
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     CArray._csa_bypass = true
     assert_equal CAGrid, a[m, nil].class
@@ -150,7 +150,7 @@ class TestCASelectAxis < Test::Unit::TestCase
 
   def test_numerical_match_with_cagrid_2d
     omit "requires CARRAY_DEV_BUILD" unless CArray.respond_to?(:_csa_bypass=)
-    a = CArray.int(8, 5).seq
+    a = CArray.int32(8, 5).seq
     m = CArray.boolean(8).tap { |__a| __a[] = [1, 0, 1, 1, 0, 1, 0, 1] }
     # Both views read their keys through the indexer's reader, so they
     # agree on every key form.
@@ -172,7 +172,7 @@ class TestCASelectAxis < Test::Unit::TestCase
 
   def test_numerical_match_with_cagrid_3d
     omit "requires CARRAY_DEV_BUILD" unless CArray.respond_to?(:_csa_bypass=)
-    a = CArray.int(4, 3, 2).seq
+    a = CArray.int32(4, 3, 2).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     csa = a[m, 1..2, nil]
     CArray._csa_bypass = true
@@ -188,7 +188,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   # ---------------------------------------------------------------
 
   def test_write_back_scalar_value
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     b = a.to_ca
     b[m, nil] = -1
@@ -197,7 +197,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_write_back_into_ap_scalar_axis
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     b = a.to_ca
     b[m, 1] = -9
@@ -206,7 +206,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_write_back_into_ap_range
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     b = a.to_ca
     b[m, 0..1] = -2
@@ -215,10 +215,10 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_write_back_with_array_value
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     b = a.to_ca
-    rhs = CArray.int(3, 3).tap { |__a| __a[] = [100, 101, 102, 103, 104, 105, 106, 107, 108] }
+    rhs = CArray.int32(3, 3).tap { |__a| __a[] = [100, 101, 102, 103, 104, 105, 106, 107, 108] }
     b[m, nil] = rhs
     expected = [
       [100, 101, 102],
@@ -234,7 +234,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   # ---------------------------------------------------------------
 
   def test_parent_mask_filters_to_view
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     pm = a.to_ca
     pm[0, 1] = UNDEF
     pm[2, nil] = UNDEF
@@ -246,7 +246,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_view_write_undef_propagates_to_parent
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     b = a.to_ca
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     sel = b[m, nil]
@@ -295,19 +295,19 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_selector_length_mismatch_rejected
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     mw = CArray.boolean(5).fill(1)
     assert_raise(ArgumentError) { a[mw, nil] }
   end
 
   def test_range_out_of_bounds_rejected
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).fill(1)
     assert_raise(IndexError) { a[m, 0..99] }
   end
 
   def test_integer_out_of_bounds_rejected
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).fill(1)
     assert_raise(IndexError) { a[m, 99] }
   end
@@ -317,7 +317,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   # ---------------------------------------------------------------
 
   def test_empty_mask_all_false
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     mz = CArray.boolean(4).fill(0)
     v = a[mz, nil]
     assert_equal CASelectAxis, v.class
@@ -326,7 +326,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_all_true_mask_full_passthrough
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     ma = CArray.boolean(4).fill(1)
     v = a[ma, nil]
     assert_equal CASelectAxis, v.class
@@ -335,7 +335,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_size_one_indirect_axis
-    a = CArray.int(1, 3).seq
+    a = CArray.int32(1, 3).seq
     m = CArray.boolean(1).tap { |__a| __a[] = [1] }
     v = a[m, nil]
     assert_equal CASelectAxis, v.class
@@ -344,7 +344,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_size_one_ap_axis
-    a = CArray.int(4, 1).seq
+    a = CArray.int32(4, 1).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 0] }
     v = a[m, nil]
     assert_equal CASelectAxis, v.class
@@ -353,7 +353,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_single_true_selector
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [0, 0, 1, 0] }
     v = a[m, nil]
     assert_equal CASelectAxis, v.class
@@ -366,7 +366,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   # ---------------------------------------------------------------
 
   def test_dup_preserves_class_and_data
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, nil]
     d = v.dup
@@ -375,7 +375,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_copy_produces_owning_copy
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, nil]
     c = v.copy
@@ -389,7 +389,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   def test_selector_copied_at_construction
     # Selector is copied (per PROPOSAL_CASELECT_AXIS.md); mutating the original
     # boolean CArray after building the view must not change the view.
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, nil]
     snap = v.to_a
@@ -403,7 +403,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   # ---------------------------------------------------------------
 
   def test_gc_safety_smoke
-    a = CArray.int(20, 4).seq
+    a = CArray.int32(20, 4).seq
     100.times do
       m = CArray.boolean(20).tap { |i| i[] = i % 2 }
       _ = a[m, nil].to_a

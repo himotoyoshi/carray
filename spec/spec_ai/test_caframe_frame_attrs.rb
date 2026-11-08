@@ -52,7 +52,7 @@ class TestCAFrameFrameAttrs < Test::Unit::TestCase
     :promote          => ->(df, _) { df.promote(:object) },
     :set_index        => ->(df, _) { df.set_index("k") },
     :reset_index      => ->(df, _) { df.set_index("k").reset_index },
-    :parse_to_time    => ->(df, _) { df.parse_to_time("t") },
+    :parse_time    => ->(df, _) { df.parse_time("t") },
     :to_time          => ->(df, _) { df.cast("k" => :int64).to_time("k") },
   }.freeze
 
@@ -79,10 +79,10 @@ class TestCAFrameFrameAttrs < Test::Unit::TestCase
     :stack_rows    => ->(df, _) { df.select("g", "v").stack_rows(by: "g") },
     :unstack_rows  => ->(df, _) { df.select("k", "w").unstack_rows },
     :unstack       => ->(df, _) { df.select("w").unstack(axis: 1).first },
-    :resample      => ->(df, _) { df.parse_to_time("t").resample("t", "2 days").mean },
+    :resample      => ->(df, _) { df.parse_time("t").resample("t", "2 days").mean },
     :windows       => ->(df, _) { df.windows(on: "k", before: 1).mean },
     :lag           => ->(df, _) { df.lag(n: 1) },
-    :order         => ->(df, _) { df.order },
+    :rank_index         => ->(df, _) { df.rank_index },
     :cumsum        => ->(df, _) { df.cumsum },
     :cumprod       => ->(df, _) { df.cumprod },
     :cummax        => ->(df, _) { df.cummax },

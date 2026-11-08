@@ -246,8 +246,8 @@ class TestAttributeInherit < Test::Unit::TestCase
     assert_equal "I", read.().cast("i" => :int32).cast("i" => :boolean)["i"].attr(:units)
     assert_equal "T", read.().cast("t" => :time)["t"].attr(:units)
     assert_equal "C", read.().cast("c" => :categorical)["c"].attr(:units)
-    assert_equal "T", read.().parse_to_time("t")["t"].attr(:units)
-    assert_equal "I", read.().cast("i" => :int64).to_time("i", unit: :h, epoch: "2000-01-01")["i"].attr(:units)
+    assert_equal "T", read.().parse_time("t")["t"].attr(:units)
+    assert_equal "I", read.().cast("i" => :int64).to_time("i", unit: :h, origin: "2000-01-01")["i"].attr(:units)
     assert_equal "I", read.().cast("i" => :int64).to_time("i", CATime::Grid.parse("hours since 1990-01-01"))["i"].attr(:units)
   end
 

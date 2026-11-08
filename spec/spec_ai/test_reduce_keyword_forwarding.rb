@@ -91,7 +91,8 @@ class TestReduceKeywordForwarding < Test::Unit::TestCase
     assert_equal [t[0, 1], e], t.max(axis: 1, min_count: 2, fill_value: e).to_a
     assert_equal e, t.mean(axis: 1, min_count: 2, fill_value: e)[1]
     assert_equal [2, 1], t.median(axis: 1, keep_axis: true, min_count: 2, fill_value: e).shape
-    assert_equal [e, e], t.percentile(10, 90, min_count: 100, fill_value: e)
+    assert_equal [e, e], t.percentile([10, 90], min_count: 100, fill_value: e)
+    assert_equal [e, e], t.percentile(10, 90, min_count: 100, fill_value: e).to_a
     assert_equal e, t.blocks(2, 2).mean(min_count: 4, fill_value: e)[0, 0]
     assert_equal [2], t.mean(axis: 1, min_count: 2).shape
   end

@@ -14,9 +14,9 @@
     - a single negative-index normaliser used by all handlers
     - fast paths (POINT / ADDRESS, ndim == argc, all-FIXNUM) at
       the top of the entry point
-    - single-character alphabetic Symbols (:a-:z / :A-:Z) are
-      reserved and kept free of meaning; the classifier raises
-      IndexError when they appear.
+    - a one-character Symbol other than :_ / :% / :~ / :> has no
+      meaning as an index; the classifier raises IndexError on it,
+      which keeps those Symbols free for later index forms.
 
 --------------------------------------------------------------------------- */
 
@@ -140,8 +140,7 @@ static void
 ca_classifier_invalid_key (VALUE v, int axis)
 {
   volatile VALUE s = rb_inspect(v);
-  rb_raise(rb_eIndexError,
-           "%s: object '%s' is invalid for the index for reference at %i-dim",
+  rb_raise(rb_eIndexError, "%s: %s is not an index for axis %i",
            ca_calling_method_name(), StringValueCStr(s), axis);
 }
 
@@ -194,8 +193,8 @@ ca_index_key_position (VALUE v, ca_size_t *out)
   return 0;
 }
 
-/* A key that has to name a position: a scalar key, or one inside a Range,
-   an Array form or a step.  `where` follows the value in the out-of-range
+/* A key that has to name a position: a scalar key, or one inside a Range
+   or a step.  `where` follows the value in the out-of-range
    message. */
 static ca_size_t
 ca_classifier_key_int_where (VALUE v, int axis, const char *where)
@@ -311,30 +310,6 @@ ca_classifier_try_address_fast_path (ca_classifier_ctx_t *ctx)
 }
 
 /* -------------------------------------------------------------------- */
-/* Single-character alphabetic Symbols (`:a`-`:z` / `:A`-`:Z`) are
-   reserved: no index form gives them a meaning, and none should
-   until one is decided.  Raises IndexError saying so, rather than
-   the generic "invalid as the index" message.  The caller passes
-   any Symbol that is not `:_` / `:%`; a non-reserved Symbol
-   returns without action. */
-static inline void
-ca_classifier_check_reserved_symbol (VALUE sym)
-{
-  const char *name;
-  if ( ! SYMBOL_P(sym) ) return;
-  name = rb_id2name(SYM2ID(sym));   /* name: its first two bytes are read at once */
-  if ( name != NULL
-       && name[0] != '\0' && name[1] == '\0'
-       && ( ( name[0] >= 'a' && name[0] <= 'z' )
-            || ( name[0] >= 'A' && name[0] <= 'Z' ) )
-       && name[0] != '_' /* :_ is iterator marker, handled separately */ ) {
-    rb_raise(rb_eIndexError,
-             "symbol :%"PRIsVALUE" is reserved",
-             rb_sym2str(sym));
-  }
-}
-
-/* -------------------------------------------------------------------- */
 /* Per-axis BLOCK builders.
  *
  * Each helper takes the user-supplied arg + axis index + dim and
@@ -414,8 +389,8 @@ ca_classifier_block_stepped (ca_classifier_ctx_t *ctx, int axis,
   ca_size_t   dim   = ctx->ca_dim[axis];
 
   if ( step == 0 ) {
-    rb_raise(rb_eArgError,
-             "step in index equals to 0 in block reference");
+    rb_raise(rb_eArgError, "%s: step in index equals to 0 in block reference",
+             ca_calling_method_name());
   }
   start = NIL_P(iv_beg) ? ( step < 0 ? dim - 1 : 0 )
                         : ca_classifier_key_int(iv_beg, axis);
@@ -483,140 +458,6 @@ ca_classifier_axis_from_arithseq (ca_classifier_ctx_t *ctx, int axis, VALUE arg)
 }
 #endif
 
-/* T_ARRAY → BLOCK.  Accepts [nil] / [Range] / [Integer] (len 1),
-   [nil, step] / [Range, step] / [start, count] (len 2), or
-   [start, count, step] (len 3). */
-static void
-ca_classifier_axis_from_array (ca_classifier_ctx_t *ctx, int axis, VALUE arg)
-{
-  CAIndexInfo *info = ctx->info;
-  ca_size_t   dim   = ctx->ca_dim[axis];
-  long len = RARRAY_LEN(arg);
-
-  info->index_type[axis] = CA_IDX_BLOCK;
-
-  if ( len == 1 ) {
-    VALUE a0 = rb_ary_entry(arg, 0);
-    if ( NIL_P(a0) ) {                    /* [nil] → ALL */
-      info->index_type[axis] = CA_IDX_ALL;
-      return;
-    }
-    if ( rb_obj_is_kind_of(a0, rb_cRange) ) {  /* [Range] → recurse */
-      ca_classifier_axis_from_range(ctx, axis, a0);
-      return;
-    }
-    /* [Integer] */
-    {
-      ca_size_t given = ca_classifier_key_int(a0, axis);
-      ca_size_t start = given;
-      start = ca_index_in_range_at(start, dim, axis);
-      info->index[axis].block.start = start;
-      info->index[axis].block.count = 1;
-      info->index[axis].block.step  = 1;
-      return;
-    }
-  }
-
-  if ( len == 2 ) {
-    VALUE a0 = rb_ary_entry(arg, 0);
-    VALUE a1 = rb_ary_entry(arg, 1);
-
-    if ( NIL_P(a0) ) {                    /* [nil, step] */
-      ca_size_t start = 0, count, step;
-      step = ca_classifier_key_step(a1, axis);
-      if ( step == 0 ) {
-        rb_raise(rb_eArgError,
-                 "step in index equals to 0 in block reference");
-      }
-      /* every cell of the axis from the first at that step: none of an
-         axis of length 0.  A negative step from the first cell reaches only
-         it. */
-      if ( dim == 0 ) {
-        count = 0;
-        step  = 1;
-      }
-      else if ( step < 0 ) {
-        count = 1;
-      }
-      else {
-        count = (dim - 1) / step + 1;
-      }
-      info->index[axis].block.start = start;
-      info->index[axis].block.count = count;
-      info->index[axis].block.step  = step;
-      return;
-    }
-
-    if ( rb_obj_is_kind_of(a0, rb_cRange) ) {  /* [Range, step] */
-      ca_classifier_block_stepped(ctx, axis,
-                                  CA_CLASSIFIER_RANGE_BEG(a0),
-                                  CA_CLASSIFIER_RANGE_END(a0),
-                                  RTEST(CA_CLASSIFIER_RANGE_EXCL(a0)),
-                                  ca_classifier_key_step(a1, axis));
-      return;
-    }
-
-    /* [start, count] */
-    {
-      ca_size_t start, count, bound;
-      ca_size_t given;
-      given = ca_classifier_key_int(a0, axis);
-      count = ca_classifier_key_int(a1, axis);
-      /* The start counts from the end when negative; the last cell is
-         counted from that start and has to be inside as it is.  A count
-         of 0 may start at the end of the axis. */
-      start = ca_classifier_run_start(given, dim, axis, count == 0);
-      if ( count > 0 &&
-           ( __builtin_add_overflow(start, count - 1, &bound) || bound >= dim ) ) {
-        rb_raise(rb_eIndexError,
-                 "%s: index [%" PRId64 ", %" PRId64 "] is out of range for "
-                 "length %" PRId64 " on axis %i",
-                 ca_calling_method_name(), (ca_size_t) given, (ca_size_t) count,
-                 (ca_size_t) dim, axis);
-      }
-      info->index[axis].block.start = start;
-      info->index[axis].block.count = count;
-      info->index[axis].block.step  = 1;
-      return;
-    }
-  }
-
-  if ( len == 3 ) {                      /* [start, count, step] */
-    ca_size_t given, start, count, step, bound;
-    given = ca_classifier_key_int(rb_ary_entry(arg, 0), axis);
-    count = ca_classifier_key_int(rb_ary_entry(arg, 1), axis);
-    step  = ca_classifier_key_step(rb_ary_entry(arg, 2), axis);
-    if ( step == 0 ) {
-      rb_raise(rb_eArgError,
-               "step in index equals to 0 in block reference");
-    }
-    /* The start counts from the end when negative; the last cell is
-       counted from that start and has to be inside as it is, not a bound
-       that wraps back in from either end.  A count of 0 may start at the
-       end of the axis. */
-    start = ca_classifier_run_start(given, dim, axis, count == 0);
-    if ( count > 0 &&
-         ( __builtin_mul_overflow(count - 1, step, &bound) ||
-           __builtin_add_overflow(start, bound, &bound) ||
-           bound < 0 || bound >= dim ) ) {
-      rb_raise(rb_eIndexError,
-               "%s: index [%" PRId64 ", %" PRId64 ", %" PRId64 "] is out of "
-               "range for length %" PRId64 " on axis %i",
-               ca_calling_method_name(), (ca_size_t) given, (ca_size_t) count,
-               (ca_size_t) step, (ca_size_t) dim, axis);
-    }
-    info->index[axis].block.start = start;
-    info->index[axis].block.count = count;
-    info->index[axis].block.step  = step;
-    return;
-  }
-
-  rb_raise(rb_eIndexError,
-           "invalid form of index range at %i-dim "
-           "(should be [start[,count[,step]]], [range, step])",
-           axis);
-}
-
 /* -------------------------------------------------------------------- */
 /* Per-axis dispatcher — main-loop body.
  *
@@ -655,9 +496,21 @@ ca_classifier_dispatch_axis_arg (ca_classifier_ctx_t *ctx, int axis, VALUE arg,
     return 0;
   }
 #endif
+  /* The first rubber marker was expanded before the keys are read, so one
+     reaching here is a second one. */
+  if ( arg == Qfalse || arg == ca_classifier_sym_tilde ) {
+    rb_raise(rb_eIndexError,
+             "%s: only one rubber marker (false or :~) may stand in an index",
+             ca_calling_method_name());
+  }
   if ( TYPE(arg) == T_ARRAY ) {
-    ca_classifier_axis_from_array(ctx, axis, arg);
-    return 0;
+    /* A Ruby Array is not an index: a run of cells is a Range (with % for a
+       step) and a list of positions is a CArray of integers. */
+    rb_raise(rb_eTypeError,
+             "%s: a Ruby Array is not an index; give a run of cells as a "
+             "Range, e.g. start...start + count or (start..) %% step, and a "
+             "list of positions as a CArray, e.g. CA_INT64(ary)",
+             ca_calling_method_name());
   }
   if ( SYMBOL_P(arg) ) {
     /* :> is the slab-iterator marker.  :_ is newaxis, intercepted
@@ -673,14 +526,20 @@ ca_classifier_dispatch_axis_arg (ca_classifier_ctx_t *ctx, int axis, VALUE arg,
       /* :_ reached here because it slipped past the [] / []=
          newaxis hook (typically CArray.scan_index called directly). */
       rb_raise(rb_eIndexError,
-               "symbol :_ (newaxis) is handled at the [] / []= level, "
-               "not valid in scan_index");
+               "%s: symbol :_ (newaxis) is handled at the [] / []= level, "
+               "not valid in scan_index", ca_calling_method_name());
     }
-    ca_classifier_check_reserved_symbol(arg);  /* raises if reserved */
+    if ( arg == ca_classifier_sym_perc ) {
+      rb_raise(rb_eIndexError,
+               "%s: :%% (repeat) is read only by [] and []=, not as the key "
+               "of one axis", ca_calling_method_name());
+    }
+    /* Every other Symbol is refused, and the one-character ones are kept
+       free for index forms that may come later. */
     rb_raise(rb_eIndexError,
-             "symbol :%"PRIsVALUE" is invalid as the index for slab iterator "
-             "(use :> instead)",
-             rb_sym2str(arg));
+             "%s: symbol :%"PRIsVALUE" has no meaning as an index "
+             "(an index takes :_, :%%, :~ and :>)",
+             ca_calling_method_name(), rb_sym2str(arg));
   }
   if ( rb_obj_is_carray(arg) ) {
     /* CArray (boolean / integer) at an axis position → GRID.
@@ -693,9 +552,9 @@ ca_classifier_dispatch_axis_arg (ca_classifier_ctx_t *ctx, int axis, VALUE arg,
       return 1;  /* signal caller: stop main loop, REG = GRID */
     }
     rb_raise(rb_eIndexError,
-             "data_type %s is invalid for reference by gridding at %i-dim "
-             "(should be boolean or integer)",
-             ca_type_name[ci->data_type], axis);
+             "%s: an index of data type %s is not allowed for axis %i "
+             "(it must be boolean or integer)",
+             ca_calling_method_name(), ca_type_name[ci->data_type], axis);
   }
   ca_classifier_invalid_key(arg, axis);
 }
@@ -731,7 +590,8 @@ ca_index_expand_rubber (int ndim, long argc, const VALUE *argv, VALUE *out)
   }
   if ( argc > ndim + 1 ) {
     rb_raise(rb_eIndexError,
-             "index specification exceeds the ndim of carray (%i)", ndim);
+             "%s: index specification exceeds the ndim of carray (%i)",
+             ca_calling_method_name(), ndim);
   }
   /* CAREFUL: rndim == 0 is a valid outcome -- the rubber consumes nothing
      when argc == ndim + 1 (e.g. `[false, 0, 1]` on ndim = 2 collapses to
@@ -761,8 +621,8 @@ ca_classifier_expand_rubber_dim (ca_classifier_ctx_t *ctx)
     /* No rubber dim -- validate argc == ndim and pass through. */
     if ( ctx->argc != ctx->ca_ndim ) {
       rb_raise(rb_eIndexError,
-               "%i indices given for a carray of ndim %i",
-               (int) ctx->argc, ctx->ca_ndim);
+               "%s: %i indices given for a carray of ndim %i",
+               ca_calling_method_name(), (int) ctx->argc, ctx->ca_ndim);
     }
     return;
   }
@@ -771,10 +631,10 @@ ca_classifier_expand_rubber_dim (ca_classifier_ctx_t *ctx)
 }
 
 /* Read one key along an axis of length dim, as the indexer reads it when
-   the key is not a CArray: an Integer, nil, a Range, an
-   ArithmeticSequence or an Array form.  Fills *start / *count / *step and
-   returns CA_IDX_SCALAR (count 1), CA_IDX_ALL (the whole axis) or
-   CA_IDX_BLOCK.  Anything else raises IndexError.  grid and CASelectAxis
+   the key is not a CArray: an Integer, nil, a Range or an
+   ArithmeticSequence.  Fills *start / *count / *step and returns
+   CA_IDX_SCALAR (count 1), CA_IDX_ALL (the whole axis) or CA_IDX_BLOCK.
+   A Ruby Array raises TypeError, anything else IndexError.  grid and CASelectAxis
    read their non-CArray keys through this, so a key means the same cells
    whichever view the indexer builds. */
 int
@@ -887,7 +747,7 @@ ca_classifier_try_argc1_special (ca_classifier_ctx_t *ctx)
     return 1;
   }
 
-  /* argc == 1 CArray → GRID / MAPPING / SELECT. */
+  /* argc == 1 CArray → GRID / ADDRESS_ARRAY / SELECT. */
   if ( rb_obj_is_carray(arg) ) {
     CArray *cs;
     TypedData_Get_Struct(arg, CArray, &carray_data_type, cs);
@@ -895,7 +755,7 @@ ca_classifier_try_argc1_special (ca_classifier_ctx_t *ctx)
       if ( ctx->ca_ndim == 1 && cs->ndim == 1 ) {
         info->type = CA_REG_GRID;
       } else {
-        info->type = CA_REG_MAPPING;
+        info->type = CA_REG_ADDRESS_ARRAY;
       }
       return 1;
     }
@@ -913,16 +773,18 @@ ca_classifier_try_argc1_special (ca_classifier_ctx_t *ctx)
           for (k = 0; k < cs->ndim; k++)     rb_ary_push(sshape, SIZE2NUM(cs->dim[k]));
           for (k = 0; k < ctx->ca_ndim; k++) rb_ary_push(ashape, SIZE2NUM(ctx->ca_dim[k]));
           rb_raise(rb_eArgError,
-                   "boolean selector of shape %"PRIsVALUE" for an array of shape "
-                   "%"PRIsVALUE" (a selector states its shape; use .flatten to "
-                   "select by position)", sshape, ashape);
+                   "%s: boolean selector of shape %"PRIsVALUE" for an array of "
+                   "shape %"PRIsVALUE" (a selector states its shape; use .flatten "
+                   "to select by position)",
+                   ca_calling_method_name(), sshape, ashape);
         }
       }
       if ( ctx->ca_elements != cs->elements ) {
         rb_raise(rb_eArgError,
-                 "mismatch of # of elements ( %" PRId64 " <=> %" PRId64 " ) "
-                 "in reference by selection",
-                 (ca_size_t) cs->elements,
+                 "%s: boolean selector of %" PRId64 " elements for an array of "
+                 "%" PRId64 " elements (a 1-D selector picks by position, one "
+                 "element per cell)",
+                 ca_calling_method_name(), (ca_size_t) cs->elements,
                  (ca_size_t) ctx->ca_elements);
       }
       info->type   = CA_REG_SELECT;
@@ -930,9 +792,9 @@ ca_classifier_try_argc1_special (ca_classifier_ctx_t *ctx)
       return 1;
     }
     rb_raise(rb_eIndexError,
-             "data_type %s is invalid for reference by selection/mapping"
-             "(should be boolean or integer)",
-             ca_type_name[cs->data_type]);
+             "%s: a selector of data type %s is not allowed "
+             "(it must be boolean or integer)",
+             ca_calling_method_name(), ca_type_name[cs->data_type]);
   }
 
   /* ndim > 1 with an integer key → ADDRESS.  Fixnum was caught by the
@@ -955,7 +817,16 @@ ca_classifier_try_argc1_special (ca_classifier_ctx_t *ctx)
     return 1;
   }
 
-  /* ndim > 1 with Range / ArithSeq / T_ARRAY → ADDRESS_COMPLEX.
+  /* :% stands for an axis of self, so a single :% is a repeat that names
+     one axis, and the repeat refuses it for a self of more axes.  Read as
+     an address it would flatten self, which is the role of nil. */
+  if ( arg == ca_classifier_sym_perc ) {
+    info->type = CA_REG_REPEAT;
+    return 1;
+  }
+
+  /* ndim > 1 with Range / ArithSeq → ADDRESS_COMPLEX (a Ruby Array is
+     refused when argv is re-scanned).
      The classifier only sets info->type here; the actual
      [start, count, step] triple is built by re-scanning argv
      against a flat dim = [elements] at the Ruby surface
@@ -1001,9 +872,9 @@ rb_ca_scan_index_v2 (int ca_ndim, ca_size_t *ca_dim, ca_size_t ca_elements,
   /* argv[0] = multi-char Symbol → METHOD_CALL.  Single-char
      specials (:_ / :%) fall through the strlen check and are
      handled downstream (argc == 1 special / fast paths / main
-     loop).  Single-char alphabetic reserved Symbols
-     also fall through here and are raised later by the per-axis
-     dispatcher's SYMBOL_P branch. */
+     loop).  Any other single-char Symbol also falls through here
+     and is refused later by the per-axis dispatcher's SYMBOL_P
+     branch. */
   if ( SYMBOL_P(argv[0]) ) {
     const char *name = rb_id2name(SYM2ID(argv[0]));   /* name: read at once by strlen */
     if ( name != NULL && strlen(name) > 1 ) {
@@ -1053,8 +924,8 @@ rb_ca_scan_index_v2 (int ca_ndim, ca_size_t *ca_dim, ca_size_t ca_elements,
        here would raise on legitimate grid regions. */
     if ( ! is_grid && ctx.ca_ndim != info->ndim ) {
       rb_raise(rb_eIndexError,
-               "%i indices given for a carray of ndim %i",
-               info->ndim, ctx.ca_ndim);
+               "%s: %i indices given for a carray of ndim %i",
+               ca_calling_method_name(), info->ndim, ctx.ca_ndim);
     }
 
     ca_classifier_finalize_reg(&ctx, is_grid);
@@ -1104,7 +975,7 @@ rb_ca_s_scan_index_v2 (VALUE self, VALUE rdim, volatile VALUE ridx)
     case CA_REG_SELECT:
     case CA_REG_REPEAT:
     case CA_REG_GRID:
-    case CA_REG_MAPPING:
+    case CA_REG_ADDRESS_ARRAY:
     case CA_REG_METHOD_CALL:
     case CA_REG_MEMBER:
     case CA_REG_ATTRIBUTE:

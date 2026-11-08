@@ -23,8 +23,8 @@ class TestFrameColumnVerbs < Test::Unit::TestCase
 
   def frame
     CAFrame.new("k"    => CA_INT32([0, 0, 1, 1]),
-                "t"    => CA_DOUBLE([0, 1, 2, 3]),
-                "v"    => CA_DOUBLE([1, 2, 3, 4]),
+                "t"    => CA_FLOAT64([0, 1, 2, 3]),
+                "v"    => CA_FLOAT64([1, 2, 3, 4]),
                 "p"    => CArray.float64(4, 2) { |i, j| i * 10 + j },
                 "name" => CA_OBJECT(%w[a b c d]))
   end

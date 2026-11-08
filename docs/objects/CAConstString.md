@@ -78,7 +78,7 @@ op.  Mutable variable-length strings are already covered by `CAString`
 
 Being a String Face, `CAConstString` answers the common string-operation surface
 (transforms, predicates, lengths, parsing).  Output follows the return category:
-a String result is a **`CAString`**, an Integer result an `:int` CArray, a
+a String result is a **`CAString`**, an Integer result an `:int32` CArray, a
 Boolean result a `:boolean` CArray; mask and shape are carried.
 
 ```ruby
@@ -87,7 +87,7 @@ ct = CArray.const_string(["Foo", "bar", "BAZ"])
 ct.upcase            # => CAString ["FOO", "BAR", "BAZ"]   (transforms -> CAString)
 ct.start_with?("B")  # => :boolean [0, 0, 1]
 ct.in?("bar", "BAZ") # => :boolean [0, 1, 1]  (marks every matching cell)
-ct.str_len           # => :int per-cell character length  (#length = element count)
+ct.str_len           # => :int32 per-cell character length  (#length = element count)
 ```
 
 - **In-place ops (`upcase!`, `strip!`, …) are not available** — those exist only
@@ -133,7 +133,7 @@ ct.find_value_index("foo")  # (native — the (start,end)-pair + buffer storage
 
 The whole ordering family reads the bytes and answers what it answers on any
 other array: `sort` / `sort_copy` / `sort_addr` / `sort_index` / `rank_index` /
-`order` / `min` / `max` / `minmax` / `min_index` / `max_index` /
+`min` / `max` / `minmax` / `min_index` / `max_index` /
 `partition_copy` / `partition_index`, each taking `axis:` (and `kind:` /
 `masked_position:` where CArray does).  Masked cells are an incomparable
 sentinel clustered at one end.

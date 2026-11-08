@@ -72,7 +72,7 @@ Views (`ct[1..3]`, `ct[mask]`, transpose, gather) return the same Face class. Fo
 
 ## String operations
 
-All three String Faces mix in a common set of string operations (numeric arrays deliberately have none of these — that separation is a large part of what makes the Faces earn their weight). The output category follows the category of a plain `String` method: a String result is a `CAString`, an Integer result an `:int` CArray, a Boolean result a `:boolean` CArray. Mask and shape are carried.
+All three String Faces mix in a common set of string operations (numeric arrays deliberately have none of these — that separation is a large part of what makes the Faces earn their weight). The output category follows the category of a plain `String` method: a String result is a `CAString`, an Integer result an `:int32` CArray, a Boolean result a `:boolean` CArray. Mask and shape are carried.
 
 ```ruby
 s = CArray.string(["  Foo ", "bar", "BAZ"])
@@ -94,7 +94,7 @@ s.match?(/^[A-Z]+$/)
 # set membership → :boolean (marks every matching cell)
 s.in?("bar", "BAZ")  #  => [0, 1, 1]
 
-# lengths / positions → :int
+# lengths / positions → :int32
 s.str_len            #  character length of each cell
 s.bytesize
 CArray.string(["banana", "raspberry"]).str_index("a")   #  substring position in each cell
@@ -140,7 +140,7 @@ Ordering is by byte value (`memcmp`), which equals Ruby `String#<=>` within a gi
 ```ruby
 a.sort         #  sorted, same Face class  (CAConstString: a no-copy view)
 a.sort_copy    #  sorted, standalone       (owned copy)
-a.sort_index   #  ascending permutation → :int
+a.sort_index   #  ascending permutation → :int64
 a.min / a.max  #  byte-extremum element (skips masked; nil / UNDEF if all-masked)
 ```
 

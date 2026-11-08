@@ -156,7 +156,7 @@ A 1-D array does not silently combine with a 2-D one. The code must state whethe
 
 ```ruby
 a = CArray.int32(2, 3).seq
-v = CA_INT([100, 200, 300])    #  shape [3] — one axis
+v = CA_INT32([100, 200, 300])    #  shape [3] — one axis
 
 a + v             #  => ArgumentError: shape mismatch between operands ([2, 3] and [3])
 
@@ -188,4 +188,4 @@ A **Face** is an extended data type built on top of CArray — a way to give the
 | `np.set_printoptions(threshold=...)` | `inspect_full` — a second method rather than global state; `inspect` always previews |
 | `np.repeat` / `np.tile` | `repeat` / `tile` — the same distinction; `repeat` also takes one count per element |
 | `np.unique(a, axis=k)` | `a.unique(along: k)` — `along:` names the axis whose index enumerates the sub-arrays; `axis:` on these methods is a different question |
-| `iinfo(t).min` / `finfo(t).max` | `CArray::Int32::MIN` / `CArray::Float64::MAX` — constants on the class for the type; `finfo(t).tiny` is `TINY` and `finfo(t).eps` is `EPSILON` |
+| `iinfo(t).min` / `finfo(t).max` | `CArray::Limits::INT32_MIN` / `CArray::Limits::FLOAT64_MAX` — constants named after the type; `finfo(t).tiny` is `FLOAT64_TINY` and `finfo(t).eps` is `FLOAT64_EPSILON` (for float64) |

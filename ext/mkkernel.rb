@@ -371,6 +371,7 @@ module MkKernel
                   fixlen: nil,
                   face_gate: nil,
                   object_escape: nil,
+                  integer_total: nil,
                   identity_on_empty: false,
                   all_nan_result: nil,
                   undefined_if: nil,
@@ -440,6 +441,14 @@ module MkKernel
       raise "#{name}: object_escape and source: :object are mutually exclusive" \
         if source.include?(:object)
     end
+    # integer_total: the name of a kernel that folds an integer array in
+    # int64 / uint64, wrapping.  The generated dispatcher sends an integer
+    # array to ca_integer_total (carray_integer_total.c), which answers with
+    # that exact integer total where it is in range and with this kernel's
+    # float64 total where it is not.
+    if integer_total
+      raise "#{name}: integer_total must be a Symbol" unless integer_total.is_a?(Symbol)
+    end
     raise "duplicate kernel #{name}" if KERNELS.any? { |k| k[:name] == name }
     source.each do |s|
       raise "unknown source data_type #{s}" unless DTYPES.key?(s)
@@ -462,9 +471,12 @@ module MkKernel
       # satisfy this; multi-state ratio kernels (mean {acc,cnt} / variance
       # {acc,sumsq,cnt} / wmean {sum,den}) and multi-output (minmax) divide
       # or combine in finish and MUST stay UNDEF on empty (0/0 undefined).
+      # An outputs: 2 kernel whose finish hands each state back as it is
+      # (sum_parts) also qualifies; its author says so by giving
+      # identity_on_empty, which minmax does not.
       single_acc = state.nil? || (state.is_a?(Hash) && state.size == 1)
-      raise "#{name}: identity_on_empty requires a single-accumulator reduction (sum/prod/count/accumulate/wsum); mean/variance/wmean/minmax are excluded" \
-        unless single_acc && outputs == 1
+      raise "#{name}: identity_on_empty requires a single-accumulator reduction (sum/prod/count/accumulate/wsum) or an outputs: 2 one whose finish hands its states back; mean/variance/wmean/minmax are excluded" \
+        unless (single_acc && outputs == 1) || outputs == 2
     end
     if settled
       raise "#{name}: settled requires a single-accumulator reduction without mask_policy, value_arg or array_arg" \
@@ -584,8 +596,11 @@ module MkKernel
         if value_arg || array_arg
       raise "#{name}: outputs: 2 requires semantics: :fiber_local (FM.1.0)" \
         unless semantics == :fiber_local
-      raise "#{name}: outputs: 2 requires reduction_kind: :none (FM.1.0)" \
-        unless reduction_kind == :none
+      # A Hash of :plus states licenses the loop interchange along a
+      # non-innermost axis (emit_reduce_native_multi).
+      raise "#{name}: outputs: 2 requires reduction_kind: :none, or a Hash of :plus states" \
+        unless reduction_kind == :none ||
+               (reduction_kind.is_a?(Hash) && reduction_kind.values.all?(:plus))
     end
     if array_arg
       raise "#{name}: array_arg must be a Hash" unless array_arg.is_a?(Hash)
@@ -680,6 +695,7 @@ module MkKernel
       fixlen:          fixlen,
       face_gate:       face_gate,
       object_escape:   object_escape,
+      integer_total:   integer_total,
       identity_on_empty: identity_on_empty,
       all_nan_result:  all_nan_result,
       undefined_if:    undefined_if,
@@ -1169,6 +1185,8 @@ module MkKernel
     # Pass `op: "+"` etc. to use a different operator method name; pass
     # `op: nil` to skip the Ruby method registration entirely (= internal
     # kernels like and_i / or_i / xor_i exposed via hand-written wrappers).
+    # `bind: false` registers neither: the C functions are left for other C
+    # code to call.
     # `kleene: :and | :or` makes the (non-bang) wrapper apply the boolean
     # three-valued mask fixup after the value kernel (see ca_kleene_bool_fixup).
     op = name.to_s if op == :auto
@@ -1396,10 +1414,11 @@ module MkKernel
              when "_STAR" then "CA_SLAB_REDUCE_STAR8_EX"
              end
     acc_c = resolve_state_type(k[:state][acc_var], oi, si, src)
-    # An 8- or 16-bit integer cell converted to double does not vectorize;
+    # An 8- or 16-bit integer cell widened to an 8-byte accumulator does not
+    # vectorize well, whether the accumulator is a double or an integer;
     # the narrow form sums blocks in int32 first.
     if macro8 == "CA_SLAB_REDUCE_SUM8_EX" && %i[i8 u8 i16 u16].include?(src) &&
-       acc_c == DTYPES[:f64][:c]
+       [DTYPES[:f64][:c], DTYPES[:i64][:c], DTYPES[:u64][:c]].include?(acc_c)
       macro8 = "CA_SLAB_REDUCE_SUM8_NARROW_EX"
     end
     expr_macro = "__#{k[:name]}_#{src}_EXPR"
@@ -1726,6 +1745,7 @@ module MkKernel
     # aggregate: arithmetic folds (sum / prod / mean and their weighted
     # variants)
     sum: :aggregate, prod: :aggregate, mean: :aggregate,
+    sum_wrapping: :aggregate, sum_parts: :aggregate, prod_wrapping: :aggregate,
     wsum: :aggregate, wmean: :aggregate,
     # extreme: order-based (min / max, argmin / argmax, minmax)
     min: :extreme, max: :extreme, minmax: :extreme,
@@ -2673,7 +2693,8 @@ module MkKernel
   # is the loop interchange's (same reduction kinds, no mask, an alias
   # attach); a fiber longer than 32 cells (16 for min / max) goes to the
   # general walk, which is already faster than this loop there.
-  def self.emit_reduce_short_fiber(io, k, si, oi, src, reduce_stmt, finish_expr)
+  def self.emit_reduce_short_fiber(io, k, si, oi, src, reduce_stmt, finish_expr,
+                                   multi_finishes: nil)
     buf_kinds = %i[plus star min max]
     rk = k[:reduction_kind]
     if buf_kinds.include?(rk)
@@ -2691,14 +2712,27 @@ module MkKernel
         init: resolve_init_expr(k[:init][v], oi, si, src) }
     end
 
-    reduce_sf = reduce_stmt.dup
-    finish_sf = finish_expr.dup
+    reduce_sf  = reduce_stmt.dup
+    finish_sfs = (multi_finishes || [finish_expr]).map(&:dup)
     if induction_var
       ind_pat = Regexp.escape(induction_var.to_s)
       reduce_sf = reduce_sf.gsub(/\b#{ind_pat}\+\+/, "0")
                            .gsub(/\+\+\b#{ind_pat}\b/, "0")
-      finish_sf = finish_sf.gsub(/\b#{ind_pat}\b/, "((int64_t)__sf_M)")
+      finish_sfs = finish_sfs.map { |f| f.gsub(/\b#{ind_pat}\b/, "((int64_t)__sf_M)") }
     end
+    # One output, or a pair of them (an outputs: 2 kernel).
+    outs = multi_finishes ? %w[a b] : [nil]
+    vout_decls = outs.map do |o|
+      sfx = o ? "_#{o}" : ""
+      "VALUE   vout#{sfx} = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);\n" \
+      "      CArray *co#{sfx};\n" \
+      "      GetCArray(vout#{sfx}, co#{sfx});\n" \
+      "      #{oi[:c]} *op#{sfx} = (#{oi[:c]} *) co#{sfx}->ptr;"
+    end.join("\n      ")
+    writes = outs.zip(finish_sfs).map do |o, f|
+      "op#{o ? "_#{o}" : ""}[__sf_o] = (#{oi[:c]}) (#{f});"
+    end.join("\n        ")
+    ret = multi_finishes ? "rb_assoc_new(vout_a, vout_b)" : "vout"
 
     decls = info.map { |i| "#{i[:c_type]} #{i[:var]} = (#{i[:c_type]}) (#{i[:init]});" }
                 .join("\n              ")
@@ -2735,10 +2769,7 @@ module MkKernel
              && ca_fast_path(CA_SC_SHORT_FIBER_REDUCE) ) {
           ca_size_t __sf_M     = ca->dim[ca->ndim - 1];
           ca_size_t __sf_OUTER = ca->elements / __sf_M;
-          VALUE   vout = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
-          CArray *co;
-          GetCArray(vout, co);
-          #{oi[:c]} *op = (#{oi[:c]} *) co->ptr;
+          #{vout_decls}
           ca_attach(ca);   /* window: numeric lanes only, nothing raises inside; O(1) alias attach */
           const #{si[:c]} *p_root = (const #{si[:c]} *) ca->ptr;
           for ( ca_size_t __sf_o = 0; __sf_o < __sf_OUTER; __sf_o++ ) {
@@ -2750,16 +2781,17 @@ module MkKernel
               (void) v;
             }
     #{nan_fixup}
-            op[__sf_o] = (#{oi[:c]}) (#{finish_sf});
+            #{writes}
           }
           ca_detach(ca);
-          return vout;
+          return #{ret};
         }
     C
   end
 
   def self.emit_reduce_loop_interchange(io, k, si, oi, ruby_wrap, src,
-                                        acc_var, acc_init, reduce_stmt, finish_expr)
+                                        acc_var, acc_init, reduce_stmt, finish_expr,
+                                        multi_finishes: nil)
     # Classify state vars by reduction_kind:
     #   :plus / :star / :min / :max -> per-cell out_buf (one buffer per var)
     #   :induction                  -> precomputed scalar (__li_M), drop ++
@@ -2783,12 +2815,13 @@ module MkKernel
     end
 
     # Substitute each plus var -> buf_<var>[__j] in reduce + finish.
-    reduce_li = reduce_stmt.dup
-    finish_li = finish_expr.dup
+    # An outputs: 2 kernel (multi_finishes) writes one output per finish.
+    reduce_li  = reduce_stmt.dup
+    finish_lis = (multi_finishes || [finish_expr]).map(&:dup)
     plus_info.each do |pi|
       pat = /\b#{Regexp.escape(pi[:var].to_s)}\b/
-      reduce_li = reduce_li.gsub(pat, "#{pi[:buf]}[__j]")
-      finish_li = finish_li.gsub(pat, "#{pi[:buf]}[__j]")
+      reduce_li  = reduce_li.gsub(pat, "#{pi[:buf]}[__j]")
+      finish_lis = finish_lis.map { |f| f.gsub(pat, "#{pi[:buf]}[__j]") }
     end
 
     if induction_var
@@ -2799,7 +2832,7 @@ module MkKernel
       reduce_li = reduce_li.gsub(/\b#{ind_pat}\+\+/, "0")
                            .gsub(/\+\+\b#{ind_pat}\b/, "0")
       # In finish: cnt -> __li_M (cast to int64_t to match state type).
-      finish_li = finish_li.gsub(/\b#{ind_pat}\b/, "((int64_t)__li_M)")
+      finish_lis = finish_lis.map { |f| f.gsub(/\b#{ind_pat}\b/, "((int64_t)__li_M)") }
     end
 
     # L.7: tile INNER into L1d-friendly chunks (TILE = 512 f64 cells =
@@ -2868,15 +2901,11 @@ module MkKernel
     # view) and once per parent for the Tier 2 CAStack path.  __li_M,
     # __li_INNER, __li_TILE, __li_plane_elems and the buffers are shared
     # C scope, so only the three operands vary.
-    core = lambda do |pr, opv, outer|
-      <<~C.rstrip
-                for ( ca_size_t __li_o = 0; __li_o < #{outer}; __li_o++ ) {
-                  const #{si[:c]} *__li_plane = #{pr} + __li_o * __li_plane_elems;
-                  for ( ca_size_t __li_tile = 0; __li_tile < __li_INNER; __li_tile += __li_TILE ) {
-                    ca_size_t __li_tile_len = (__li_INNER - __li_tile < __li_TILE)
-                                              ? (__li_INNER - __li_tile) : __li_TILE;
-        #{init_loops.rstrip}
-                    for ( ca_size_t __li_i = 0; __li_i < __li_M; __li_i++ ) {
+    # The M loop.  An outputs: 2 kernel keeps two buffers, so a cell costs
+    # two buffer loads and stores; it folds four rows per pass over the
+    # tile, which keeps the buffers in registers across them.
+    one_row = <<~C.rstrip
+                    for ( ; __li_i < __li_M; __li_i++ ) {
                       const #{si[:c]} *__li_row = __li_plane + __li_i * __li_INNER + __li_tile;
                       _Pragma("omp simd")
                       for ( ca_size_t __j = 0; __j < __li_tile_len; __j++ ) {
@@ -2885,13 +2914,85 @@ module MkKernel
                         (void) v;
                       }
                     }
+    C
+    rows_loop =
+      if multi_finishes
+        four = (0..3).map { |r| "{ #{si[:c]} v = __li_row#{r}[__j]; #{reduce_li}; (void) v; }" }
+                     .join("\n" + " " * 24)
+        <<~C.rstrip
+                    ca_size_t __li_i = 0;
+                    for ( ; __li_i + 4 <= __li_M; __li_i += 4 ) {
+                      const #{si[:c]} *__li_row0 = __li_plane + __li_i * __li_INNER + __li_tile;
+                      const #{si[:c]} *__li_row1 = __li_row0 + __li_INNER;
+                      const #{si[:c]} *__li_row2 = __li_row1 + __li_INNER;
+                      const #{si[:c]} *__li_row3 = __li_row2 + __li_INNER;
+                      _Pragma("omp simd")
+                      for ( ca_size_t __j = 0; __j < __li_tile_len; __j++ ) {
+                        #{four}
+                      }
+                    }
+        #{one_row}
+        C
+      else
+        "                ca_size_t __li_i = 0;\n" + one_row
+      end
+
+    core = lambda do |pr, opv, outer|
+      writes = Array(opv).zip(finish_lis).map do |o, f|
+        "#{o}[__li_o * __li_INNER + __li_tile + __j] = (#{oi[:c]}) (#{f});"
+      end.join("\n" + " " * 22)
+      <<~C.rstrip
+                for ( ca_size_t __li_o = 0; __li_o < #{outer}; __li_o++ ) {
+                  const #{si[:c]} *__li_plane = #{pr} + __li_o * __li_plane_elems;
+                  for ( ca_size_t __li_tile = 0; __li_tile < __li_INNER; __li_tile += __li_TILE ) {
+                    ca_size_t __li_tile_len = (__li_INNER - __li_tile < __li_TILE)
+                                              ? (__li_INNER - __li_tile) : __li_TILE;
+        #{init_loops.rstrip}
+        #{rows_loop}
         #{li_nan_fixup.call("__li_INNER")}
                     for ( ca_size_t __j = 0; __j < __li_tile_len; __j++ ) {
-                      #{opv}[__li_o * __li_INNER + __li_tile + __j] = (#{oi[:c]}) (#{finish_li});
+                      #{writes}
                     }
                   }
                 }
       C
+    end
+
+    if multi_finishes
+      # outputs: 2: the Tier 1 path only (an entity or a contiguous alias
+      # view), into a pair of reduced arrays.
+      io.puts <<~C
+          if ( naxes == 1
+               && slab_axes[0] != (int8_t)(ca->ndim - 1)
+               && ! ca_has_mask(ca)
+               && ca_attach_is_alias(ca)
+               && ca_fast_path(CA_SC_LOOP_INTERCHANGE) ) {
+            int8_t    __li_ax    = slab_axes[0];
+            ca_size_t __li_M     = ca->dim[__li_ax];
+            ca_size_t __li_INNER = 1;
+            for ( int8_t __k = (int8_t)(__li_ax + 1); __k < ca->ndim; __k++ ) __li_INNER *= ca->dim[__k];
+            ca_size_t __li_OUTER = 1;
+            for ( int8_t __k = 0; __k < __li_ax; __k++ ) __li_OUTER *= ca->dim[__k];
+            if ( __li_INNER >= 64 && __li_M * __li_INNER >= 1024 ) {
+              VALUE   vout_a = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
+              VALUE   vout_b = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
+              CArray *co_a, *co_b;
+              GetCArray(vout_a, co_a);
+              GetCArray(vout_b, co_b);
+              #{oi[:c]} *op_a = (#{oi[:c]} *) co_a->ptr;
+              #{oi[:c]} *op_b = (#{oi[:c]} *) co_b->ptr;
+              ca_attach(ca);   /* window: numeric lanes only, nothing raises inside; O(1) alias attach */
+              const #{si[:c]} *p_root = (const #{si[:c]} *) ca->ptr;
+      #{buf_decls.rstrip}
+              ca_size_t __li_plane_elems = __li_M * __li_INNER;
+              const ca_size_t __li_TILE = 512;
+      #{core.call("p_root", %w[op_a op_b], "__li_OUTER")}
+              ca_detach(ca);
+              return rb_assoc_new(vout_a, vout_b);
+            }
+          }
+      C
+      return
     end
 
     io.puts <<~C
@@ -3111,7 +3212,7 @@ module MkKernel
                   }
         #{li_nan_fixup.call("__li_INNER")}
                   for ( ca_size_t __j = 0; __j < __li_tile_len; __j++ ) {
-                    __li_op_k[__li_tile + __j] = (#{oi[:c]}) (#{finish_li});
+                    __li_op_k[__li_tile + __j] = (#{oi[:c]}) (#{finish_lis[0]});
                   }
                 }
                 /* Carry-increment OUTER multi-index (row-major over parent PRE dims). */
@@ -3271,7 +3372,7 @@ module MkKernel
                   }
         #{li_nan_fixup.call("__li_M_stride")}
                   for ( ca_size_t __j = 0; __j < __li_tile_len; __j++ ) {
-                    __li_op_k[__li_tile + __j] = (#{oi[:c]}) (#{finish_li});
+                    __li_op_k[__li_tile + __j] = (#{oi[:c]}) (#{finish_lis[0]});
                   }
                 }
                 /* Carry-increment effective OUTER multi-index. */
@@ -3334,6 +3435,20 @@ module MkKernel
       static VALUE
       #{name}_ki_native_#{src} (VALUE self, CArray *ca, int8_t *slab_axes, int8_t naxes, int keep_axis#{extra_args})
       {
+    C
+    # Loop interchange for a reduction along a non-innermost axis, where
+    # every state is a :plus sum (sum_parts).
+    rk = k[:reduction_kind]
+    if rk.is_a?(Hash) && rk.keys.sort == k[:state].keys.sort && rk.values.all?(:plus) &&
+       src != :object
+      io.puts "  if ( naxes != 1 || ! ca_too_few_present(ca->dim[slab_axes[0]], min_count, 0) ) {" if min_count
+      emit_reduce_loop_interchange(io, k, si, oi, ruby_wrap, src, acc_var, acc_init,
+                                   reduce_stmt, nil, multi_finishes: finish_exprs)
+      emit_reduce_short_fiber(io, k, si, oi, src, reduce_stmt, nil,
+                              multi_finishes: finish_exprs)
+      io.puts "  }" if min_count
+    end
+    io.puts <<~C
         VALUE vout_a = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
         VALUE vout_b = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
         CArray *co_a, *co_b;
@@ -3365,7 +3480,7 @@ module MkKernel
         emit_all_nan_fixup(io, k, src, si, limit_init_state_vars(k, si, oi, src),
                            "masked_cnt < st.slab_elements", indent: "      ")
       end
-      trigger = "ca_too_few_present(st.slab_elements - masked_cnt, min_count, 1)"
+      trigger = "ca_too_few_present(st.slab_elements - masked_cnt, min_count, #{k[:identity_on_empty] ? 0 : 1})"
       io.puts "      if ( #{trigger} ) {"
       io.puts "        if ( ! op_mask_a ) {"
       io.puts "          ca_create_mask(co_a);"
@@ -3604,8 +3719,32 @@ module MkKernel
     # rb_ca_count, future cross-file callers) can forward-declare and
     # call directly via C entry instead of going through Ruby method
     # dispatch.  Native helpers above remain static (per-src specialised).
-    io.puts "VALUE"
-    io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, VALUE self)"
+    if k[:integer_total]
+      # An integer array goes to ca_integer_total, which runs the wrapping
+      # integer fold and, where the total may be out of range, this
+      # kernel's own float64 fold (the _general function below).
+      general = "rb_ca_#{name}_ki_general"
+      io.puts "VALUE rb_ca_#{k[:integer_total]}_ki (int argc, VALUE *argv, VALUE self);"
+      io.puts "static VALUE #{general} (int argc, VALUE *argv, VALUE self);"
+      io.puts
+      io.puts "VALUE"
+      io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, VALUE self)"
+      io.puts "{"
+      io.puts "  CArray *src;"
+      io.puts "  GetCArray(self, src);"
+      io.puts "  if ( ca_is_integer_type(src) && ! ca_is_face(src) ) {"
+      io.puts "    return ca_integer_total(argc, argv, self, #{general},"
+      io.puts "                            rb_ca_#{k[:integer_total]}_ki, CA_INTEGER_TOTAL_#{name.to_s.upcase});"
+      io.puts "  }"
+      io.puts "  return #{general}(argc, argv, self);"
+      io.puts "}"
+      io.puts
+      io.puts "static VALUE"
+      io.puts "#{general} (int argc, VALUE *argv, VALUE self)"
+    else
+      io.puts "VALUE"
+      io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, VALUE self)"
+    end
     io.puts "{"
     io.puts "  CArray *src;"
     io.puts "  GetCArray(self, src);"
@@ -5947,6 +6086,8 @@ module MkKernel
     when :bool    then src == :bool
     when :numeric then ALL_NUMERIC.include?(src)
     when :int     then ALL_NUMERIC.include?(src) && (src.to_s.start_with?("i") || src.to_s.start_with?("u"))
+    when :sint    then SINT_DTYPES.include?(src)
+    when :uint    then UINT_DTYPES.include?(src)
     when :float   then FLOAT_DTYPES.include?(src)
     when :complex then CMPLX_DTYPES.include?(src)
     when :object  then src == :object
@@ -7002,7 +7143,7 @@ module MkKernel
       # P.5b.3: binop kernel = `<op>` + `<name>!` (= mkmath surface).
       if k[:kind] == :binop
         io.puts %Q[  rb_define_method(rb_cCArray, "#{k[:op]}", rb_ca_#{k[:name]}, 1);] if k[:op] && k[:bind]
-        io.puts %Q[  rb_define_method(rb_cCArray, "#{k[:name]}!", rb_ca_#{k[:name]}_bang, 1);]
+        io.puts %Q[  rb_define_method(rb_cCArray, "#{k[:name]}!", rb_ca_#{k[:name]}_bang, 1);] if k[:bind]
         return
       end
       # triop kernel = `<op>` (arity 2) + `<name>!` (arity 2).  Self is
@@ -7126,6 +7267,7 @@ MkKernel.reduce :sum,
   fallback:        :raise,    # was :wrap_to_f64 (silent NUM2DBL on bool/object); 3.0 breaking
   mask_policy:     :min_count,   # Phase E: accept :min_count / :fill_value opts
   identity_on_empty: true,       # ERI.0: empty / all-masked -> 0 (additive identity), not UNDEF
+  integer_total:   :sum_wrapping, # an integer array: the exact total, float64 past the range
   public_method: true          # Phase E: rebind "sum" -> rb_ca_sum_ki
 
 MkKernel.reduce :prod,
@@ -7140,7 +7282,60 @@ MkKernel.reduce :prod,
   fallback:        :raise,
   mask_policy:     :min_count,   # Phase E
   identity_on_empty: true,       # ERI.1: empty / all-masked -> 1 (multiplicative identity)
+  integer_total:   :prod_wrapping, # an integer array: the exact product, float64 past the range
   public_method: true          # Phase E: rebind "prod" -> rb_ca_prod_ki
+
+# The integer folds behind sum and prod (integer_total:), not bound to Ruby;
+# ca_integer_total (carray_integer_total.c) reads them.
+#
+# sum_wrapping: a signed array folds in int64 and an unsigned one in uint64,
+# wrapping at 2**64.  For cells of 4 bytes or fewer and fewer than 2**31 of
+# them, the total cannot wrap.
+MkKernel.reduce :sum_wrapping,
+  init:            "0",
+  reduce:          "acc += v",
+  reduction_kind:  :plus,
+  source:          MkKernel::INT_DTYPES,
+  output:          { sint: :i64, uint: :u64 },
+  ruby_scalar:     :auto,
+  fallback:        :raise,
+  mask_policy:     :min_count,
+  identity_on_empty: true
+
+# sum_parts: the exact sum of 8-byte cells, as its low 64 bits `low` and
+# the bits above them `top` (T = top * 2**64 + low), in one pass.  It keeps
+# the wrapping sum acc (= T mod 2**64) and the sum hi of each cell's high
+# 32 bits, which does not wrap for fewer than 2**31 cells.  T = hi * 2**32 +
+# lo, lo the sum of the low 32 bits (below 2**63), so with X = (hi mod
+# 2**32) * 2**32, T = (hi >> 32) * 2**64 + X + lo, and X + lo passed 2**64
+# exactly where acc < X.  T is in range where top is the sign extension of
+# low (0 for an unsigned array).
+MkKernel.reduce :sum_parts,
+  state:           { acc: "uint64_t", hi: "int64_t" },
+  init:            { acc: "0", hi: "0" },
+  reduce:          "acc += (uint64_t) v; hi += (int64_t) (v >> 32);",
+  outputs:         2,
+  finish:          { low: "(int64_t) acc",
+                     top: "(hi >> 32) + (int64_t) (acc < ((uint64_t) hi << 32))" },
+  reduction_kind:  { acc: :plus, hi: :plus },
+  source:          %i[i64 u64],
+  output:          { sint: :i64, uint: :u64 },
+  ruby_scalar:     :auto,
+  fallback:        :raise,
+  mask_policy:     :min_count,
+  identity_on_empty: true
+
+# prod_wrapping: the product in int64 / uint64, wrapping at 2**64.
+MkKernel.reduce :prod_wrapping,
+  init:            "1",
+  reduce:          "acc *= v",
+  reduction_kind:  :star,
+  source:          MkKernel::INT_DTYPES,
+  output:          { sint: :i64, uint: :u64 },
+  ruby_scalar:     :auto,
+  fallback:        :raise,
+  mask_policy:     :min_count,
+  identity_on_empty: true
 
 MkKernel.reduce :min,
   # PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH Phase 3: :object uses Qundef
@@ -7969,8 +8164,8 @@ MkKernel.sort :partition_addr,
 #
 # Algorithmic identity: rank = sort_index ** -1 (inverse permutation),
 # computed in one pass as "sort by value, then scatter rank at original
-# axis-local position".  Saves the second sort_index_ki call the
-# previous Ruby implementation of CArray#order made.
+# axis-local position".  The public CArray#rank_index (with descending: and
+# method:) is bound in carray_order.c on top of this kernel.
 MkKernel.sort :rank_index,
   source:          MkKernel::ALL_NUMERIC + [:bool] + [:object] + [:fixlen],
   output:          :ca_size,
@@ -7979,8 +8174,7 @@ MkKernel.sort :rank_index,
   fallback:        :raise,
   algorithm:       :rank,
   mask_self:       :skip,
-  public_method: :rank_index,  # binds public rank_index(axis: nil) via _kw trampoline
-  c_callable:      true          # extern linkage for carray_order.c (order method)
+  c_callable:      true          # extern linkage for carray_order.c (rank_index)
 
 # ---- search family ------------------------------------------------------
 #
@@ -9197,13 +9391,10 @@ MkKernel.monfunc :rad_pi,
 
 # ---- P.5b.3: binop family --------------------------------------------------
 
-# Pair-wise max / min — three flavours:
+# Pair-wise max / min — two flavours:
 #
 #   pmax / pmin      CArray legacy names (kept for backwards compat),
 #                    NaN-skip semantics, as C99 fmax / fmin.
-#   fmax / fmin      Ruby-level aliases of pmax / pmin (= same kernel,
-#                    same NaN-skip behaviour).  Matches the C99 library
-#                    function of the same name.
 #   maximum / minimum  NaN-propagate semantics: if either operand is
 #                    NaN the result is NaN.  Distinct kernel — cannot be
 #                    aliased onto pmax.
@@ -9507,13 +9698,6 @@ MkKernel.binop :xor,
   }
 
 # Binop aliases (= rb_define_alias of the Ruby operator method).
-# `fmax` / `fmin` — Ruby-level aliases of `pmax` / `pmin`.  Same
-# kernel, same NaN-skip semantics.  Provides a name that C-stdlib
-# users will recognise (= `<math.h>` `fmax`).
-# NaN-propagate variants are the separate `maximum` / `minimum`
-# kernels registered above.
-MkKernel.alias_binop :fmax,        :pmax
-MkKernel.alias_binop :fmin,        :pmin
 
 MkKernel.alias_binop :add,         :"+"
 MkKernel.alias_binop :sub,         :"-"
@@ -9528,7 +9712,8 @@ MkKernel.alias_binop :bit_rshift,  :">>"
 
 # P.5b.5: power binop.  Integer variants use `op_powi_<type>` from
 # ca_op_powi.h (binary exponentiation, O(log p)).  Float / complex use
-# pow / cpow.  Object uses Ruby's `**`.
+# pow / cpow.  Object uses Ruby's `**`.  No Ruby method: CArray#pow,
+# #** and #pow! (ext/ca_op_ipower.c) call rb_ca_power / rb_ca_power_bang.
 MkKernel.header_block <<~C
   #include "ca_op_powi.h"
   #include "ca_op_cmplx64.h"
@@ -9613,7 +9798,7 @@ MkKernel.triop :select,
   }
 
 MkKernel.binop :power,
-  op:     :power,
+  bind:   false,
   source: MkKernel::MATH_NUMERIC + [:object],
   expr:   {
     int:     "(#3) = op_powi_<type>((#1), (#2));",

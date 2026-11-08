@@ -18,13 +18,13 @@ end
 # carray/inspect is loaded lazily via autoload_carray (#inspect / #source_code
 # stubs). #inspect fires on the first p / pp / irb display or error-message
 # interpolation, so compute programs that never print a CArray skip it.
-require 'carray/construct'
-require 'carray/data_type_extension'
-require 'carray/data_type_limits'  # MIN / MAX / TINY / EPSILON on the typed classes
+require 'carray/factories'  # zeros / ones / eye / linspace / arange / full / empty
+require 'carray/limits'     # CArray::Limits::INT32_MAX and the rest
 # carray/stack is loaded lazily via autoload_carray (entry-method stubs).
 # CAStack is C-defined so its constant is always present; only the Ruby
 # composition surface (stack/meld/montage/split/append) needs the file.
 require 'carray/runtime'  # load-bearing Ruby support the core depends on
+require 'carray/percentile_arguments'  # how percentile reads p and returns answers (the C core calls it)
 require 'carray/basics'   # frequently-used convenience methods kept eager
 require 'carray/conditional'  # then_else / replace_where / conditional
 require 'carray/mask_gap_fill'  # unmask/strip_mask method: keyword (hold / linear gap-fill)

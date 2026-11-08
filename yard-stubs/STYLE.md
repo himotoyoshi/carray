@@ -38,11 +38,12 @@ Exception: constructors (`new`, factory class methods) open with
 | element count | **`elements`** | `length` | `size` |
 | position index | **`*_index`** | `arg*`, `*_addr` (except true flat-address APIs) | — |
 | data type | **`data_type`** | `dtype` | — |
+| data type name | **width names** (`int32`, `float64`, `cmplx128`) | C type names (`byte`, `short`, `int`, `float`, `double`, `complex`, `dcomplex`), in every form (`CA_DOUBLE`, `CArray.double`, `#double`, `#as_double`, `:double`) | — |
 | view chain root | **`root_array`** | — | — |
 | entity vs virtual | **entity / virtual** | — | — |
 | mask-not-set | **not masked** | "valid", "live", "active" | — |
 
-Obsolete aliases (`dim`, `rank`, `length`) MUST be tagged `@deprecated`
+Obsolete aliases (`dim`, `rank`, `length`, the C type names) MUST be tagged `@deprecated`
 and refer the reader to the primary via `{#name}`. Co-equal aliases
 (`size` ↔ `elements`) are not deprecated — document as plain
 "Alias of {#name}."
@@ -61,7 +62,7 @@ all collapse into `Sorting and searching`):
 
 - `Attributes` — structural accessors: `shape`, `ndim`, `bytes`, `parent`, `fields`, ...
 - `Type inquiry` — `data_type`, `numeric?`, `float?`, `data_class`, `face?`, ...
-- `State inquiry` — `entity?`, `virtual?`, `attached?`, `read_only?`, `empty?`, ...
+- `State inquiry` — `entity?`, `view?`, `attached?`, `read_only?`, `empty?`, ...
 - `Indexing and slicing` — `[]`, `[]=`, `fill`, `fill_copy`
 - `Element access` — `elem_fetch`, `elem_store`, `elem_swap`, `elem_mask`, ...
 - `Index and address conversion` — `addr2index`, `normalize_axis`, `valid_addr?`, ...

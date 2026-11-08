@@ -26,11 +26,11 @@ class TestKeyWindowsAt < Test::Unit::TestCase
   def test_answers_match_the_slow_reference
     rng = Random.new(7)
     key = CA_INT64(Array.new(60) { rng.rand(100) })
-    key[[5, 17]] = UNDEF
+    key[5...22] = UNDEF
     value = CA_FLOAT64(Array.new(60) { rng.rand(10.0) })
-    value[[3, 40]] = UNDEF
+    value[3...43] = UNDEF
     points = CA_INT64(Array.new(25) { rng.rand(-10..110) })
-    points[[2, 9]] = UNDEF
+    points[2...11] = UNDEF
     %i[lower upper both].push(nil).each do |exclude|
       w = value.windows(on: key, at: points, before: 3, after: 7, exclude: exclude)
       ref = reference(key, value, points, before: 3, after: 7, exclude: exclude)

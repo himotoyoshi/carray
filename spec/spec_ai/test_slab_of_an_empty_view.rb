@@ -18,14 +18,14 @@ class TestSlabOfAnEmptyView < Test::Unit::TestCase
   def test_a_masked_view_of_no_rows
     a = CArray.int8(2, 3).seq!
     a[0, 0] = UNDEF
-    v = a[[1, 0], nil]
+    v = a[1...1, nil]
     assert_equal [UNDEF, UNDEF, UNDEF], v.reduce_slab(axis: 0) { |s| s.first }.to_a
   end
 
   def test_a_masked_view_with_no_cells_along_the_slab
     a = CArray.int16(6, 1).seq!
     a[0, 0] = UNDEF
-    v = a[nil, [1, 0]].dim_view(1, 0)
+    v = a[nil, 1...1].dim_view(1, 0)
     assert_equal [UNDEF] * 6, v.reduce_slab(axis: 0) { |s| s.first }.to_a
   end
 

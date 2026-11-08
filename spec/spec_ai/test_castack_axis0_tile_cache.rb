@@ -15,9 +15,9 @@ class TestCAStackAxis0TileCache < Test::Unit::TestCase
 
   REDUCTIONS = %i[sum mean min max prod variance stddev]
 
-  def assert_axis0_parity(klass, k, shape, label)
+  def assert_axis0_parity(data_type, k, shape, label)
     list = Array.new(k) { |kk|
-      klass.new(*shape) { |i| (kk * 13 + i * 7) % 41 - 20 }
+      CArray.new(data_type, shape) { |i| (kk * 13 + i * 7) % 41 - 20 }
     }
     view  = CArray.stack(list)
     # NB: post c3b2833 (3.0 breaking: to_ca returns self for data views),
@@ -38,54 +38,54 @@ class TestCAStackAxis0TileCache < Test::Unit::TestCase
 
   def test_k_small_below_tile
     # K=3 → TILE=64, total_slabs varies; covers refill-clamp tail.
-    assert_axis0_parity(CArray::Float64, 3, [4, 5], "K=3 small")
+    assert_axis0_parity(:float64, 3, [4, 5], "K=3 small")
   end
 
   def test_k_typical_multi_refill
     # K=64 (180,360) = 64800 slabs / TILE=64 = 1012.5 → tail clamp exercised
-    assert_axis0_parity(CArray::Float64, 64, [180, 360], "K=64 weather-lite")
+    assert_axis0_parity(:float64, 64, [180, 360], "K=64 weather-lite")
   end
 
   def test_k_100_canonical
-    assert_axis0_parity(CArray::Float64, 100, [180, 360], "K=100 canonical")
+    assert_axis0_parity(:float64, 100, [180, 360], "K=100 canonical")
   end
 
   def test_k_128_power_of_two
     # TILE = 32K / 1024 = 32 → cache 4 KiB
-    assert_axis0_parity(CArray::Float64, 128, [32, 32], "K=128 pow2")
+    assert_axis0_parity(:float64, 128, [32, 32], "K=128 pow2")
   end
 
   def test_k_256
     # TILE = 32K / 2048 = 16
-    assert_axis0_parity(CArray::Float64, 256, [16, 16], "K=256")
+    assert_axis0_parity(:float64, 256, [16, 16], "K=256")
   end
 
   def test_k_365_weather
     # TILE = 32K / 2920 = 11 (clamped to 8 floor when K very large)
-    assert_axis0_parity(CArray::Float64, 365, [16, 16], "K=365 weather")
+    assert_axis0_parity(:float64, 365, [16, 16], "K=365 weather")
   end
 
   # ---- edge shapes ----
 
   def test_size1_inner
     # parent has size-1 innermost axis: INNER = 1
-    assert_axis0_parity(CArray::Float64, 5, [4, 1], "size-1 inner")
+    assert_axis0_parity(:float64, 5, [4, 1], "size-1 inner")
   end
 
   def test_size1_only
     # parent = single cell: total_slabs = 1 per parent dimension
-    assert_axis0_parity(CArray::Float64, 7, [1, 1], "size-1 only")
+    assert_axis0_parity(:float64, 7, [1, 1], "size-1 only")
   end
 
   def test_high_ndim
     # 4-D parent: outer iter walks 3 axes
-    assert_axis0_parity(CArray::Float64, 4, [3, 4, 5], "4-D parent")
+    assert_axis0_parity(:float64, 4, [3, 4, 5], "4-D parent")
   end
 
   # ---- dtype coverage (binary copy correctness for f32/i32) ----
 
   def test_dtype_float32
-    assert_axis0_parity(CArray::Float32, 32, [16, 16], "f32")
+    assert_axis0_parity(:float32, 32, [16, 16], "f32")
   end
 
   def test_dtype_int32

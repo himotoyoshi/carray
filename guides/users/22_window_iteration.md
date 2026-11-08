@@ -215,7 +215,7 @@ sig.windows(-2..2).median                        # edge windows shrink
 #  => [ 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 6.5, 7.0 ]
 ```
 
-`percentile` follows the usual `CArray#percentile` rules — one argument returns one array, several return an array of arrays — and `quantile` returns the five-number summary `[min, Q1, median, Q3, max]`.
+`percentile` returns its result in the same forms as `CArray#percentile` — one rank gives one array, an Array of ranks a Ruby Array of arrays, several ranks one array with the ranks in front — and `quantile` returns the five-number summary `[min, Q1, median, Q3, max]`.
 
 ## Position within a window
 

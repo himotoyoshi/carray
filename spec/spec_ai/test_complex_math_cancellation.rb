@@ -93,11 +93,11 @@ class TestComplexMathCancellation < Test::Unit::TestCase
   end
 
   def test_power_on_the_unit_circle
-    assert_agrees_with_cmplx128("power") { |a| a.power(a) }
+    assert_agrees_with_cmplx128("power") { |a| a ** a }
   end
 
   def test_power_away_from_the_unit_circle
-    assert_agrees_with_cmplx128("power", 1e-5, BOX) { |a| a.power(a) }
+    assert_agrees_with_cmplx128("power", 1e-5, BOX) { |a| a ** a }
   end
 
   def test_exp2_on_the_unit_circle

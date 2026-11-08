@@ -18,7 +18,7 @@
 #      `5.eq(ca)` dispatches to `ca.eq(5)`.
 #    - Symmetric bitwise operators on Integer / TrueClass / FalseClass
 #      so that `5 | bool_ca`, `0xff & flag_ca`, `1 << position_ca` work
-#      without writing CA_INT(5) on the left.
+#      without writing CA_INT32(5) on the left.
 #
 #  None of these are loaded by default `require "carray"`. Each file
 #  that wants any of them must opt in:

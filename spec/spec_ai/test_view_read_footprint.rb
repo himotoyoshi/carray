@@ -14,6 +14,7 @@
 
 require 'test/unit'
 require 'carray'
+require_relative "xfer_region_key"
 
 class TestViewReadFootprint < Test::Unit::TestCase
 
@@ -42,7 +43,7 @@ class TestViewReadFootprint < Test::Unit::TestCase
 
     def copy_block (starts, counts, steps, data)
       @cells += counts.to_a.inject(:*)
-      data[] = @back[*starts.each_index.map { |k| [starts[k], counts[k], steps[k]] }]
+      data[] = @back[*starts.each_index.map { |k| XferRegionKey.of(starts[k], counts[k], steps[k]) }]
     end
 
     def copy_addrs (addrs, data)

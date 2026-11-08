@@ -81,7 +81,7 @@ describe "TestCArrayStat " do
   end
 
 #  example "max_and_min_addr" do
-#    a = CArray.float(100).span!(1..100).shuffle
+#    a = CArray.float32(100).span!(1..100).shuffle
 #    addr1 = a.max_addr
 #    addr2 = (-a).min_addr
 #    is_asserted_by { addr1, addr2)
@@ -92,7 +92,7 @@ describe "TestCArrayStat " do
     # ---
     a = CArray.int32(10).seq!(1) ### [1, 2, ..., 10]
     s = a.sum
-    is_asserted_by { s.class == Float }
+    is_asserted_by { s.class == Integer }
     is_asserted_by {  55 == s }
 
     # ---
@@ -107,7 +107,7 @@ describe "TestCArrayStat " do
     # ---
     a = CArray.int32(5).seq!(1) ### [1, 2, ..., 5]
     s = a.prod
-    is_asserted_by { s.class == Float }
+    is_asserted_by { s.class == Integer }
     is_asserted_by {  120 == s }
 
     # ---
@@ -152,13 +152,13 @@ describe "TestCArrayStat " do
   example "cumsum" do
     # ---
     a = CArray.int32(10).seq!(1)
-    is_asserted_by {  CA_DOUBLE([1, 3, 6, 10, 15, 21, 28, 36, 45, 55]) == a.cumsum }
+    is_asserted_by {  CA_FLOAT64([1, 3, 6, 10, 15, 21, 28, 36, 45, 55]) == a.cumsum }
   end
 
   example "cumprod" do
     # ---
     a = CArray.int32(5).seq!(1)
-    is_asserted_by {  CA_DOUBLE([1, 2, 6, 24, 120]) == a.cumprod }
+    is_asserted_by {  CA_FLOAT64([1, 2, 6, 24, 120]) == a.cumprod }
   end
 
   example "variancep" do

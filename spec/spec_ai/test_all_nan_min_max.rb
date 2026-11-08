@@ -50,17 +50,17 @@ class TestAllNaNMinMax < Test::Unit::TestCase
   end
 
   def test_all_nan_cumulative_is_nan
-    assert(CA_DOUBLE([NAN, NAN]).cummin.to_a.all?(&:nan?))
-    assert(CA_DOUBLE([NAN, NAN]).cummax.to_a.all?(&:nan?))
+    assert(CA_FLOAT64([NAN, NAN]).cummin.to_a.all?(&:nan?))
+    assert(CA_FLOAT64([NAN, NAN]).cummax.to_a.all?(&:nan?))
   end
 
   # The running form answers per position: the prefix that has seen only
   # NaN is NaN, and from the first number on it is that running extreme.
   def test_cumulative_prefix_adopts_first_number
-    got = CA_DOUBLE([NAN, 1.0, NAN, 0.5]).cummin.to_a
+    got = CA_FLOAT64([NAN, 1.0, NAN, 0.5]).cummin.to_a
     assert(got[0].nan?)
     assert_equal [1.0, 1.0, 0.5], got[1..-1]
-    got = CA_DOUBLE([NAN, 1.0, NAN, 2.0]).cummax.to_a
+    got = CA_FLOAT64([NAN, 1.0, NAN, 2.0]).cummax.to_a
     assert(got[0].nan?)
     assert_equal [1.0, 1.0, 2.0], got[1..-1]
   end
@@ -87,7 +87,7 @@ class TestAllNaNMinMax < Test::Unit::TestCase
   # differently for being held as objects.
   def test_object_lane_agrees_with_float_lane
     obj = CA_OBJECT([NAN, NAN])
-    flt = CA_DOUBLE([NAN, NAN])
+    flt = CA_FLOAT64([NAN, NAN])
     assert_equal flt.min.nan?, obj.min.nan?
     assert_equal flt.max.nan?, obj.max.nan?
     assert_equal flt.cummin.to_a.map(&:nan?), obj.cummin.to_a.map(&:nan?)
@@ -98,19 +98,19 @@ class TestAllNaNMinMax < Test::Unit::TestCase
   # Data that genuinely holds only +Infinity reaches the same accumulator
   # value as data that held only NaN.  They must not collapse together.
   def test_real_infinity_is_not_mistaken_for_all_nan
-    assert_equal INF,  CA_DOUBLE([INF, INF]).min
-    assert_equal INF,  CA_DOUBLE([INF, INF]).max
-    assert_equal(-INF, CA_DOUBLE([-INF, -INF]).min)
-    assert_equal(-INF, CA_DOUBLE([-INF, -INF]).max)
-    assert_equal [INF, INF], CA_DOUBLE([INF, INF]).minmax
-    assert_equal 0, CA_DOUBLE([INF, INF]).min_index
-    assert_equal [INF, 1.0], CA_DOUBLE([INF, 1.0]).cummin.to_a
+    assert_equal INF,  CA_FLOAT64([INF, INF]).min
+    assert_equal INF,  CA_FLOAT64([INF, INF]).max
+    assert_equal(-INF, CA_FLOAT64([-INF, -INF]).min)
+    assert_equal(-INF, CA_FLOAT64([-INF, -INF]).max)
+    assert_equal [INF, INF], CA_FLOAT64([INF, INF]).minmax
+    assert_equal 0, CA_FLOAT64([INF, INF]).min_index
+    assert_equal [INF, 1.0], CA_FLOAT64([INF, 1.0]).cummin.to_a
   end
 
   # ---- one number is enough ---------------------------------------------
 
   def test_a_single_number_still_wins
-    a = CA_DOUBLE([1.0, NAN, 3.0])
+    a = CA_FLOAT64([1.0, NAN, 3.0])
     assert_equal 1.0, a.min
     assert_equal 3.0, a.max
     assert_equal [1.0, 3.0], a.minmax
@@ -132,7 +132,7 @@ class TestAllNaNMinMax < Test::Unit::TestCase
 
   # A cell can be both masked and NaN-valued; the mask decides.
   def test_masked_and_nan_mixed
-    a = CA_DOUBLE([NAN, 1.0, NAN])
+    a = CA_FLOAT64([NAN, 1.0, NAN])
     a[1] = UNDEF
     assert(a.min.nan?)
     assert_equal UNDEF, a.min_index
@@ -141,11 +141,11 @@ class TestAllNaNMinMax < Test::Unit::TestCase
   # ---- integers and booleans have no NaN --------------------------------
 
   def test_integer_and_boolean_are_untouched
-    assert_equal 1, CA_INT([3, 1, 2]).min
-    assert_equal 3, CA_INT([3, 1, 2]).max
-    assert_equal 1, CA_INT([3, 1, 2]).min_index
-    assert_equal [3, 1, 1], CA_INT([3, 1, 2]).cummin.to_a
-    assert_equal [1, 3], CA_INT([3, 1, 2]).minmax
+    assert_equal 1, CA_INT32([3, 1, 2]).min
+    assert_equal 3, CA_INT32([3, 1, 2]).max
+    assert_equal 1, CA_INT32([3, 1, 2]).min_index
+    assert_equal [3, 1, 1], CA_INT32([3, 1, 2]).cummin.to_a
+    assert_equal [1, 3], CA_INT32([3, 1, 2]).minmax
     assert_equal 0, CA_BOOLEAN([1, 0, 1]).min
   end
 
@@ -211,9 +211,9 @@ class TestAllNaNMinMax < Test::Unit::TestCase
   # ---- the element-wise twins were already right ------------------------
 
   def test_element_wise_twins_are_unchanged
-    x = CA_DOUBLE([NAN, NAN])
-    assert(x.pmin(CA_DOUBLE([NAN, NAN])).to_a.all?(&:nan?))
-    assert(x.pmax(CA_DOUBLE([NAN, NAN])).to_a.all?(&:nan?))
-    assert_equal [1.0, 2.0], x.pmin(CA_DOUBLE([1.0, 2.0])).to_a
+    x = CA_FLOAT64([NAN, NAN])
+    assert(x.pmin(CA_FLOAT64([NAN, NAN])).to_a.all?(&:nan?))
+    assert(x.pmax(CA_FLOAT64([NAN, NAN])).to_a.all?(&:nan?))
+    assert_equal [1.0, 2.0], x.pmin(CA_FLOAT64([1.0, 2.0])).to_a
   end
 end

@@ -161,9 +161,9 @@ class TestF2InnermostStride < Test::Unit::TestCase
   # ====================================================================
 
   def test_cagrid_outer_index_2d
-    # a[CA_INT([...]), nil]: axis 0 INDEX, axis 1 STRIDE.
+    # a[CA_INT32([...]), nil]: axis 0 INDEX, axis 1 STRIDE.
     a = CArray.int32(6, 5).seq
-    idx = CA_INT([0, 2, 4, 5])
+    idx = CA_INT32([0, 2, 4, 5])
     v = a[idx, nil]
     assert_equal [4, 5], v.dim.to_a
     r = CArray.t1_smoke_strided(v)
@@ -174,9 +174,9 @@ class TestF2InnermostStride < Test::Unit::TestCase
   end
 
   def test_cagrid_outer_index_3d
-    # a[CA_INT(...), nil, nil]: axis 0 INDEX, axis 1/2 STRIDE.
+    # a[CA_INT32(...), nil, nil]: axis 0 INDEX, axis 1/2 STRIDE.
     a = CArray.int32(5, 3, 4).seq
-    idx = CA_INT([0, 2, 4])
+    idx = CA_INT32([0, 2, 4])
     v = a[idx, nil, nil]
     assert_equal [3, 3, 4], v.dim.to_a
     r = CArray.t1_smoke_strided(v)
@@ -187,9 +187,9 @@ class TestF2InnermostStride < Test::Unit::TestCase
   end
 
   def test_cagrid_innermost_index_falls_back
-    # a[nil, CA_INT(...)]: axis 1 (= innermost) INDEX → not eligible.
+    # a[nil, CA_INT32(...)]: axis 1 (= innermost) INDEX → not eligible.
     a = CArray.int32(4, 6).seq
-    idx = CA_INT([0, 2, 4, 5])
+    idx = CA_INT32([0, 2, 4, 5])
     v = a[nil, idx]
     assert_equal [4, 4], v.dim.to_a
     r = CArray.t1_smoke_strided(v)

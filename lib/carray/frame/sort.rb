@@ -12,7 +12,7 @@
 #                           math.
 #
 # sort_addr is ascending, so a descending key is expressed by replacing it with
-# its dense descending rank (CArray#order(descending: true, method: :dense)):
+# its dense descending rank (CArray#rank_index(descending: true, method: :dense)):
 # this works for every data type (unlike negation, which cannot reverse a string and
 # silently wraps an unsigned integer), and the *dense* rank keeps equal values
 # on one rank so ties fall through to later keys in a multi-key sort.
@@ -27,7 +27,7 @@ class CAFrame
   # Each key is a **column name** (or the index axis name), or a
   # **`[name, :asc | :desc]`** pair for a per-key direction. +descending: true+
   # sorts the bare-name keys from largest to smallest (default ascending), as
-  # +CArray#order+ takes it. +masked_position:+
+  # +CArray#rank_index+ takes it. +masked_position:+
   # sends masked key rows to the +:last+ (default) or +:first+ end.
   #
   #   df.sort_by_key("temp")                              # one column, ascending
@@ -45,7 +45,7 @@ class CAFrame
     end
     CAFrame.__send__(:refuse_repeated_names, named.map(&:first), "sort_by_key")
     keys = named.map do |name, col, dir|
-      dir == :desc ? col.order(descending: true, method: :dense) : col
+      dir == :desc ? col.rank_index(descending: true, method: :dense) : col
     end
     select_rows(CArray.sort_addr(*keys, masked_position: masked_position))
   rescue ArgumentError, CArray::DataTypeError => e
@@ -146,7 +146,7 @@ class CAFrame
               "sort_by key #{i} must be a 1-D column of length #{nrow} (got shape #{k.shape.inspect})"
       end
     end
-    keys = keys.map { |k| k.order(descending: true, method: :dense) } if descending
+    keys = keys.map { |k| k.rank_index(descending: true, method: :dense) } if descending
     select_rows(CArray.sort_addr(*keys, masked_position: masked_position))
   end
 

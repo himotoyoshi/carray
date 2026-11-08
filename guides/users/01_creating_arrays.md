@@ -53,7 +53,7 @@ Zeroing an array costs something, and when every element is going to be written 
 
 ```ruby
 a = CArray.empty(:float64, [3])
-a[] = CA_DOUBLE([1.0, 2.0, 3.0])
+a[] = CA_FLOAT64([1.0, 2.0, 3.0])
 #  => [ 1.0, 2.0, 3.0 ]
 ```
 
@@ -357,39 +357,39 @@ The receiver donates its shape and its data type, and nothing else — not its v
 
 ## What a data type can hold
 
-Each numeric type names the ends of its own range, as constants on the class for that type:
+The ends of each numeric type's range are constants in `CArray::Limits`, named after the type:
 
 ```ruby
-CArray::Int32::MIN         #  => -2147483648
-CArray::Int32::MAX         #  =>  2147483647
-CArray::UInt8::MAX         #  =>  255
+CArray::Limits::INT32_MIN         #  => -2147483648
+CArray::Limits::INT32_MAX         #  =>  2147483647
+CArray::Limits::UINT8_MAX         #  =>  255
 ```
 
-Float types name two more: `TINY`, the smallest positive value the type represents without losing precision, and `EPSILON`, the step from `1.0` to the next value it can tell apart. `EPSILON` is what a tolerance is written against — "equal to within rounding" means within a few `EPSILON`, and the right one depends on the type:
+Float types have two more: `TINY`, the smallest positive value the type represents without losing precision, and `EPSILON`, the step from `1.0` to the next value it can tell apart. `EPSILON` is what a tolerance is written against — "equal to within rounding" means within a few `EPSILON`, and the right one depends on the type:
 
 ```ruby
-CArray::Float32::MIN       #  => -3.4028234663852886e+38
-CArray::Float32::MAX       #  =>  3.4028234663852886e+38
-CArray::Float32::TINY      #  =>  1.1754943508222875e-38
-CArray::Float32::EPSILON   #  =>  1.1920928955078125e-07
+CArray::Limits::FLOAT32_MIN       #  => -3.4028234663852886e+38
+CArray::Limits::FLOAT32_MAX       #  =>  3.4028234663852886e+38
+CArray::Limits::FLOAT32_TINY      #  =>  1.1754943508222875e-38
+CArray::Limits::FLOAT32_EPSILON   #  =>  1.1920928955078125e-07
 
-CArray::Float64::EPSILON   #  =>  2.220446049250313e-16
+CArray::Limits::FLOAT64_EPSILON   #  =>  2.220446049250313e-16
 ```
 
-A complex type is a pair of floats and answers its component's limits: `CArray::Complex64` gives float32's, `CArray::Complex128` gives float64's. `boolean`, `fixlen` and `object` have no numeric range and carry none of these constants, so asking raises a `NameError` rather than returning an invented answer.
+A complex type is a pair of floats, and each part has the limits of its float type: `FLOAT32_*` for `cmplx64` and `FLOAT64_*` for `cmplx128`. `boolean`, `fixlen` and `object` have no numeric range, so `CArray::Limits` has no constants for them.
 
-**`MIN` is the bottom of the range, which is not what Ruby's `Float::MIN` means.** Ruby names the smallest positive normal `Float::MIN`; here that value is `TINY`, and `MIN` is the most negative value the type holds. The point of the choice is that `MIN` and `MAX` bracket a type whether it is an integer or a float, so code that has to clamp or check a range reads the same for both:
+**`MIN` is the bottom of the range, which is not what Ruby's `Float::MIN` means.** Ruby names the smallest positive normal `Float::MIN`; here that value is `FLOAT64_TINY`, and `MIN` is the most negative value the type holds. The point of the choice is that `MIN` and `MAX` bracket a type whether it is an integer or a float, so code that has to clamp or check a range reads the same for both:
 
 ```ruby
-CArray::Float64::MIN       #  => -1.7976931348623157e+308
-Float::MIN                 #  =>  2.2250738585072014e-308   a different question
+CArray::Limits::FLOAT64_MIN       #  => -1.7976931348623157e+308
+Float::MIN                        #  =>  2.2250738585072014e-308   a different question
 ```
 
 This is what the limits are usually for — knowing whether a cast will fit before making it:
 
 ```ruby
 a = CArray.int64(4).seq!(2**30, 2**30)
-a.max <= CArray::Int32::MAX     #  => false, so a.int32 would wrap
+a.max <= CArray::Limits::INT32_MAX   #  => false, so a.int32 would wrap
 ```
 
 Storing a value is checked instead. A number that an integer cell cannot hold raises `RangeError` -- in `CA_INT8([300])`, `a[0] = 300`, `a[] = [-1]` on an unsigned array, `fill`, and a record's member -- just as `a + 300` does on an `int8` array. A Float is truncated first, so `1.9` stores as `1` and `1000.0` into `int8` raises. Only a cast between arrays, as above, keeps the wrap.
@@ -401,7 +401,7 @@ An array's data type is settled when it is made, so changing it means making ano
 The first is a method on the array, named after the type you want:
 
 ```ruby
-a = CA_DOUBLE([1.5, 2.5, 3.5])
+a = CA_FLOAT64([1.5, 2.5, 3.5])
 
 a.int32                    #  => [ 1, 2, 3 ]           the fraction is dropped
 a.float32                  #  => [ 1.5, 2.5, 3.5 ]
@@ -416,11 +416,11 @@ a.to_type(:int32)          #  => [ 1, 2, 3 ]
 The second is a global function, again one per data type. These read the way a cast reads in C, with the type standing in front of what is to be brought over:
 
 ```ruby
-CA_INT(a)                  #  => [ 1, 2, 3 ]
+CA_INT32(a)                  #  => [ 1, 2, 3 ]
 CA_FLOAT32(a)              #  => [ 1.5, 2.5, 3.5 ]
 ```
 
-`CA_BOOLEAN`, `CA_INT8`, `CA_INT32`, `CA_FLOAT64`, `CA_CMPLX128`, `CA_OBJECT` and the rest all exist, with `CA_INT`, `CA_FLOAT` and `CA_DOUBLE` as short names for the common three. Handed an array, the two spellings do the same work; and an array that is already of the type asked for comes back as a copy.
+`CA_BOOLEAN`, `CA_INT8`, `CA_INT32`, `CA_FLOAT64`, `CA_CMPLX128`, `CA_OBJECT` and the rest all exist. Handed an array, the two spellings do the same work; and an array that is already of the type asked for comes back as a copy.
 
 ## `to_ca` — a CArray from something that is not one
 
@@ -451,7 +451,7 @@ Since no data type was named, an `Array` or a `Range` lands in `object`. When th
 
 ```ruby
 [1, 2, 3].to_ca.data_type      #  => :object
-CA_INT([1, 2, 3]).data_type    #  => :int32
+CA_INT32([1, 2, 3]).data_type    #  => :int32
 ```
 
 ## Casting something that is not an array
@@ -461,17 +461,17 @@ The `CA_<TYPE>` functions take more than arrays. Where `to_ca` asks only for a C
 A single number comes back as a `CScalar` — one value carrying a CArray data type, which arithmetic and assignment accept anywhere an array is accepted:
 
 ```ruby
-CA_INT(3)                  #  => [ 3 ]
-CA_DOUBLE(3)               #  => [ 3.0 ]
+CA_INT32(3)                  #  => [ 3 ]
+CA_FLOAT64(3)               #  => [ 3.0 ]
 ```
 
 A Ruby `Array` becomes an array of those values, and the nesting gives the shape:
 
 ```ruby
-CA_INT([1, 2, 3])
+CA_INT32([1, 2, 3])
 #  => [ 1, 2, 3 ]
 
-CA_DOUBLE([[1, 2], [3, 4]])
+CA_FLOAT64([[1, 2], [3, 4]])
 #  => [ [ 1.0, 2.0 ],
 #       [ 3.0, 4.0 ] ]
 ```
@@ -479,18 +479,18 @@ CA_DOUBLE([[1, 2], [3, 4]])
 A `Range` is counted out. A second argument gives the step, and a descending range counts down:
 
 ```ruby
-CA_INT(0..5)               #  => [ 0, 1, 2, 3, 4, 5 ]
-CA_INT(0...5)              #  => [ 0, 1, 2, 3, 4 ]
-CA_DOUBLE(0..1, 0.25)      #  => [ 0.0, 0.25, 0.5, 0.75, 1.0 ]
-CA_INT(5..0)               #  => [ 5, 4, 3, 2, 1, 0 ]
+CA_INT32(0..5)               #  => [ 0, 1, 2, 3, 4, 5 ]
+CA_INT32(0...5)              #  => [ 0, 1, 2, 3, 4 ]
+CA_FLOAT64(0..1, 0.25)      #  => [ 0.0, 0.25, 0.5, 0.75, 1.0 ]
+CA_INT32(5..0)               #  => [ 5, 4, 3, 2, 1, 0 ]
 ```
 
 A String is read as the values themselves. Whitespace or a comma separates the elements, a semicolon starts a new row, and `_` marks a missing one (see [Masks and missing values](05_masks.md)):
 
 ```ruby
-CA_INT("1 2 3")            #  => [ 1, 2, 3 ]
+CA_INT32("1 2 3")            #  => [ 1, 2, 3 ]
 
-CA_INT("1 2; 3 4")
+CA_INT32("1 2; 3 4")
 #  => [ [ 1, 2 ],
 #       [ 3, 4 ] ]
 ```
@@ -498,7 +498,7 @@ CA_INT("1 2; 3 4")
 And `nil` gives an empty array of that type:
 
 ```ruby
-CA_INT(nil)                #  => [  ]
+CA_INT32(nil)                #  => [  ]
 ```
 
 ### What each type looks like

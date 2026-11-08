@@ -43,7 +43,7 @@ static VALUE
 demo_cfunc_r_1_1 (VALUE self, VALUE r_x, VALUE r_scale)
 {
   ud_t ud = { NUM2DBL(r_scale), 0.0, 0 };
-  return ca_call_cfunc_1_1_r(CA_DOUBLE, CA_DOUBLE,
+  return ca_call_cfunc_1_1_r(CA_FLOAT64, CA_FLOAT64,
                               kernel_1_1, r_x, &ud);
 }
 
@@ -65,8 +65,8 @@ demo_cfunc_r_2_2 (VALUE self, VALUE r_a, VALUE r_b,
                   VALUE r_scale, VALUE r_threshold)
 {
   ud_t ud = { NUM2DBL(r_scale), NUM2DBL(r_threshold), 0 };
-  VALUE result = ca_call_cfunc_2_2_r(CA_DOUBLE, CA_DOUBLE,
-                                      CA_DOUBLE, CA_DOUBLE,
+  VALUE result = ca_call_cfunc_2_2_r(CA_FLOAT64, CA_FLOAT64,
+                                      CA_FLOAT64, CA_FLOAT64,
                                       kernel_2_2,
                                       r_a, r_b, &ud);
   /* Return [outputs, hit_count] so callers can inspect mutated state. */

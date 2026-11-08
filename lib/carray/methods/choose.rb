@@ -21,10 +21,10 @@ class CArray
   #   @raise [IndexError] if a label that is not masked is negative or
   #     not less than the number of choices.
   #   @example
-  #     ref = CA_INT([[0, 1, 2], [1, 2, 0], [2, 0, 1]])
-  #     a = CArray.int(3, 3).seq(1)
-  #     b = CArray.int(3, 3).seq(11)
-  #     c = CArray.int(3, 3).seq(21)
+  #     ref = CA_INT32([[0, 1, 2], [1, 2, 0], [2, 0, 1]])
+  #     a = CArray.int32(3, 3).seq(1)
+  #     b = CArray.int32(3, 3).seq(11)
+  #     c = CArray.int32(3, 3).seq(21)
   #     ref.choose([a, b, c])       # per-cell pick from a / b / c
   #     ref.choose(["a", "b", "c"]) # recode labels to values
   def choose (choices, data_type: nil)

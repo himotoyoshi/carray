@@ -33,7 +33,7 @@ class TestCAGridRebuild < Test::Unit::TestCase
     # Pre-C1: a.grid(nil) (1-D, single nil arg) crashed in setup
     # because ca_is_scalar(grid[0]) was called with grid[0]=NULL.
     # Post-C1: nil arg builds a STRIDE proto, no CArray null deref.
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.grid(nil)
     assert_equal CAGrid, v.class
     assert_equal [5], v.shape.to_a
@@ -44,7 +44,7 @@ class TestCAGridRebuild < Test::Unit::TestCase
 
   def test_range_emits_stride_describe_axes
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_describe_axes)
-    a = CArray.int(4, 5).seq
+    a = CArray.int32(4, 5).seq
     v = a.grid(nil, 1..3)
     desc = v._describe_axes
     assert_equal [:stride, 4, 0, 1], desc[0]
@@ -53,7 +53,7 @@ class TestCAGridRebuild < Test::Unit::TestCase
 
   def test_range_exclusive_end
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_describe_axes)
-    a = CArray.int(4, 5).seq
+    a = CArray.int32(4, 5).seq
     v = a.grid(nil, 1...4)  # = [1, 2, 3], count = 3
     desc = v._describe_axes
     assert_equal [:stride, 3, 1, 1], desc[1]
@@ -61,7 +61,7 @@ class TestCAGridRebuild < Test::Unit::TestCase
 
   def test_range_with_negative_endpoint
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_describe_axes)
-    a = CArray.int(4, 5).seq
+    a = CArray.int32(4, 5).seq
     v = a.grid(nil, 1..-2)  # = [1, 2, 3], count = 3 (parent.dim[1]=5, -2 -> 3)
     desc = v._describe_axes
     assert_equal [:stride, 3, 1, 1], desc[1]
@@ -69,7 +69,7 @@ class TestCAGridRebuild < Test::Unit::TestCase
 
   def test_range_full_span_normalised_to_stride
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_describe_axes)
-    a = CArray.int(4, 5).seq
+    a = CArray.int32(4, 5).seq
     v = a.grid(nil, 0..4)
     desc = v._describe_axes
     assert_equal [:stride, 5, 0, 1], desc[1]
@@ -79,7 +79,7 @@ class TestCAGridRebuild < Test::Unit::TestCase
 
   def test_nil_emits_stride_describe_axes
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_describe_axes)
-    a = CArray.int(3, 4, 5).seq
+    a = CArray.int32(3, 4, 5).seq
     v = a.grid(nil, nil, nil)
     desc = v._describe_axes
     assert_equal [:stride, 3, 0, 1], desc[0]
@@ -94,7 +94,7 @@ class TestCAGridRebuild < Test::Unit::TestCase
     n = 100
     a = CArray.float64(n, n, n)
     v_nil = a.grid(nil, nil, nil)
-    idx = CArray.int(n).tap { |__a| __a[] = Array.new(n) { |i| i } }
+    idx = CArray.int32(n).tap { |__a| __a[] = Array.new(n) { |i| i } }
     v_idx = a.grid(idx, idx, idx)
     assert_operator ObjectSpace.memsize_of(v_idx),
                     :>,
@@ -106,8 +106,8 @@ class TestCAGridRebuild < Test::Unit::TestCase
 
   def test_integer_array_emits_index
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_describe_axes)
-    a = CArray.int(5, 4).seq
-    idx = CArray.int(3).tap { |__a| __a[] = [0, 2, 4] }
+    a = CArray.int32(5, 4).seq
+    idx = CArray.int32(3).tap { |__a| __a[] = [0, 2, 4] }
     v = a.grid(idx, nil)
     desc = v._describe_axes
     assert_equal [:index, 3, [0, 2, 4]], desc[0]
@@ -117,8 +117,8 @@ class TestCAGridRebuild < Test::Unit::TestCase
   def test_integer_array_snapshot_independent_of_mutation
     # Mutate the source array after CAGrid construction; the view
     # should not see the mutation (snapshot semantics).
-    a = CArray.int(5).seq + 100
-    idx = CArray.int(3).tap { |__a| __a[] = [0, 2, 4] }
+    a = CArray.int32(5).seq + 100
+    idx = CArray.int32(3).tap { |__a| __a[] = [0, 2, 4] }
     v = a.grid(idx)
     pre = v.to_a
     idx[0] = 4   # mutate source
@@ -133,7 +133,7 @@ class TestCAGridRebuild < Test::Unit::TestCase
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_describe_axes)
     # a.grid(boolean, ...) routes to CASelectAxis (= same class as a[m, ...]).
     # Y.6: indices [0, 2, 4] form constant step 2 -> STRIDE kind promotion.
-    a = CArray.int(5, 4).seq
+    a = CArray.int32(5, 4).seq
     m = CArray.boolean(5).tap { |__a| __a[] = [1, 0, 1, 0, 1] }
     v = a.grid(m, nil)
     desc = v._describe_axes
@@ -145,8 +145,8 @@ class TestCAGridRebuild < Test::Unit::TestCase
 
   def test_masked_integer_array_keeps_the_position_as_a_hole
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_describe_axes)
-    a = CArray.int(5).seq + 100
-    idx = CArray.int(4).tap { |__a| __a[] = [0, 1, 2, 3] }
+    a = CArray.int32(5).seq + 100
+    idx = CArray.int32(4).tap { |__a| __a[] = [0, 1, 2, 3] }
     idx.mask = CArray.boolean(4).tap { |__a| __a[] = [0, 1, 0, 0] }  # mask cell 1
     v = a.grid(idx)
     desc = v._describe_axes
@@ -158,16 +158,16 @@ class TestCAGridRebuild < Test::Unit::TestCase
   # ---------- gather / scatter / fill basic ----------
 
   def test_gather_with_mixed_kinds
-    a = CArray.int(4, 5).seq
+    a = CArray.int32(4, 5).seq
     v = a.grid(nil, 1..3)
     expected = [[1, 2, 3], [6, 7, 8], [11, 12, 13], [16, 17, 18]]
     assert_equal expected, v.to_a
   end
 
   def test_scatter_with_mixed_kinds
-    a = CArray.int(4, 5).seq
+    a = CArray.int32(4, 5).seq
     v = a.grid(nil, 1..2)
-    v[] = CArray.int(4, 2).tap { |__a| __a[] = Array.new(8) { |i| -i - 1 } }
+    v[] = CArray.int32(4, 2).tap { |__a| __a[] = Array.new(8) { |i| -i - 1 } }
     expected = [
       [0, -1, -2, 3, 4],
       [5, -3, -4, 8, 9],
@@ -178,7 +178,7 @@ class TestCAGridRebuild < Test::Unit::TestCase
   end
 
   def test_fill_with_mixed_kinds
-    a = CArray.int(4, 5).seq
+    a = CArray.int32(4, 5).seq
     v = a.grid(nil, 0..2)
     v[] = -1
     a.shape[0].times do |i|
@@ -190,10 +190,10 @@ class TestCAGridRebuild < Test::Unit::TestCase
   # ---------- duplicate INDEX last-write-wins (asymmetry #2 preserved) ----------
 
   def test_duplicate_index_scatter_last_write_wins
-    a = CArray.int(5).seq
-    idx = CArray.int(4).tap { |__a| __a[] = [0, 0, 1, 0] }
+    a = CArray.int32(5).seq
+    idx = CArray.int32(4).tap { |__a| __a[] = [0, 0, 1, 0] }
     v = a.grid(idx)
-    v[] = CArray.int(4).tap { |__a| __a[] = [10, 20, 30, 40] }
+    v[] = CArray.int32(4).tap { |__a| __a[] = [10, 20, 30, 40] }
     # Writes to position 0 in order: 10, 20, then 40 (last write).
     # Writes to position 1 just 30.
     assert_equal [40, 30, 2, 3, 4], a.to_a
@@ -203,8 +203,8 @@ class TestCAGridRebuild < Test::Unit::TestCase
 
   def test_clone_preserves_per_axis_kinds
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_describe_axes)
-    a = CArray.int(4, 5).seq
-    idx = CArray.int(2).tap { |__a| __a[] = [0, 2] }
+    a = CArray.int32(4, 5).seq
+    idx = CArray.int32(2).tap { |__a| __a[] = [0, 2] }
     v  = a.grid(idx, 1..3)
     v2 = v.clone
     assert_equal v.to_a, v2.to_a
@@ -215,8 +215,8 @@ class TestCAGridRebuild < Test::Unit::TestCase
 
   def test_3d_mixed_stride_index_stride
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_describe_axes)
-    a = CArray.int(3, 4, 2).seq
-    idx = CArray.int(2).tap { |__a| __a[] = [0, 3] }
+    a = CArray.int32(3, 4, 2).seq
+    idx = CArray.int32(2).tap { |__a| __a[] = [0, 3] }
     v = a.grid(nil, idx, nil)
     desc = v._describe_axes
     assert_equal [:stride, 3, 0, 1],   desc[0]
@@ -231,7 +231,7 @@ class TestCAGridRebuild < Test::Unit::TestCase
     # candidates for the engine's D8 axis-merge.  Pre-C1 this couldn't
     # happen because the Range axis was INDEX.  Functional test: result
     # binary-identity vs ground truth.
-    a = CArray.int(10, 10).seq
+    a = CArray.int32(10, 10).seq
     v = a.grid(2..5, nil)
     # ground truth via per-element
     expected = (2..5).flat_map { |i| (0...10).map { |j| i * 10 + j } }
@@ -243,7 +243,7 @@ class TestCAGridRebuild < Test::Unit::TestCase
   def test_grid_over_block_view
     # CAGrid over a CABlock parent — parent is non-contig view; tests
     # mid-chain transparency same as for CASelect.
-    a = CArray.int(10, 10).seq
+    a = CArray.int32(10, 10).seq
     parent_view = a[2..7, nil]   # CABlock 6x10
     v = parent_view.grid(nil, 0..4)
     expected = (0...6).map { |i| (0..4).map { |j| (i + 2) * 10 + j } }
@@ -263,8 +263,8 @@ class TestCAGridRebuild < Test::Unit::TestCase
   # ---------- empty axis edge case ----------
 
   def test_empty_integer_array
-    a = CArray.int(5).seq
-    idx = CArray.int(0)   # empty CArray (0 elements)
+    a = CArray.int32(5).seq
+    idx = CArray.int32(0)   # empty CArray (0 elements)
     v = a.grid(idx)
     assert_equal 0, v.elements
     assert_equal [], v.to_a

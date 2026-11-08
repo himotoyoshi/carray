@@ -146,7 +146,7 @@ s.append(c, d)                       # 4-parent stack, k_axis = 1
 `split` slices an array along one axis into a Ruby `Array` of `(ndim − 1)`-dimensional views. It is the exact inverse of `CArray.stack`:
 
 ```ruby
-m = CA_INT([[1, 2, 3],
+m = CA_INT32([[1, 2, 3],
             [4, 5, 6],
             [7, 8, 9]])
 
@@ -202,7 +202,7 @@ The second positional argument `[2, 2]` is the tile pattern: two rows of two blo
 The methods above build a bigger array out of several. `repeat` builds one out of a single array, by laying each element down more than once:
 
 ```ruby
-v = CA_INT([10, 20, 30])
+v = CA_INT32([10, 20, 30])
 
 v.repeat(2)              #  => [ 10, 10, 20, 20, 30, 30 ]
 v.tile(2)                #  => [ 10, 20, 30, 10, 20, 30 ]
@@ -221,14 +221,14 @@ v.repeat([0, 0, 0])      #  => [ ]
 This is the inverse of a count. `bincount` turns a run of labels into how many of each; `repeat` turns how many of each back into a run of labels:
 
 ```ruby
-counts = CA_INT([1, 1, 2, 3, 4, 4, 6]).bincount   #  => [ 0, 2, 1, 1, 2, 0, 1 ]
+counts = CA_INT32([1, 1, 2, 3, 4, 4, 6]).bincount   #  => [ 0, 2, 1, 1, 2, 0, 1 ]
 CArray.int32(counts.elements).seq!.repeat(counts) #  => [ 1, 1, 2, 3, 4, 4, 6 ]
 ```
 
 `axis: k` repeats the sub-arrays enumerated by axis `k` rather than the cells, so a 2-D array repeats whole rows and keeps its shape apart from that axis:
 
 ```ruby
-t = CA_INT([[0, 1], [2, 3], [4, 5]])
+t = CA_INT32([[0, 1], [2, 3], [4, 5]])
 
 t.repeat([2, 1, 1], axis: 0)
 #  => [ [ 0, 1 ],
@@ -275,10 +275,10 @@ CArray.concatenate([i, f])
 `mosaic` extends the same idea to a grid: each tile-row and tile-column of the grid may have its own size, following block-matrix rules (pieces within one tile-row share a height; pieces within one tile-column share a width):
 
 ```ruby
-A = CA_INT([[1, 2, 3], [4, 5, 6]])                # shape [2, 3]
-B = CA_INT([[7, 8], [9, 10]])                     # shape [2, 2]
-C = CA_INT([[11, 12, 13], [14, 15, 16], [17, 18, 19]])   # shape [3, 3]
-D = CA_INT([[20, 21], [22, 23], [24, 25]])        # shape [3, 2]
+A = CA_INT32([[1, 2, 3], [4, 5, 6]])                # shape [2, 3]
+B = CA_INT32([[7, 8], [9, 10]])                     # shape [2, 2]
+C = CA_INT32([[11, 12, 13], [14, 15, 16], [17, 18, 19]])   # shape [3, 3]
+D = CA_INT32([[20, 21], [22, 23], [24, 25]])        # shape [3, 2]
 
 CArray.mosaic([A, B, C, D], [2, 2])
 #  => [ [  1,  2,  3,  7,  8 ],
@@ -297,8 +297,8 @@ NumPy: `concatenate` matches `np.concatenate(list, axis=axis)`. `mosaic` has no 
 `tabulate` assembles a 2-D table by placing a list of columns side by side. Each entry is a 1-D array (one column of the table) or an already-2-D block; they must all have the same number of rows.
 
 ```ruby
-c1 = CA_INT([1, 2, 3])
-c2 = CA_DOUBLE([4.5, 5.5, 6.5])
+c1 = CA_INT32([1, 2, 3])
+c2 = CA_FLOAT64([4.5, 5.5, 6.5])
 
 CArray.tabulate([c1, c2])
 #  => [ [ 1.0, 4.5 ],
@@ -326,7 +326,7 @@ To get a separate, contiguous copy, ask for one explicitly with `.copy`:
 ```ruby
 v = CArray.meld([a, b], axis: 0)      #  a view
 v.entity?                             #  => false
-v.virtual?                            #  => true
+v.view?                               #  => true
 
 m = v.copy                            #  fresh, materialised CArray
 m.entity?                             #  => true

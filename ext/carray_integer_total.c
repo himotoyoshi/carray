@@ -1,0 +1,334 @@
+/* ---------------------------------------------------------------------------
+
+  carray_integer_total.c
+
+  The sum and the product of an integer array.
+
+  A signed array totals in int64 and an unsigned one in uint64.  Where the
+  total is out of that range, the answer is the float64 total instead: it
+  is not exact there, but it is close, where a wrapped integer would not be.
+  `accumulate` is the fold that keeps the array's own type and wraps.
+
+  - A sum over cells of 4 bytes or fewer, fewer than 2**31 of them, cannot
+    leave the range, so the integer fold alone answers, in one pass
+    (sum_wrapping).
+  - A sum over 8-byte cells, fewer than 2**31 of them, keeps the wrapping
+    sum and the sum of the cells' high 32 bits, in one pass (sum_parts),
+    which together give the exact total as its low 64 bits and the bits
+    above them.  The total is in range or not, and is converted to float64
+    where it is not.
+  - A product takes the float64 fold first, which settles it where the
+    product is small, zero or far out of range (ca_prod_from_float).
+  - Anything else -- a product between 2**53 and the range's end, a sum
+    over more cells -- takes two passes: the integer fold, which wraps at
+    2**64 and so gives the true total modulo 2**64, and the float64 fold,
+    which gives the true total up to a small relative error.  Where the
+    true total is in range the two agree to well within 2**62; where it is
+    not, they differ by a multiple of 2**64.  That difference is the test,
+    cell by cell.
+
+  fill_value: is taken off the call and applied to the answer.
+
+--------------------------------------------------------------------------- */
+
+#include "carray.h"
+#include "carray_internal.h"
+#include <math.h>
+#include <string.h>
+
+VALUE rb_ca_sum_parts_ki (int argc, VALUE *argv, VALUE self);
+
+#define CA_TWO_POW_62 4611686018427387904.0
+
+static int
+ca_is_unsigned_type (int8_t data_type)
+{
+  return ( data_type == CA_UINT8 || data_type == CA_UINT16 ||
+           data_type == CA_UINT32 || data_type == CA_UINT64 );
+}
+
+/* Whether the integer value `i` and the float64 value `f` of the same
+   total agree, i.e. the integer did not wrap. */
+static int
+ca_integer_total_agrees (double i, double f)
+{
+  return isfinite(f) && fabs(i - f) < CA_TWO_POW_62;
+}
+
+/* Of an integer answer `iv` and a float64 answer `fv` of the same cells,
+   the integer one where every cell agrees, else the float64 one. */
+static VALUE
+ca_integer_total_choose (VALUE iv, VALUE fv, int is_unsigned)
+{
+  CArray *ci, *cf;
+  ca_size_t n, k;
+  boolean8_t *mf;
+
+  if ( ! rb_obj_is_carray(iv) ) {
+    if ( iv == CA_UNDEF || fv == CA_UNDEF ) {
+      return iv;
+    }
+    return ca_integer_total_agrees(is_unsigned ? (double) NUM2ULL(iv)
+                                               : (double) NUM2LL(iv),
+                                   NUM2DBL(fv)) ? iv : fv;
+  }
+  /* gc: iv and fv are held by the caller's frame */
+  GetCArray(iv, ci);
+  /* gc: held by the caller's frame */
+  GetCArray(fv, cf);
+  ca_update_mask(cf);
+  mf = cf->mask ? (boolean8_t *) cf->mask->ptr : NULL;
+  n = ci->elements;
+  for (k = 0; k < n; k++) {
+    double i;
+    if ( mf && mf[k] ) {
+      continue;
+    }
+    i = is_unsigned ? (double) ((uint64_t *) ci->ptr)[k]
+                    : (double) ((int64_t *) ci->ptr)[k];
+    if ( ! ca_integer_total_agrees(i, ((double *) cf->ptr)[k]) ) {
+      return fv;
+    }
+  }
+  return iv;
+}
+
+/* Whether the total top * 2**64 + low is in range: top is the sign
+   extension of low, or 0 for an unsigned array. */
+static int
+ca_parts_in_range (int64_t low, int64_t top, int is_unsigned)
+{
+  return is_unsigned ? ( top == 0 ) : ( top == ( low >> 63 ) );
+}
+
+/* top * 2**64 + low as a float64, rounded once where a 128-bit integer is
+   at hand. */
+static double
+ca_parts_to_float (int64_t low, int64_t top)
+{
+#ifdef __SIZEOF_INT128__
+  return (double) ( (__int128) top * ((__int128) 1 << 64) + (__int128) (uint64_t) low );
+#else
+  return (double) top * 18446744073709551616.0 + (double) (uint64_t) low;
+#endif
+}
+
+/* The sum of 8-byte cells from the [low, top] answer of sum_parts: the low
+   array where every total is in range (it already has the answer's type
+   and mask), else a float64 one. */
+static VALUE
+ca_integer_total_from_parts (VALUE pair, int is_unsigned)
+{
+  volatile VALUE vlow = RARRAY_AREF(pair, 0), vtop = RARRAY_AREF(pair, 1);
+  volatile VALUE out;
+  CArray *cl, *ct, *co;
+  ca_size_t n, k;
+  boolean8_t *ml;
+  int64_t *low, *top;
+  int in_range = 1;
+
+  if ( ! rb_obj_is_carray(vlow) ) {
+    int64_t l, t;
+    if ( vlow == CA_UNDEF ) {
+      return CA_UNDEF;
+    }
+    l = is_unsigned ? (int64_t) NUM2ULL(vlow) : NUM2LL(vlow);
+    t = is_unsigned ? (int64_t) NUM2ULL(vtop) : NUM2LL(vtop);
+    return ca_parts_in_range(l, t, is_unsigned) ? vlow
+                                                : rb_float_new(ca_parts_to_float(l, t));
+  }
+
+  /* gc: vlow and vtop are held by this frame */
+  GetCArray(vlow, cl);
+  /* gc: held by this frame */
+  GetCArray(vtop, ct);
+  ca_update_mask(cl);
+  ml = cl->mask ? (boolean8_t *) cl->mask->ptr : NULL;
+  low = (int64_t *) cl->ptr;
+  top = (int64_t *) ct->ptr;
+  n = cl->elements;
+  if ( ml ) {
+    for (k = 0; k < n; k++) {
+      in_range &= ml[k] | ca_parts_in_range(low[k], top[k], is_unsigned);
+    }
+  }
+  else {
+    for (k = 0; k < n; k++) {
+      in_range &= ca_parts_in_range(low[k], top[k], is_unsigned);
+    }
+  }
+  if ( in_range ) {
+    return vlow;
+  }
+
+  out = rb_carray_new(CA_FLOAT64, cl->ndim, cl->dim, 0, NULL);
+  /* gc: out is held by this frame */
+  GetCArray(out, co);
+  for (k = 0; k < n; k++) {
+    ((double *) co->ptr)[k] = ( ml && ml[k] ) ? 0.0 : ca_parts_to_float(low[k], top[k]);
+  }
+  if ( ml ) {
+    ca_create_mask(co);
+    memcpy(co->mask->ptr, ml, (size_t) n);
+  }
+  RB_GC_GUARD(vlow);
+  RB_GC_GUARD(vtop);
+  return out;
+}
+
+/* A product from its float64 answer alone, where that settles it:
+   - a product of nonzero integers grows in magnitude with each factor, so
+     where the float64 answer is below 2**53 every partial product was an
+     exact integer and the answer is exact; a zero factor gives 0 exactly;
+   - where it is at or above 2**65 the true product is out of range;
+   - NaN is an infinite partial product times a zero factor: the true
+     product is 0.
+   Qundef where some cell lies between, and the integer fold is needed. */
+#define CA_TWO_POW_53 9007199254740992.0
+#define CA_TWO_POW_65 36893488147419103232.0
+
+static VALUE
+ca_prod_from_float (VALUE fv, int is_unsigned)
+{
+  volatile VALUE out;
+  CArray *cf, *co;
+  ca_size_t n, k;
+  boolean8_t *mf;
+  int big = 0;
+
+  if ( ! rb_obj_is_carray(fv) ) {
+    double f;
+    if ( fv == CA_UNDEF ) {
+      return fv;
+    }
+    f = NUM2DBL(fv);
+    if ( isnan(f) ) {
+      f = 0.0;
+    }
+    if ( fabs(f) < CA_TWO_POW_53 ) {
+      return is_unsigned ? ULL2NUM((uint64_t) f) : LL2NUM((int64_t) f);
+    }
+    return ( fabs(f) >= CA_TWO_POW_65 ) ? fv : Qundef;
+  }
+  /* gc: fv is held by the caller's frame */
+  GetCArray(fv, cf);
+  ca_update_mask(cf);
+  mf = cf->mask ? (boolean8_t *) cf->mask->ptr : NULL;
+  n = cf->elements;
+  for (k = 0; k < n; k++) {      /* fv is the fold's own new array */
+    if ( isnan(((double *) cf->ptr)[k]) ) {
+      ((double *) cf->ptr)[k] = 0.0;
+    }
+  }
+  for (k = 0; k < n; k++) {
+    double f;
+    if ( mf && mf[k] ) {
+      continue;
+    }
+    f = fabs(((double *) cf->ptr)[k]);
+    if ( f >= CA_TWO_POW_65 ) {
+      big = 1;
+    }
+    else if ( f >= CA_TWO_POW_53 ) {
+      return Qundef;
+    }
+  }
+  if ( big ) {
+    return fv;
+  }
+  out = rb_carray_new(is_unsigned ? CA_UINT64 : CA_INT64, cf->ndim, cf->dim, 0, NULL);
+  GetCArray(out, co);
+  for (k = 0; k < n; k++) {
+    double f = ( mf && mf[k] ) ? 0.0 : ((double *) cf->ptr)[k];
+    if ( is_unsigned ) {
+      ((uint64_t *) co->ptr)[k] = (uint64_t) f;
+    }
+    else {
+      ((int64_t *) co->ptr)[k] = (int64_t) f;
+    }
+  }
+  if ( mf ) {
+    ca_create_mask(co);
+    memcpy(co->mask->ptr, mf, (size_t) n);
+  }
+  return out;
+}
+
+/* The total without fill_value: (the caller fills the undefined cells
+   afterwards, see ca_integer_total). */
+static VALUE
+ca_integer_total_unfilled (int argc, VALUE *argv, VALUE self, CArray *src,
+                           VALUE (*general) (int, VALUE *, VALUE),
+                           VALUE (*integer_fold) (int, VALUE *, VALUE), int kind)
+{
+  volatile VALUE iv, fv;
+  int is_unsigned = ca_is_unsigned_type(src->data_type);
+
+  if ( kind == CA_INTEGER_TOTAL_SUM ) {
+    if ( src->bytes <= 4 && src->elements < ( (ca_size_t) 1 << 31 ) ) {
+      return integer_fold(argc, argv, self);   /* sum_wrapping: cannot wrap */
+    }
+    if ( src->bytes == 8 && src->elements < ( (ca_size_t) 1 << 31 ) ) {
+      return ca_integer_total_from_parts(rb_ca_sum_parts_ki(argc, argv, self),
+                                         is_unsigned);
+    }
+  }
+  else {
+    volatile VALUE pv;
+    fv = general(argc, argv, self);
+    pv = ca_prod_from_float(fv, is_unsigned);
+    if ( pv != Qundef ) {
+      return pv;
+    }
+    iv = integer_fold(argc, argv, self);
+    return ca_integer_total_choose(iv, fv, is_unsigned);
+  }
+  iv = integer_fold(argc, argv, self);
+  fv = general(argc, argv, self);
+  return ca_integer_total_choose(iv, fv, is_unsigned);
+}
+
+VALUE
+ca_integer_total (int argc, VALUE *argv, VALUE self,
+                  VALUE (*general) (int, VALUE *, VALUE),
+                  VALUE (*integer_fold) (int, VALUE *, VALUE), int kind)
+{
+  volatile VALUE opt, args, result;
+  VALUE fill = Qnil, key_fill = ID2SYM(rb_intern("fill_value"));
+  CArray *src;
+  int whole = 0;
+
+  GetCArray(self, src);
+
+  /* fill_value: is taken off and applied to the answer, as the reduction
+     dispatchers do (ca_reduce_fill): the answer is not known until both
+     folds, or both part sums, are in. */
+  if ( argc > 0 && RB_TYPE_P(argv[argc-1], T_HASH) &&
+       rb_hash_lookup2(argv[argc-1], key_fill, Qundef) != Qundef ) {
+    opt  = rb_hash_dup(argv[argc-1]);
+    fill = rb_hash_delete(opt, key_fill);
+    if ( fill == CA_UNDEF ) {
+      fill = Qnil;
+    }
+    if ( ! NIL_P(fill) ) {
+      int8_t axes[CA_RANK_MAX];
+      VALUE key_keep = ID2SYM(rb_intern("keep_axis"));
+      int8_t naxes = rb_ca_parse_reduce_axes_kw(rb_hash_lookup2(opt, ID2SYM(rb_intern("axis")), Qnil),
+                                                src, axes);
+      if ( naxes == src->ndim && ! RTEST(rb_hash_lookup2(opt, key_keep, Qnil)) ) {
+        whole = 1;
+        rb_hash_aset(opt, key_keep, Qtrue);
+      }
+    }
+    args = rb_ary_new_from_values(argc, argv);
+    rb_ary_store(args, argc - 1, opt);
+    result = ca_integer_total_unfilled(argc, (VALUE *) RARRAY_CONST_PTR(args), self, src,
+                                       general, integer_fold, kind);
+    RB_GC_GUARD(args);
+    RB_GC_GUARD(opt);
+    return NIL_P(fill) ? result
+                       : ca_reduce_fill_widening(result, fill, whole,
+                                                 kind == CA_INTEGER_TOTAL_SUM ? "sum" : "prod");
+  }
+  return ca_integer_total_unfilled(argc, argv, self, src, general, integer_fold, kind);
+}

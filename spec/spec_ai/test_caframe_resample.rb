@@ -83,7 +83,7 @@ class TestCAFrameResample < Test::Unit::TestCase
 
   def test_table_and_raw_iterators_work
     g = @df.resample("time", "1 hour")
-    assert_equal 3, g.ngroup
+    assert_equal 3, g.ngroups
     r = g.table { |sub| { "n" => sub.nrow } }
     assert_equal [2, 1, 2], r["n"].to_a
   end

@@ -244,9 +244,9 @@ class TestWindowOffsetFold < Test::Unit::TestCase
   def test_accumulate_keeps_the_source_type_where_sum_promotes
     source = CArray.uint8(6).seq(1)
     assert_equal CA_UINT8,   source.windows(-1..1).accumulate.data_type
-    assert_equal CA_FLOAT64, source.windows(-1..1).sum.data_type
+    assert_equal CA_UINT64,  source.windows(-1..1).sum.data_type
     assert_equal source.windows(-1..1).sum.to_a,
-                 source.windows(-1..1).accumulate.to_a.map(&:to_f)
+                 source.windows(-1..1).accumulate.to_a
   end
 
   def test_accumulate_wraps_at_the_type_width_as_the_core_does

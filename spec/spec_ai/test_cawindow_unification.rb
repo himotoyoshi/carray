@@ -23,7 +23,7 @@ class TestCAWindowUnification < Test::Unit::TestCase
   def test_cashift_inherits_from_cawindow
     assert_operator CAShift, :<, CAWindow
     assert_operator CAWindow, :<, CAView
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.shift(1)
     assert_kind_of CAShift, v
     assert_kind_of CAWindow, v
@@ -33,28 +33,28 @@ class TestCAWindowUnification < Test::Unit::TestCase
   # ---------- CAShift fill mode (boundary cells = fill value) ----------
 
   def test_shift_positive
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     assert_equal [0, 0, 1, 2, 3], a.shift(1).to_a
   end
 
   def test_shift_negative
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     assert_equal [1, 2, 3, 4, 0], a.shift(-1).to_a
   end
 
   def test_shift_with_explicit_fill_value
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     assert_equal [99, 0, 1, 2, 3], a.shift(1, fill_value: 99).to_a
   end
 
   def test_shift_2d
-    a = CArray.int(3, 4).seq
+    a = CArray.int32(3, 4).seq
     expected = [[0, 0, 0, 0], [0, 1, 2, 3], [4, 5, 6, 7]]
     assert_equal expected, a.shift(1, 0).to_a
   end
 
   def test_shift_with_block_fill
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.shift(1, fill_value: 77)
     assert_equal [77, 0, 1, 2, 3], v.to_a
   end
@@ -62,26 +62,26 @@ class TestCAWindowUnification < Test::Unit::TestCase
   # ---------- CAShift roll mode (cyclic) ----------
 
   def test_roll_positive
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     assert_equal [4, 0, 1, 2, 3], a.roll(1).to_a
   end
 
   def test_roll_negative
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     assert_equal [2, 3, 4, 0, 1], a.roll(-2).to_a
   end
 
   # Phase 2 T.6 (2026-05-26): :roll option removed.  Mixed per-axis
   # PERIODIC + FILL is now expressed via chain (= a.roll(1, 0).shift(0, 1, fill_value: 0)).
   def test_shift_with_per_axis_roll_removed_raises
-    a = CArray.int(3, 4).seq
+    a = CArray.int32(3, 4).seq
     assert_raise(ArgumentError) { a.shift(1, 1, roll: [1, 0]) }
   end
 
   # ---------- UNDEF fill → mask propagation ----------
 
   def test_shift_undef_creates_mask
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.shift(1, fill_value: UNDEF)
     assert v.has_mask?, "shift(1) { UNDEF } should produce a masked view"
     assert_equal [true, false, false, false, false], v.is_masked.to_a,
@@ -104,7 +104,7 @@ class TestCAWindowUnification < Test::Unit::TestCase
 
 
   def test_shift_2d_equals_window_2d_fill
-    a = CArray.int(4, 5).seq
+    a = CArray.int32(4, 5).seq
     s0, s1 = 1, 2
     v_shift = a.shift(s0, s1)
     # Equivalent CAWindow: per-axis start = -s, count = full
@@ -117,7 +117,7 @@ class TestCAWindowUnification < Test::Unit::TestCase
   # ---------- clone / dup ----------
 
   def test_shift_clone_preserves_type_and_data
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.shift(2, fill_value: 100)
     v2 = v.clone
     assert_kind_of CAShift, v2
@@ -125,7 +125,7 @@ class TestCAWindowUnification < Test::Unit::TestCase
   end
 
   def test_shift_clone_independence_from_parent
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v  = a.shift(1, fill_value: 50)
     v2 = v.clone
     a[0] = 999    # mutate parent
@@ -137,13 +137,13 @@ class TestCAWindowUnification < Test::Unit::TestCase
   # (3.0: `shift!` / `roll!` retired per view-by-default policy)
 
   def test_shift_view_self_assignment
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     a[] = a.shift(1)
     assert_equal [0, 0, 1, 2, 3], a.to_a
   end
 
   def test_roll_view_self_assignment
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     a[] = a.roll(2)
     assert_equal [3, 4, 0, 1, 2], a.to_a
   end
@@ -151,7 +151,7 @@ class TestCAWindowUnification < Test::Unit::TestCase
   # ---------- CAWindow per-axis bounds correctness (G.1 main change) ----------
 
   def test_cawindow_fill_unchanged
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.window(-1..3, bounds: "fill")
     assert_equal [0, 0, 1, 2, 3], v.to_a
   end
@@ -161,7 +161,7 @@ class TestCAWindowUnification < Test::Unit::TestCase
   # for cyclic semantics.
 
   def test_cawindow_within_range_unchanged
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.window(0..2)
     assert_equal [0, 1, 2], v.to_a
   end
@@ -170,9 +170,9 @@ class TestCAWindowUnification < Test::Unit::TestCase
     # Phase 2 T.6: PERIODIC variant removed; FILL still tested.  STRICT
     # / NEAREST also valid and retained per bounds zoo §6 (NEAREST is
     # eager-only future, currently the enum branch lives).
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v_f = a.window(-1..3, bounds: "fill")
-    assert_equal 6, v_f.bounds   # CA_BOUNDS_FILL
+    assert_equal :fill, v_f.bounds
   end
 
   # ---------- data_type variety ----------
@@ -188,7 +188,7 @@ class TestCAWindowUnification < Test::Unit::TestCase
   # ---------- attach! round-trip (engine path uses shared CAWindow ops) ----------
 
   def test_shift_to_ca_then_writeback_via_scatter
-    a = CArray.int(5).seq
+    a = CArray.int32(5).seq
     v = a.shift(1)
     gathered = v.to_ca                # gather through CAWindow attach
     transformed = gathered * 10

@@ -30,7 +30,7 @@ end
 class TestAxisDescriptorCSA < Test::Unit::TestCase
 
   def test_mask_outer_with_nil
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     desc = a[m, nil]._describe_axes
     assert_equal 2, desc.length
@@ -39,7 +39,7 @@ class TestAxisDescriptorCSA < Test::Unit::TestCase
   end
 
   def test_mask_outer_with_range
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     desc = a[m, 0..1]._describe_axes
     assert_equal [:index,  3, [0, 2, 3]], desc[0]
@@ -47,7 +47,7 @@ class TestAxisDescriptorCSA < Test::Unit::TestCase
   end
 
   def test_mask_outer_with_scalar
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     desc = a[m, 1..1]._describe_axes
     assert_equal [:index,  3, [0, 2, 3]], desc[0]
@@ -55,7 +55,7 @@ class TestAxisDescriptorCSA < Test::Unit::TestCase
   end
 
   def test_3d_mask_outer
-    a = CArray.int(3, 2, 2).seq
+    a = CArray.int32(3, 2, 2).seq
     m = CArray.boolean(3).tap { |__a| __a[] = [1, 0, 1] }
     desc = a[m, nil, nil]._describe_axes
     assert_equal 3, desc.length
@@ -66,7 +66,7 @@ class TestAxisDescriptorCSA < Test::Unit::TestCase
   end
 
   def test_all_true_mask
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).fill(1)
     desc = a[m, nil]._describe_axes
     # Y.6: all-true mask -> indices [0..3] constant step 1 -> STRIDE
@@ -75,7 +75,7 @@ class TestAxisDescriptorCSA < Test::Unit::TestCase
   end
 
   def test_empty_mask
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).fill(0)
     desc = a[m, nil]._describe_axes
     assert_equal [:index,  0, []],   desc[0]
@@ -86,7 +86,7 @@ class TestAxisDescriptorCSA < Test::Unit::TestCase
     # Indices field borrows from the view's own snapshot, not from
     # the original Ruby selector.  Mutating the original boolean
     # CArray must not change the descriptor.
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, nil]
     d1 = v._describe_axes
@@ -99,7 +99,7 @@ class TestAxisDescriptorCSA < Test::Unit::TestCase
   def test_negative_range_normalised_in_stride
     # CSA dispatch normalises -1 to dim-1 at construction;
     # the resulting STRIDE descriptor reflects the normalised form.
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     desc = a[m, -2..-1]._describe_axes
     assert_equal [:index,  3, [0, 2, 3]], desc[0]
@@ -111,7 +111,7 @@ end
 class TestAxisDescriptorCAGrid < Test::Unit::TestCase
 
   def test_all_nil_lifts_to_stride
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     desc = a.grid(nil, nil)._describe_axes
     assert_equal 2, desc.length
     assert_equal [:stride, 4, 0, 1], desc[0]
@@ -119,8 +119,8 @@ class TestAxisDescriptorCAGrid < Test::Unit::TestCase
   end
 
   def test_integer_array_emits_index
-    a = CArray.int(4, 3).seq
-    idx = CArray.int(2).tap { |__a| __a[] = [0, 2] }
+    a = CArray.int32(4, 3).seq
+    idx = CArray.int32(2).tap { |__a| __a[] = [0, 2] }
     desc = a.grid(idx, nil)._describe_axes
     assert_equal [:index,  2, [0, 2]],   desc[0]
     assert_equal [:stride, 3, 0, 1],     desc[1]
@@ -132,14 +132,14 @@ class TestAxisDescriptorCAGrid < Test::Unit::TestCase
     # in the cag_axis_t internal struct, preserving the arithmetic-
     # progression structure that the legacy implementation lost.
     # describe_axes therefore emits STRIDE for Range args.
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     desc = a.grid(nil, 0..1)._describe_axes
     assert_equal [:stride, 4, 0, 1], desc[0]
     assert_equal [:stride, 2, 0, 1], desc[1]
   end
 
   def test_boolean_to_where_emits_index
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     # CAGrid converts boolean to where (integer array) at construction
     desc = a.grid(m, nil)._describe_axes
@@ -148,8 +148,8 @@ class TestAxisDescriptorCAGrid < Test::Unit::TestCase
   end
 
   def test_3d_mixed
-    a = CArray.int(3, 4, 2).seq
-    idx = CArray.int(2).tap { |__a| __a[] = [0, 3] }
+    a = CArray.int32(3, 4, 2).seq
+    idx = CArray.int32(2).tap { |__a| __a[] = [0, 3] }
     desc = a.grid(nil, idx, nil)._describe_axes
     assert_equal 3, desc.length
     assert_equal [:stride, 3, 0, 1], desc[0]
@@ -167,7 +167,7 @@ class TestAxisDescriptorSiblingHypothesis < Test::Unit::TestCase
   def test_csa_mask_and_cagrid_where_produce_same_index_descriptor
     # CSA: a[mask, nil]
     # CAGrid: a.grid(mask.where, nil) — equivalent semantically
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     csa  = a[m, nil]._describe_axes
     grid = a.grid(m.where, nil)._describe_axes
@@ -182,7 +182,7 @@ class TestAxisDescriptorSiblingHypothesis < Test::Unit::TestCase
     # integer Range at the rb_ca_grid level and stores STRIDE.  Both
     # views now emit STRIDE descriptors for Range arguments —
     # asymmetry #1 resolved.
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).fill(1)
     csa  = a[m, 0..1]._describe_axes
     grid = a.grid(nil, 0..1)._describe_axes

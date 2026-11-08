@@ -13,7 +13,7 @@ sales = CAFrame.read_csv("sales.csv", missing: ["-1", "n/a"])
 
 ```ruby
 by_shop = sales.group_by("shop")
-by_shop.ngroup    # => 3
+by_shop.ngroups    # => 3
 by_shop.labels    # => ["north", "south", "central"]
 ```
 
@@ -254,7 +254,7 @@ p sales.head(6)
 
 A row whose key is missing gets `UNDEF`, since it has no group.
 
-## Values from within the group — `lag`, `order`, running totals
+## Values from within the group — `lag`, `rank_index`, running totals
 
 Some values are computed among the rows of each row's own group: the previous day's figure, a rank, a running total. These are one per row by nature:
 
@@ -262,7 +262,7 @@ Some values are computed among the rows of each row's own group: the previous da
 df = sales.copy
 g = df.group_by("shop")
 df["change"]  = df["revenue"] - g.lag("revenue")
-df["rank"]    = g.order("revenue", descending: true)
+df["rank"]    = g.rank_index("revenue", descending: true)
 df["to_date"] = g.cumsum("revenue")
 p df.filter { |f| f["shop"].eq("north") }.select("date", "revenue", "change", "rank", "to_date")
 # #<CAFrame nrow=8 columns=[date:CATime[D], revenue:float64, change:float64, rank:int64, to_date:float64]>
@@ -281,7 +281,7 @@ p df.filter { |f| f["shop"].eq("north") }.select("date", "revenue", "change", "r
 | method | each row gets |
 |---|---|
 | `lag(name, n: 1)` | the value `n` rows back in its group; `UNDEF` where there is none. A negative `n` looks ahead |
-| `order(name, descending:)` | its rank in its group, `0` for the smallest (or the largest, with `descending: true`) |
+| `rank_index(name, descending:)` | its rank in its group, `0` for the smallest (or the largest, with `descending: true`) |
 | `cumsum` `cumprod` `cummax` `cummin` `cumcount` | the running value of its group, up to and including the row |
 
 "Back" means earlier rows of the frame. If the rows are not in time order, sort them first (`sort_by_key("date")`), or the previous row is not the previous day.

@@ -125,12 +125,6 @@ class CAString
   # Another name of {#pmin}.
   # @return [CAString]
   def minimum (other) ; refuse_unordered_operands("minimum", other) ; as_text(super) ; end
-  # Another name of {#pmax}.
-  # @return [CAString]
-  def fmax (other) ; refuse_unordered_operands("fmax", other) ; as_text(super) ; end
-  # Another name of {#pmin}.
-  # @return [CAString]
-  def fmin (other) ; refuse_unordered_operands("fmin", other) ; as_text(super) ; end
 
   # The String a blank cell holds: the cell a fresh {#template} gives and
   # the one {#shift} fills by default.  Frozen, because every blank cell

@@ -1,4 +1,5 @@
 require "carray"
+require_relative "xfer_region_key"
 require "test/unit"
 
 # Filling part of a CAObject.
@@ -59,7 +60,7 @@ class TestCAObjectPartialFill < Test::Unit::TestCase
     def fill_block (starts, counts, steps, val)
       @log[:fill_block] += 1
       @log[:args] = [starts, counts, steps, val]
-      @buf[*starts.zip(counts, steps)] = val
+      @buf[*starts.zip(counts, steps).map { |s, c, t| XferRegionKey.of(s, c, t) }] = val
     end
   end
 
@@ -90,7 +91,7 @@ class TestCAObjectPartialFill < Test::Unit::TestCase
 
   def test_a_step_is_carried_as_a_step_not_expanded
     o = WithBlock.new(6, 8)
-    o[[1, 2, 2], nil] = 7          # start 1, count 2, step 2
+    o[(1..3) % 2, nil] = 7          # start 1, count 2, step 2
     assert_equal 1, o.log[:fill_block]
     assert_equal [[1, 0], [2, 8], [2, 1], 7], o.log[:args]
   end
@@ -165,10 +166,10 @@ class TestCAObjectPartialFill < Test::Unit::TestCase
   end
 
   def test_all_three_routes_agree_on_a_strided_region
-    ref = reference { |r| r[[1, 2, 2], nil] = 7 }
+    ref = reference { |r| r[(1..3) % 2, nil] = 7 }
     [Backed, WithBlock, WithAddrs].each do |klass|
       o = klass.new(6, 8)
-      o[[1, 2, 2], nil] = 7
+      o[(1..3) % 2, nil] = 7
       assert_equal ref.to_a, o.buf.to_a, "#{klass} wrote something else"
     end
   end
@@ -204,7 +205,7 @@ class TestCAObjectPartialFill < Test::Unit::TestCase
 
     def fill_block(starts, counts, steps, val)
       @log[:fill_block] += 1
-      @buf[*starts.each_index.map { |k| [starts[k], counts[k], steps[k]] }] = val
+      @buf[*starts.each_index.map { |k| XferRegionKey.of(starts[k], counts[k], steps[k]) }] = val
     end
   end
 
@@ -353,7 +354,7 @@ class TestFacePartialFill < Test::Unit::TestCase
 
     def fill_block (starts, counts, steps, val)
       @log[:fill_block] += 1
-      @buf[*starts.zip(counts, steps)] = val
+      @buf[*starts.zip(counts, steps).map { |s, c, t| XferRegionKey.of(s, c, t) }] = val
     end
   end
 

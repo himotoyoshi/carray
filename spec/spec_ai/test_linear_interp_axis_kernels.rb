@@ -27,7 +27,7 @@ class TestLinearInterpAxisKernels < Test::Unit::TestCase
 
   def test_binary_carray_val_returns_array
     y = CArray.float64(10) { |i| i.to_f }
-    vals = CA_DOUBLE([1.5, 3.5, 7.5])
+    vals = CA_FLOAT64([1.5, 3.5, 7.5])
     out = y.linear_section_binary_ki(vals, 0)
     assert_instance_of CArray, out
     assert_equal CA_FLOAT64, out.data_type
@@ -46,20 +46,20 @@ class TestLinearInterpAxisKernels < Test::Unit::TestCase
   # ---- linear_section_linear (= legacy `section_linear` semantic) ------
 
   def test_linear_scalar_in_range
-    y = CA_DOUBLE([0.0, 1.0, 3.0, 6.0, 10.0])
+    y = CA_FLOAT64([0.0, 1.0, 3.0, 6.0, 10.0])
     # Find 4.0: lies between y[2]=3 and y[3]=6, fractional = 2 + 1/3
     assert_in_delta 2 + 1.0/3.0, y.linear_section_linear_ki(4.0, 0), 1e-12
   end
 
   def test_linear_no_match_returns_nan_scalar
     # Linear scan returns nil (= NaN sentinel) when no bracketing pair.
-    y = CA_DOUBLE([0.0, 1.0, 2.0])
+    y = CA_FLOAT64([0.0, 1.0, 2.0])
     assert_nil y.linear_section_linear_ki(99.0, 0)
   end
 
   def test_linear_no_match_array_writes_nan
-    y = CA_DOUBLE([0.0, 1.0, 2.0])
-    vals = CA_DOUBLE([0.5, 99.0])
+    y = CA_FLOAT64([0.0, 1.0, 2.0])
+    vals = CA_FLOAT64([0.5, 99.0])
     out = y.linear_section_linear_ki(vals, 0)
     assert_in_delta 0.5, out[0], 1e-12
     assert out[1].nan?, "expected NaN sentinel, got #{out[1]}"
@@ -86,7 +86,7 @@ class TestLinearInterpAxisKernels < Test::Unit::TestCase
 
   def test_fetch_carray_addr_returns_array
     y = CArray.float64(10) { |i| (i * 2.0) }
-    addrs = CA_DOUBLE([0.0, 1.5, 9.0, 99.0])
+    addrs = CA_FLOAT64([0.0, 1.5, 9.0, 99.0])
     out   = y.linear_fetch_ki(addrs, 0)
     assert_in_delta 0.0,  out[0], 1e-12
     assert_in_delta 3.0,  out[1], 1e-12   # 1.5 * 2.0
@@ -122,7 +122,7 @@ class TestLinearInterpAxisKernels < Test::Unit::TestCase
   def test_section_2d_axis1_1d_val_shared
     # rev5: self [3, 5] axis 1, val 1-D [3] -> A2 shared M=3, result [3, 3]
     m = CArray.float64(3, 5) { |i, j| (i * 100 + j).to_f }
-    vals = CA_DOUBLE([2.5, 102.5, 202.5])
+    vals = CA_FLOAT64([2.5, 102.5, 202.5])
     out  = m.linear_section_binary_ki(vals, 1)
     assert_equal [3, 3], out.shape
   end
@@ -130,7 +130,7 @@ class TestLinearInterpAxisKernels < Test::Unit::TestCase
   def test_section_2d_axis1_query_axis_appended
     # self.shape = (3, 5), N=2 queries broadcast -> (3, 2)
     m = CArray.float64(3, 5) { |i, j| (i * 100 + j).to_f }
-    vals = CA_DOUBLE([1.5, 3.5])  # N=2 queries shared across rows
+    vals = CA_FLOAT64([1.5, 3.5])  # N=2 queries shared across rows
     out  = m.linear_section_binary_ki(vals, 1)
     # base_shape = (3,), val.shape = (2,); not broadcastable -> case B
     # => out.shape = (3, 2).  Each row finds 1.5 and 3.5 in [i*100..i*100+4].
@@ -151,7 +151,7 @@ class TestLinearInterpAxisKernels < Test::Unit::TestCase
 
   def test_section_masked_query_cell_is_undef
     y = CArray.float64(10) { |i| i.to_f }
-    vals = CA_DOUBLE([1.5, 3.5, 7.5])
+    vals = CA_FLOAT64([1.5, 3.5, 7.5])
     vals[1] = UNDEF
     [:linear_section_binary_ki, :linear_section_linear_ki].each do |ki|
       out = y.send(ki, vals, 0)
@@ -162,8 +162,8 @@ class TestLinearInterpAxisKernels < Test::Unit::TestCase
   end
 
   def test_fetch_masked_index_cell_is_undef
-    v = CA_DOUBLE([10.0, 20.0, 30.0, 40.0])
-    addr = CA_DOUBLE([0.5, 1.5, 2.5])
+    v = CA_FLOAT64([10.0, 20.0, 30.0, 40.0])
+    addr = CA_FLOAT64([0.5, 1.5, 2.5])
     addr[1] = UNDEF
     out = v.linear_fetch_ki(addr, 0)
     assert_equal [false, true, false], out.mask.to_a
@@ -196,7 +196,7 @@ class TestLinearInterpAxisKernels < Test::Unit::TestCase
   def test_masked_query_per_axis_forms
     m = CArray.float64(2, 4).seq
     # A2: one shared 1-D query along axis 1
-    shared = CA_DOUBLE([0.5, 1.5])
+    shared = CA_FLOAT64([0.5, 1.5])
     shared[0] = UNDEF
     out = m.linear_fetch_ki(shared, 1)
     assert_equal [[true, false], [true, false]], out.mask.to_a
@@ -211,7 +211,7 @@ class TestLinearInterpAxisKernels < Test::Unit::TestCase
     # Only the query's own mask makes an output cell UNDEF.  An in-band
     # out-of-range query keeps the family's NaN sentinel (unchanged).
     y = CArray.float64(10) { |i| i.to_f }
-    out = y.linear_section_binary_ki(CA_DOUBLE([1.5, -9.0, 99.0]), 0)
+    out = y.linear_section_binary_ki(CA_FLOAT64([1.5, -9.0, 99.0]), 0)
     assert_equal false, out.has_mask?
     assert out[1].nan?
     assert out[2].nan?

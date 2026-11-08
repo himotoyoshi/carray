@@ -50,9 +50,9 @@ already agree — otherwise the constructor raises `ArgumentError`.
 ```ruby
 require "carray"
 
-a = CA_INT([[1, 2, 3], [4, 5, 6]])       # shape [2, 3]
-b = CA_INT([[7, 8, 9], [10, 11, 12]])
-c = CA_INT([[13, 14, 15], [16, 17, 18]])
+a = CA_INT32([[1, 2, 3], [4, 5, 6]])       # shape [2, 3]
+b = CA_INT32([[7, 8, 9], [10, 11, 12]])
+c = CA_INT32([[13, 14, 15], [16, 17, 18]])
 
 s = CArray.stack([a, b, c])
 puts s.inspect
@@ -116,9 +116,9 @@ parents present as time-outermost, channel-innermost, or anything between,
 without copying.
 
 ```ruby
-a = CA_INT([[1, 2, 3], [4, 5, 6]])       # shape [2, 3]
-b = CA_INT([[7, 8, 9], [10, 11, 12]])
-c = CA_INT([[13, 14, 15], [16, 17, 18]])
+a = CA_INT32([[1, 2, 3], [4, 5, 6]])       # shape [2, 3]
+b = CA_INT32([[7, 8, 9], [10, 11, 12]])
+c = CA_INT32([[13, 14, 15], [16, 17, 18]])
 
 CArray.stack([a, b, c], axis: 0).shape    #=> [3, 2, 3]   K outermost
 CArray.stack([a, b, c], axis: 1).shape    #=> [2, 3, 3]   K in the middle
@@ -158,14 +158,14 @@ A `CAStack` owns no buffer.  Reads gather from the parents; **writes scatter
 straight back into them**.
 
 ```ruby
-a = CA_INT([1, 2, 3])
-b = CA_INT([4, 5, 6])
+a = CA_INT32([1, 2, 3])
+b = CA_INT32([4, 5, 6])
 s = CArray.stack([a, b])
 
 s[0, 1] = 99                 # write one cell
 a.to_a                       #=> [1, 99, 3]   ← parent a mutated
 
-s[1, nil] = CA_INT([40, 50, 60])
+s[1, nil] = CA_INT32([40, 50, 60])
 b.to_a                       #=> [40, 50, 60] ← parent b mutated
 ```
 

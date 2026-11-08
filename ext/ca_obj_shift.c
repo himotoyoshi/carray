@@ -204,15 +204,15 @@ rb_ca_shift_new (VALUE cary, ca_size_t *shift, char *fill, int8_t *roll,
 }
 
 /* CArray#shift(*shifts, fill_value:) — returns a CAShift view translated
- * by `shifts` along each axis (one shift per dimension).
+ * by `shifts` along each axis (one shift per axis, ndim of them).
  *
  * Out-of-range cells take fill_value (default 0); fill_value: UNDEF masks
- * them instead.  Raises ArgumentError on argument-count mismatch, on the
- * removed :roll option, and on the removed block form. */
+ * them instead.  Raises ArgumentError when the number of shifts is not
+ * ndim, and when a block is given. */
 VALUE
 rb_ca_shift (int argc, VALUE *argv, VALUE self)
 {
-  volatile VALUE obj, ropt, rfval = CA_UNSPECIFIED, rroll = Qnil, rcs;
+  volatile VALUE obj, ropt, rfval = CA_UNSPECIFIED, rcs;
   CArray *ca;
   CScalar *cs;
   ca_size_t shift[CA_RANK_MAX];
@@ -224,19 +224,12 @@ rb_ca_shift (int argc, VALUE *argv, VALUE self)
   TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
 
   ropt = rb_pop_options(&argc, &argv);
-  rb_scan_options(ropt, "roll,fill_value", &rroll, &rfval);
-
-  /* The :roll option was removed in 3.0.  Cyclic shift is now CArray#roll
-     (returns a CARoll view, ca_obj_roll.c).  Mixed per-axis roll is
-     expressed via chain: a.roll(1, 0) followed by .shift(...). */
-  if ( ! NIL_P(rroll) ) {
-    rb_raise(rb_eArgError,
-             "shift: :roll option removed in 3.0; "
-             "use CArray#roll(...) for cyclic shift (returns CARoll view)");
-  }
+  rb_scan_options(ropt, "fill_value", &rfval);
 
   if ( argc != ca->ndim ) {
-    rb_raise(rb_eArgError, "# of arguments mismatch with ndim");
+    rb_raise(rb_eArgError,
+             "shift: give one shift per axis (%d for this array, got %d)",
+             (int) ca->ndim, argc);
   }
 
   for (i=0; i<ca->ndim; i++) {
@@ -245,8 +238,8 @@ rb_ca_shift (int argc, VALUE *argv, VALUE self)
 
   if ( rb_block_given_p() ) {
     rb_raise(rb_eArgError,
-             "shift: block form for fill value removed in 3.0; "
-             "use fill_value: kwarg (e.g. shift(1, fill_value: -2))");
+             "shift: does not take a block; "
+             "give the value for the cells outside as fill_value:");
   }
 
   if ( rfval == CA_UNSPECIFIED ) {
@@ -275,21 +268,8 @@ rb_ca_shift (int argc, VALUE *argv, VALUE self)
     rb_ca_obj2ptr(self, rfval, fill);
   }
 
-  if ( NIL_P(rroll) ) {
-    for (i=0; i<ca->ndim; i++) {
-      roll[i] = 0;
-    }
-  }
-  else {
-    Check_Type(rroll, T_ARRAY);
-
-    if ( RARRAY_LEN(rroll) != ca->ndim ) {
-      rb_raise(rb_eArgError, "# of arguments mismatch with ndim");
-    }
-
-    for (i=0; i<ca->ndim; i++) {
-      roll[i] = ca_integer_arg(rb_ary_entry(rroll, i), "a shift", NULL);
-    }
+  for (i=0; i<ca->ndim; i++) {
+    roll[i] = 0;
   }
 
   obj = rb_ca_shift_new(self, shift, fill, roll, fill_mask);

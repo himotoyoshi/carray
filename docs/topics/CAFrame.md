@@ -253,7 +253,7 @@ df = CAFrame.read_csv("obs.csv", types: { "temp" => :float64 })     # temp read 
 df = CAFrame.read_csv("obs.csv", types: :string)                      # every column as text
 ```
 
-The inference (the rules are under [`infer_types`](#finding-the-types--infer_types)). A time column read this way is already a `CATime`, so it goes straight to `set_index`; `parse_to_time` is for a column still held as text.
+The inference (the rules are under [`infer_types`](#finding-the-types--infer_types)). A time column read this way is already a `CATime`, so it goes straight to `set_index`; `parse_time` is for a column still held as text.
 
 An empty cell, or one that cannot be read as the type asked for, becomes `UNDEF` — in an integer column too, which stays integer. The other options — missing-value tokens, encodings, header and data lines, reading only some columns — are described in [Reading and writing CSV](CAFrameCSV.md#reading-csv-caframeread_csv).
 
@@ -346,7 +346,7 @@ df.max("tmax", "tmin")                   # => one row, the two maxima
 df["temp"] - df.mean("temp", keep_rows: true)   # the anomaly on each row
 ```
 
-They are `sum` `mean` `min` `max` `prod` `accumulate` `median` `variance` `stddev` `variancep` `stddevp` and `percentile` (with `min_count:` and `fill_value:`; `percentile` takes the percentage first, `df.percentile(90, "rain")`), `quantile` (the five quartile percentiles, each a column of its own: `"rain"` gives `"rain_p0"`, `"rain_p25"`, `"rain_p50"`, `"rain_p75"` and `"rain_p100"`) and `first` `last` `nunique` `count` `all` `any`; all take `keep_rows:`. The values a grouped frame computes down each group's rows also work on the frame, down all its rows, one value per row: `order` and the running `cumsum` `cumprod` `cummax` `cummin` `cumcount` (`df["total"] = df.cumsum("rain")`), as `lag` does. A frame with no rows still gives its one row: a sum of nothing is 0, a mean `UNDEF`. For one column's value as a Ruby value, reduce the column: `df["temp"].mean`.
+They are `sum` `mean` `min` `max` `prod` `accumulate` `median` `variance` `stddev` `variancep` `stddevp` and `percentile` (with `min_count:` and `fill_value:`; `percentile` takes the percentage first, `df.percentile(90, "rain")`), `quantile` (the five quartile percentiles, each a column of its own: `"rain"` gives `"rain_p0"`, `"rain_p25"`, `"rain_p50"`, `"rain_p75"` and `"rain_p100"`) and `first` `last` `nunique` `count` `all` `any`; all take `keep_rows:`. The values a grouped frame computes down each group's rows also work on the frame, down all its rows, one value per row: `rank_index` and the running `cumsum` `cumprod` `cummax` `cummin` `cumcount` (`df["total"] = df.cumsum("rain")`), as `lag` does. A frame with no rows still gives its one row: a sum of nothing is 0, a mean `UNDEF`. For one column's value as a Ruby value, reduce the column: `df["temp"].mean`.
 
 ### Size, names and types
 
@@ -533,7 +533,7 @@ df.filter { |f| f.index.is_masked }   # every row with no label
 
 ### A frame of some columns — `select`
 
-`select` picks columns and returns a **sub-frame** holding them — the same CArrays the original frame holds. Where `df["a", "b"]` returns the columns as CArrays, `df.select("a", "b")` keeps a frame (an Array of names, `select(["a", "b"])`, is taken too, as by every verb that takes names this way; `df[["a", "b"]]` is not, since a Ruby Array in `df[]` would be CArray's `[start, count]`):
+`select` picks columns and returns a **sub-frame** holding them — the same CArrays the original frame holds. Where `df["a", "b"]` returns the columns as CArrays, `df.select("a", "b")` keeps a frame (an Array of names, `select(["a", "b"])`, is taken too, as by every verb that takes names this way; `df[["a", "b"]]` is not, since a Ruby Array is not a key of `df[]`):
 
 ```ruby
 sub = df.select("station", "temp")   # => CAFrame with two columns
@@ -678,10 +678,10 @@ The block form `sort_by { |f| ... }` is the sorting sibling of `filter`: the blo
 
 ```ruby
 df.sort_by { |f| (f["temp"] - target).abs }                          # nearest to target first
-df.sort_by { |f| f["temp"].order(descending: true, method: :dense) } # a descending key
+df.sort_by { |f| f["temp"].rank_index(descending: true, method: :dense) } # a descending key
 ```
 
-`sort_by` also takes `masked_position:`, and `descending: true` to sort every key from largest to smallest (`df.sort_by(descending: true) { |f| f["name"].length }`). For one key descending among several, use `col.order(descending: true, method: :dense)` as above; it works for any type, where negating a value does not, and it keeps ties as ties when several keys are combined. (`sort_by_key` builds its descending keys the same way.)
+`sort_by` also takes `masked_position:`, and `descending: true` to sort every key from largest to smallest (`df.sort_by(descending: true) { |f| f["name"].length }`). For one key descending among several, use `col.rank_index(descending: true, method: :dense)` as above; it works for any type, where negating a value does not, and it keeps ties as ties when several keys are combined. (`sort_by_key` builds its descending keys the same way.)
 
 ### Repeated rows — `is_duplicate`
 
@@ -712,7 +712,7 @@ df[df.is_duplicate(except: :none).not]     # only the rows that appear once
 
 The verbs split by **what they change**:
 
-- Verbs that change **the table** — which columns it has (`append`, `drop`), their names (`rename`), their types (`cast`, `promote`, `parse_to_time`, `to_time`), or which column is the index (`set_index` / `reset_index`) — return a **new frame** and leave this one as it is. Chain or reassign: `df = df.cast("temp", :float64).set_index("time")`.
+- Verbs that change **the table** — which columns it has (`append`, `drop`), their names (`rename`), their types (`cast`, `promote`, `parse_time`, `to_time`), or which column is the index (`set_index` / `reset_index`) — return a **new frame** and leave this one as it is. Chain or reassign: `df = df.cast("temp", :float64).set_index("time")`.
 - Verbs that **edit cells** — `mask_eq` and `fill` — edit the stored column in place and return **`self`**.
 
 A new frame is a new table over the same columns, not a copy: the columns it did not replace are **shared** with this frame, so a write to a cell through either frame reaches the other (and every view of the column). Only the table itself — names, index, the column a type change made — is the new frame's own. **To cut the connection, use `copy`.**
@@ -721,7 +721,7 @@ A new frame is a new table over the same columns, not a copy: the columns it did
 |---|---|---|
 | `append` / `drop` / `rename` / `set_index` / `reset_index` | a new frame | reaches this frame |
 | `transform` | a new frame | reaches this frame, except in the columns the block replaced (unless it returned a view of them) |
-| `cast` / `promote` / `parse_to_time` / `to_time` | a new frame | reaches this frame, except in the converted columns (new arrays) |
+| `cast` / `promote` / `parse_time` / `to_time` | a new frame | reaches this frame, except in the converted columns (new arrays) |
 | `mask_eq` / `fill` | `self` | — (the stored column itself is edited, so every frame sharing it sees the change) |
 
 ```ruby
@@ -793,13 +793,13 @@ df = df.promote(:object)                            # ...to the widest type of a
   - An integer type takes any number whose value is exactly an integer (`"1.0"`, `"1e3"`), decided from the digits so that a long integer is not rounded; `"1.5"` is not an integer.
   - A cell that does not read, or a value the type cannot hold (`"300"` into `:int8`), becomes `UNDEF`.
   - A Ruby number in an object column follows the same rule: an Integer that fits, or a Float, Rational or BigDecimal with no fractional part, is kept, and `2.5` becomes `UNDEF` rather than being truncated — so `"2.5"` and `2.5` in one column agree.
-- **Text to `:time`.** `cast(name => :time)` parses a text column into a `CATime` column, as [`parse_to_time`](#time-columns) without a format does.
+- **Text to `:time`.** `cast(name => :time)` parses a text column into a `CATime` column, as [`parse_time`](#time-columns) without a format does.
 - **Text to `:timedelta`.** `cast(name => :timedelta)` reads the text `to_csv` writes for a `CATimedelta` column — an integer and its unit, `"194400s"`, `"-2h"`, `"3M"`, or `"3 @ 10 m"` for a unit of several ticks — into a `CATimedelta` column. Cells written in different units are brought to the finest of them; a column that mixes calendar units (`Y`, `M`) with fixed-length ones is refused, as they have no common unit. The type is never inferred: name it, as in `read_csv(path, types: { "lag" => :timedelta })`.
 - **To `:string`.** A text column stays as it is, and an object column of Strings becomes a `CAString`. A number or time column is refused, as `CArray.string` refuses it: write numbers as text with `format`. In `read_csv`, whose columns are read as text, `:string` keeps a column text.
 - **To `:categorical`.** `cast(name => :categorical)` turns a column into a [`CACategorical`](../objects/CACategorical.md) of its values, the labels in the order they first appear, as `categorize` does. A column of few distinct values held once each: `read_csv(path, types: { "station" => :categorical })` reads it without making a String per cell.
 - **A number to a number**, and other targets, go through `to_type`, an ordinary conversion.
 
-**`on_error:`** decides what an unreadable cell does, for `cast`, `parse_to_time` and `read_csv` alike:
+**`on_error:`** decides what an unreadable cell does, for `cast`, `parse_time` and `read_csv` alike:
 
 - `:mask` (the default) makes it `UNDEF`;
 - `:warn` does the same and warns once per column, with the count and the first few cells;
@@ -837,7 +837,7 @@ df = df.cast(df.infer_types.merge("code" => :int32))   # with one type of your o
   3. `:time` when every value is a date or time written year first (`"2024-01-01"`, `"2024-01-01 12:00:00"`, `"2024-01-01T12:00:00.5Z"`), in the finest unit the text shows.
 - A column of only `0` and `1` is `:int64`; `cast("name" => :boolean)` makes it boolean.
 - Numbers with a leading zero (`"007"`) and integers too long for int64 stay text, since they are usually codes or identifiers.
-- Dates written day-first or month-first (`"01/02/2024"`) are not taken as times, since the order cannot be told from the text; use [`parse_to_time`](#text--parse_to_time) with a format or `:infer`.
+- Dates written day-first or month-first (`"01/02/2024"`) are not taken as times, since the order cannot be told from the text; use [`parse_time`](#text--parse_time) with a format or `:infer`.
 - Blank, `nil` and masked cells take no part. A column with no present cell is not listed.
 
 ### Splitting a text column — `split_column`
@@ -877,27 +877,27 @@ Two verbs turn a column into a [time](CATime.md) column, one per kind of input. 
 
 | the column holds… | verb |
 |---|---|
-| dates written as text | `parse_to_time` |
-| numbers counted from an epoch (netCDF, Excel) | `to_time` |
+| dates written as text | `parse_time` |
+| numbers counted from a starting time (netCDF, Excel) | `to_time` |
 
 ```ruby
 # text -> time
-df = df.parse_to_time("time").set_index("time") # written year first
-df = df.parse_to_time("time", "%d/%m/%Y")       # an explicit strptime format
-df = df.parse_to_time("time", :infer)           # find the one format it is in
-df = df.parse_to_time("time", :mixed)           # guess at each cell (slow)
+df = df.parse_time("time").set_index("time") # written year first
+df = df.parse_time("time", "%d/%m/%Y")       # an explicit strptime format
+df = df.parse_time("time", :infer)           # find the one format it is in
+df = df.parse_time("time", :mixed)           # guess at each cell (slow)
 
-# counts since an epoch -> time
-df = df.to_time("t", unit: :h, epoch: "1990-01-01")  # netCDF "hours since 1990-01-01"
-df = df.to_time("t", unit: :day, epoch: "1899-12-30").set_index("t")  # Excel serial date
+# counts since an origin -> time
+df = df.to_time("t", unit: :h, origin: "1990-01-01")  # netCDF "hours since 1990-01-01"
+df = df.to_time("t", unit: :day, origin: "1899-12-30").set_index("t")  # Excel serial date
 
 # the same pair as one value -- a netCDF units attribute goes straight in
 df = df.to_time("t", CATime::Grid.parse("hours since 1990-01-01"))
 ```
 
-#### Text — `parse_to_time`
+#### Text — `parse_time`
 
-`parse_to_time(name, format = nil, unit: nil, on_error: :mask)` parses a column of text: an object `CArray` of Strings, or a `CAString` / `CAConstString` / `CAFixlenString`. A non-text column raises. Choose the second argument by what you know about the text:
+`parse_time(name, format = nil, unit: nil, on_error: :mask)` parses a column of text: an object `CArray` of Strings, or a `CAString` / `CAConstString` / `CAFixlenString`. A non-text column raises. Choose the second argument by what you know about the text:
 
 - **you know the format** → pass it as a strptime format (`"%d/%m/%Y"`);
 - **it is written year first** → pass nothing;
@@ -923,10 +923,10 @@ A date in another order is not read, because whether `"01/02/2024"` is January o
 df.infer_time_format("date")   # => "%d/%m/%Y"
 
 df = begin
-       df.parse_to_time("date", :infer)
+       df.parse_time("date", :infer)
      rescue CAFrame::AmbiguousTimeFormat => e
        e.formats               # => ["%d/%m/%Y", "%m/%d/%Y"]
-       df.parse_to_time("date", "%d/%m/%Y")
+       df.parse_time("date", "%d/%m/%Y")
      end
 ```
 
@@ -948,13 +948,13 @@ The inferred unit is the finest **any** cell shows, so one cell with nanoseconds
 
 A zone named after a place (`JST`, `CST`) is not a candidate, since some of those names mean different offsets in different places.
 
-#### Counts since an epoch — `to_time`
+#### Counts since an origin — `to_time`
 
-`to_time(name, grid = nil, unit:, epoch: nil)` reads an integer column as counts of `unit` since `epoch` (default the Unix epoch).
+`time(name, grid = nil, unit:, origin: nil)` reads an integer column as counts of `unit` since `origin` (default the Unix epoch).
 
-- `epoch` takes any time literal (String / `Time` / Integer), so columns measured from another origin convert directly.
+- `origin` takes any time literal (String / `Time` / Integer), so columns measured from another starting time convert directly.
 - A float column is accepted only when every value is whole; a fractional value raises `CAFrame::UnreadableColumn` (use a finer `unit`). A non-numeric column raises.
-- A [`CATime::Grid`](CATime.md) carries the (unit, epoch) pair as one value, passed positionally or as `unit:`, so a netCDF `units` attribute needs no taking apart. It also keeps a time of day in the epoch that the keyword form loses: the keyword `epoch` is read on the `unit` grid, so `unit: :D, epoch: "1980-01-01 12:00"` drops the 12:00, while `CATime::Grid.parse("days since 1980-01-01 12:00")` keeps it.
+- A [`CATime::Grid`](CATime.md) carries the (unit, origin) pair as one value, passed positionally or as `unit:`, so a netCDF `units` attribute needs no taking apart. It also keeps a time of day in the origin that the keyword form loses: the keyword `origin` is read on the `unit` grid, so `unit: :D, origin: "1980-01-01 12:00"` drops the 12:00, while `CATime::Grid.parse("days since 1980-01-01 12:00")` keeps it.
 
 ### Masking and filling cells
 
@@ -976,7 +976,7 @@ df.fill(:ffill)                             # every column with a masked cell
 The method or value comes last; the columns before it are given as `select` takes them. Alone, it fills every column that has a masked cell, as `strip_mask` does. However many columns are named, each is checked before any is filled. A `GroupedFrame`'s `fill` takes the same forms, leaving the key columns out.
 
 - **`:ffill` / `:bfill`** carry the nearest present value; leading cells (for `:ffill`) or trailing cells (for `:bfill`) with nothing to carry stay masked. Works for any column type.
-- **`:linear`** interpolates a numeric column **against the frame's index** when one is set (a time index gives interpolation in time), and against the row position when there is no index. The index need not be in order: the present values are read as one series in the order of the index, as `windows(on:)` and `join_asof` read it. So a frame with several stations stacked one after another interpolates across the stations by time; to keep them apart, interpolate within each station with `df.group_by("station").fill("temp", :linear)` (see [Values within a group](#values-within-a-group--lag-order-running-values)). Present values at the same index keep their row order. A row whose index is masked, NaN or infinite has no place on the line: its value is not used, and a missing value there stays missing. With an index that is neither numeric nor a time (station names, say), it raises rather than falling back to the row position; to interpolate by position there, use `df["temp"].unmask(method: :linear)` on the column directly. Cells outside the range of present values stay masked; a column with fewer than two present cells is left unchanged.
+- **`:linear`** interpolates a numeric column **against the frame's index** when one is set (a time index gives interpolation in time), and against the row position when there is no index. The index need not be in order: the present values are read as one series in the order of the index, as `windows(on:)` and `join_asof` read it. So a frame with several stations stacked one after another interpolates across the stations by time; to keep them apart, interpolate within each station with `df.group_by("station").fill("temp", :linear)` (see [Values within a group](#values-within-a-group--lag-rank_index-running-values)). Present values at the same index keep their row order. A row whose index is masked, NaN or infinite has no place on the line: its value is not used, and a missing value there stays missing. With an index that is neither numeric nor a time (station names, say), it raises rather than falling back to the row position; to interpolate by position there, use `df["temp"].unmask(method: :linear)` on the column directly. Cells outside the range of present values stay masked; a column with fewer than two present cells is left unchanged.
 - **A value** fills every masked cell with that constant.
 
 A [categorical](../objects/CACategorical.md) column's codes are read-only, so `mask_eq` and `fill` raise on one. Take a filled frame with `strip_mask` instead (below), or bind a new column: `df = df.append("s", df["s"].strip_mask(method: :forward))`.
@@ -1125,7 +1125,7 @@ The key is a column name, several names (a composite key), or a `CArray` of one 
 
 ```ruby
 grp = df.group_by("station")
-grp.ngroup                 # => number of groups
+grp.ngroups                 # => number of groups
 grp.labels                 # => group key values, in code order
 ```
 
@@ -1294,7 +1294,7 @@ df["rain_share"] = df["rain"] / grp.sum("rain", keep_rows: true)
 - A row whose key is masked belongs to no group, so its cells are `UNDEF`.
 - It works for `resample` as well: each row gets the result of its time bin.
 
-### Values within a group — `lag`, `order`, running values
+### Values within a group — `lag`, `rank_index`, running values
 
 Some values are not one per group but one per row, computed among the rows of the row's own group: the value some rows back, a rank, a running total. These keep the frame's rows by nature, so they take no `keep_rows:`:
 
@@ -1302,7 +1302,7 @@ Some values are not one per group but one per row, computed among the rows of th
 grp = df.group_by("station")
 df["dtemp"] = df["temp"] - grp.lag("temp")       # change since the station's previous row
 df["d1h"]   = df["temp"] - grp.lag("temp", before: "1 hour")   # change over the past hour
-df["rank"]  = grp.order("temp", descending: true) # 0 for the station's warmest
+df["rank"]  = grp.rank_index("temp", descending: true) # 0 for the station's warmest
 df["total"] = grp.cumsum("rain")                  # running total per station
 ```
 
@@ -1310,7 +1310,7 @@ df["total"] = grp.cumsum("rain")                  # running total per station
 |---|---|
 | `lag(n: 1)` | the value `n` rows back in its group, `UNDEF` where there is none; a negative `n` looks ahead |
 | `lag(before: d)` / `lag(after: d)` | the value of its group's row whose key is exactly `d` earlier / later, `UNDEF` where there is none |
-| `order(descending:, method:, kind:)` | its rank among its group's rows (int64, `0` the smallest), as `CArray#order` |
+| `rank_index(descending:, method:, kind:)` | its rank among its group's rows (int64, `0` the smallest), as `CArray#rank_index` |
 | `cumsum` `cumprod` `cummax` `cummin` `cumcount` | the running value of its group up to and including it |
 
 - Their answers lie on the frame's rows, so given one name they give the `CArray`, as `df[name]` returns a column, and given several a frame of those columns on the frame's rows and index (as `keep_rows: true` returns a reduction); without names they give a frame of every column whose type has the operation (the keys left out), on the frame's rows and index. A key column named to them is refused, as a reduction refuses it: within a group the key is one value, and a fill would write to what the groups were made from.
@@ -1319,7 +1319,7 @@ df["total"] = grp.cumsum("rain")                  # running total per station
 - **A lag by a distance of the key.** `before: "1 hour"` gives each row the value of the row of its group whose key is one hour earlier; `after:` looks the same distance ahead. The key is the index, or the column `on:` names: a time (the distance is a duration, `"1 hour"` or a `CATimedelta` value), a duration, or a number (the distance is a number). The key must match exactly, so a station with a reading missing at that time gets `UNDEF` rather than an older reading — use [`join_asof`](#join_asof--the-nearest-key) for the nearest one. The rows need not be in time order. A key that repeats within a group is refused, since the row at a key would not be one row; a row whose key is masked, NaN or infinite gets `UNDEF`. A time is moved on the finer of its unit and the distance's, so an hour before a date is not rounded onto the date. `n:` and a distance cannot be given together.
 - `CAFrame#lag` takes the same arguments without groups: `df.lag("temp", before: "1 hour")` on a frame of one station.
 - `lag` gives new arrays in every form: storing one as a column and filling it does not touch the column it came from.
-- `lag` gives the column's values moved, so its result shows the column's attributes (units, say), as `CArray#lag` does. `order` and the running values are new quantities and show none, as `CArray#order` and `CArray#cumsum` do. `fill` writes into the column, which keeps its attributes.
+- `lag` gives the column's values moved, so its result shows the column's attributes (units, say), as `CArray#lag` does. `rank_index` and the running values are new quantities and show none, as `CArray#rank_index` and `CArray#cumsum` do. `fill` writes into the column, which keeps its attributes.
 - **Filling gaps per group.** `grp.fill("temp", :ffill)` fills the masked cells of a column in place from the earlier rows of the same group (`:bfill` from the later ones), as [`fill`](#masking-and-filling-cells) does for the whole column. A fill never reaches across into another group, so a station's first rows stay masked when it has nothing to carry, and a row whose key is masked is left as it is. `:linear` interpolates between the group's present values against the index (against the row position within the group when there is none), reading each group in the order of the index as `fill` does; a cell outside the group's present values stays masked. A constant fills every masked cell, as `fill` does.
 - An N-D column runs along the rows, keeping its trailing shape. A row whose key is masked belongs to no group, so its cells are `UNDEF`. They work for `resample` as well, within each time bin.
 
@@ -1537,7 +1537,7 @@ Each row appears at most once, in this frame's order, however many rows of the o
 
 The key column of an `:outer` join holds keys of both sides, and shows the attributes the two key columns have alike (a `:left` or `:inner` join's key shows the left key's, a `:right` join's the right key's). It keeps a type both sides share: a categorical key stays categorical, with the left's labels followed by the right's new ones, and a `CAConstString` or `CAString` key stays one. Keys of two different kinds, or of a Face and a plain array, come out as an object column, whichever frame is the receiver.
 
-Two exceptions: an object column compares Ruby objects with `eql?`, as a Ruby `Hash` does, so `1` and `1.0` there are different keys (cast the column to a number first; `at` compares with `==` and does find `1` for `1.0`), and a time key refuses plain integers, which have no unit to be read in — turn them into times first with [`to_time`](#counts-since-an-epoch--to_time).
+Two exceptions: an object column compares Ruby objects with `eql?`, as a Ruby `Hash` does, so `1` and `1.0` there are different keys (cast the column to a number first; `at` compares with `==` and does find `1` for `1.0`), and a time key refuses plain integers, which have no unit to be read in — turn them into times first with [`to_time`](#counts-since-an-origin--to_time).
 
 The key must be one value per row; an N-D column cannot be a key for `join`, `join_asof` or `align` (take a component, `df["wind"][nil, 0]`, as a column first). A key may also be the index, by the row axis name, on either side: the left index stays the result's index, and an unmatched right row of an `:outer` or `:right` join takes its label from the right, as a key column takes its value.
 
@@ -1845,7 +1845,7 @@ snapshot = df.copy         # independent; later edits to df don't touch it
 | `df.join(..., how: :inner)` | views of the rows of both frames, and this frame's index | — | [join](#join--match-rows-by-key) |
 | `df.join(..., how: :right)` | views of the other frame's columns | this frame's columns and index, gathered | [join](#join--match-rows-by-key) |
 | `df.join(..., view: :full)` / `df.join_asof(..., view: :full)` | views of every column of both frames, with a hole (`UNDEF`, writes dropped) where a row has no match | — | [join](#join--match-rows-by-key) |
-| `df.cast(...)` / `promote` / `parse_to_time` / `to_time` | the columns left as they were, and the index | the converted columns | [Changing a column's type](#changing-a-columns-type) |
+| `df.cast(...)` / `promote` / `parse_time` / `to_time` | the columns left as they were, and the index | the converted columns | [Changing a column's type](#changing-a-columns-type) |
 | `df.set_index` / `reset_index` | every column, and the index moved to or from them | — | [set_index / reset_index](#set_index--reset_index) |
 | `df.strip_mask(...)` | the columns with nothing to fill, and the index | the filled columns | [Masking and filling cells](#masking-and-filling-cells) |
 | `df.transform { }` | what the block returns, as it returns it (a view stays a view) | — | [transform](#the-same-computation-on-several-columns--transform) |
@@ -1860,7 +1860,7 @@ snapshot = df.copy         # independent; later edits to df don't touch it
 | `df.copy` | — |
 | `CAFrame.concatenate(...)` | [concatenate](#caframemeld--caframeconcatenate--rows-after-rows) |
 | `df.join(..., how: :outer)` without `view: :full` / `df.align(...)` | [join](#join--match-rows-by-key), [align](#align--conform-to-a-reference-key-set) |
-| `df.lag(...)` / `grouped.lag(...)`, in every form | [Values within a group](#values-within-a-group--lag-order-running-values) |
+| `df.lag(...)` / `grouped.lag(...)`, in every form | [Values within a group](#values-within-a-group--lag-rank_index-running-values) |
 | the one-row reductions (`df.mean`, `df.max`, ...) and `df.value_counts` | [One reduction of every column](#one-reduction-of-every-column--dfmean-dfmax-), [value_counts](#how-often-each-value-occurs--value_counts) |
 | `df.pivot(...)` / `df.pivot_grid(...)` | [pivot](#pivot--long-to-wide) |
 | `df.to_records` | [to_records](#ruby-records--to_records) |
@@ -2175,9 +2175,9 @@ The chapters are ordered by how a frame is used. This appendix is ordered by wha
 | bring every column to one type, e.g. to make a matrix | [`promote`](#changing-a-columns-type) |
 | split a code like `"A-12"` into two columns | [`split_column`](#splitting-a-text-column--split_column) |
 | turn a categorical column into numeric columns for a regression | [`contrast_columns`](#numeric-columns-from-a-categorical--contrast_columns) |
-| turn date strings into times | [`parse_to_time`](#text--parse_to_time) |
-| find which format a column of dates is written in | [`infer_time_format`](#text--parse_to_time) |
-| turn "hours since 1990-01-01" into times | [`to_time`](#counts-since-an-epoch--to_time) |
+| turn date strings into times | [`parse_time`](#text--parse_time) |
+| find which format a column of dates is written in | [`infer_time_format`](#text--parse_time) |
+| turn "hours since 1990-01-01" into times | [`to_time`](#counts-since-an-origin--to_time) |
 | make a `-999` sentinel a missing value | [`mask_eq`](#masking-and-filling-cells) |
 | fill gaps by carrying the last value, or by interpolating in time | [`fill`](#masking-and-filling-cells) |
 | mask whole rows, e.g. a period when a sensor was faulty | [`df[sel] = UNDEF`](#masking-deleting-and-splicing-rows) |
@@ -2199,12 +2199,12 @@ The chapters are ordered by how a frame is used. This appendix is ordered by wha
 | a statistic over the hour before each row (a moving window) | [`windows(on:, before:)`](#windows-bounded-by-a-key--windows) |
 | a statistic over a three-hour window every hour (windows that overlap) | [`windows(..., at:)`](#windows-bounded-by-a-key--windows) |
 | refuse an hourly mean that has too few readings | [`mean(min_count:)`](#the-same-reduction-for-every-column) |
-| the change since a station's previous reading | [`group_by(...).lag`](#values-within-a-group--lag-order-running-values) |
-| the change over the past hour at each station | [`group_by(...).lag(name, before: "1 hour")`](#values-within-a-group--lag-order-running-values) |
-| a rank or a running total within each station | [`group_by(...).order` / `cumsum`](#values-within-a-group--lag-order-running-values) |
+| the change since a station's previous reading | [`group_by(...).lag`](#values-within-a-group--lag-rank_index-running-values) |
+| the change over the past hour at each station | [`group_by(...).lag(name, before: "1 hour")`](#values-within-a-group--lag-rank_index-running-values) |
+| a rank or a running total within each station | [`group_by(...).rank_index` / `cumsum`](#values-within-a-group--lag-rank_index-running-values) |
 | drop the rows with a missing value | [`drop_masked`](#masking-deleting-and-splicing-rows) |
-| fill each station's gaps from its own earlier readings | [`group_by(...).fill(name, :ffill)`](#values-within-a-group--lag-order-running-values) |
-| interpolate each station's gaps in time | [`group_by(...).fill(name, :linear)`](#values-within-a-group--lag-order-running-values) |
+| fill each station's gaps from its own earlier readings | [`group_by(...).fill(name, :ffill)`](#values-within-a-group--lag-rank_index-running-values) |
+| interpolate each station's gaps in time | [`group_by(...).fill(name, :linear)`](#values-within-a-group--lag-rank_index-running-values) |
 
 ### Combining
 

@@ -6,7 +6,7 @@ require "carray"
 class TestLazyMonopChainCast < Test::Unit::TestCase
 
   def masked_nan
-    a = CA_DOUBLE([1.5, Float::NAN, 3.5])
+    a = CA_FLOAT64([1.5, Float::NAN, 3.5])
     a[1] = UNDEF
     a
   end
@@ -32,7 +32,7 @@ class TestLazyMonopChainCast < Test::Unit::TestCase
   end
 
   def test_a_chain_still_refuses_an_unmasked_cell
-    a = CA_DOUBLE([Float::NAN, 1.0, 2.0])
+    a = CA_FLOAT64([Float::NAN, 1.0, 2.0])
     a[2] = UNDEF
     assert_raise(FloatDomainError) { (-(a.as_type(:int32).lazy)).copy }
   end
@@ -49,7 +49,7 @@ class TestLazyMonopChainCast < Test::Unit::TestCase
     o = CA_OBJECT([1, "x", 3, nil])
     o[3] = UNDEF
     100.times { assert_raise(ArgumentError) { (-(o.as_type(:float64).lazy)).copy } }
-    assert_equal [2.0], (CA_DOUBLE([1.0]).lazy + 1).to_a
+    assert_equal [2.0], (CA_FLOAT64([1.0]).lazy + 1).to_a
   end
 
   # An object chain is recorded so that a cell holding an expression over it
@@ -82,7 +82,7 @@ class TestLazyMonopChainCast < Test::Unit::TestCase
   end
 
   def test_a_cast_over_a_ternary_is_lazy_as_over_a_binary
-    x = CA_DOUBLE([0.5, 1.5, 2.5])
+    x = CA_FLOAT64([0.5, 1.5, 2.5])
     assert_instance_of CABinOp, (x.lazy + 1).as_type(:float32) + 1
     assert_instance_of CABinOp, x.lazy.clip(1, 2).as_type(:float32) + 1
     assert_equal [2.0, 2.5, 3.0], (x.lazy.clip(1, 2).as_type(:float32) + 1).to_a

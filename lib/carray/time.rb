@@ -100,6 +100,17 @@ module CATimeUnitAlgebra
 
   module_function
 
+  # The method the user called, for a refusal raised from a store hook
+  # (element_to_storage).  The hook runs under the store, and a store may run
+  # under another CArray method (scatter_replace! stores through []=), so the
+  # name is that of the outermost frame in the run of CArray methods above
+  # the hook.
+  def method_called_by_user
+    frames = caller_locations(2)
+    run = frames.take_while { |f| f.label.to_s.match?(/\ACA\w*[#.]/) }
+    (run.last || frames.first).base_label
+  end
+
   # An operand of a time or duration operator, taken through its to_ca when
   # it exports MemoryView and defines one (an Apache Arrow duration array, given
   # a bridge that adds to_ca), as the core binary operators take it; other
@@ -588,9 +599,11 @@ module CATimeSurfaceFill
     when Array then r.map { |x| surface_fill(x, fill, kept) }
     when CArray
       r = r.strip_mask(fill) if r.has_mask?
-      if kept.nil?      then r
-      elsif kept.empty? then r[*Array.new(r.ndim, 0)]
-      else                   r.reshape(*kept)
+      # Axes in front of the reduced ones (percentile's p axes) stay.
+      lead = r.shape[0, r.ndim - ndim]
+      if kept.nil?                     then r
+      elsif kept.empty? && lead.empty? then r[*Array.new(r.ndim, 0)]
+      else                                  r.reshape(*(lead + kept))
       end
     else r
     end
@@ -648,11 +661,9 @@ module CATimeOperandValues
   end
 
   # A time or a duration has no NaN, so maximum / minimum (which let a NaN
-  # win) are pmax / pmin, and fmax / fmin are their other names.
+  # win) are pmax / pmin.
   alias_method :maximum, :pmax
   alias_method :minimum, :pmin
-  alias_method :fmax, :pmax
-  alias_method :fmin, :pmin
 
   private
 
@@ -1361,8 +1372,9 @@ class CATime
   # @overload percentile(*p, axis: nil, **opts)
   #   Returns the percentile instants on `self`'s unit, in the shapes the
   #   plain {CArray#percentile} uses: one `p` reduces to a single value
-  #   (an {Element}, or a {CATime} with `axis:`), two or more `p` give an
-  #   Array of those.
+  #   (an {Element}, or a {CATime} with `axis:`), an Array of `p` gives an
+  #   Array of those, and several `p` (or a CArray of `p`) one {CATime}
+  #   with the `p` axes in front.
   #   @return [Element, CATime, Array<Element>, Array<CATime>]
   def percentile(*args, **opts)
     reduce_on_own_grid(:percentile, :time, args, opts)
@@ -1370,7 +1382,7 @@ class CATime
 
   # @overload quantile(axis: nil, **opts)
   #   Returns the five quartile instants `[p0, p25, p50, p75, p100]` on
-  #   `self`'s unit (shorthand for `percentile(0, 25, 50, 75, 100)`).
+  #   `self`'s unit (shorthand for `percentile([0, 25, 50, 75, 100])`).
   #   @return [Array<Element>, Array<CATime>]
   def quantile(*args, **opts)
     reduce_on_own_grid(:quantile, :time, args, opts)
@@ -1498,6 +1510,19 @@ class CATime
     end
   end
 
+  # A value no time cell can be: eq, ne, count and search find no cell for
+  # it, as a numeric array finds none for nil.  A time, a String (a time
+  # written out, which is read and refused when it does not read) and an
+  # Integer (the raw ticks, refused with a pointer to #ticks) are asked.
+  private def foreign_value? (value)
+    case value
+    when CATime::Element, CATimedelta::Element, Time, Date, String, Integer, Array, CArray
+      false
+    else
+      true
+    end
+  end
+
   def to_comparable (operand)
     case operand
     when CATime
@@ -1538,6 +1563,8 @@ class CATime
     case surface
     when Integer
       surface
+    when nil
+      raise TypeError, "#{CATimeUnitAlgebra.method_called_by_user}: nil is not a value of a time cell; assign UNDEF to mask the cell"
     else
       to_comparable(surface).parent[0]
     end
@@ -1749,7 +1776,7 @@ class CATime
   #   Returns the Julian Day Number for each element.
   #   @return [CArray]
   def jd
-    to_time.convert(:int) {|t| t.to_date.jd}
+    to_time.convert(:int32) {|t| t.to_date.jd}
   end
 
   # @overload ajd
@@ -1757,7 +1784,7 @@ class CATime
   #   day) for each element.
   #   @return [CArray]
   def ajd
-    to_time.convert(:double) {|t| t.to_datetime.ajd.to_f}
+    to_time.convert(:float64) {|t| t.to_datetime.ajd.to_f}
   end
 
   # @overload is_leap
@@ -2152,7 +2179,8 @@ class CATimedelta
   # @overload percentile(*p, axis: nil, **opts)
   #   Returns the percentile durations on `self`'s unit, in the shapes the
   #   plain {CArray#percentile} uses (one `p` reduces to a single value,
-  #   two or more give an Array).
+  #   an Array of `p` gives an Array, and several `p` one {CATimedelta}
+  #   with the `p` axes in front).
   #   @return [Element, CATimedelta, Array<Element>, Array<CATimedelta>]
   def percentile(*args, **opts)
     with_surface_fill(opts) { |o| round_and_relift(face_storage.percentile(*args, **o)) }
@@ -2264,6 +2292,18 @@ class CATimedelta
     end
   end
 
+  # A value no time difference cell can be: eq, ne, count and search find
+  # no cell for it.  A duration, a String (read as one) and an Integer (the
+  # raw ticks) are asked.
+  private def foreign_value? (value)
+    case value
+    when CATimedelta::Element, String, Integer, Array, CArray
+      false
+    else
+      true
+    end
+  end
+
   def to_comparable (operand)
     case operand
     when CATimedelta
@@ -2303,6 +2343,8 @@ class CATimedelta
     case surface
     when Integer
       surface
+    when nil
+      raise TypeError, "#{CATimeUnitAlgebra.method_called_by_user}: nil is not a value of a time difference cell; assign UNDEF to mask the cell"
     when String
       begin
         to_comparable(surface).parent[0]
@@ -2972,7 +3014,7 @@ class CArray
   #     by default the finest the values show, so nothing they hold is cut
   #     off: text written to the day is `:D`, to the second `:s`, with a
   #     fraction `:ms` / `:us` / `:ns` by its digits (as
-  #     `CAFrame#parse_to_time` reads text); with a format, the finest field
+  #     `CAFrame#parse_time` reads text); with a format, the finest field
   #     the format writes; an Integer `:s`; a Time the finest
   #     its value needs; a Date `:D`; an element its own unit.
   #   @param format [String, nil] optional strptime format for String input.

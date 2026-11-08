@@ -98,8 +98,8 @@ class TestSortCopyParity < Test::Unit::TestCase
   # with different payloads) when NaNs are moved to the end.
   def test_stable_sort_with_nan_keeps_equal_values_in_order
     bits = ->(c, f) { c.to_a.flatten.map { [_1].pack(f) } }
-    x = CA_DOUBLE([Float::NAN, 0.0, 1.0, -0.0])
-    assert_equal bits.(CA_DOUBLE([0.0, -0.0, 1.0, Float::NAN]), "E"),
+    x = CA_FLOAT64([Float::NAN, 0.0, 1.0, -0.0])
+    assert_equal bits.(CA_FLOAT64([0.0, -0.0, 1.0, Float::NAN]), "E"),
                  bits.(x.sort_copy(kind: :stable), "E")
     r = Random.new(3)
     nan2 = [0x7ff8000000000001].pack("Q").unpack1("E")

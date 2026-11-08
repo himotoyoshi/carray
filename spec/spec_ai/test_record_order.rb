@@ -76,7 +76,7 @@ class TestRecordOrder < Test::Unit::TestCase
     assert_kind_of CARecord, r.sort
     assert_equal [[-1.0, 0], [-1.0, 2], [2.0, 3], [3.0, 1]], pairs(r.sort)
     assert_equal [2, 1, 3, 0], r.sort_index.to_a
-    assert_equal [3, 1, 0, 2], r.order.to_a
+    assert_equal [3, 1, 0, 2], r.rank_index.to_a
     assert_equal pairs(r.sort), pairs(r.sort_copy)
   end
 

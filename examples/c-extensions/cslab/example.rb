@@ -107,7 +107,7 @@ puts
 puts "=== why the typed layer is where chunking pays ==="
 # The coercion is a lazy readonly cast view, and a cast view is never
 # attach-alias -- so it is precisely the operand kind the whole-buffer path
-# copies whole.  Declaring CA_DOUBLE over an int32 array is the ordinary way
+# copies whole.  Declaring CA_FLOAT64 over an int32 array is the ordinary way
 # to use this layer, and it is the case chunking was built for.
 [["float64 (no coercion)", big_a],
  ["int32   (coerced)    ", CArray.int32(n).seq]].each do |label, x|

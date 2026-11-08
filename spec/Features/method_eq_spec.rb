@@ -7,7 +7,7 @@ using CArray::CoreExtensions
 describe "CArray#eq" do
 
   example "returns 1 if self and other equal (int)" do
-    ca123 = CA_INT([123])
+    ca123 = CA_INT32([123])
 
     is_asserted_by { (ca123).eq(123  )[0] == true }
     is_asserted_by { (ca123).eq(ca123)[0] == true }
@@ -28,8 +28,8 @@ describe "CArray#eq" do
   end
 
   example "returns 0 if self and other equal (int)" do
-    ca123 = CA_INT([123])
-    ca124 = CA_INT([124])
+    ca123 = CA_INT32([123])
+    ca124 = CA_INT32([124])
 
     is_asserted_by { (ca123).eq(124  )[0] == false }
     is_asserted_by { (ca123).eq(ca124)[0] == false }
@@ -58,25 +58,25 @@ describe "CArray#eq" do
   example "returns 0 if self is a NaN" do
     nan = 0.0/0.0 
 
-    is_asserted_by { (nan             ).eq(CA_DOUBLE([0.0]))[0] == false }
-    is_asserted_by { (CA_DOUBLE([nan])).eq(0.0             )[0] == false }
-    is_asserted_by { (CA_DOUBLE([nan])).eq(CA_DOUBLE([0.0]))[0] == false }
+    is_asserted_by { (nan             ).eq(CA_FLOAT64([0.0]))[0] == false }
+    is_asserted_by { (CA_FLOAT64([nan])).eq(0.0             )[0] == false }
+    is_asserted_by { (CA_FLOAT64([nan])).eq(CA_FLOAT64([0.0]))[0] == false }
   end
 
   example "returns 0 if self and other are NaN" do
     nan = 0.0/0.0 
 
-    is_asserted_by { (nan             ).eq(CA_DOUBLE([nan]))[0] == false }
-    is_asserted_by { (CA_DOUBLE([nan])).eq(nan             )[0] == false }
-    is_asserted_by { (CA_DOUBLE([nan])).eq(CA_DOUBLE([nan]))[0] == false }
+    is_asserted_by { (nan             ).eq(CA_FLOAT64([nan]))[0] == false }
+    is_asserted_by { (CA_FLOAT64([nan])).eq(nan             )[0] == false }
+    is_asserted_by { (CA_FLOAT64([nan])).eq(CA_FLOAT64([nan]))[0] == false }
   end
 
   example "returns 0 if other is a NaN" do
     nan = 0.0/0.0 
 
-    is_asserted_by { (0.0             ).eq(CA_DOUBLE([nan]))[0] == false }
-    is_asserted_by { (CA_DOUBLE([0.0])).eq(nan             )[0] == false }
-    is_asserted_by { (CA_DOUBLE([0.0])).eq(CA_DOUBLE([nan]))[0] == false }
+    is_asserted_by { (0.0             ).eq(CA_FLOAT64([nan]))[0] == false }
+    is_asserted_by { (CA_FLOAT64([0.0])).eq(nan             )[0] == false }
+    is_asserted_by { (CA_FLOAT64([0.0])).eq(CA_FLOAT64([nan]))[0] == false }
   end
 
 end

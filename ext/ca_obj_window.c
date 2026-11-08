@@ -1720,28 +1720,14 @@ rb_ca_window (int argc, VALUE *argv, VALUE self)
     else if ( ! strcmp(cbounds, "nearest") ) {
       bounds = CA_BOUNDS_NEAREST;
     }
-    else if ( ! strcmp(cbounds, "periodic") ) {
-      rb_raise(rb_eArgError,
-               "bounds=>'periodic' removed in 3.0; "
-               "use CArray#roll(...) for cyclic shift "
-               "(returns a CARoll view)");
-    }
-    else if ( ! strcmp(cbounds, "reflect") ) {
-      rb_raise(rb_eArgError,
-               "bounds=>'reflect' removed in 3.0; "
-               "there is no view-based alternative");
-    }
-    else if ( ! strcmp(cbounds, "mask") ) {
-      rb_warn("CAWindow option :bounds=>\"mask\" will be obsolete");
-      rb_warn("use ca.window(..., fill_value: UNDEF)");
-      bounds = CA_BOUNDS_MASK;
-    }
     else if ( ! strcmp(cbounds, "fill") ) {
       bounds = ( rfval == CA_UNDEF ) ? CA_BOUNDS_MASK : CA_BOUNDS_FILL;
     }
     else {
       rb_raise(rb_eArgError,
-               "window: unknown bounds: '%s'", cbounds);
+               "window: unknown bounds: '%s' (use :fill, :nearest, :ruby "
+               "or :strict; to mask the cells outside, use fill_value: UNDEF)",
+               cbounds);
     }
     /* A fill value says what the cells outside the array are; the other
        policies say something else about them. */
@@ -1749,12 +1735,6 @@ rb_ca_window (int argc, VALUE *argv, VALUE self)
          && bounds != CA_BOUNDS_FILL && bounds != CA_BOUNDS_MASK ) {
       rb_raise(rb_eArgError,
                "window: fill_value: is for bounds: :fill, not :%s", cbounds);
-    }
-    if ( rfval != CA_UNSPECIFIED && rfval != CA_UNDEF
-         && bounds == CA_BOUNDS_MASK ) {
-      rb_raise(rb_eArgError,
-               "window: fill_value: %+"PRIsVALUE" conflicts with bounds: :mask "
-               "(use fill_value: UNDEF to mask the cells outside)", rfval);
     }
   }
 
@@ -1854,15 +1834,6 @@ rb_ca_window_addr2addr0 (VALUE self, VALUE raddr)
 
 
 static VALUE
-rb_ca_window_set_fill_value (VALUE self, VALUE rfval)
-{
-  CAWindow *cw;
-  TypedData_Get_Struct(self, CAWindow, &cawindow_data_type, cw);
-  rb_ca_obj2ptr(self, rfval, cw->fill);
-  return Qnil;
-}
-
-static VALUE
 rb_ca_window_get_fill_value (VALUE self)
 {
   CAWindow *cw;
@@ -1870,15 +1841,32 @@ rb_ca_window_get_fill_value (VALUE self)
   return rb_ca_ptr2obj(self, cw->fill);
 }
 
+/* The name of a boundary rule, as CArray#window takes it. */
+static VALUE
+ca_window_bounds_symbol (int8_t bounds)
+{
+  const char *name;
+  switch ( bounds ) {
+  case CA_BOUNDS_RUBY:     name = "ruby";     break;
+  case CA_BOUNDS_STRICT:   name = "strict";   break;
+  case CA_BOUNDS_NEAREST:  name = "nearest";  break;
+  case CA_BOUNDS_PERIODIC: name = "periodic"; break;
+  case CA_BOUNDS_REFLECT:  name = "reflect";  break;
+  case CA_BOUNDS_FILL:     name = "fill";     break;
+  case CA_BOUNDS_MASK:     name = "mask";     break;
+  default:                 name = "unknown";  break;
+  }
+  return ID2SYM(rb_intern(name));
+}
+
 static VALUE
 rb_ca_window_get_bounds (VALUE self)
 {
-  /* bounds is per-axis, but the Ruby surface always constructs with a single
-     scalar policy fanned out across all axes, so axis 0 reproduces the value
-     that was passed in. */
+  /* bounds is per-axis, but CArray#window fans one rule out across all
+     axes, so axis 0 reproduces the rule that was passed in. */
   CAWindow *cw;
   TypedData_Get_Struct(self, CAWindow, &cawindow_data_type, cw);
-  return SIZE2NUM(cw->bounds[0]);
+  return ca_window_bounds_symbol(cw->bounds[0]);
 }
 
 /* The boundary rule on each axis, one Symbol per axis.  `bounds` answers
@@ -1889,22 +1877,11 @@ rb_ca_window_axis_bounds (VALUE self)
 {
   volatile VALUE ary;
   CAWindow *cw;
-  const char *name;
   int8_t i;
   TypedData_Get_Struct(self, CAWindow, &cawindow_data_type, cw);
   ary = rb_ary_new2(cw->ndim);
   for (i=0; i<cw->ndim; i++) {
-    switch ( cw->bounds[i] ) {
-    case CA_BOUNDS_RUBY:     name = "ruby";     break;
-    case CA_BOUNDS_STRICT:   name = "strict";   break;
-    case CA_BOUNDS_NEAREST:  name = "nearest";  break;
-    case CA_BOUNDS_PERIODIC: name = "periodic"; break;
-    case CA_BOUNDS_REFLECT:  name = "reflect";  break;
-    case CA_BOUNDS_FILL:     name = "fill";     break;
-    case CA_BOUNDS_MASK:     name = "mask";     break;
-    default:                 name = "unknown";  break;
-    }
-    rb_ary_store(ary, i, ID2SYM(rb_intern(name)));
+    rb_ary_store(ary, i, ca_window_bounds_symbol(cw->bounds[i]));
   }
   return ary;
 }
@@ -2003,7 +1980,6 @@ Init_ca_obj_window (void)
   rb_define_method(rb_cCAWindow, "addr2addr0", rb_ca_window_addr2addr0, 1);
 
   rb_define_method(rb_cCAWindow, "fill_value", rb_ca_window_get_fill_value, 0);
-  rb_define_method(rb_cCAWindow, "fill_value=", rb_ca_window_set_fill_value, 1);
 
   rb_define_method(rb_cCAWindow, "bounds", rb_ca_window_get_bounds, 0);
 

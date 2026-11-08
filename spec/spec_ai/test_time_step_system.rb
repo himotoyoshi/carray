@@ -431,7 +431,7 @@ class TestDatetimeStepSystem < Test::Unit::TestCase
     assert_equal [0, 0, 1, 0, 2], cat.codes.to_a
     assert_equal ["2024-01-01", "2024-02-01", "2024-03-01"],
                  cat.labels.map { |s| s.to_time.strftime("%F") }
-    counts = CA_DOUBLE([1, 1, 1, 1, 1]).group_by_category(cat).sum
+    counts = CA_FLOAT64([1, 1, 1, 1, 1]).group_by_category(cat).sum
     assert_equal [3.0, 1.0, 1.0], counts.to_a
   end
 
@@ -699,7 +699,7 @@ class TestDatetimeStepSystem < Test::Unit::TestCase
 
     k0, k1 = oidx.min, oidx.max            # grid domain = scatter (obs) range
     grid = CArray.float64(k1 - k0 + 1) { UNDEF }
-    grid[oidx - k0] = CA_DOUBLE([20.0, 21.0, 22.0, 23.0])
+    grid[oidx - k0] = CA_FLOAT64([20.0, 21.0, 22.0, 23.0])
 
     inr = fidx.ge(k0) & fidx.le(k1)        # clip gather into the grid domain
     matched = CArray.float64(fidx.size) { UNDEF }

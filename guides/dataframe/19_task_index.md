@@ -30,7 +30,7 @@ The chapters are arranged in the order an analysis usually goes. This index is a
 | check every column's type, missing count and range | `describe` | 4 |
 | pick the columns of a kind (numbers, text, times) | `select(:numeric)`, `drop(:string)` | 5 |
 | one summary of every column, as one row | `df.mean`, `df.max("x", "y")` | 4 |
-| running totals or ranks down the rows | `df.cumsum("x")`, `df.order("x")` | 15 |
+| running totals or ranks down the rows | `df.cumsum("x")`, `df.rank_index("x")` | 15 |
 | the same computation on several columns | `transform("a".."c") { \|col\| ... }` | 7 |
 | know the size, the column names, the types | `nrow`, `column_names`, `data_types` | 4 |
 | see the distinct values of a column and their counts | `value_counts` | 4 |
@@ -125,7 +125,7 @@ The chapters are arranged in the order an analysis usually goes. This index is a
 | a group's figure on every row | `keep_rows: true` | 10 |
 | each value's share of its group | `x / grouped.sum("x", keep_rows: true)` | 10 |
 | the previous value within each group | `lag` | 10, 11 |
-| a rank or running total within each group | `order`, `cumsum` | 10 |
+| a rank or running total within each group | `rank_index`, `cumsum` | 10 |
 | totals per hour, day, week or month | `resample` | 11 |
 | totals per period for each shop (or other group) | `resample(..., by:)` | 11 |
 | a row for every period, including empty ones | `resample(..., fill: true)` | 11 |
@@ -136,7 +136,7 @@ The chapters are arranged in the order an analysis usually goes. This index is a
 
 | I want to… | use | chapter |
 |---|---|---|
-| turn date text into times | `parse_to_time` | 11 |
+| turn date text into times | `parse_time` | 11 |
 | find which layout a date column is written in | `infer_time_format` | 11 |
 | turn counts of seconds or days into times | `to_time` | 11 |
 | the hour, weekday, month of each time | `hour`, `weekday`, `month` | 11 |

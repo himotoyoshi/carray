@@ -426,7 +426,7 @@ class TestCARecord < Test::Unit::TestCase
   def test_value_and_grid_have_one_face
     a = CARecord.new(GeoCoord, 2, 3)
     assert_equal 1, faces_in_chain(a.value)
-    assert_equal 1, faces_in_chain(a[CA_INT([1, 4])])
+    assert_equal 1, faces_in_chain(a[CA_INT32([1, 4])])
   end
 
   def test_refer_as_its_own_data_class_keeps_the_subclass
@@ -484,7 +484,7 @@ class TestCARecord < Test::Unit::TestCase
     a = CARecord.new(GeoCoord, 4)
     a[1..2] = g.(1.0)
     assert_equal [0.0, 1.0, 1.0, 0.0], a["lat"].to_a
-    a[CA_INT([0, 3])] = g.(2.0)
+    a[CA_INT32([0, 3])] = g.(2.0)
     assert_equal [2.0, 1.0, 1.0, 2.0], a["lat"].to_a
     a[] = [g.(1.0), g.(2.0), g.(3.0), g.(4.0)]
     assert_equal [1.0, 2.0, 3.0, 4.0], a["lat"].to_a

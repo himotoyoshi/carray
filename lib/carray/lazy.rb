@@ -384,12 +384,6 @@ class CArray
     alias_method word, op
   end
 
-  # `fmax` / `fmin` are rb_define_alias'd to `pmax` / `pmin` at Init
-  # time (the same C alias); they are aliased again beside them, in
-  # LazyDispatch.
-  LazyDispatch.send(:alias_method, :fmax, :pmax)
-  LazyDispatch.send(:alias_method, :fmin, :pmin)
-
   # ---------------------------------------------------------------------------
   # Triop dispatch (fma / fms / clip).  CATriOp is the CABinOp analog for
   # three-operand element-wise ops.  Each Ruby method redefined below
@@ -468,6 +462,11 @@ class CArray
   # `a.lazy.pow(2)` would fall to eager; `pow` is aliased again here.
   # An alias copies the method as it is at that moment, so this follows
   # the integer-exponent `**` above, not the template one.
+  #
+  # An Integer exponent on an integer array is a count before either form
+  # sees it (see CArray::IntegerPowerCount); prepended first, so that the
+  # alias resolves through it.
+  prepend IntegerPowerCount
   alias_method :pow, :**
 
   # coerce: when self is a lazy view and the scalar appears on the LEFT
@@ -591,7 +590,10 @@ class CArray
 
   # An Integer the array's type cannot hold, on the left of an operator.
   # A comparison is answered from the array's side, where it compares by
-  # value; any other operator refuses the Integer as the array would.
+  # value, and so are + * & | ^, which give the same answer either way round
+  # (and -, as the negated difference): the array takes the Integer modulo
+  # 2 ** bits.  ** takes it as the base of each power.  Any other operator
+  # refuses the Integer as the array would.
   class OutOfRangeInteger
     def initialize (value, array, error)
       @value, @array, @error = value, array, error
@@ -601,6 +603,23 @@ class CArray
     def <= (other) = flip(other, :>=)
     def >  (other) = flip(other, :<)
     def >= (other) = flip(other, :<=)
+
+    def + (other) = flip(other, :+)
+    def * (other) = flip(other, :*)
+    def & (other) = flip(other, :&)
+    def | (other) = flip(other, :|)
+    def ^ (other) = flip(other, :^)
+
+    def - (other)
+      return -flip(other, :-)
+    end
+
+    # the base cut to the type where the exponent is 0 or more, 0 where it
+    # is negative (CArray::IntegerPowerCount#power_with_unfit_base)
+    def ** (other)
+      raise @error unless other.equal?(@array)
+      return @array.send(:power_with_unfit_base, @value)
+    end
 
     def method_missing (*)
       raise @error
@@ -649,13 +668,6 @@ class CAMonOp
   #   @return [String]
   def inspect
     "#<CAMonOp #{op_label}(#{parent.inspect})>"
-  end
-
-  # @overload to_s
-  #   Alias of {#inspect}.
-  #   @return [String]
-  def to_s
-    inspect
   end
 
   # @overload dump_tree(indent = 0)
@@ -740,13 +752,6 @@ class CABinOp
     "#<CABinOp #{op_label}(#{parent.inspect}, #{__binop_right__.inspect})>"
   end
 
-  # @overload to_s
-  #   Alias of {#inspect}.
-  #   @return [String]
-  def to_s
-    inspect
-  end
-
   # @overload dump_tree(indent = 0)
   #   Returns an ASCII summary of the lazy expression tree, walking
   #   both children. Does not materialise.
@@ -795,13 +800,6 @@ class CALazyMarker
   #   @return [String]
   def inspect
     "#<CALazyMarker over #{parent.inspect}>"
-  end
-
-  # @overload to_s
-  #   Alias of {#inspect}.
-  #   @return [String]
-  def to_s
-    inspect
   end
 
   # @overload dump_tree(indent = 0)

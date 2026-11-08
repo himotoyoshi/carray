@@ -6,8 +6,8 @@ require "carray"
 class TestRefusalMessagesOrder < Test::Unit::TestCase
 
   def test_categorize_sort_labels_puts_nan_last
-    assert_equal [0.5, 1.0], CA_DOUBLE([0.0 / 0.0, 1.0, 0.5]).categorize(sort_labels: true).labels[0, 2]
-    assert CA_DOUBLE([0.0 / 0.0, 1.0]).categorize(sort_labels: true).labels.last.nan?
+    assert_equal [0.5, 1.0], CA_FLOAT64([0.0 / 0.0, 1.0, 0.5]).categorize(sort_labels: true).labels[0, 2]
+    assert CA_FLOAT64([0.0 / 0.0, 1.0]).categorize(sort_labels: true).labels.last.nan?
   end
 
   def test_categorize_sort_labels_names_labels_it_cannot_order

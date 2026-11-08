@@ -174,7 +174,9 @@ ca_select_axis_setup (CASelectAxis *ca, CArray *parent, int8_t indirect_axis,
   }
   if ( selector->dim[0] != parent->dim[indirect_axis] ) {
     rb_raise(rb_eArgError,
-             "CASelectAxis: selector length (%lld) != parent dim[%d] (%lld)",
+             "%s: boolean selector of %lld elements for axis %d of length %lld "
+             "(one element per index along the axis)",
+             ca_calling_method_name(),
              (long long) selector->dim[0],
              (int) indirect_axis,
              (long long) parent->dim[indirect_axis]);

@@ -106,8 +106,8 @@ class TestPartialFillRegion < Test::Unit::TestCase
   # selected cells -- it was the attach and sync around it that carried the
   # rest of the parent through.
   def test_grid_writes_only_its_selection
-    ri = CArray.int(2).tap { |x| x[] = [1, 3] }
-    ci = CArray.int(2).tap { |x| x[] = [1, 3] }
+    ri = CArray.int32(2).tap { |x| x[] = [1, 3] }
+    ci = CArray.int32(2).tap { |x| x[] = [1, 3] }
     g = @f.grid(ri, ci)
     assert_equal CAGrid, g.class
     g[] = 1

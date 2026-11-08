@@ -61,12 +61,12 @@ class TestFloorDivisionSemantics < Test::Unit::TestCase
 
   def test_float_mod_matches_ruby
     [[-0.4, 1.0], [-1.2, 1.0], [0.6, 1.0], [5.0, 3.0], [0.6, -1.0]].each do |a, b|
-      assert_in_delta(a % b, (CA_DOUBLE([a]) % b)[0], 1e-12, "#{a} % #{b}")
+      assert_in_delta(a % b, (CA_FLOAT64([a]) % b)[0], 1e-12, "#{a} % #{b}")
     end
   end
 
   def test_float_div_stays_true_division
-    assert_in_delta(-7.0 / 3.0, (CA_DOUBLE([-7.0]) / 3.0)[0], 1e-12)
+    assert_in_delta(-7.0 / 3.0, (CA_FLOAT64([-7.0]) / 3.0)[0], 1e-12)
   end
 
   def test_object_lane_agrees_with_numeric_lanes
@@ -75,7 +75,7 @@ class TestFloorDivisionSemantics < Test::Unit::TestCase
   end
 
   def test_fmod_keeps_the_truncating_form
-    assert_equal([-0.4, 0.6], CA_DOUBLE([-0.4, 0.6]).fmod(1.0).to_a.map { |v| v.round(10) })
+    assert_equal([-0.4, 0.6], CA_FLOAT64([-0.4, 0.6]).fmod(1.0).to_a.map { |v| v.round(10) })
   end
 
   def test_fmod_accepts_integers
@@ -118,8 +118,8 @@ class TestFloorDivisionSemantics < Test::Unit::TestCase
   # divisor" holds without exception.  Ruby leaves fmod's dividend sign
   # here instead; the difference is only in the sign of zero.
   def test_zero_remainder_takes_the_divisor_sign
-    assert_equal(Float::INFINITY,  1.0 / (CA_DOUBLE([-4.0]) % 2.0)[0])
-    assert_equal(-Float::INFINITY, 1.0 / (CA_DOUBLE([4.0]) % -2.0)[0])
+    assert_equal(Float::INFINITY,  1.0 / (CA_FLOAT64([-4.0]) % 2.0)[0])
+    assert_equal(-Float::INFINITY, 1.0 / (CA_FLOAT64([4.0]) % -2.0)[0])
   end
 
   def test_division_by_zero_still_raises
@@ -156,7 +156,7 @@ class TestFloorDivisionSemantics < Test::Unit::TestCase
   # The quotient keeps the receiver's data type rather than dropping to an
   # Integer the way Ruby's Float#divmod does.
   def test_divmod_floors_the_float_quotient
-    q, r = CA_DOUBLE([-7.0]).divmod(3.0)
+    q, r = CA_FLOAT64([-7.0]).divmod(3.0)
     assert_equal([-3.0], q.to_a)
     assert_equal([2.0], r.to_a)
   end

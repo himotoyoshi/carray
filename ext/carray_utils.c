@@ -12,6 +12,7 @@
 
 #include <stdarg.h>
 #include <time.h>
+#include <math.h>
 #include "ruby.h"
 #include "carray.h"
 #include "carray_internal.h"   /* ca_calling_method_name */
@@ -927,26 +928,62 @@ ca_fill_as (VALUE fill, int8_t data_type)
   return rb_ca_fetch_addr(cell, 0);
 }
 
-/* The `fill_value:` of a reduction, applied to its result: the masked
-   cells of a CArray result are filled as a store would fill them, each
-   member of a two-array result (minmax) alike.  `whole` says the result
-   was computed with every axis kept for a full reduction; its one cell
-   is then returned as the scalar the caller asked for.  A caller passes
-   no fill for `fill_value: UNDEF`, which leaves the cells undefined. */
-VALUE
-ca_reduce_fill (VALUE result, VALUE fill, int whole)
+/* A fill_value for an integer answer: an Integer, or a Float with an
+   integer value (2.0), taken as that Integer.  A value with a fraction, NaN
+   or an infinity is refused, as a store would otherwise cut it to an integer
+   without a word.  Any other value is left to the store. */
+static VALUE
+ca_integer_fill (VALUE fill, int8_t data_type, const char *name)
+{
+  if ( RB_FLOAT_TYPE_P(fill) ) {
+    double x = RFLOAT_VALUE(fill);
+    if ( ! isfinite(x) || x != floor(x) ) {
+      rb_raise(rb_eArgError,
+               "%s: fill_value %"PRIsVALUE" is not an integer, and the answer is %s",
+               name, rb_inspect(fill), ca_type_name[data_type]);
+    }
+    return rb_dbl2big(x);
+  }
+  if ( rb_obj_is_kind_of(fill, rb_cRational) ) {
+    if ( ! RTEST(rb_funcall(rb_funcall(fill, rb_intern("denominator"), 0),
+                            rb_intern("=="), 1, INT2FIX(1))) ) {
+      rb_raise(rb_eArgError,
+               "%s: fill_value %"PRIsVALUE" is not an integer, and the answer is %s",
+               name, rb_inspect(fill), ca_type_name[data_type]);
+    }
+    return rb_funcall(fill, rb_intern("numerator"), 0);
+  }
+  return fill;
+}
+
+static VALUE
+ca_reduce_fill_in (VALUE result, VALUE fill, int whole, int widen, const char *name)
 {
   if ( RB_TYPE_P(result, T_ARRAY) ) {
     long i, n = RARRAY_LEN(result);
     VALUE out = rb_ary_new_capa(n);
     for ( i = 0; i < n; i++ ) {
-      rb_ary_push(out, ca_reduce_fill(RARRAY_AREF(result, i), fill, whole));
+      rb_ary_push(out, ca_reduce_fill_in(RARRAY_AREF(result, i), fill, whole, widen, name));
     }
     return out;
   }
   if ( rb_obj_is_kind_of(result, rb_cCArray) ) {
     CArray *cr;
     GetCArray(result, cr);
+    if ( ca_is_integer_type(cr) && ! ca_is_face(cr) ) {
+      fill = ca_integer_fill(fill, cr->data_type, name);
+      /* A sum or a product answers in float64 where its total is out of the
+         integer range; a fill out of that range is such a total, so the
+         answer becomes float64 when a cell takes it. */
+      if ( widen && ca_integer_range_side(fill, cr->data_type) != 0 ) {
+        if ( ca_has_mask(cr) && ca_is_any_masked(cr) ) {
+          result = rb_ca_mask_fill_copy(rb_funcall(result, rb_intern("to_type"), 1,
+                                                   INT2NUM(CA_FLOAT64)),
+                                        rb_funcall(fill, rb_intern("to_f"), 0));
+        }
+        return whole ? rb_ca_fetch_addr(result, 0) : result;
+      }
+    }
     if ( ca_has_mask(cr) ) {
       result = rb_ca_mask_fill_copy(result, fill);
     }
@@ -964,16 +1001,50 @@ ca_reduce_fill (VALUE result, VALUE fill, int whole)
   return ( result == CA_UNDEF ) ? fill : result;
 }
 
-/* CArray.__fill_undefined_result_cells__(result, fill_value): ca_reduce_fill for a
-   reduction written in Ruby.  A fill_value of nil or UNDEF leaves the
-   undefined cells as they are. */
-static VALUE
-rb_ca_s_reduce_fill (VALUE klass, VALUE result, VALUE fill)
+/* The `fill_value:` of a reduction, applied to its result: the masked
+   cells of a CArray result are filled as a store would fill them, each
+   member of a two-array result (minmax) alike.  `whole` says the result
+   was computed with every axis kept for a full reduction; its one cell
+   is then returned as the scalar the caller asked for.  A caller passes
+   no fill for `fill_value: UNDEF`, which leaves the cells undefined.  An
+   integer result refuses a fill with a fraction (ca_integer_fill). */
+VALUE
+ca_reduce_fill (VALUE result, VALUE fill, int whole)
 {
+  return ca_reduce_fill_in(result, fill, whole, 0, ca_calling_method_name());
+}
+
+/* ca_reduce_fill for a sum or a product: an integer answer takes a fill out
+   of its range by becoming float64, where a cell takes the fill. */
+VALUE
+ca_reduce_fill_widening (VALUE result, VALUE fill, int whole, const char *name)
+{
+  return ca_reduce_fill_in(result, fill, whole, 1, name);
+}
+
+/* CArray.__fill_undefined_result_cells__(result, fill_value, op = nil):
+   ca_reduce_fill for a reduction written in Ruby.  A fill_value of nil or
+   UNDEF leaves the undefined cells as they are.  `op` names the reduction
+   in a refusal, and :sum or :prod lets an integer answer widen to float64
+   for a fill out of its range (ca_reduce_fill_widening). */
+static VALUE
+rb_ca_s_reduce_fill (int argc, VALUE *argv, VALUE klass)
+{
+  VALUE result, fill, op;
+  char name[64];
+  rb_scan_args(argc, argv, "21", &result, &fill, &op);
   if ( NIL_P(fill) || fill == CA_UNDEF ) {
     return result;
   }
-  return ca_reduce_fill(result, fill, 0);
+  if ( NIL_P(op) ) {
+    return ca_reduce_fill(result, fill, 0);
+  }
+  Check_Type(op, T_SYMBOL);
+  /* name: copied out at once, as the fill runs Ruby before a refusal reads it */
+  snprintf(name, sizeof(name), "%s", rb_id2name(SYM2ID(op)));
+  return ca_reduce_fill_in(result, fill, 0,
+                           op == ID2SYM(rb_intern("sum")) || op == ID2SYM(rb_intern("prod")),
+                           name);
 }
 
 /* ca_integer_arg for an `axis` argument. */
@@ -1517,7 +1588,7 @@ Init_carray_utils (void)
   rb_define_singleton_method(rb_cCArray, "__present_cells_needed_per_result_cell__",
                              rb_ca_s_min_count_need, 3);
   rb_define_singleton_method(rb_cCArray, "__fill_undefined_result_cells__",
-                             rb_ca_s_reduce_fill, 2);
+                             rb_ca_s_reduce_fill, -1);
   rb_define_private_method(rb_singleton_class(rb_cCArray), "library_root=",
                            rb_ca_s_set_library_root, 1);
   rb_define_singleton_method(rb_cCArray, "__name_errors_after_method__",

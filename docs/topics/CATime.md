@@ -130,7 +130,7 @@ CArray.time_range(q1[0], "2021-02-01", unit: :M, step: "3 months")
 Without `unit:`, `CArray.time` reads the values in the finest unit they
 show, so nothing they hold is cut off: text written to the day is `:D`, to
 the second `:s`, with a fraction `:ms` / `:us` / `:ns` by its digits (as
-`CAFrame#parse_to_time` reads text); with `format:`, the finest field the
+`CAFrame#parse_time` reads text); with `format:`, the finest field the
 format writes; an Integer `:s`; a `Time` the finest its value
 needs; a `Date` `:D`. Mixed values take the finest of them, and an Integer
 among them still counts seconds (converted to that unit).
@@ -643,8 +643,8 @@ order-statistic** ones can land between ticks and round.
 | `t.minmax`               | `[Element, Element]`          | both, as a `[min, max]` pair                          |
 | `t.mean`                 | `CATime::Element`             | centroid instant, on `t`'s unit                       |
 | `t.median`               | `CATime::Element`             | median instant (an odd full reduction is exact)       |
-| `t.percentile(*p)`       | `Element`, or an `Array`      | order statistics, on `t`'s unit                       |
-| `t.quantile`             | `Array` of 5 `Element`        | `percentile(0, 25, 50, 75, 100)`                      |
+| `t.percentile(p)`        | `Element`, an `Array`, or a `CATime` | order statistics, on `t`'s unit (the form follows `p`, as for `CArray#percentile`) |
+| `t.quantile`             | `Array` of 5 `Element`        | `percentile([0, 25, 50, 75, 100])`                    |
 | `t.stddev` / `t.stddevp` | `CATimedelta::Element`        | spread of the instants, as a duration                 |
 | `t.sum`                  | raises `CArray::DataTypeError` | a sum of instants is undefined (use `mean`)          |
 | `t.variance` / `variancep` | raises `CArray::DataTypeError` | squared-time units, which no type represents       |
@@ -697,7 +697,8 @@ td.sum        # => CATimedelta::Element
 td.mean       # => CATimedelta::Element
 td.median     # => CATimedelta::Element
 td.stddev     # => CATimedelta::Element
-td.percentile(25, 75)  # => [Element, Element]
+td.percentile([25, 75])  # => [Element, Element]
+td.percentile(25, 75)    # => CATimedelta of 2 elements
 ```
 
 `sum` and `cumsum` add the unit counts in `int64`, so they are exact (they
@@ -776,13 +777,10 @@ dt = CArray.time_series("2024-06-17", count: 5, unit: :D)[CA_INT64([2,0,4,1,3])]
 dt.sort_index          # => [1, 3, 0, 4, 2]   (indices that sort it)
 dt.sort_addr           # => [1, 3, 0, 4, 2]   (flat addresses; same here for 1-D)
 dt.partition_index(2)  # => partial-sort indices with the 2nd element in place
-dt.order               # => [2, 0, 4, 1, 3]   (each cell's rank position, 0 = earliest)
-dt.order(descending: true)  # => [2, 4, 0, 3, 1]   (rank from latest)
+dt.rank_index          # => [2, 0, 4, 1, 3]   (each cell's rank position, 0 = earliest)
+dt.rank_index(descending: true)  # => [2, 4, 0, 3, 1]   (rank from latest)
 dt.min_index           # => index of the earliest instant
 dt.max_index           # => index of the latest instant
-
-dt.rank_index          # => [2, 0, 4, 1, 3]   (the lower-level rank primitive
-                       #                        that `order` is sugar over)
 ```
 
 `min_index` / `max_index` (and their `min_addr` / `max_addr` flat-address
@@ -1252,7 +1250,7 @@ categorical, ready for grouped aggregation. No new method is needed — the
 period-heads (as ordered `Element` labels) onto a `CACategorical`:
 
 ```ruby
-temps = CA_DOUBLE([1, 2, 3, 4])
+temps = CA_FLOAT64([1, 2, 3, 4])
 cat   = dt.floor(unit: "1 month").categorize(sort_labels: true)
 
 cat.labels.map { |s| s.to_time.strftime("%Y-%m") }   # => ["2023-12", "2024-01", "2024-02"]

@@ -75,7 +75,7 @@ class TestCoreExtensionsAbsent < Test::Unit::TestCase
 
   # Note on Integer#| / & / ^ / << / >>: even without the refinement,
   # `5 | ca` works because Ruby's core Integer#| invokes coerce for
-  # non-Integer operands, and CArray#coerce returns [CA_INT(5), ca].
+  # non-Integer operands, and CArray#coerce returns [CA_INT32(5), ca].
   # The refinement still adds value for boolean CArrays (the
   # bit_or/bit_and/bit_xor fast path) and for TrueClass/FalseClass
   # symmetric forms.
@@ -415,14 +415,14 @@ class TestCoreExtensionsPresent < Test::Unit::TestCase
 
   def test_deg_360_matches_c_impl
     ANGLES.each do |a|
-      assert_in_delta CA_DOUBLE(a).deg_360, a.deg_360, 1e-12,
+      assert_in_delta CA_FLOAT64(a).deg_360, a.deg_360, 1e-12,
                       "deg_360(#{a}) refinement vs C disagree"
     end
   end
 
   def test_deg_180_matches_c_impl
     ANGLES.each do |a|
-      assert_in_delta CA_DOUBLE(a).deg_180, a.deg_180, 1e-12,
+      assert_in_delta CA_FLOAT64(a).deg_180, a.deg_180, 1e-12,
                       "deg_180(#{a}) refinement vs C disagree"
     end
   end
@@ -431,14 +431,14 @@ class TestCoreExtensionsPresent < Test::Unit::TestCase
 
   def test_rad_2pi_matches_c_impl
     RADS.each do |r|
-      assert_in_delta CA_DOUBLE(r).rad_2pi, r.rad_2pi, 1e-12,
+      assert_in_delta CA_FLOAT64(r).rad_2pi, r.rad_2pi, 1e-12,
                       "rad_2pi(#{r}) refinement vs C disagree"
     end
   end
 
   def test_rad_pi_matches_c_impl
     RADS.each do |r|
-      assert_in_delta CA_DOUBLE(r).rad_pi, r.rad_pi, 1e-12,
+      assert_in_delta CA_FLOAT64(r).rad_pi, r.rad_pi, 1e-12,
                       "rad_pi(#{r}) refinement vs C disagree"
     end
   end

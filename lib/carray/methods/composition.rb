@@ -139,6 +139,7 @@ class CArray
   # per-piece dim sizes summed along each tile axis (= block-matrix
   # consistency required across rows / columns).
   def self.__ragged_paste (list, tdim, axis, data_type, name)
+    list.each { |a| refuse_ruby_array(name, "an array to join") if a.is_a?(Array) }
     shared_attrs = attrs_shared_by(list)
     list = promote_list_for(name, list, data_type: data_type)
     # promote_list has already enforced homogeneity (= common data_type, and
@@ -255,8 +256,8 @@ class CArray
   #   @raise [ArgumentError] when `columns` is empty, entries are
   #     not 1-D or 2-D CArrays, or row counts disagree.
   #   @example
-  #     c1 = CA_INT([1, 2, 3])
-  #     c2 = CA_DOUBLE([4.5, 5.5, 6.5])
+  #     c1 = CA_INT32([1, 2, 3])
+  #     c2 = CA_FLOAT64([4.5, 5.5, 6.5])
   #     CArray.tabulate([c1, c2])                      # float64 (3, 2)
   #     CArray.tabulate([c1, c2], data_type: :int32)   # int32 (3, 2)
   def self.tabulate (columns, data_type: nil)

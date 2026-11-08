@@ -27,7 +27,7 @@ COUNTS = {
   "ca_obj_window.c" => 1,
   "carray_access.c" => 15,
   "carray_element.c" => 2,
-  "carray_index_classifier.c" => 14,  # + a Bignum key, which has no ca_size_t for the part
+  "carray_index_classifier.c" => 12,  # + a Bignum key, which has no ca_size_t for the part; a second rubber marker and a :% key are of the wrong form
   "carray_test.c" => 1,
   "carray_utils.c" => 4,
 }.freeze

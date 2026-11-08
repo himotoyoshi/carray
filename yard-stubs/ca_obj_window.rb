@@ -6,6 +6,19 @@
 # In-range cells alias the parent, out-of-range cells take the fill value
 # (or are masked).  {CAShift} is the same view expressed as a translation.
 class CAWindow < CAView
+  # @overload bounds
+  #   Returns the boundary rule as a Symbol: `:fill`, `:mask`, `:nearest`,
+  #   `:strict` or `:ruby`.  A window made with `fill_value: UNDEF`
+  #   answers `:mask`.  A {CAShift} with `roll:` on some axes has a rule
+  #   per axis; this answers the rule of axis 0.
+  #   @return [Symbol]
+  def bounds; end
+
+  # @overload fill_value
+  #   Returns the value given to out-of-range cells.  It is fixed when the
+  #   window is made; to change it, make the window again.
+  #   @return [Object]
+  def fill_value; end
 end
 
 # Mask companion of {CAWindow}.
@@ -43,15 +56,13 @@ class CArray
   #     Symbol says the same as the String, matching {#windows}: `"fill"`
   #     (default) uses `fill_value`, `"nearest"` clamps to the edge cell,
   #     `"ruby"` reads negative indices from the far end, `"strict"` raises.
-  #     `"mask"` masks the cell but warns — pass `fill_value: UNDEF` instead.
+  #     To mask the cells outside, pass `fill_value: UNDEF`.
   #   @return [CAWindow]
   #   @raise [ArgumentError] when the number of ranges does not equal `ndim`,
-  #     when a range has a step other than 1 or runs backwards, when a block
-  #     is passed (the block form was removed in 3.0), or when `bounds` is
-  #     `"periodic"` / `"reflect"` (both removed in 3.0; use {#roll} for a
-  #     cyclic shift).
-  #   @raise [ArgumentError] when `bounds` conflicts with `fill_value: UNDEF`,
-  #     or when `bounds` is not a recognised value.
+  #     when a range has a step other than 1 or runs backwards, or when a
+  #     block is passed.
+  #   @raise [ArgumentError] when `fill_value:` is given with a `bounds`
+  #     other than `"fill"`, or when `bounds` is not a recognised value.
   #   @raise [IndexError] when `bounds` is `"strict"` and a range reaches
   #     outside `self`, or `"ruby"` and a range reaches past the end or
   #     before the first cell counted from the end, or `"nearest"` and a

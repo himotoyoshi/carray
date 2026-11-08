@@ -28,21 +28,21 @@ require "carray"
 class TestTrimBug < Test::Unit::TestCase
 
   def test_trim_both_bounds
-    a = CArray.float(4)
+    a = CArray.float32(4)
     a[] = [-5.0, 2.0, 8.0, 15.0]
     a[] = a.clip(0.0, 10.0)
     assert_equal [0.0, 2.0, 8.0, 10.0], a.to_a
   end
 
   def test_trim_min_only
-    a = CArray.float(4)
+    a = CArray.float32(4)
     a[] = [-5.0, 2.0, 8.0, 15.0]
     a[] = a.clip(0.0, nil)
     assert_equal [0.0, 2.0, 8.0, 15.0], a.to_a
   end
 
   def test_trim_max_only
-    a = CArray.float(4)
+    a = CArray.float32(4)
     a[] = [-5.0, 2.0, 8.0, 15.0]
     a[] = a.clip(nil, 10.0)
     assert_equal [-5.0, 2.0, 8.0, 10.0], a.to_a
@@ -60,7 +60,7 @@ end
 class TestEachWithIndexFrozen < Test::Unit::TestCase
 
   def setup
-    @a = CArray.int(3)
+    @a = CArray.int32(3)
     @a[] = [10, 20, 30]
     @a.freeze
   end

@@ -9,7 +9,7 @@ class TestConvertingViewUnmaskThroughView < Test::Unit::TestCase
 
   VIEWS = {
     "transpose"     => ->(x) { x.transpose },
-    "index array"   => ->(x) { x[CA_INT([1, 0]), nil] },
+    "index array"   => ->(x) { x[CA_INT32([1, 0]), nil] },
     "stepped block" => ->(x) { x[nil, (0..2).step(2)] },
   }
 

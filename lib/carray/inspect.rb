@@ -130,7 +130,7 @@ class CArray::Inspector  # :nodoc:
         list << "ro"
       end
       # ---
-      if virtual? and attached?
+      if view? and attached?
         list << "attached"
       end
       # ---

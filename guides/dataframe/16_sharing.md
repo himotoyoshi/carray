@@ -62,7 +62,7 @@ Copy when you are about to change a part and want the original as it was, when y
 | operation | shares |
 |---|---|
 | `append`, `drop`, `rename`, `set_index`, `reset_index` | every column |
-| `cast`, `promote`, `parse_to_time`, `to_time` | every column but the converted ones, which are new |
+| `cast`, `promote`, `parse_time`, `to_time` | every column but the converted ones, which are new |
 | `paste` | the columns of both frames |
 | `join(how: :left)`, `join_asof` | this frame's columns; the other frame's are copied |
 | `join(how: :inner)` | the columns of both frames, picked by row |

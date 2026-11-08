@@ -33,7 +33,7 @@ a.blocks(2, 2).sum       # block: sum of each (up-to) 2x2 tile
 
 ## The form-only base
 
-All six descend from `CAIterator`, a **form-only base**. It carries no engine of its own — each member supplies its own. What the base declares is only two things: the shared shape accessors (`shape` and `ndim`; `dim` is a legacy alias for `shape`) and the list of reduction names every member is expected to provide.
+All six descend from `CAIterator`, a **form-only base**. It carries no engine of its own — each member supplies its own. What the base declares is only two things: the shared shape accessors (`shape` and `ndim`) and the list of reduction names every member is expected to provide.
 
 `CAIterator` deliberately does **not** `include Enumerable`. That is a design decision, not an oversight. `Enumerable` would inject `min`, `max`, `sum`, `count`, `to_a`, and other methods — names that already mean something precise on this surface. If `Enumerable#min` leaked in, `it.min` might silently compare *pieces* against each other instead of folding *within* each piece, and the result would be a plausible-looking wrong answer with no error. So the family spells out its whole surface explicitly and lets nothing slip in behind it.
 
@@ -72,11 +72,11 @@ Each of these is the **core CArray reduction lifted to the piece**. It is not a 
 A few worked calls, on the slab member as the reference:
 
 ```ruby
-d = CA_DOUBLE([[1, 2, 3, 4],
+d = CA_FLOAT64([[1, 2, 3, 4],
                [5, 6, 7, 8]])
 it = d[nil, :>]                      # slab per row
 
-it.wmean(CA_DOUBLE([1, 1, 2, 2]))    # weighted mean per row
+it.wmean(CA_FLOAT64([1, 1, 2, 2]))    # weighted mean per row
 #  => [ 2.8333333333333335, 6.833333333333333 ]
 
 it.median                            # median of each row
@@ -130,7 +130,7 @@ Two families of "where is the winner" methods coexist, and they answer different
 - **`min_addr` / `max_addr`** give the **flat address in the original array** of the winning cell — the index into `source.reshape(source.elements)`.
 
 ```ruby
-m = CA_DOUBLE([[3, 1, 2],
+m = CA_FLOAT64([[3, 1, 2],
                [6, 4, 5]])
 it = m[nil, :>]
 
@@ -174,13 +174,13 @@ a.blocks(2, 2).mean                # block — tile size fixes the pieces
 ```
 
 ```ruby
-val = CA_DOUBLE([10, 20, 30, 40, 50])
+val = CA_FLOAT64([10, 20, 30, 40, 50])
 cat = CA_OBJECT(["a", "b", "a", "b", "a"]).categorize
 
 val.group_by_category(cat).mean    # categorical — the label array fixes the pieces
 #  => [ 30.0, 30.0 ]
 
-CA_DOUBLE([1, 2, 3, 4, 5]).segments(offsets: [0, 2, 5]).mean   # segment — the offsets fix the pieces
+CA_FLOAT64([1, 2, 3, 4, 5]).segments(offsets: [0, 2, 5]).mean   # segment — the offsets fix the pieces
 #  => [ 1.5, 4.0 ]
 ```
 
@@ -190,7 +190,7 @@ CA_DOUBLE([1, 2, 3, 4, 5]).segments(offsets: [0, 2, 5]).mean   # segment — the
 
 ```ruby
 row_cat = CA_OBJECT(["x", "y", "x"]).categorize   # classifies axis 0
-val     = CA_DOUBLE([[1, 2],
+val     = CA_FLOAT64([[1, 2],
                      [3, 4],
                      [5, 6]])
 

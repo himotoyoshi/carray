@@ -189,9 +189,9 @@ class TestReduceKeepAxis < Test::Unit::TestCase
   end
 
   def test_percentile_axis_keep
-    kept = @a.percentile(25, 50, 75, axis: 2, keep_axis: true)
+    kept = @a.percentile([25, 50, 75], axis: 2, keep_axis: true)
     assert_equal [[2, 3, 1], [2, 3, 1], [2, 3, 1]], kept.map(&:shape)
-    dropped = @a.percentile(25, 50, 75, axis: 2)
+    dropped = @a.percentile([25, 50, 75], axis: 2)
     assert_equal dropped.map { |r| r.reshape(2, 3, 1).to_a }, kept.map(&:to_a)
   end
 

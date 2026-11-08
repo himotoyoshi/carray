@@ -165,7 +165,10 @@ rb_ca_repeat (int argc, VALUE *argv, VALUE self)
       TypedData_Get_Struct(argv[0], CArray, &carray_data_type, ct);
     }
     if ( ct->ndim < ca->ndim ) {
-      rb_raise(rb_eArgError, "invalid ndim to template");
+      rb_raise(rb_eArgError,
+               "%s: a template of %d axes for an array of %d axes; the "
+               "template beside :%% needs at least the array's axes",
+               ca_calling_method_name(), (int) ct->ndim, (int) ca->ndim);
     }
     args = rb_ary_new();
     ndim = 0;
@@ -223,22 +226,37 @@ rb_ca_repeat (int argc, VALUE *argv, VALUE self)
   ca_check_rank_fits(argc, NULL);     /* count[] and dim[] hold CA_RANK_MAX */
 
   repeat = 1;
-  for (i=0; i<argc; i++) {
-    if ( rb_obj_is_kind_of(argv[i], rb_cSymbol) ) {
-      if ( argv[i] == ID2SYM(rb_intern("%")) ) {
-        count[i] = 0;
+  {
+    int ndata = 0;
+    for (i=0; i<argc; i++) {
+      if ( rb_obj_is_kind_of(argv[i], rb_cSymbol) ) {
+        if ( argv[i] == ID2SYM(rb_intern("%")) ) {
+          count[i] = 0;
+          ndata++;
+        }
+        else {
+          rb_raise(rb_eArgError,
+                   "%s: symbol :%"PRIsVALUE" is not a repeat count (:%% "
+                   "stands for an axis of the array, an Integer repeats)",
+                   ca_calling_method_name(), rb_sym2str(argv[i]));
+        }
       }
       else {
-        rb_raise(rb_eArgError, "unknown symbol (!= ':%%') in arguments");
+        count[i] = ca_integer_arg(argv[i], "a repeat count",
+                                  ca_calling_method_name());
+        if ( count[i] <= 0 ) {
+          rb_raise(rb_eArgError,
+                   "%s: a repeat count must be 1 or more (got %"PRId64")",
+                   ca_calling_method_name(), (int64_t) count[i]);
+        }
+        repeat *= count[i];
       }
     }
-    else {
-      count[i] = ca_integer_arg(argv[i], "a repeat count", "repeat");
-      if ( count[i] == 0 ) {
-        rb_raise(rb_eArgError,
-                 "zero repeat count specified in creating CARepeat object");
-      }
-      repeat *= count[i];
+    if ( ndata != ca->ndim ) {
+      rb_raise(rb_eArgError,
+               "%s: %d :%% given for an array of %d axes (one :%% stands "
+               "for each axis of the array)",
+               ca_calling_method_name(), ndata, (int) ca->ndim);
     }
   }
 

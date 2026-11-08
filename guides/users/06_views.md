@@ -89,10 +89,10 @@ Transposes are pure views — even multi-axis ones — so they cost nothing to c
 
 Reshape and transpose are obviously about rearranging without copying. But a number of operations that *look* like they should produce a brand-new, modified array also return views and **leave the original untouched**: `sort`, `reverse`, `flip`, `shift`, `roll`, and others.
 
-The general rule is worth holding onto: in CArray, an operation that only **rearranges or selects existing elements** gives you a view. An actual copy happens only when you ask for one with `to_ca`, or when an operation has to compute new values (like arithmetic). So rather than memorising which methods copy, assume you have a view and remember that writing through it reaches the source.
+The general rule is worth holding onto: in CArray, an operation that only **rearranges or selects existing elements** gives you a view. An actual copy happens only when you ask for one with `copy`, or when an operation has to compute new values (like arithmetic). So rather than memorising which methods copy, assume you have a view and remember that writing through it reaches the source.
 
 ```ruby
-a = CA_INT([3, 1, 2, 5, 4])
+a = CA_INT32([3, 1, 2, 5, 4])
 
 a.sort               #  => [ 1, 2, 3, 4, 5 ]    a sorted view
 a.reverse            #  => [ 4, 5, 2, 1, 3 ]    a reversed view
@@ -118,7 +118,7 @@ b.reshape(6).class       #  => CAStride
 b.transpose.class        #  => CATranspose
 b[0, nil].class          #  => CABlock
 b[nil, 0..1].class       #  => CABlock
-b[CA_INT([0, 2])].class  #  => CAGrid
+b[CA_INT32([0, 2])].class  #  => CAGrid
 b[b.gt(2)].class         #  => CASelect
 ```
 
@@ -127,7 +127,7 @@ The names differ because the underlying mechanics differ, but from your side the
 `flip`, `shift`, and `roll` rearrange along an axis:
 
 ```ruby
-b = CA_INT([1, 2, 3, 4, 5])
+b = CA_INT32([1, 2, 3, 4, 5])
 
 b.flip(0)            #  => [ 5, 4, 3, 2, 1 ]    reversed along axis 0
 b.shift(1)           #  => [ 0, 1, 2, 3, 4 ]    shifted right, vacated slot filled with 0
@@ -145,7 +145,7 @@ b.lag(-1)            #  => [ 2, 3, 4, 5, UNDEF ]   the value one step later
 For a 2-D array, `flip` and `sort` take the axis to act on:
 
 ```ruby
-m = CA_INT([[3, 1, 2], [6, 4, 5]])
+m = CA_INT32([[3, 1, 2], [6, 4, 5]])
 
 m.flip(0)            #  flip the rows
 #  => [ [ 6, 4, 5 ],
@@ -161,23 +161,23 @@ m.sort(axis: 1)      #  sort within each row
 Picking elements out by an array of positions, or by a boolean condition, also produces a view rather than a copy:
 
 ```ruby
-a = CA_INT([10, 20, 30, 40, 50])
+a = CA_INT32([10, 20, 30, 40, 50])
 
-a[CA_INT([0, 2, 4])]    #  => [ 10, 30, 50 ]   the elements at positions 0, 2, 4
+a[CA_INT32([0, 2, 4])]    #  => [ 10, 30, 50 ]   the elements at positions 0, 2, 4
 a[a.gt(25)]             #  => [ 30, 40, 50 ]   the elements greater than 25
 ```
 
 Because they are views, assigning through them writes back to the source:
 
 ```ruby
-a[CA_INT([0, 2, 4])] = 0
+a[CA_INT32([0, 2, 4])] = 0
 a                       #  => [ 0, 20, 0, 40, 0 ]
 ```
 
 The boolean form works the same way — assigning through it updates exactly the selected positions:
 
 ```ruby
-a = CA_INT([10, 20, 30, 40, 50])
+a = CA_INT32([10, 20, 30, 40, 50])
 a[a.gt(25)] = -1
 a                       #  => [ 10, 20, -1, -1, -1 ]
 ```
@@ -189,7 +189,7 @@ a                       #  => [ 10, 20, -1, -1, -1 ]
 Because these return views, the natural way to *replace* an array with its sorted (or flipped, rolled, ...) version is to assign the view back into the whole array with `a[] = ...`:
 
 ```ruby
-a = CA_INT([3, 1, 2, 5, 4])
+a = CA_INT32([3, 1, 2, 5, 4])
 a[] = a.sort
 a                    #  => [ 1, 2, 3, 4, 5 ]    a now holds the sorted values
 ```
@@ -199,15 +199,15 @@ This is safe even though the right-hand side is a view of `a` itself.
 The same pattern handles every "give me a rearranged version" view:
 
 ```ruby
-a = CA_INT([3, 1, 2, 5, 4])
+a = CA_INT32([3, 1, 2, 5, 4])
 a[] = a.reverse
 a                    #  => [ 4, 5, 2, 1, 3 ]
 
-b = CA_INT([1, 2, 3, 4, 5])
+b = CA_INT32([1, 2, 3, 4, 5])
 b[] = b.flip(0)
 b                    #  => [ 5, 4, 3, 2, 1 ]
 
-m = CA_INT([[3, 1, 2], [6, 4, 5]])
+m = CA_INT32([[3, 1, 2], [6, 4, 5]])
 m[] = m.sort(axis: 1)
 m
 #  => [ [ 1, 2, 3 ],
@@ -378,9 +378,9 @@ All of these are subclasses of `CAView` (and `CAView` itself is a subclass of `C
 | `CABlock`         | Integer / `nil` / `Range` slicing of one or more axes                       | `a[0, nil]`, `a[1..2, nil]`, `a[nil, 0..1]`              |
 | `CAStride`        | `reshape`, `insert_axis` (and `:_`), `reverse`, `flip`                      | `a.reshape(3, 2)`, `a[:_, nil]`, `a.reverse`             |
 | `CATranspose`     | `transpose`                                                                 | `a.transpose`                                            |
-| `CARefer`         | Flattening with a single `nil`; indexing by a multi-dimensional index array  | `a[nil]`, `a[CA_INT([[0, 1], [2, 3]])]`                  |
+| `CARefer`         | Flattening with a single `nil`; indexing by a multi-dimensional index array  | `a[nil]`, `a[CA_INT32([[0, 1], [2, 3]])]`                  |
 | `CARemap`         | `sort` (a view onto the source in sorted order)                             | `a.sort`, `a.sort(axis: 1)`                              |
-| `CAGrid`          | Indexing by an array of positions on one or more axes                       | `a[CA_INT([0, 2, 4])]`                                   |
+| `CAGrid`          | Indexing by an array of positions on one or more axes                       | `a[CA_INT32([0, 2, 4])]`                                   |
 | `CASelect`        | Indexing by a boolean array                                                 | `a[a.gt(3)]`                                             |
 | `CAShift`         | `shift` (shifted view; vacated slots filled)                                | `a.shift(1)`                                             |
 | `CARoll`          | `roll` (rotated view; wrap-around)                                          | `a.roll(1)`                                              |
@@ -400,10 +400,10 @@ a.reverse.class           #  => CAStride
 a.flip(0).class           #  => CAStride
 a.transpose.class         #  => CATranspose
 a.sort.class              #  => CARemap
-a[CA_INT([0, 2])].class   #  => CAGrid
+a[CA_INT32([0, 2])].class   #  => CAGrid
 a[a.gt(3)].class          #  => CASelect
 
-v = CA_INT([1, 2, 3, 4, 5])
+v = CA_INT32([1, 2, 3, 4, 5])
 v.shift(1).class          #  => CAShift
 v.roll(1).class           #  => CARoll
 v.window(-1..5).class     #  => CAWindow

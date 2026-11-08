@@ -41,10 +41,12 @@ describe "TestCArray " do
 
   example "to_s" do
     a = CArray.int8(3, 3) { 1 }
-    is_asserted_by { a.to_s == ("\u0001" * 9) }
+    is_asserted_by { a.to_s == a.inspect }
+    is_asserted_by { "#{a}" == a.inspect }
 
     a = CArray.int32(3, 3) { 1 }
-    is_asserted_by { a.to_s == ([1].pack("l") * 9) }
+    is_asserted_by { a.to_s == a.inspect }
+    is_asserted_by { a.dump_binary == ([1].pack("l") * 9) }
   end
 
   example "to_ca" do
@@ -116,7 +118,7 @@ describe "TestCArray " do
 
     # reg_block : idx_block
     a[] = 0
-    a[[0..2,2], 1] = 1
+    a[(0..2) % 2, 1] = 1
     assert_carray(a, CA_INT32, [3,3], [
         [0, 1, 0],
         [0, 0, 0],
@@ -175,7 +177,7 @@ describe "TestCArray " do
 
   example "ancestors" do
     # ---
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     b = a.reshape(9)
     c = b.reshape(3,3)
     d = c[0..1,0..1]

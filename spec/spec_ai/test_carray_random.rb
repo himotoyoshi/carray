@@ -75,7 +75,7 @@ class TestRandomBang < Test::Unit::TestCase
   # --- complex ---
 
   def test_random_complex128
-    a = CArray.dcomplex(100).random!
+    a = CArray.cmplx128(100).random!
     a.to_a.each do |v|
       assert(v.real >= 0.0 && v.real < 1.0)
       assert(v.imaginary >= 0.0 && v.imaginary < 1.0)
@@ -83,7 +83,7 @@ class TestRandomBang < Test::Unit::TestCase
   end
 
   def test_random_complex64
-    a = CArray.complex(100).random!
+    a = CArray.cmplx64(100).random!
     a.to_a.each do |v|
       assert(v.real >= 0.0 && v.real < 1.0)
       assert(v.imaginary >= 0.0 && v.imaginary < 1.0)
@@ -184,7 +184,7 @@ class TestRandomnBang < Test::Unit::TestCase
   end
 
   def test_randomn_complex128
-    a = CArray.dcomplex(1000).randomn!
+    a = CArray.cmplx128(1000).randomn!
     reals = a.to_a.map(&:real)
     imags = a.to_a.map(&:imaginary)
     r_mean = reals.sum / reals.size

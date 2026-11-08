@@ -77,8 +77,8 @@ CA_BOOLEAN([1, 0, 1])              # from a literal (1/0 or true/false)
 CArray.boolean(3) { |i| i < 2 }    # block returning truthy/falsy → [1,1,0]
 CArray.boolean(2, 3)               # uninitialised 2×3 boolean
 
-CA_INT([3, 0, 5]) > 0              # comparison → boolean [1,0,1]   (the usual way)
-CA_INT([1, 2, 3]).eq(CA_INT([1, 0, 3]))   # elementwise equality → [1,0,1]
+CA_INT32([3, 0, 5]) > 0              # comparison → boolean [1,0,1]   (the usual way)
+CA_INT32([1, 2, 3]).eq(CA_INT32([1, 0, 3]))   # elementwise equality → [1,0,1]
 ```
 
 Comparisons are the normal source of boolean arrays; you rarely build one by
@@ -90,9 +90,9 @@ hand.
 and **raise** otherwise — they do not "truthy-coerce":
 
 ```ruby
-CA_INT([0, 1, 0]).to_type(CA_BOOLEAN)   # => [0, 1, 0]   ✓
-CA_INT([0, 3, 0]).to_type(CA_BOOLEAN)   # RangeError: out of range to cast to boolean (0 or 1)
-CA_INT([2, 0]).boolean                  # same error
+CA_INT32([0, 1, 0]).to_type(CA_BOOLEAN)   # => [0, 1, 0]   ✓
+CA_INT32([0, 3, 0]).to_type(CA_BOOLEAN)   # RangeError: out of range to cast to boolean (0 or 1)
+CA_INT32([2, 0]).boolean                  # same error
 ```
 
 To turn an arbitrary numeric array into a truth array, use a **comparison**,
@@ -414,7 +414,7 @@ A boolean array selects or assigns the cells where it is true — the everyday u
 of booleans:
 
 ```ruby
-data = CA_INT([10, 20, 30, 40])
+data = CA_INT32([10, 20, 30, 40])
 
 data[data > 15]        # => [20, 30, 40]   (gather where true)
 data[data > 15] = 0    # => [10, 0, 0, 0]  (scatter where true)
@@ -447,7 +447,7 @@ x.ne(0)               # arbitrary numeric → boolean
 | `b == c` for elementwise | `==` is whole-array equality (one boolean). Use `b.eq(c)`. |
 | `b.min` returns a boolean | No — `min`/`max`/`sum`/… return **Integer** (`u64`). `all`/`any`/`none` return boolean. |
 | `b + b` stays boolean | No — arithmetic promotes to `int64`. `& | ^` stay boolean. |
-| `CA_INT([2,0]).boolean` | Raises — cast is strict 0/1. Use `x.ne(0)` / `x > 0`. |
+| `CA_INT32([2,0]).boolean` | Raises — cast is strict 0/1. Use `x.ne(0)` / `x > 0`. |
 | `true & UNDEF` | Silently `true` (Ruby semantics). Do Kleene on arrays, not scalar `UNDEF`. |
 | `a && b` / `a \|\| b` to combine conditions | Ruby's own operators look only at whether `a` exists, so `a && b` is `b` whole: the first condition is dropped without a word. Use `a & b` / `a \| b`. |
 | `&` and `.and` are the same | Not where a cell is masked: `&` / `\|` are three-valued (§9; `false & U` is `false`, so `(false & U).not` is `true`); `.and` / `.or` are two-valued (`false.and(U)` is `U`). They agree wherever both sides are known. |

@@ -1584,6 +1584,14 @@ rb_ca_set_mask (VALUE self, VALUE rval)
 
   rb_ca_modify(self);
 
+  /* Whoever writes mask = nil means to clear the mask, so the refusal
+     says how to do that rather than how to mask a cell. */
+  if ( NIL_P(rmask) ) {
+    rb_raise(rb_eTypeError,
+             "mask=: nil is not a mask; to clear the mask, "
+             "assign false or call unmask");
+  }
+
   TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
 
   if ( ca_is_value_array(ca) ) {

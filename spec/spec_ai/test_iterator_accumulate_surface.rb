@@ -63,8 +63,8 @@ class TestIteratorAccumulateSurface < Test::Unit::TestCase
     assert_equal :int8, r.data_type
     assert_equal [wrap8(306), 21], r.to_a
     # sum is the promoted sibling: same fold, no wrap.
-    assert_equal :float64, src[nil, :>].sum.data_type
-    assert_equal [306.0, 21.0], src[nil, :>].sum.to_a
+    assert_equal :int64, src[nil, :>].sum.data_type
+    assert_equal [306, 21], src[nil, :>].sum.to_a
   end
 
   def test_block_accumulate_is_the_in_type_tile_fold
@@ -93,7 +93,7 @@ class TestIteratorAccumulateSurface < Test::Unit::TestCase
     r = g.accumulate(axis: :group)
     assert_equal :int8, r.data_type
     assert_equal [[101, 102, 103, 5, 7, 9]], r.to_a
-    assert_equal :float64, g.sum(axis: :group).data_type
+    assert_equal :int64, g.sum(axis: :group).data_type
   end
 
   # ---- (d) masks and the zero-contribution contract --------------------
@@ -158,8 +158,12 @@ class TestIteratorAccumulateSurface < Test::Unit::TestCase
     c = CA_INT64([big, 1, big, 1]).group_by_category(
           CA_INT32([0, 0, 1, 1]).categorize)
     assert_equal [big + 1, big + 1], c.accumulate.to_a
-    # the float64 sibling loses the low bit -- the reason for the spelling
-    assert_equal [big, big], c.sum.to_a
+    # sum is exact too while it is in range; past the range of int64 it is
+    # float64, where accumulate wraps
+    assert_equal [big + 1, big + 1], c.sum.to_a
+    over = CA_INT64([1 << 62, 1 << 62]).group_by_category(CA_INT32([0, 0]).categorize)
+    assert_equal :float64, over.sum.data_type
+    assert_equal [2.0 ** 63], over.sum.to_a
   end
 
   # ---- object payload rides the core too -------------------------------

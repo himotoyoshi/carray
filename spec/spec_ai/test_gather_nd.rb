@@ -174,7 +174,7 @@ class TestGatherNd < Test::Unit::TestCase
 
   def test_put_nd_per_axis
     a = CArray.float64(3, 4).seq
-    a.put_nd([CA_INT64([0, 1]), CA_INT64([1, 2])], CA_DOUBLE([100, 200]))
+    a.put_nd([CA_INT64([0, 1]), CA_INT64([1, 2])], CA_FLOAT64([100, 200]))
     assert_equal 100.0, a[0, 1]
     assert_equal 200.0, a[1, 2]
   end
@@ -183,12 +183,12 @@ class TestGatherNd < Test::Unit::TestCase
     # non-integer indices must raise rather than silently truncate via
     # float % / int64 cast (coordinates must be exact integers).
     a = CArray.float64(3, 3).seq
-    assert_raise(ArgumentError) { a.gather_nd(CA_DOUBLE([[1.9, 2.1]])) }
+    assert_raise(ArgumentError) { a.gather_nd(CA_FLOAT64([[1.9, 2.1]])) }
   end
 
   def test_put_nd_rejects_float_indices
     a = CArray.float64(3, 3).seq
-    assert_raise(ArgumentError) { a.put_nd(CA_DOUBLE([[0.0, 1.0]]), 5.0) }
+    assert_raise(ArgumentError) { a.put_nd(CA_FLOAT64([[0.0, 1.0]]), 5.0) }
   end
 
   def test_gather_nd_single_coordinate_1d_indices
@@ -213,7 +213,7 @@ class TestGatherNd < Test::Unit::TestCase
   def test_put_nd_basic
     a = CArray.float64(3, 4).seq
     idx = CA_INT64([[0, 0], [1, 2], [2, 3]])
-    vals = CA_FLOAT([100.0, 200.0, 300.0])
+    vals = CA_FLOAT32([100.0, 200.0, 300.0])
     a.put_nd(idx, vals)
     assert_equal 100.0, a[0, 0]
     assert_equal 200.0, a[1, 2]
@@ -225,7 +225,7 @@ class TestGatherNd < Test::Unit::TestCase
   def test_put_nd_returns_self
     a = CArray.float64(3, 4).seq
     idx = CA_INT64([[0, 0]])
-    vals = CA_FLOAT([99.0])
+    vals = CA_FLOAT32([99.0])
     result = a.put_nd(idx, vals)
     assert_same a, result
   end

@@ -60,8 +60,8 @@ class TestNonLendingRootStrideBinop < Test::Unit::TestCase
     f1 = @lazy[-1..0, nil][4..N - 1, nil]
     assert_equal (f0.copy + f1.copy).to_a, (f0 + f1).to_a, "flipped"
 
-    s0 = @lazy[0..N - 5, [0, N / 2, 2]]
-    s1 = @lazy[4..N - 1, [0, N / 2, 2]]
+    s0 = @lazy[0..N - 5, (0...N / 2 * 2) % 2]
+    s1 = @lazy[4..N - 1, (0...N / 2 * 2) % 2]
     assert_equal (s0.copy + s1.copy).to_a, (s0 + s1).to_a, "strided inner"
   end
 

@@ -449,13 +449,13 @@ class TestCACategoricalFace < Test::Unit::TestCase
   # (median / percentile) that the scatter kernel (axis_group) cannot do.
 
   def test_reduceat_index_offsets
-    cat = CA_INT([2, 0, 1, 2, 0, 0, 1, 2]).categorize(labels: [0, 1, 2])
+    cat = CA_INT32([2, 0, 1, 2, 0, 0, 1, 2]).categorize(labels: [0, 1, 2])
     assert_equal([3, 2, 3], cat.category_sizes.to_a)              # block lengths
     assert_equal([0, 3, 5], cat.reduceat_index.to_a)        # block starts
   end
 
   def test_group_addr_groups_codes_contiguously
-    cat  = CA_INT([2, 0, 1, 2, 0, 0, 1, 2]).categorize(labels: [0, 1, 2])
+    cat  = CA_INT32([2, 0, 1, 2, 0, 0, 1, 2]).categorize(labels: [0, 1, 2])
     flat = cat.codes.value.reshape(8).to_a
     sorted = cat.group_addr.to_a.map { |a| flat[a] }
     assert_equal([0, 0, 0, 1, 1, 2, 2, 2], sorted)          # non-decreasing
@@ -465,16 +465,16 @@ class TestCACategoricalFace < Test::Unit::TestCase
   # category -- a masked key, a label not in the vocabulary -- follow every
   # category, also in source order.
   def test_group_addr_is_stable_and_puts_the_excluded_cells_last
-    keys = CA_INT([2, 9, 0, 1, 2, 0, 9, 0, 1, 2])
+    keys = CA_INT32([2, 9, 0, 1, 2, 0, 9, 0, 1, 2])
     keys[3] = UNDEF
     cat = keys.categorize(labels: [0, 1, 2])
     assert_equal([2, 5, 7, 8, 0, 4, 9, 1, 3, 6], cat.group_addr.to_a)
   end
 
   def test_reduceat_roundtrip_per_block_sum
-    keys = CA_INT([2, 0, 1, 2, 0, 0, 1, 2])
+    keys = CA_INT32([2, 0, 1, 2, 0, 0, 1, 2])
     cat  = keys.categorize(labels: [0, 1, 2])
-    val  = CA_DOUBLE([10, 20, 30, 40, 50, 60, 70, 80])
+    val  = CA_FLOAT64([10, 20, 30, 40, 50, 60, 70, 80])
 
     grouped = val[cat.group_addr]
     idx = cat.reduceat_index
@@ -487,9 +487,9 @@ class TestCACategoricalFace < Test::Unit::TestCase
   end
 
   def test_excluded_cells_land_in_tail
-    keys = CA_INT([2, 0, 1, 9, 0])                          # 9 = out-of-vocab
+    keys = CA_INT32([2, 0, 1, 9, 0])                          # 9 = out-of-vocab
     cat  = keys.categorize(labels: [0, 1, 2])
-    val  = CA_DOUBLE([10, 20, 30, 999, 50])
+    val  = CA_FLOAT64([10, 20, 30, 999, 50])
 
     grouped = val[cat.group_addr]
     total_valid = cat.category_sizes.to_a.sum                     # excluded not counted
@@ -498,9 +498,9 @@ class TestCACategoricalFace < Test::Unit::TestCase
   end
 
   def test_reduceat_multidimensional_roundtrip
-    keys = CA_INT([[1, 0, 2, 1], [2, 2, 0, 1]])
+    keys = CA_INT32([[1, 0, 2, 1], [2, 2, 0, 1]])
     cat  = keys.categorize(labels: [0, 1, 2])
-    val  = CArray.double(2, 4) { |i, j| (i * 4 + j) * 1.0 }
+    val  = CArray.float64(2, 4) { |i, j| (i * 4 + j) * 1.0 }
 
     grouped = val.reshape(8)[cat.group_addr]                 # flat addrs into raveled storage
     idx = cat.reduceat_index
@@ -515,9 +515,9 @@ class TestCACategoricalFace < Test::Unit::TestCase
 
   def test_per_category_median_via_foundation
     # the payoff: an order statistic scatter cannot produce.
-    keys = CA_INT([1, 0, 1, 0, 1, 0, 0, 1])
+    keys = CA_INT32([1, 0, 1, 0, 1, 0, 0, 1])
     cat  = keys.categorize(labels: [0, 1])
-    val  = CA_DOUBLE([5, 100, 9, 10, 1, 40, 30, 7])
+    val  = CA_FLOAT64([5, 100, 9, 10, 1, 40, 30, 7])
 
     grouped = val[cat.group_addr]
     idx = cat.reduceat_index
@@ -533,7 +533,7 @@ class TestCACategoricalFace < Test::Unit::TestCase
 
   def test_reduceat_index_empty_category_zero_width
     # a category with no cells yields a zero-width block (start repeats).
-    cat = CA_INT([0, 0, 2, 2]).categorize(labels: [0, 1, 2])  # label 1 empty
+    cat = CA_INT32([0, 0, 2, 2]).categorize(labels: [0, 1, 2])  # label 1 empty
     assert_equal([2, 0, 2], cat.category_sizes.to_a)
     assert_equal([0, 2, 2], cat.reduceat_index.to_a)          # block 1 is [2,2) = empty
   end
@@ -622,4 +622,13 @@ class TestCACategoricalFace < Test::Unit::TestCase
     end
     assert_equal [[2], [0]], c.blocks(1, 3).count("ab").to_a
   end
+
+  # The count of cells per category is category_sizes; bincount is the
+  # integer-label count of CArray and is refused on the categories.
+  def test_category_sizes_is_the_count_per_category
+    c = CArray.object(4) { |i| %w[x y][i % 2] }.categorize
+    assert_equal [2, 2], c.category_sizes.to_a
+    assert_raise(CArray::DataTypeError) { c.bincount }
+  end
+
 end

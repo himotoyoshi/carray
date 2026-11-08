@@ -15,7 +15,7 @@ class TestMarshalViewWithoutParent < Test::Unit::TestCase
     big = CArray.int32(100_000).seq!
     views = {
       "block"     => big[0..0],
-      "step"      => big[[0, 2, 50_000]][0..0],
+      "step"      => big[(0..50_000) % 50_000][0..0],
       "reshape"   => big.reshape(1000, 100)[0, 0..1],
       "select"    => big[big.lt(2)],
       "grid"      => big[CA_INT64([3, 1])],

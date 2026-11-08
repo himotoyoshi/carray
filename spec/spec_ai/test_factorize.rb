@@ -146,7 +146,7 @@ class TestFactorize < Test::Unit::TestCase
   def test_codes_address_a_dense_array
     keys = CA_INT64([70, 12, 70, 55, 12, 70])
     codes, levels = keys.factorize
-    total = CArray.double(levels.elements)
+    total = CArray.float64(levels.elements)
     keys.elements.times { |i| total[codes[i]] += 1.0 }
     assert_equal [3.0, 2.0, 1.0], total.to_a
     assert_equal [70, 12, 55], levels.to_a

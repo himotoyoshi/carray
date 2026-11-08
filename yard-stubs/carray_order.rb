@@ -87,12 +87,12 @@ class CArray
   #     is not orderable by its storage.
   def partition_copy(kth, axis: nil, masked_position: :last); end
 
-  # @overload order(axis: nil, descending: false, method: :ordinal, kind: :quick)
+  # @overload rank_index(axis: nil, descending: false, method: :ordinal, kind: :quick)
   #   Returns each cell's rank among the other cells along `axis`
   #   (`0` = smallest). When `axis` is omitted, `self` is flattened
-  #   first (global rank). Sugar over `rank_index` (built on the
-  #   same sort machinery as `sort_index`); the inverse relationship
-  #   is `self.order == self.sort_index.sort_index`.
+  #   first (global rank). It is built on the same sort machinery as
+  #   `sort_index`, and is its inverse:
+  #   `self.rank_index == self.sort_index.sort_index`.
   #
   #   `method:` selects how ties are ranked:
   #
@@ -111,9 +111,8 @@ class CArray
   #   original order under `:ordinal` and share a rank under `:dense`, so
   #   dense ranks stay without gaps.
   #
-  #   Masked cells are excluded from ranking (own cell becomes UNDEF,
-  #   like `rank_index`); `descending:`/`method:` apply to the
-  #   remaining unmasked cells.
+  #   Masked cells are excluded from ranking (own cell becomes UNDEF);
+  #   `descending:`/`method:` apply to the remaining unmasked cells.
   #   @param axis [Integer, nil]
   #   @param descending [Boolean]
   #   @param method [Symbol] `:ordinal` (default) or `:dense`.
@@ -121,7 +120,7 @@ class CArray
   #     {#sort_index}; a performance choice only.
   #   @return [CArray] `:int64` ranks, shape == `self.shape`.
   #   @raise [ArgumentError] when `method:` is neither `:ordinal` nor `:dense`.
-  def order(axis: nil, descending: false, method: :ordinal, kind: :quick); end
+  def rank_index(axis: nil, descending: false, method: :ordinal, kind: :quick); end
 
   # @!endgroup
 

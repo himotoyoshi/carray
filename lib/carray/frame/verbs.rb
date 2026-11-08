@@ -468,7 +468,7 @@ class CAFrame
   # value the type cannot hold, becomes UNDEF (parse-mask, §6-2). A text
   # column cast to :time is parsed into a CATime column, in the finest unit
   # its text shows (:D for dates alone, :s with a time of day, :ms / :us /
-  # :ns for fractions of a second); parse_to_time takes a format and a
+  # :ns for fractions of a second); parse_time takes a format and a
   # unit. A text column cast to :timedelta reads the text to_csv writes for
   # a duration ("194400s", "3M", "3 @ 10 m") into a CATimedelta column, in
   # the finest unit its cells show. A column cast to :categorical becomes a CACategorical of its
@@ -708,31 +708,31 @@ class CAFrame
   # does. Make it the index with +set_index+ afterward.
   # +cast(name => :time)+ is the call without a format.
   #
-  #   df.parse_to_time("time").set_index("time")
-  #   df.parse_to_time("date", "%d/%m/%Y")
-  #   df.parse_to_time("date", :infer)
-  def parse_to_time(...)
-    return dup.__send__(:parse_to_time_in_place, ...)
+  #   df.parse_time("time").set_index("time")
+  #   df.parse_time("date", "%d/%m/%Y")
+  #   df.parse_time("date", :infer)
+  def parse_time(...)
+    return dup.__send__(:parse_time_in_place, ...)
   end
 
-  private def parse_to_time_in_place(name, format = nil, unit: nil, on_error: :mask)
+  private def parse_time_in_place(name, format = nil, unit: nil, on_error: :mask)
     refuse_if_frozen
     unless CAST_ON_ERROR.include?(on_error)
       raise ArgumentError,
             "on_error: must be :mask, :warn or :raise (got #{on_error.inspect})"
     end
-    key = column_key(name, "parse_to_time")
+    key = column_key(name, "parse_time")
     col = @columns.fetch(key) { refuse_missing_column(key) }
     unless string_column?(col)
       raise ArgumentError,
-            "parse_to_time needs a string column (object / CAString / " \
+            "parse_time needs a string column (object / CAString / " \
             "CAConstString / CAFixlenString); #{key.inspect} is #{col.data_type}"
     end
     @columns[key] = col.__send__(:carry_attrs, parse_time_column(key, col, format, unit, on_error))
     self
   end
 
-  # The strptime format parse_to_time(name, :infer) reads the column with,
+  # The strptime format parse_time(name, :infer) reads the column with,
   # or nil when the text is written year first and needs none. The first
   # present cell gives the candidates and each later cell drops those it
   # does not fit, until one is left. CAFrame::UnreadableColumn when none fits
@@ -753,30 +753,30 @@ class CAFrame
 
   # A new frame with an integer column read as time serial counts (memo
   # §11.2); this frame keeps the integer column. This is the "serial -> time" mode: each value is a count of
-  # +unit+ resolution since +epoch+ (default the Unix epoch, 1970-01-01 UTC).
-  # +epoch+ takes any time literal (String / Time / Integer), so a column
+  # +unit+ resolution since +origin+ (default the Unix epoch, 1970-01-01 UTC).
+  # +origin+ takes any time literal (String / Time / Integer), so a column
   # measured from another origin — a netCDF "hours since 1990-01-01" axis, an
-  # Excel serial date (epoch "1899-12-30", unit :D) — converts directly.
+  # Excel serial date (origin "1899-12-30", unit :D) — converts directly.
   #
   # A float column is accepted only when every value is whole (no fractional
   # part); a fractional serial has sub-unit precision that a finer +unit+
   # should carry, so it raises CAFrame::UnreadableColumn rather than
   # silently truncate. Make it the index with +set_index+ afterward.
   #
-  # A +CATime::Grid+ carries the same (unit, epoch) pair as one value, so a
+  # A +CATime::Grid+ carries the same (unit, origin) pair as one value, so a
   # netCDF +units+ attribute goes straight in. It also carries a phase the
-  # keyword form cannot: the keyword +epoch+ is read on the +unit+ grid, so
-  # an epoch off that grid ("days since 1980-01-01 12:00") loses its
+  # keyword form cannot: the keyword +origin+ is read on the +unit+ grid, so
+  # an origin off that grid ("days since 1980-01-01 12:00") loses its
   # time-of-day, while a grid resolves the finer storage that holds it.
   #
-  #   df.to_time("time", unit: :h, epoch: "1990-01-01").set_index("time")
+  #   df.to_time("time", unit: :h, origin: "1990-01-01").set_index("time")
   #   df.to_time("time", CATime::Grid.parse("hours since 1990-01-01"))
   #   df.to_time("time", CATime::Grid.parse("days since 1980-01-01 12:00"))
   def to_time(...)
     return dup.__send__(:to_time_in_place, ...)
   end
 
-  private def to_time_in_place(name, grid = nil, unit: :s, epoch: nil)
+  private def to_time_in_place(name, grid = nil, unit: :s, origin: nil)
     refuse_if_frozen
     key = column_key(name, "to_time")
     col = @columns.fetch(key) { refuse_missing_column(key) }
@@ -790,9 +790,9 @@ class CAFrame
       raise ArgumentError,
             "the positional argument must be a CATime::Grid (got #{grid.class})"
     end
-    if epoch
-      # An Integer epoch is an instant in Unix seconds, whatever the unit.
-      raw = raw + CATimeLiteral.to_time_array(epoch, CATime::Resolution.parse(unit), nil, :raise).ticks[0]
+    if origin
+      # An Integer origin is an instant in Unix seconds, whatever the unit.
+      raw = raw + CATimeLiteral.to_time_array(origin, CATime::Resolution.parse(unit), nil, :raise).ticks[0]
     end
     @columns[key] = col.__send__(:carry_attrs, raw.time(unit: unit))
     self
@@ -1251,7 +1251,7 @@ class CAFrame
     end
   rescue RangeError => e
     raise unless e.message.include?("does not fit int64 ticks")
-    raise RangeError, "column #{key.inspect}: #{e.message}; parse_to_time takes " \
+    raise RangeError, "column #{key.inspect}: #{e.message}; parse_time takes " \
                       "unit: to read it in a coarser unit (:us spans 292,000 years)"
   end
 

@@ -41,8 +41,8 @@ class TestAddressBasisSweep < Test::Unit::TestCase
   end
 
   def test_the_slab_reads_and_writes_the_parts_it_is_handed
-    a = CArray.double(10).seq!
-    out = CArray.double(10)
+    a = CArray.float64(10).seq!
+    out = CArray.float64(10)
     reals = [0.5].pack("d").freeze
     counted = [0].pack("q")
     slab = adding_slab(2)
@@ -52,8 +52,8 @@ class TestAddressBasisSweep < Test::Unit::TestCase
   end
 
   def test_no_part_moves_while_the_sweep_runs
-    a = CArray.double(10).seq!
-    out = CArray.double(10)
+    a = CArray.float64(10).seq!
+    out = CArray.float64(10)
     # Short enough to be embedded, which is the case where the bytes are
     # inside the object and move with it.
     reals = [0.5].pack("d").freeze
@@ -82,8 +82,8 @@ class TestAddressBasisSweep < Test::Unit::TestCase
   # A splat of 128 or more reaches a C method as a heap array, not on the VM
   # stack, so being an argument does not pin the parts there.
   def test_no_part_moves_when_there_are_many_parts
-    a = CArray.double(4).seq!
-    out = CArray.double(4)
+    a = CArray.float64(4).seq!
+    out = CArray.float64(4)
     parts = Array.new(200) { |i| [i.to_f].pack("d").freeze }
     parts[1] = [0].pack("q")
     moved = nil
@@ -100,8 +100,8 @@ class TestAddressBasisSweep < Test::Unit::TestCase
   end
 
   def test_a_shared_part_is_unshared_before_the_slab_writes_it
-    a = CArray.double(4).seq!
-    out = CArray.double(4)
+    a = CArray.float64(4).seq!
+    out = CArray.float64(4)
     reals = [0.0].pack("d").freeze
     original = [0].pack("q") * 4
     counted = original[0, 8]
@@ -112,7 +112,7 @@ class TestAddressBasisSweep < Test::Unit::TestCase
   end
 
   def test_what_it_refuses
-    a = CArray.double(4)
+    a = CArray.float64(4)
     slab = adding_slab(2)
     assert_raise(ArgumentError) { CArray::AddressBasis.sweep(slab.to_i, "0", [a, a]) }
     assert_raise(ArgumentError) { CArray::AddressBasis.sweep(slab.to_i, "0" * 8, [a] * 8) }

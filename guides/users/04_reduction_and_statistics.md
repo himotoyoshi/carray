@@ -7,7 +7,7 @@ A reduction combines many elements into fewer — for example, summing an array 
 With no arguments, a reduction returns a single value for the whole array.
 
 ```ruby
-a = CA_DOUBLE([2, 4, 6])
+a = CA_FLOAT64([2, 4, 6])
 
 a.sum        #  => 12.0
 a.prod       #  => 48.0
@@ -23,7 +23,7 @@ Those seven are also the summary statistics you would want first of an array: it
 `variance` and `stddev` are the sample statistics: they divide by one less than the count. `variancep` and `stddevp` are the population pair, dividing by the count itself.
 
 ```ruby
-a = CA_DOUBLE([0, 2, 4, 6])
+a = CA_FLOAT64([0, 2, 4, 6])
 
 a.variance     #  => 6.666666666666667     divided by 3
 a.variancep    #  => 5.0                   divided by 4
@@ -34,8 +34,8 @@ a.stddevp      #  => 2.23606797749979
 A single value has no sample variance, since one less than the count is zero: `variance` and `stddev` answer `UNDEF` there, while the population pair answers `0.0`.
 
 ```ruby
-CA_DOUBLE([3]).variance    #  => UNDEF
-CA_DOUBLE([3]).variancep   #  => 0.0
+CA_FLOAT64([3]).variance    #  => UNDEF
+CA_FLOAT64([3]).variancep   #  => 0.0
 ```
 
 ## The type of the answer
@@ -43,7 +43,7 @@ CA_DOUBLE([3]).variancep   #  => 0.0
 Most reductions answer in `float64` whatever the array's own type is. That is why the results above print with a `.0`, and it holds for integer input too: the sum of an `int32` array is a Float, not an Integer. A total does not fit in the type of the things being totalled — widening is what keeps it from wrapping. `min` and `max` are the exceptions, since the answer is one of the elements and comes back in the array's own type.
 
 ```ruby
-i = CA_INT([1000000, 2000000, 3000000])
+i = CA_INT32([1000000, 2000000, 3000000])
 
 i.sum                #  => 6000000.0    a Float
 i.sum.class          #  => Float
@@ -66,11 +66,11 @@ Reach for it only when that arithmetic is what you want.
 `min_index` and `max_index` give the *position* of the smallest or largest element, not its value. With no arguments they return a flat (one-dimensional) position; with `axis:` they reduce that axis and give the position within each remaining slice.
 
 ```ruby
-v = CA_INT([3, 1, 4, 1, 5, 9, 2, 6])
+v = CA_INT32([3, 1, 4, 1, 5, 9, 2, 6])
 v.min_index    #  => 1     the first 1 lives at flat position 1
 v.max_index    #  => 5     the 9 lives at flat position 5
 
-m = CA_INT([[3, 1, 4],
+m = CA_INT32([[3, 1, 4],
             [1, 5, 9]])
 m.min_index(axis: 0)   #  => [ 1, 0, 0 ]   per column: which row holds the min
 m.max_index(axis: 1)   #  => [ 2, 2 ]      per row: which column holds the max
@@ -81,25 +81,30 @@ m.max_index(axis: 1)   #  => [ 2, 2 ]      per row: which column holds the max
 `median`, `percentile`, and `quantile` summarise the *distribution* of the values rather than adding or multiplying them. Like the other reductions they take `axis:` (and `keep_axis:`), and reduce over the whole array without it.
 
 ```ruby
-v = CA_DOUBLE([3, 1, 4, 1, 5, 9, 2, 6])
+v = CA_FLOAT64([3, 1, 4, 1, 5, 9, 2, 6])
 
 v.median               #  => 3.5
 v.percentile(50)       #  => 3.5
-v.percentile(25, 50, 75)   #  => [ 1.75, 3.5, 5.25 ]     several at once
+v.percentile([25, 50, 75])   #  => [1.75, 3.5, 5.25]       a Ruby Array
+v.percentile(25, 50, 75)     #  => [ 1.75, 3.5, 5.25 ]     a CArray
 v.quantile             #  => [ 1.0, 1.75, 3.5, 5.25, 9.0 ]
 ```
 
 - `median` returns the middle value (the mean of the two middle values when the count is even).
-- `percentile(p, …)` takes one or more percentile ranks in `0..100`; a single rank returns a scalar, several return an array in the order you asked.
-- `quantile` takes no rank — it returns the five-number summary (minimum, lower quartile, median, upper quartile, maximum), i.e. `percentile(0, 25, 50, 75, 100)`.
+- `percentile` takes percentile ranks in `0..100`. The way you write the ranks decides the form of the result. One rank gives one value. An Array of ranks gives a Ruby Array with one value per rank, also when the Array has one element, so use an Array when the number of ranks is not fixed. Several ranks written one after another give one CArray, one element per rank. A CArray of ranks gives a CArray of the same shape.
+- `quantile` takes no rank — it returns the five-number summary (minimum, lower quartile, median, upper quartile, maximum), i.e. `percentile([0, 25, 50, 75, 100])`.
 
 Along an axis, each behaves like the other reductions — the chosen axis is removed and the statistic is computed per slab:
 
 ```ruby
-m = CA_DOUBLE([[1, 2, 3, 4],
+m = CA_FLOAT64([[1, 2, 3, 4],
                [5, 6, 7, 8]])
 m.median(axis: 1)      #  => [ 2.5, 6.5 ]
+m.percentile(25, 75, axis: 1)     #  => [ [ 1.75, 5.75 ], [ 3.25, 7.25 ] ]    one CArray of shape [2, 2]
+m.percentile([25, 75], axis: 1)   #  => a Ruby Array of two CArrays: [ 1.75, 5.75 ] and [ 3.25, 7.25 ]
 ```
+
+With several ranks written one after another, the result has one more axis in front: `r[0, nil]` holds the 25th percentile of each row, and `r[1, nil]` the 75th. With an Array of ranks, the result is a Ruby Array with one reduced array per rank.
 
 An order statistic has no answer for an empty distribution. Like `mean`, it never raises there — see "When there is nothing to reduce" below.
 
@@ -110,7 +115,7 @@ An order statistic has no answer for an empty distribution. Like `mean`, it neve
 `count` with no argument is how many elements there are.
 
 ```ruby
-a = CA_INT([1, 2, 2, 3, 2, 4])
+a = CA_INT32([1, 2, 2, 3, 2, 4])
 
 a.count                     #  => 6
 ```
@@ -125,13 +130,13 @@ a.count(5)                  #  => 0
 Given an array of values, it answers once for each of them, in that array's shape — a small frequency table over the values you name:
 
 ```ruby
-a.count(CA_INT([2, 4]))     #  => [ 3, 1 ]     how many 2s, how many 4s
+a.count(CA_INT32([2, 4]))     #  => [ 3, 1 ]     how many 2s, how many 4s
 ```
 
 `axis:` counts within each slab, as it does for the other reductions:
 
 ```ruby
-m = CA_INT([[1, 2, 2],
+m = CA_INT32([[1, 2, 2],
             [3, 2, 4]])
 
 m.count(2, axis: 1)         #  => [ 2, 1 ]     per row
@@ -142,7 +147,7 @@ m.count(2, axis: 1)         #  => [ 2, 1 ]     per row
 When the values are non-negative integers and you want every one of them counted, `bincount` does it in a single pass. The result is indexed *by the value*: entry `k` holds how many times `k` occurred.
 
 ```ruby
-d = CA_INT([0, 1, 2, 2, 0, 1, 2, 0])
+d = CA_INT32([0, 1, 2, 2, 0, 1, 2, 0])
 
 d.bincount                  #  => [ 3, 2, 3 ]    three 0s, two 1s, three 2s
 ```
@@ -156,7 +161,7 @@ d.bincount(length: 5)       #  => [ 3, 2, 3, 0, 0 ]
 `weights:` sums a weight per element instead of counting, and takes its data type from the weights — the same walk, answering "how much" rather than "how many":
 
 ```ruby
-w = CA_DOUBLE([1, 1, 1, 1, 2, 2, 2, 2])
+w = CA_FLOAT64([1, 1, 1, 1, 2, 2, 2, 2])
 
 d.bincount(weights: w)      #  => [ 5.0, 3.0, 4.0 ]
 ```
@@ -242,7 +247,7 @@ m.sum(axis: 1, keep_axis: true).shape      #  => [2, 1]
 The result then has as many axes as the array it came from, so it lines up against that array without further work — which is the whole point of asking for it:
 
 ```ruby
-x = CA_DOUBLE([[1, 2, 3],
+x = CA_FLOAT64([[1, 2, 3],
                [4, 5, 6]])
 
 x - x.mean(axis: 1, keep_axis: true)       #  each row less its own mean
@@ -259,8 +264,8 @@ Every reduction in this chapter accepts `keep_axis:`, apart from `count` used wi
 `wsum` and `wmean` are the *weighted* sum and mean: each element is scaled by a matching weight before it is combined. `wmean(w)` is `sum(v * w) / sum(w)`.
 
 ```ruby
-v = CA_DOUBLE([1, 2, 3, 4])
-w = CA_DOUBLE([4, 3, 2, 1])
+v = CA_FLOAT64([1, 2, 3, 4])
+w = CA_FLOAT64([4, 3, 2, 1])
 
 v.wsum(w)     #  => 20.0    1*4 + 2*3 + 3*2 + 4*1
 v.wmean(w)    #  => 2.0     20.0 / (4 + 3 + 2 + 1)
@@ -276,7 +281,7 @@ The second is the usual one when a reduction runs over some of the axes. An area
 
 ```ruby
 x = CArray.float64(2, 3, 4).seq          # [time, lat, lon]
-w = CA_DOUBLE([[1, 1, 1, 1],
+w = CA_FLOAT64([[1, 1, 1, 1],
                [2, 2, 2, 2],
                [3, 3, 3, 3]])            # [lat, lon]
 
@@ -289,7 +294,7 @@ The reduced axes are matched in the order they appear in the array, whatever ord
 A natural use is a frequency table. The mean of the original data is the weighted mean of the values by their counts, and `index` hands you the value axis that `bincount` counted along:
 
 ```ruby
-data = CA_INT([1, 2, 2, 2, 0, 0, 0, 2, 1, 2, 0, 0, 0, 3, 2, 3, 2, 1, 0, 0, 0])
+data = CA_INT32([1, 2, 2, 2, 0, 0, 0, 2, 1, 2, 0, 0, 0, 3, 2, 3, 2, 1, 0, 0, 0])
 freq = data.bincount           #  => [ 9, 3, 7, 2 ]   counts of 0, 1, 2, 3
 
 freq.index.wmean(freq)         #  => 1.0952380952380953
@@ -301,7 +306,7 @@ data.mean                      #  => 1.0952380952380953   the same, computed dir
 `cumsum` is a *running* total — at each position it holds the sum of everything up to and including that position. With no argument they flatten the array first and return a 1-D running total; with `axis:` they run along that axis and keep the array's shape.
 
 ```ruby
-v = CA_INT([1, 2, 3, 4])
+v = CA_INT32([1, 2, 3, 4])
 v.cumsum            #  => [ 1.0, 3.0, 6.0, 10.0 ]
 
 m = CArray.int32(2, 3).seq!
@@ -434,7 +439,7 @@ The reduction and statistics methods covered above, with their argument forms. E
 | `wmean`               | `wmean(weights, axis: k)`            | Weighted mean `sum(v*w)/sum(w)` as `float64`  |
 | `accumulate`          | `accumulate(axis: k)`                | Sum that keeps the input data type; wraps at that type's width |
 | `median`              | `median(axis: k)`                    | Middle value as `float64`                     |
-| `percentile`          | `percentile(p, …, axis: k)`          | One or more percentile ranks in `0..100`; scalar for one rank, array for several |
+| `percentile`          | `percentile(p, axis: k)`             | Percentile ranks in `0..100`; one rank gives one value, an Array of ranks a Ruby Array, several ranks (or a CArray of ranks) one CArray with the ranks in front |
 | `quantile`            | `quantile(axis: k)`                  | Five-number summary `[min, Q1, median, Q3, max]` |
 
 ### Position reductions

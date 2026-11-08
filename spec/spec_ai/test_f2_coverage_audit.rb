@@ -88,7 +88,7 @@ class TestF2CoverageAudit < Test::Unit::TestCase
 
   def test_cagrid
     a = CArray.int32(5, 5).seq
-    assert_kernel_iterator_accepts(a[CA_INT([0, 2, 4]), nil], "CAGrid")
+    assert_kernel_iterator_accepts(a[CA_INT32([0, 2, 4]), nil], "CAGrid")
   end
 
   def test_caselect_1d
@@ -110,7 +110,7 @@ class TestF2CoverageAudit < Test::Unit::TestCase
 
   def test_cabitarray
     a = CArray.uint8(8).seq
-    assert_kernel_iterator_accepts(a.bits, "CABitarray")
+    assert_kernel_iterator_accepts(a.bitarray, "CABitarray")
   end
 
   def test_cabitfield

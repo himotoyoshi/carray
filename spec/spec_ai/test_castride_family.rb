@@ -107,12 +107,12 @@ class TestCABlockTailSync < Test::Unit::TestCase
   # recompute or gather reads from the wrong region of parent memory.
 
   def test_block_iterator_moves_correctly
-    # CABlockIterator is constructed via CArray#blocks(range).
+    # CABlockIterator is constructed via CArray#blocks.
     # Phase E iterator update: kernel start[] mutation followed by
     # ca_block_sync_base_offset.  Without the sync, the gathered
     # values would be wrong.
     src = CArray.int32(6).seq        # [0, 1, 2, 3, 4, 5]
-    iter = src.blocks(0..1)
+    iter = src.blocks(2)
     results = []
     iter.each { |blk| results << blk.to_a }
     assert_equal([[0, 1], [2, 3], [4, 5]], results,
@@ -425,7 +425,7 @@ class TestCABlockStepKernel < Test::Unit::TestCase
   # Π size0[j] does).
   def test_block_with_step_reads_strided_parent
     src = CArray.int32(10).seq
-    blk = src[[0, 5, 2]]       # start=0 count=5 step=2 -> [0, 2, 4, 6, 8]
+    blk = src[(0..8) % 2]       # start=0 count=5 step=2 -> [0, 2, 4, 6, 8]
     assert_kind_of(CABlock, blk)
     assert_equal([2], blk.step)
     assert_equal([5], blk.shape)

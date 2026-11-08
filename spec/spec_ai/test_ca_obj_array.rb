@@ -17,7 +17,7 @@ require "objspace"
 class TestDsize < Test::Unit::TestCase
 
   def test_memsize_of_int_array
-    a = CArray.int(100, 100)
+    a = CArray.int32(100, 100)
     size = ObjectSpace.memsize_of(a)
     # should report at least the data buffer size (100*100*4 = 40000 for int32)
     expected_data = 100 * 100 * a.bytes
@@ -26,7 +26,7 @@ class TestDsize < Test::Unit::TestCase
   end
 
   def test_memsize_of_double_array
-    a = CArray.double(50, 50)
+    a = CArray.float64(50, 50)
     size = ObjectSpace.memsize_of(a)
     expected_data = 50 * 50 * a.bytes
     assert_operator size, :>=, expected_data,
@@ -34,7 +34,7 @@ class TestDsize < Test::Unit::TestCase
   end
 
   def test_memsize_of_scalar
-    s = CScalar.int
+    s = CScalar.int32
     size = ObjectSpace.memsize_of(s)
     # scalar should report at least sizeof struct + bytes
     assert_operator size, :>, 0,
@@ -50,8 +50,8 @@ class TestDsize < Test::Unit::TestCase
   end
 
   def test_memsize_of_small_vs_large
-    small = CArray.int(10)
-    large = CArray.int(10000)
+    small = CArray.int32(10)
+    large = CArray.int32(10000)
     size_small = ObjectSpace.memsize_of(small)
     size_large = ObjectSpace.memsize_of(large)
     assert_operator size_large, :>, size_small,
@@ -66,20 +66,20 @@ class TestOverflowProtection < Test::Unit::TestCase
     # CA_LENGTH_MAX is 0x7fffffffffffffff for 64-bit
     # double(2^30, 2^30, 2^30) = 8 * 2^90 bytes -> exceeds CA_LENGTH_MAX
     err = assert_raise(ArgumentError) do
-      CArray.double(2**30, 2**30, 2**30)
+      CArray.float64(2**30, 2**30, 2**30)
     end
     assert_match(/too large byte length/, err.message)
   end
 
   def test_negative_dimension_raises
     assert_raise(ArgumentError) do
-      CArray.int(-1)
+      CArray.int32(-1)
     end
   end
 
   def test_zero_dimension
     # zero-element array should be creatable without error
-    a = CArray.int(0)
+    a = CArray.int32(0)
     assert_equal(0, a.elements)
   end
 end
@@ -87,14 +87,14 @@ end
 class TestGCConsistency < Test::Unit::TestCase
 
   def test_gc_does_not_crash_for_carray
-    100.times { CArray.int(100, 100) }
+    100.times { CArray.int32(100, 100) }
     GC.start
     # If xfree/xmalloc mismatch existed, GC might crash or corrupt memory
     assert(true, "GC did not crash after allocating many CArrays")
   end
 
   def test_gc_does_not_crash_for_cscalar
-    100.times { CScalar.double }
+    100.times { CScalar.float64 }
     GC.start
     assert(true, "GC did not crash after allocating many CScalars")
   end

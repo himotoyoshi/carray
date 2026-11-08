@@ -17,7 +17,7 @@ When two arrays have the same number of axes and one of them has size 1 along an
 A column (shape `[2, 1]`) is stretched across the three columns of `a`:
 
 ```ruby
-col = CA_INT([[10], [20]])      #  shape [2, 1]
+col = CA_INT32([[10], [20]])      #  shape [2, 1]
 #  => [ [ 10 ],
 #       [ 20 ] ]
 
@@ -29,7 +29,7 @@ a + col
 A row (shape `[1, 3]`) is stretched across the two rows of `a`:
 
 ```ruby
-row = CA_INT([[100, 200, 300]])     #  shape [1, 3]
+row = CA_INT32([[100, 200, 300]])     #  shape [1, 3]
 #  => [ [ 100, 200, 300 ] ]
 
 a + row
@@ -40,7 +40,7 @@ a + row
 The same stretching works for any operation, not just `+`. Multiplication by a column scales each row by a different factor:
 
 ```ruby
-factor = CA_INT([[1], [10]])        #  shape [2, 1]
+factor = CA_INT32([[1], [10]])        #  shape [2, 1]
 
 a * factor
 #  => [ [  0,  1,  2 ],
@@ -50,8 +50,8 @@ a * factor
 And two size-1 axes in different positions stretch in both directions at once. Here a column of shape `[2, 1]` meets a row of shape `[1, 3]`, and the result takes the full `[2, 3]` shape — every column entry is combined with every row entry. This is the **outer product** idiom:
 
 ```ruby
-col = CA_INT([[1], [2]])            #  shape [2, 1]
-row = CA_INT([[10, 20, 30]])        #  shape [1, 3]
+col = CA_INT32([[1], [2]])            #  shape [2, 1]
+row = CA_INT32([[10, 20, 30]])        #  shape [1, 3]
 
 col * row
 #  => [ [ 10, 20, 30 ],
@@ -63,7 +63,7 @@ col * row
 A comparison between an array and a size-1 slice stretches just like an arithmetic operation, returning a boolean array of the broadcast shape. This is the natural way to ask "for each row, which elements exceed that row's threshold?":
 
 ```ruby
-threshold = CA_INT([[1], [4]])      #  shape [2, 1] — one threshold per row
+threshold = CA_INT32([[1], [4]])      #  shape [2, 1] — one threshold per row
 
 a > threshold
 #  => [ [ 0, 0, 1 ],
@@ -77,7 +77,7 @@ The boolean result can then be used as a mask or as an index — see [Indexing a
 CArray broadcasting only stretches size-1 axes. It never invents new axes to make two arrays line up. So two arrays with a *different number of axes* do not combine automatically — that is reported as an error rather than guessed at.
 
 ```ruby
-v = CA_INT([100, 200, 300])    #  shape [3] — one axis
+v = CA_INT32([100, 200, 300])    #  shape [3] — one axis
 
 a + v
 #  => ArgumentError: shape mismatch between operands ([2, 3] and [3]):
@@ -103,7 +103,7 @@ a3 + b2
 Add the size-1 axis explicitly with `:_` in the index. `:_` introduces a new axis of size 1 at that position, turning a 1-D array into a row or a column.
 
 ```ruby
-v = CA_INT([100, 200, 300])    #  shape [3]
+v = CA_INT32([100, 200, 300])    #  shape [3]
 
 v[:_, nil].shape    #  => [1, 3]   a row
 v[nil, :_].shape    #  => [3, 1]   a column
@@ -129,7 +129,7 @@ b2 = CArray.int32(3, 4).seq!       #  shape [3, 4]
 `:_` can appear anywhere — it always inserts a new size-1 axis at that position, and the surrounding `nil`s keep the existing axes:
 
 ```ruby
-v = CA_INT([1, 2, 3, 4])
+v = CA_INT32([1, 2, 3, 4])
 
 v[:_, nil].shape    #  => [1, 4]
 v[nil, :_].shape    #  => [4, 1]
@@ -154,7 +154,7 @@ Reading `m[nil, :_, nil]` left to right: "keep axis 0, then insert a new size-1 
 The same applies to a 1-D vector — `:_` chooses *which* size-1 axis you are introducing:
 
 ```ruby
-v = CA_INT([1, 2, 3])
+v = CA_INT32([1, 2, 3])
 
 v[:_, nil].shape    #  => [1, 3]    add a leading axis (a "row")
 v[nil, :_].shape    #  => [3, 1]    add a trailing axis (a "column")
@@ -183,7 +183,7 @@ a.insert_axis(0, -1).shape   #  => [1, 2, 3, 1]   before axis 0 and at the end
 Both forms return a view onto the same storage — no data is copied; the new axes only exist in the shape.
 
 ```ruby
-v = CA_INT([1, 2, 3])
+v = CA_INT32([1, 2, 3])
 
 v.insert_axis(0)
 #  => [ [ 1, 2, 3 ] ]              shape [1, 3]
@@ -201,8 +201,8 @@ Use `:_` when you are already inside an index expression and the visual layout m
 A common use of `:_` is to turn two 1-D vectors into a column and a row and combine them — the result is the "outer" combination of every pair.
 
 ```ruby
-v = CA_INT([1, 2, 3, 4])     #  shape [4]
-w = CA_INT([10, 20, 30])     #  shape [3]
+v = CA_INT32([1, 2, 3, 4])     #  shape [4]
+w = CA_INT32([10, 20, 30])     #  shape [3]
 
 v[nil, :_] * w[:_, nil]
 #  => [ [ 10, 20, 30 ],

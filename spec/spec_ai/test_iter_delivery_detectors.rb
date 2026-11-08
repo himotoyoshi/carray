@@ -18,6 +18,7 @@
 
 require "test/unit"
 require "carray"
+require_relative "xfer_region_key"
 require_relative "iter_delivery_cases"
 require_relative "../../utils/measure_leak"
 
@@ -229,7 +230,7 @@ class TestIterDeliveryDetectors < Test::Unit::TestCase
 
     def copy_block (starts, counts, steps, data)
       @log << [:copy_block, counts.to_a.inject(:*)]
-      data[] = @back[*starts.each_index.map { |k| [starts[k], counts[k], steps[k]] }]
+      data[] = @back[*starts.each_index.map { |k| XferRegionKey.of(starts[k], counts[k], steps[k]) }]
     end
 
     def copy_addrs (addrs, data)

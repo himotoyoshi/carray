@@ -131,27 +131,17 @@ class TestScanIndexV2Diff < Test::Unit::TestCase
     cmp [5, 5], [(4..0).step(-1), nil]
   end
 
-  def test_block_array_form
-    cmp [5, 5], [[1, 2, 1], nil]    # [start, count, step]
-    cmp [5, 5], [[1, 2], nil]       # [start, count]
-    cmp [5, 5], [[nil, 2], nil]     # [nil, step]
-    cmp [5, 5], [[0..3, 2], nil]    # [Range, step]
-    cmp [5, 5], [[2], nil]          # [Integer]
-    cmp [5, 5], [[nil], nil]        # [nil]
-    cmp [5, 5], [[0..3], nil]       # [Range]
+  # A Ruby Array is not an index, in any position and of any length.
+  def test_an_array_is_refused
+    [[[1, 2, 1], nil], [[1, 2], nil], [[nil, 2], nil], [[0..3, 2], nil],
+     [[2], nil], [[nil], nil], [[0..3], nil], [[1, 2, 3, 4], nil], [[], nil],
+     [nil, [1, 2]]].each do |idx|
+      cmp [5, 5], idx
+      assert_raise(TypeError, idx.inspect) { CArray._scan_index_v2([5, 5], idx) }
+    end
+    cmp [3, 3], [[1, 4, 2]]
   end
-
-  def test_block_array_step_zero
-    cmp [5, 5], [[1, 2, 0], nil]
-    cmp [5, 5], [[nil, 0], nil]
-    cmp [5, 5], [[0..3, 0], nil]
-  end
-
-  def test_block_array_invalid_len
-    cmp [5, 5], [[1, 2, 3, 4], nil]   # IndexError
-    cmp [5, 5], [[], nil]
-  end
-
+  
   # ============== Rubber dim (false) ==============
   def test_rubber_dim_basic
     cmp [3, 3, 3, 3, 3], [false]                # all-ALL
@@ -199,7 +189,7 @@ class TestScanIndexV2Diff < Test::Unit::TestCase
   # ============== single-letter Symbol reservation ==============
   def test_reserved_single_letter_symbols
     # v1 raises IndexError "use :_ instead".
-    # v2 raises IndexError "symbol :x is reserved".
+    # v2 raises IndexError "symbol :x has no meaning as an index".
     # The messages differ deliberately; here we assert v2's behavior directly
     # rather than via differential cmp.
     [:i, :j, :k, :a, :z, :A, :Z].each do |sym|
@@ -209,7 +199,7 @@ class TestScanIndexV2Diff < Test::Unit::TestCase
       e = assert_raise(IndexError) do
         CArray._scan_index_v2([3, 3], [sym, sym])
       end
-      assert_match(/\Asymbol :\w is reserved\z/, e.message)
+      assert_match(/\A\w+: symbol :\w has no meaning as an index /, e.message)
     end
   end
 
@@ -254,26 +244,26 @@ class TestScanIndexV2Diff < Test::Unit::TestCase
 
   def test_grid_1d
     # argc==1 with integer 1-D CArray on a 1-D target → GRID
-    g = CArray.int(3).seq!
+    g = CArray.int32(3).seq!
     cmp [10], [g]
   end
 
   def test_mapping
     # argc==1 with integer N-D CArray (any other shape combo) → MAPPING
-    m = CArray.int(3, 3).seq!
+    m = CArray.int32(3, 3).seq!
     cmp [10], [m]
-    m2 = CArray.int(5).seq!
+    m2 = CArray.int32(5).seq!
     cmp [3, 4], [m2]    # 1-D mapper on 2-D target
   end
 
   def test_select
-    a = CArray.int(3, 3).seq!
+    a = CArray.int32(3, 3).seq!
     mask = a.eq(4)
     cmp [3, 3], [mask]
   end
 
   def test_select_size_mismatch
-    a = CArray.int(3, 3).seq!
+    a = CArray.int32(3, 3).seq!
     mask = a.eq(4)
     cmp [3, 4], [mask]    # ArgumentError mismatch
   end
@@ -311,9 +301,9 @@ class TestScanIndexV2Diff < Test::Unit::TestCase
     cmp [4, 4], [(0..15).step(2)]
   end
 
-  def test_address_complex_array_form
-    cmp [3, 3], [[1, 4, 2]]   # [[1,4,2]]
-    cmp [3, 3], [[1..3, 2]]
+  def test_address_complex_stepped_range
+    cmp [3, 3], [(1..7) % 2]
+    cmp [3, 3], [(1..3) % 2]
   end
 
   # ============== Acceptance criterion #1 mirror ==============
@@ -326,8 +316,8 @@ class TestScanIndexV2Diff < Test::Unit::TestCase
     cmp [3, 3], [1..2]
     cmp [3, 3], [1, 1]
     cmp [3, 3], [1, nil]
-    a = CArray.int(3, 3).seq!
-    i = CArray.int(3).seq!
+    a = CArray.int32(3, 3).seq!
+    i = CArray.int32(3).seq!
     cmp [3, 3], [a.eq(4)]
     cmp [3, 3], [a]
     cmp [3, 3], [i, i]
@@ -336,7 +326,7 @@ class TestScanIndexV2Diff < Test::Unit::TestCase
 
   # Multi-arg GRID via axis-position CArray (= main loop short-circuit).
   def test_grid_multi_arg_main_loop
-    i = CArray.int(3).seq!
+    i = CArray.int32(3).seq!
     cmp [3, 3], [i, nil]
     cmp [3, 3], [nil, i]
     cmp [3, 3, 3], [i, i, i]
@@ -375,11 +365,11 @@ class TestScanIndexV2Diff < Test::Unit::TestCase
     cmp [10, 100, 50], [nil, nil, 25],  label: "var[nil, nil, k]"
   end
 
-  # Pattern 5: explicit tuple form [start, count, step] (NetCDF-style)
-  def test_netcdf_tuple_form
-    cmp [100, 50], [[10, 20, 2], nil], label: "[start,count,step]"
-    cmp [100, 50], [[5, 10], nil],     label: "[start,count]"
-    cmp [100, 50], [[nil, 3], nil],    label: "[nil,step] all-axis strided"
+  # Pattern 5: a run given by its start and count (NetCDF-style)
+  def test_netcdf_start_and_count
+    cmp [100, 50], [(10..48) % 2, nil], label: "(start..last) % step"
+    cmp [100, 50], [5...15, nil],       label: "start...start + count"
+    cmp [100, 50], [(0..) % 3, nil],    label: "(0..) % step, all-axis strided"
   end
 
   # Pattern 6: rubber dim for variable-ndim wrappers
@@ -431,24 +421,6 @@ class TestScanIndexV2Diff < Test::Unit::TestCase
     assert_match(/index 5 is out of range for length 3 on axis 0/, e2.message)
   end
 
-  def test_error_msg_step_zero
-    # "step in index equals to 0 in block reference"
-    e1 = (CArray.scan_index([5], [[0, 3, 0]]) rescue $!)
-    e2 = (CArray._scan_index_v2([5], [[0, 3, 0]]) rescue $!)
-    assert_equal e1.class, e2.class
-    assert_equal unnamed(e1.message), unnamed(e2.message)
-    assert_equal ArgumentError, e2.class
-  end
-
-  def test_error_msg_invalid_form
-    # "invalid form of index range at %i-dim (should be ...)"
-    e1 = (CArray.scan_index([5, 5], [[1, 2, 3, 4], nil]) rescue $!)
-    e2 = (CArray._scan_index_v2([5, 5], [[1, 2, 3, 4], nil]) rescue $!)
-    assert_equal e1.class, e2.class
-    assert_equal unnamed(e1.message), unnamed(e2.message)
-    assert_match(/invalid form of index range at 0-dim/, e2.message)
-  end
-
   def test_error_msg_argc_mismatches_ndim
     # "%i indices given for a carray of ndim %i"
     e1 = (CArray.scan_index([3], [0, 0]) rescue $!)
@@ -471,46 +443,46 @@ class TestScanIndexV2Diff < Test::Unit::TestCase
   end
 
   def test_error_msg_symbol_use_underscore
-    # SI.2: "symbol :%s is invalid as the index for slab iterator (use :> instead)"
+    # "<method>: symbol :%s has no meaning as an index (an index takes :_, :%, :~ and :>)"
     # NOTE: v2 reserves single-char alphabet (= :ij is 2 char so falls to v1 path)
     e1 = (CArray.scan_index([3, 3], [0, :ij]) rescue $!)
     e2 = (CArray._scan_index_v2([3, 3], [0, :ij]) rescue $!)
     assert_equal e1.class, e2.class
     assert_equal unnamed(e1.message), unnamed(e2.message)
-    assert_match(/symbol :ij is invalid.*use :> instead/, e2.message)
+    assert_match(/symbol :ij has no meaning as an index/, e2.message)
   end
 
   def test_error_msg_select_mismatch
-    # "mismatch of # of elements ( %lld <=> %lld ) in reference by selection"
-    a = CArray.int(3, 3).seq!
+    # "boolean selector of %lld elements for an array of %lld elements"
+    a = CArray.int32(3, 3).seq!
     mask = a.eq(4).flatten   # 9 elements, a 1-D selector picks by position
     e1 = (CArray.scan_index([3, 4], [mask]) rescue $!)   # 12 elements
     e2 = (CArray._scan_index_v2([3, 4], [mask]) rescue $!)
     assert_equal e1.class, e2.class
     assert_equal unnamed(e1.message), unnamed(e2.message)
     assert_equal ArgumentError, e2.class
-    assert_match(/mismatch of # of elements/, e2.message)
+    assert_match(/boolean selector of 9 elements for an array of 12 elements/, e2.message)
   end
 
   def test_error_msg_carray_invalid_data_type
-    # "data_type %s is invalid for reference by selection/mapping..."
+    # "<method>: a selector of data type %s is not allowed ..."
     f = CArray.float64(9).seq!
     e1 = (CArray.scan_index([3, 3], [f]) rescue $!)
     e2 = (CArray._scan_index_v2([3, 3], [f]) rescue $!)
     assert_equal e1.class, e2.class
     assert_equal unnamed(e1.message), unnamed(e2.message)
-    assert_match(/data_type .* is invalid for reference by selection\/mapping/,
+    assert_match(/: a selector of data type float64 is not allowed/,
                  e2.message)
   end
 
   def test_error_msg_gridding_invalid_data_type
-    # "data_type %s is invalid for reference by gridding at %i-dim..."
+    # "<method>: an index of data type %s is not allowed for axis %i ..."
     f = CArray.float64(3).seq!
     e1 = (CArray.scan_index([3, 3], [f, nil]) rescue $!)
     e2 = (CArray._scan_index_v2([3, 3], [f, nil]) rescue $!)
     assert_equal e1.class, e2.class
     assert_equal unnamed(e1.message), unnamed(e2.message)
-    assert_match(/data_type .* is invalid for reference by gridding at 0-dim/,
+    assert_match(/: an index of data type float64 is not allowed for axis 0/,
                  e2.message)
   end
 
@@ -544,7 +516,7 @@ class TestScanIndexV2Diff < Test::Unit::TestCase
       e = assert_raise(IndexError, "axis-position :#{sym}") do
         CArray._scan_index_v2([3, 3], [sym, sym])
       end
-      assert_match(/\Asymbol :\w is reserved\z/, e.message,
+      assert_match(/\A\w+: symbol :\w has no meaning as an index /, e.message,
                    "axis-position :#{sym} message format")
     end
   end
@@ -628,13 +600,13 @@ class TestScanIndexV2Diff < Test::Unit::TestCase
   end
 
   def test_error_msg_unknown_object
-    # "object '%s' is invalid for the index for reference at %i-dim"
+    # "<method>: %s is not an index for axis %i"
     # v1 calls rb_inspect; reproduce with a non-recognized arg
     bad = Object.new
     e1 = (CArray.scan_index([3, 3], [0, bad]) rescue $!)
     e2 = (CArray._scan_index_v2([3, 3], [0, bad]) rescue $!)
     assert_equal e1.class, e2.class
     assert_equal unnamed(e1.message), unnamed(e2.message)
-    assert_match(/is invalid for the index for reference at 1-dim/, e2.message)
+    assert_match(/is not an index for axis 1\z/, e2.message)
   end
 end

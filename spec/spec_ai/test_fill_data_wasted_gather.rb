@@ -108,7 +108,7 @@ class TestFillDataWastedGather < Test::Unit::TestCase
     # CAField (complex.real, complex.imag) は CAStride pure typedef だが
     # bytes mismatch (field bytes != complex bytes)。F.1 で誤って delegate
     # すると entity 全体が破壊される。
-    a = CArray.dcomplex(3, 3) { 1 + 2 * Complex::I }
+    a = CArray.cmplx128(3, 3) { 1 + 2 * Complex::I }
     a.real[] = -1.0
     a.imag[] = -2.0
     assert_equal [-1.0] * 9, a.real.to_a.flatten
@@ -117,7 +117,7 @@ class TestFillDataWastedGather < Test::Unit::TestCase
 
   def test_cafield_real_via_explicit_castride_wrap
     # 明示的に CAField を CAStride で wrap しても同じ
-    a = CArray.dcomplex(3, 3) { 1 + 2 * Complex::I }
+    a = CArray.cmplx128(3, 3) { 1 + 2 * Complex::I }
     a.real.refer(CA_FLOAT64, [9])[] = -3.0
     a.imag.refer(CA_FLOAT64, [9])[] = -4.0
     assert_equal [-3.0] * 9, a.real.to_a.flatten

@@ -11,7 +11,7 @@ All examples assume `require "carray"`.
 Reduce along the row axis with `keep_axis: true` so the result keeps shape `[N, 1]` and broadcasts straight back against the source. No explicit `:_` insertion is needed.
 
 ```ruby
-x = CA_DOUBLE([[1, 2, 3, 4],
+x = CA_FLOAT64([[1, 2, 3, 4],
                [5, 6, 7, 8]])
 
 x - x.mean(axis: 1, keep_axis: true)
@@ -26,7 +26,7 @@ See [Reduction and statistics](04_reduction_and_statistics.md) for `keep_axis:`,
 The same idea with `sum`. Each row is divided by its own total, so every row of the result sums to 1.
 
 ```ruby
-x = CA_DOUBLE([[1, 2, 3],
+x = CA_FLOAT64([[1, 2, 3],
                [4, 5, 6]])
 
 x / x.sum(axis: 1, keep_axis: true)
@@ -39,7 +39,7 @@ x / x.sum(axis: 1, keep_axis: true)
 The mirror of centring the rows: reduce along axis 0 instead, and the kept axis broadcasts down the columns.
 
 ```ruby
-b = CA_DOUBLE([[1, 2, 3],
+b = CA_FLOAT64([[1, 2, 3],
                [4, 5, 6]])
 
 b - b.mean(axis: 0, keep_axis: true)
@@ -52,7 +52,7 @@ b - b.mean(axis: 0, keep_axis: true)
 A reduction of each row, compared back against the row.
 
 ```ruby
-b = CA_DOUBLE([[1, 2, 3],
+b = CA_FLOAT64([[1, 2, 3],
                [4, 5, 6]])
 
 b.eq(b.max(axis: 1, keep_axis: true))
@@ -65,7 +65,7 @@ b.eq(b.max(axis: 1, keep_axis: true))
 Subtract the row mean and divide by the row standard deviation. `keep_axis: true` on both reductions keeps the broadcast clean.
 
 ```ruby
-x = CA_DOUBLE([[1, 2, 3, 4],
+x = CA_FLOAT64([[1, 2, 3, 4],
                [5, 6, 7, 8]])
 
 mu = x.mean(axis: 1, keep_axis: true)
@@ -81,8 +81,8 @@ sd = x.stddev(axis: 1, keep_axis: true)
 Turn one vector into a column (`[nil, :_]` — a new axis after the existing one) and the other into a row (`[:_, nil]`), then multiply. Broadcasting fills in the rectangle.
 
 ```ruby
-v = CA_INT([1, 2, 3])
-w = CA_INT([10, 20, 30, 40])
+v = CA_INT32([1, 2, 3])
+w = CA_INT32([10, 20, 30, 40])
 
 v[nil, :_] * w[:_, nil]
 #  => [ [ 10, 20, 30,  40 ],
@@ -188,14 +188,14 @@ CArray.float64(N).seq(1)
 #  => [ 1.0, 2.0, 3.0, 4.0, 5.0 ]
 ```
 
-### Convert between data types with `CA_INT(a)` / `a.int32` / `a.float32`
+### Convert between data types with `CA_INT32(a)` / `a.int32` / `a.float32`
 
-`CA_INT(a)`, `CA_DOUBLE(a)`, etc., cast an existing CArray to the named type. The method form `a.int32`, `a.float32`, … does the same.
+`CA_INT32(a)`, `CA_FLOAT64(a)`, etc., cast an existing CArray to the named type. The method form `a.int32`, `a.float32`, … does the same.
 
 ```ruby
-a = CA_DOUBLE([1.5, 2.7, 3.9])
+a = CA_FLOAT64([1.5, 2.7, 3.9])
 
-CA_INT(a)              #  => [ 1, 2, 3 ]
+CA_INT32(a)              #  => [ 1, 2, 3 ]
 a.int32                #  => [ 1, 2, 3 ]
 a.float32              #  => [ 1.5, 2.7, 3.9 ]     (as float32)
 a.to_type(:int32)      #  same as a.int32          (eager)
@@ -219,7 +219,7 @@ Note: not every cast is allowed (`float64 → boolean` raises). Cast through an 
 `min_index` and `max_index` give the *position*, not the value. With `axis:`, the result has one position per slice. Add `keep_axis: true` to give the result a shape that broadcasts back.
 
 ```ruby
-m = CA_INT([[3, 1, 4],
+m = CA_INT32([[3, 1, 4],
             [1, 5, 9]])
 
 m.max_index(axis: 1)                    #  => [ 2, 2 ]
@@ -235,7 +235,7 @@ See [Reduction and statistics](04_reduction_and_statistics.md). CArray uses the 
 `sort_index` returns the positions that would sort the array. Take the tail for the largest, the head for the smallest. Index back to get the values.
 
 ```ruby
-v = CA_INT([3, 1, 4, 1, 5, 9, 2, 6])
+v = CA_INT32([3, 1, 4, 1, 5, 9, 2, 6])
 
 idx = v.sort_index            #  => [ 1, 3, 6, 0, 2, 4, 7, 5 ]
 top3 = idx[-3..-1]            #  => [ 4, 7, 5 ]    positions of the top three
@@ -247,7 +247,7 @@ v[top3]                       #  => [ 5, 6, 9 ]    the corresponding values
 A comparison gives a boolean array; `count(true)` returns the number of cells that satisfy it.
 
 ```ruby
-a = CA_INT([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+a = CA_INT32([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
 
 (a > 5).count(true)     #  => 5
 a.gt(5).count(true)     #  => 5      same thing
@@ -256,7 +256,7 @@ a.gt(5).count(true)     #  => 5      same thing
 To count in each row, use `axis:`:
 
 ```ruby
-m = CA_INT([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+m = CA_INT32([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
 m.gt(4).count(true, axis: 1)
 #  => [ 0, 2, 3 ]
 ```
@@ -266,7 +266,7 @@ m.gt(4).count(true, axis: 1)
 `any` and `all` are reductions too — they take `axis:` like the rest.
 
 ```ruby
-m = CA_INT([[1, 2, 3],
+m = CA_INT32([[1, 2, 3],
             [4, 5, 6],
             [7, 8, 9]])
 
@@ -279,7 +279,7 @@ m.eq(5).any(axis: 1)
 The running mean at position `k` is the running sum up to `k` divided by `k+1`. Build the denominator with `seq(1)`.
 
 ```ruby
-a = CA_DOUBLE([2, 4, 6, 8, 10])
+a = CA_FLOAT64([2, 4, 6, 8, 10])
 
 denom = CArray.float64(a.elements).seq(1)    #  [ 1.0, 2.0, 3.0, 4.0, 5.0 ]
 a.cumsum / denom
@@ -321,7 +321,7 @@ Pass `weights:` to sum a parallel array of weights into each label's bucket inst
 
 ```ruby
 labels  = CA_INT32([0, 1, 1, 2, 0, 1])
-weights = CA_DOUBLE([1, 2, 3, 4, 5, 6])
+weights = CA_FLOAT64([1, 2, 3, 4, 5, 6])
 
 labels.bincount(weights: weights)
 #  => [ 6.0, 11.0, 4.0 ]    sum of weights for each label
@@ -333,7 +333,7 @@ Combining the two forms gives a group-by mean — the canonical use of weighted 
 
 ```ruby
 labels = CA_INT32([0, 1, 1, 2, 0, 1])
-values = CA_DOUBLE([10, 20, 30, 40, 50, 60])
+values = CA_FLOAT64([10, 20, 30, 40, 50, 60])
 
 sums   = labels.bincount(weights: values)    #  => [ 60.0, 110.0, 40.0 ]
 counts = labels.bincount                      #  => [    2,     3,    1 ]
@@ -355,7 +355,7 @@ labels.bincount               #  => [ 2, 2, 1 ]    the masked '1' is dropped
 Only `wsum` and `wmean` are built in, but every higher moment is a weighted sum of powers of `(value - mean)`, so the same pieces build them. `seq!(axis: k)` lays the value axis out at the shape of the table, and `keep_axis: true` keeps the running mean lined up for the subtraction.
 
 ```ruby
-freq = CA_INT([[10, 0, 0, 0],     # each row is one frequency distribution
+freq = CA_INT32([[10, 0, 0, 0],     # each row is one frequency distribution
                [ 0, 0, 0, 10],
                [ 9, 3, 7, 2]])
 
@@ -385,7 +385,7 @@ Ordering, searching, and table-lookup have their own chapter now: [Sort, search,
 `mask_invalid` lifts every IEEE-special cell into the mask. After that, reductions skip those positions instead of being poisoned by NaN.
 
 ```ruby
-a = CA_DOUBLE([1.0, Float::NAN, 3.0, Float::INFINITY, 5.0])
+a = CA_FLOAT64([1.0, Float::NAN, 3.0, Float::INFINITY, 5.0])
 
 a.sum                          #  => NaN          IEEE poisons the result
 a.mask_invalid.sum             #  => 9.0          masked → skipped
@@ -449,7 +449,7 @@ See [Indexer reference](16_indexer_reference.md) for the predicate-key forms.
 The boolean form on the left of `=` updates exactly the selected cells.
 
 ```ruby
-a = CA_INT([1, 5, 8, 3, 9, 2])
+a = CA_INT32([1, 5, 8, 3, 9, 2])
 a[a.gt(5)] = 5
 a
 #  => [ 1, 5, 5, 3, 5, 2 ]
@@ -460,7 +460,7 @@ a
 The same effect, more concise — pass the comparison key directly.
 
 ```ruby
-a = CA_INT([1, 5, 8, 3, 9, 2])
+a = CA_INT32([1, 5, 8, 3, 9, 2])
 a[:gt, 5] = 0
 a
 #  => [ 1, 5, 0, 3, 0, 2 ]
@@ -473,7 +473,7 @@ See [Indexer reference](16_indexer_reference.md) for the full list of keys.
 `sort` returns a view of the source in sorted order. Assigning it back through `a[] = ...` makes the sort effectively in place. This is the modern replacement for the older `sort!` bang form.
 
 ```ruby
-a = CA_INT([3, 1, 4, 1, 5, 9, 2, 6])
+a = CA_INT32([3, 1, 4, 1, 5, 9, 2, 6])
 a[] = a.sort
 a
 #  => [ 1, 1, 2, 3, 4, 5, 6, 9 ]
@@ -486,12 +486,12 @@ The pattern works for any view-returning rearranger — `reverse`, `flip`, `roll
 Same idiom, different rearranger.
 
 ```ruby
-v = CA_INT([1, 2, 3, 4, 5])
+v = CA_INT32([1, 2, 3, 4, 5])
 v[] = v.reverse
 v
 #  => [ 5, 4, 3, 2, 1 ]
 
-v = CA_INT([1, 2, 3, 4, 5])
+v = CA_INT32([1, 2, 3, 4, 5])
 v[] = v.roll(2)
 v
 #  => [ 4, 5, 1, 2, 3 ]

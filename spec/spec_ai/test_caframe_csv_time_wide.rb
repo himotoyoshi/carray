@@ -3,7 +3,7 @@ require "stringio"
 require "carray"
 
 # A column read as time by the caller's word (types: { name => :time },
-# cast(name => :time), parse_to_time) reads what to_csv writes for any
+# cast(name => :time), parse_time) reads what to_csv writes for any
 # CATime: a date that stops at the month or the year, and a year with a sign
 # or more than four digits.  Text that is only being tried as time
 # (types: :infer) is read strictly, so "2024" stays a number.
@@ -52,10 +52,10 @@ class TestCAFrameCSVTimeWide < Test::Unit::TestCase
     assert_equal %w[2024-01-01 2024-01-05], t.to_a.map(&:to_s)
   end
 
-  def test_cast_and_parse_to_time_read_wide
+  def test_cast_and_parse_time_read_wide
     df = read("t\n2024-01\n2024-02\n")
     assert_equal %w[2024-01 2024-02], df.cast("t" => :time)["t"].to_a.map(&:to_s)
-    assert_equal %w[2024-01 2024-02], read("t\n2024-01\n2024-02\n").parse_to_time("t")["t"].to_a.map(&:to_s)
+    assert_equal %w[2024-01 2024-02], read("t\n2024-01\n2024-02\n").parse_time("t")["t"].to_a.map(&:to_s)
   end
 
   def test_infer_reads_strictly

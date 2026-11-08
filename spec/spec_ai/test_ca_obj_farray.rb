@@ -14,7 +14,7 @@ class TestCAFarray < Test::Unit::TestCase
 
   def setup
     # C order: a[row, col] = 1..6
-    @a  = CArray.int(2, 3).tap { |__a| __a[] = [1, 2, 3, 4, 5, 6] }
+    @a  = CArray.int32(2, 3).tap { |__a| __a[] = [1, 2, 3, 4, 5, 6] }
     @fa = @a.farray
   end
 
@@ -46,7 +46,7 @@ class TestCAFarray < Test::Unit::TestCase
   end
 
   def test_gc_safety
-    100.times { CArray.int(10, 20).tap { |i| i[] = i }.farray }
+    100.times { CArray.int32(10, 20).tap { |i| i[] = i }.farray }
     GC.start
     assert true, "GC did not crash after allocating many CAFarrays"
   end

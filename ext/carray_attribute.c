@@ -1,7 +1,7 @@
 /* ---------------------------------------------------------------------------
 
   Attribute and predicate accessors for CArray (obj_type / data_type
-  / ndim / shape / dim / bytes / elements + entity? / virtual? /
+  / ndim / shape / dim / bytes / elements + entity? / view? /
   fixlen? / boolean? / read_only? / mask_array? / etc.) plus the
   view-chain navigators parent / root_array / ancestors.
 
@@ -767,6 +767,7 @@ Init_carray_attribute (void)
   rb_define_method(rb_cCArray, "scalar?", rb_ca_is_scalar, 0);
 
   rb_define_method(rb_cCArray, "entity?", rb_ca_is_entity, 0);
+  rb_define_method(rb_cCArray, "view?", rb_ca_is_virtual, 0);
   rb_define_method(rb_cCArray, "virtual?", rb_ca_is_virtual, 0);
   rb_define_method(rb_cCArray, "value_array?", rb_ca_is_value_array, 0);
   rb_define_method(rb_cCArray, "mask_array?", rb_ca_is_mask_array, 0);

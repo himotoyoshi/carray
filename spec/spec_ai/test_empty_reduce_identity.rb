@@ -103,7 +103,7 @@ class TestEmptyReduceIdentity < Test::Unit::TestCase
     r = m.count(true, axis: 1)
     assert_equal([0, 3], r.to_a)
     assert_equal(false, r.has_mask?)
-    assert_equal(2, (CA_INT([1, 0, 1]) > 0).count(true))           # unchanged
+    assert_equal(2, (CA_INT32([1, 0, 1]) > 0).count(true))           # unchanged
   end
 
   def test_non_identity_kernels_keep_undef_on_empty

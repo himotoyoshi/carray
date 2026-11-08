@@ -32,7 +32,7 @@ class TestBooleanBytes < Test::Unit::TestCase
 
   def test_load_binary_into_a_view
     b = CArray.boolean(4)
-    b[[0, 2, 2]].load_binary("\x02\x07".b)
+    b[(0..2) % 2].load_binary("\x02\x07".b)
     assert_one_answer b, [true, false, true, false]
   end
 

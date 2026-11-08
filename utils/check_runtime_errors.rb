@@ -37,7 +37,6 @@ COUNTS = {
   "carray_copy.c" => 2,
   "carray_core.c" => 13,
   "carray_count.c" => 1,
-  "carray_data_type.c" => 1,
   "carray_factorize.c" => 17,
   "carray_histogram.c" => 4,
   "carray_hold.c" => 3,

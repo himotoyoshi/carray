@@ -14,7 +14,7 @@ class TestCastRefusalNames < Test::Unit::TestCase
   def test_a_nan_into_an_integer_cell
     %i[int8 int32 uint64].each do |t|
       a = CArray.new(t, [2])
-      e = assert_raise(FloatDomainError, t.to_s) { a[] = CA_DOUBLE([Float::NAN, 1.0]) }
+      e = assert_raise(FloatDomainError, t.to_s) { a[] = CA_FLOAT64([Float::NAN, 1.0]) }
       assert_equal "[]=: NaN cannot be converted to #{t}", e.message
     end
   end
@@ -26,7 +26,7 @@ class TestCastRefusalNames < Test::Unit::TestCase
 
   # #to_type takes a NaN to UNDEF, so it has nothing to refuse.
   def test_to_type_still_masks_a_nan
-    assert_equal [1, UNDEF], CA_DOUBLE([1.0, Float::NAN]).to_type(:int32).to_a
+    assert_equal [1, UNDEF], CA_FLOAT64([1.0, Float::NAN]).to_type(:int32).to_a
   end
 
 end

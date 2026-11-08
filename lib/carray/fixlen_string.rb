@@ -115,8 +115,6 @@ class CAFixlenString
   # A String has no NaN to let win, so these are other names of pmax / pmin.
   alias_method :maximum, :pmax
   alias_method :minimum, :pmin
-  alias_method :fmax, :pmax
-  alias_method :fmin, :pmin
 
   # @overload min_addr(axis: nil)
   #   @return [Integer, CArray] the flat address of the smallest String.

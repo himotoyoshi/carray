@@ -142,9 +142,9 @@ class TestCAFrameCastTime < Test::Unit::TestCase
     assert_equal ["2024-01-01", "UNDEF", "UNDEF"], strings(df["bad"])
   end
 
-  def test_parse_to_time_takes_on_error
-    assert_raise(CAFrame::UnreadableColumn) { frame.parse_to_time("bad", on_error: :raise) }
-    assert_nothing_raised { frame.parse_to_time("date", on_error: :raise) }
+  def test_parse_time_takes_on_error
+    assert_raise(CAFrame::UnreadableColumn) { frame.parse_time("bad", on_error: :raise) }
+    assert_nothing_raised { frame.parse_time("date", on_error: :raise) }
   end
 
   def test_a_column_that_is_not_text
@@ -154,7 +154,7 @@ class TestCAFrameCastTime < Test::Unit::TestCase
 
   def times(cells, *args, **opts)
     df = CAFrame.new("t" => CA_OBJECT(cells))
-    df = df.parse_to_time("t", *args, **opts)
+    df = df.parse_time("t", *args, **opts)
     strings(df["t"])
   end
 
@@ -207,7 +207,7 @@ class TestCAFrameCastTime < Test::Unit::TestCase
   end
 end
 
-# parse_to_time(name, :infer) and infer_time_format: the first cell gives the
+# parse_time(name, :infer) and infer_time_format: the first cell gives the
 # candidate formats, later cells drop those they do not fit.
 class TestCAFrameInferTimeFormat < Test::Unit::TestCase
   def frame(cells)
@@ -220,7 +220,7 @@ class TestCAFrameInferTimeFormat < Test::Unit::TestCase
 
   def times(cells, **opts)
     df = frame(cells)
-    df = df.parse_to_time("t", :infer, **opts)
+    df = df.parse_time("t", :infer, **opts)
     df["t"].to_a.map(&:to_s)
   end
 

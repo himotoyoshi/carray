@@ -102,16 +102,10 @@ ptr = Fiddle::Pointer.malloc(32, Fiddle::RUBY_FREE)
 ptr[0, 32] = [1.0, 2.0, 3.0, 4.0].pack("d*")
 
 arr = CArray.wrap_memory_view(ptr, data_type: :float64).reshape(2, 2)
-```
-
-The same thing is sometimes more readable as a data_type-class factory:
-
-```ruby
-arr = CArray::Float64.wrap_memory_view(ptr).reshape(2, 2)
 arr.to_a                #  => [[1.0, 2.0], [3.0, 4.0]]
 ```
 
-These are equivalent. They produce a 1-D `CAWrap` of the named data_type. Use `reshape` to give it the shape that the buffer represents.
+`wrap_memory_view` produces a 1-D `CAWrap` of the named data_type. Use `reshape` to give it the shape that the buffer represents.
 
 ## Masked arrays are rejected
 

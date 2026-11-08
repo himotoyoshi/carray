@@ -13,7 +13,7 @@ between element 2 and element 3".
 They are inverses of one another:
 
 ```ruby
-y = CA_DOUBLE([0.0, 1.0, 3.0, 6.0, 10.0])
+y = CA_FLOAT64([0.0, 1.0, 3.0, 6.0, 10.0])
 
 f = y.linear_section(4.0)   # => 2.333...   (4.0 sits 1/3 of the way from y[2]=3 to y[3]=6)
 y.linear_fetch(f)           # => 4.0         (back again)
@@ -34,8 +34,8 @@ an independent variable `x` and a dependent variable `y` — and you want
 2. `y.linear_fetch(that_index)` — read `y` at the same fractional index.
 
 ```ruby
-xs = CA_DOUBLE([10.0, 20.0, 30.0, 40.0, 50.0])   # the grid (must be monotonic)
-ys = CA_DOUBLE([ 1.0,  4.0,  9.0, 16.0, 25.0])   # values on that grid
+xs = CA_FLOAT64([10.0, 20.0, 30.0, 40.0, 50.0])   # the grid (must be monotonic)
+ys = CA_FLOAT64([ 1.0,  4.0,  9.0, 16.0, 25.0])   # values on that grid
 
 frac = xs.linear_section(35.0)   # => 2.5   (35 is halfway between xs[2]=30 and xs[3]=40)
 ys.linear_fetch(frac)            # => 12.5  (halfway between ys[2]=9 and ys[3]=16)
@@ -56,7 +56,7 @@ queries and over array axes (sections 4–5).
 ## 2. `linear_section` — value to fractional index
 
 ```ruby
-y = CA_DOUBLE([0.0, 1.0, 3.0, 6.0, 10.0])
+y = CA_FLOAT64([0.0, 1.0, 3.0, 6.0, 10.0])
 
 y.linear_section(0.0)    # => 0.0    (exactly at index 0)
 y.linear_section(3.0)    # => 2.0    (exactly at index 2)
@@ -67,7 +67,7 @@ y.linear_section(10.0)   # => 4.0    (exactly at the last index)
 Descending grids work the same way:
 
 ```ruby
-d = CA_DOUBLE([10.0, 6.0, 3.0, 1.0, 0.0])
+d = CA_FLOAT64([10.0, 6.0, 3.0, 1.0, 0.0])
 d.linear_section(4.0)    # => 1.666...  (between d[1]=6 and d[2]=3)
 ```
 
@@ -91,7 +91,7 @@ outside the grid has **no fractional index** — `linear_section` does not
 extrapolate — so it returns `nil` (a `Float64` `NaN` in array form):
 
 ```ruby
-y = CA_DOUBLE([0.0, 1.0, 3.0, 6.0, 10.0])
+y = CA_FLOAT64([0.0, 1.0, 3.0, 6.0, 10.0])
 
 # inside the range: identical answers
 y.linear_section(4.0, method: :binary)    # => 2.333...
@@ -123,7 +123,7 @@ y.linear_section(1.0, method: :bogus)     # ArgumentError
 neighbouring elements:
 
 ```ruby
-y = CA_DOUBLE([0.0, 2.0, 4.0, 6.0, 8.0])
+y = CA_FLOAT64([0.0, 2.0, 4.0, 6.0, 8.0])
 
 y.linear_fetch(2.0)    # => 4.0   (exactly y[2])
 y.linear_fetch(2.5)    # => 5.0   (halfway between y[2]=4 and y[3]=6)
@@ -209,7 +209,7 @@ self_3d = CArray.float64(4, 5, 6) { |i, j, k| k.to_f }
 self_3d.linear_fetch(2.5, axis: -1).shape                  # => [4, 5]
 
 # A2 — a shared list of queries, broadcast to every fiber
-val = CA_DOUBLE([1.5, 3.0, 4.5])
+val = CA_FLOAT64([1.5, 3.0, 4.5])
 self_3d.linear_section(val, axis: -1).shape                # => [4, 5, 3]
 
 # A2.5 — one query per fiber (query shape == base shape)
@@ -255,7 +255,7 @@ CA_INT64([0, 1, 2, 3, 4]).linear_section(2.5)   # => 2.5
 ill-defined, so a masked `self` is rejected:
 
 ```ruby
-y = CA_DOUBLE([0.0, 1.0, 2.0])
+y = CA_FLOAT64([0.0, 1.0, 2.0])
 y[1] = UNDEF
 y.linear_section(1.0)   # ArgumentError: ... should not have any masked elements
 y.linear_fetch(1.0)     # ArgumentError

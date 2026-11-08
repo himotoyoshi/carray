@@ -116,7 +116,7 @@ The scans are `cumsum` `cumprod` `cummax` `cummin` `cumcount`. As in
 `CArray#cumsum`, a masked cell inside a segment holds the running value.
 `lag(n)` gives each cell the value `n` steps earlier in its segment (`UNDEF`
 where the segment has none), so a lag never reaches into the segment before,
-`order` ranks each cell among its segment's members as `CArray#order` ranks
+`rank_index` ranks each cell among its segment's members as `CArray#rank_index` ranks
 them, and `strip_mask(method: :ffill)` / `:bfill` fill the masked cells from
 the segment.
 

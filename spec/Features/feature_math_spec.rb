@@ -7,8 +7,8 @@ using CArray::CoreExtensions
 describe "TestMath " do
 
   example "zerodiv" do
-    zero = CArray.int(3,3) { 0 }
-    one  = CArray.int(3,3) { 1 }
+    zero = CArray.int32(3,3) { 0 }
+    one  = CArray.int32(3,3) { 1 }
     expect { 1/zero }.to raise_error(ZeroDivisionError)
     expect { one/zero }.to raise_error(ZeroDivisionError) # div, div!
     expect { one/0 }.to raise_error(ZeroDivisionError)
@@ -23,8 +23,8 @@ describe "TestMath " do
   end
 
   example "cmp" do
-    a = CA_INT([0,1,2,3,4])
-    b = CA_INT([4,3,2,1,0])
+    a = CA_INT32([0,1,2,3,4])
+    b = CA_INT32([4,3,2,1,0])
 
     # ---
     is_asserted_by { CA_INT8([-1, -1, 0, 1, 1]) == (a <=> 2) }
@@ -33,7 +33,7 @@ describe "TestMath " do
   end
 
   example "bit_op" do
-    a = CArray.int(10).seq!
+    a = CArray.int32(10).seq!
 
     # ---
     is_asserted_by { a.convert {|x| ~x } == (~a) }
@@ -56,7 +56,7 @@ describe "TestMath " do
   end
 
   example "max_min" do
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     b = a.reverse
 
     # ---

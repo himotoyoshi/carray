@@ -62,7 +62,7 @@
    - 9.1 The `data_type` enum, `ca_sizeof[]`, `ca_valid[]`
    - 9.2 `ca_wrap_readonly(obj, data_type)` ─ accept-any, see-as-data_type
    - 9.3 `ca_wrap_writable(obj, data_type)` ─ for write-back, narrower intake
-   - 9.4 Class-method routes (`CArray::Float64.from_memory_view`, etc.)
+   - 9.4 The `data_type:` keyword of the MemoryView imports
    - 9.5 `CArray.result_type` from C (N-ary common data_type)
    - 9.6 `CA_OBJECT` and what coercion cannot do
 
@@ -602,9 +602,9 @@ return views of another array:
 
 ```ruby
 a.entity?                  # => true
-a[2..10, nil].virtual?     # => true
-a[a < 10].virtual?         # => true
-a.reshape(8, 2).virtual?   # => true
+a[2..10, nil].view?        # => true
+a[a < 10].view?            # => true
+a.reshape(8, 2).view?      # => true
 ```
 
 CArray is designed so you can use an array without having to think
@@ -1615,9 +1615,10 @@ CA_OBJECT    /* 16 — arbitrary Ruby VALUE per element */
 CA_NTYPE     /* 17 — count of type codes, not a type */
 ```
 
-Convenience aliases exist: `CA_BYTE = CA_UINT8`, `CA_SHORT = CA_INT16`,
-`CA_INT = CA_INT32`, `CA_FLOAT = CA_FLOAT32`, `CA_DOUBLE = CA_FLOAT64`,
-`CA_COMPLEX = CA_CMPLX64`, `CA_DCOMPLEX = CA_CMPLX128`.
+The header also defines the C type names `CA_BYTE`, `CA_SHORT`, `CA_INT`,
+`CA_FLOAT`, `CA_DOUBLE`, `CA_COMPLEX` and `CA_DCOMPLEX` as aliases of
+`CA_UINT8`, `CA_INT16`, `CA_INT32`, `CA_FLOAT32`, `CA_FLOAT64`, `CA_CMPLX64`
+and `CA_CMPLX128`. They are deprecated; write the names with the width.
 
 Three parallel tables, all sized `CA_NTYPE` and indexed by data_type
 code, describe each type:
@@ -1736,26 +1737,26 @@ The two wraps mirror the two roles: `_readonly` for inputs you only
 read, `_writable` for the in-place / write-back case (the `smooth!`
 variant in §11.3).
 
-### 9.4 Class-method routes (`CArray::Float64.from_memory_view`, etc.)
+### 9.4 The `data_type:` keyword of the MemoryView imports
 
 For inputs that are not yet CArray — a Numo array, a NumPy array via
 PyCall, a fiddle pointer, anything exposing the MemoryView protocol —
-the coercion also happens at the *import* step. The typed class
-methods let you name both the target data_type and the copy/wrap
-choice at once:
+the coercion also happens at the *import* step. The method names the
+copy/wrap choice, and the `data_type:` keyword names the target
+data_type:
 
 ```ruby
-CArray::Float64.from_memory_view(obj)   # copy, seen as Float64
-CArray::Int32.wrap_memory_view(obj)     # zero-copy wrap, seen as Int32
+CArray.from_memory_view(obj, data_type: :float64)   # copy, seen as Float64
+CArray.wrap_memory_view(obj, data_type: :int32)     # zero-copy wrap, seen as Int32
 ```
 
 These matter because a MemoryView producer may be *typeless* (its
-format string is `NULL`). In that case the untyped
+format string is `NULL`). In that case
 `CArray.from_memory_view(obj)` has no data_type to assume and raises;
-the typed route `CArray::Float64.from_memory_view(obj)` supplies it.
-For a producer that *does* declare a format, the untyped form infers
-the data_type and the typed form additionally coerces to the type you
-name.
+`CArray.from_memory_view(obj, data_type: :float64)` supplies it.
+For a producer that *does* declare a format, the form without
+`data_type:` takes the producer's data_type, and the form with it
+checks that the producer's data_type is the one you name.
 
 From C you generally trigger these by `rb_funcall` to the class method
 rather than a dedicated C entry point — the import path is
@@ -1853,8 +1854,8 @@ in Ruby):
   you.
 
 A **typeless producer** (format string `NULL`) carries no data_type;
-name one explicitly, either through the typed class
-(`CArray::Float64.from_memory_view(obj)`) or a `type:` argument. A
+name one explicitly with the `data_type:` keyword
+(`CArray.from_memory_view(obj, data_type: :float64)`). A
 producer that declares a format is imported at its natural data_type.
 
 ```c
@@ -1919,7 +1920,7 @@ Practical notes per peer:
   format synonyms are maintained deliberately for Arrow interop (see
   the MemoryView format doc §3.2).
 - **fiddle** — a `Fiddle::Pointer` region can be wrapped; supply the
-  data_type via the typed class route (§9.4) since a bare pointer is
+  data_type with the `data_type:` keyword (§9.4) since a bare pointer is
   typeless.
 
 The recurring rule: **contiguous + row-major imports zero-copy,

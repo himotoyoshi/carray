@@ -634,12 +634,12 @@ ca_face_source_for_store (VALUE self, CArray *ca, VALUE rval)
     }
     if ( cr->obj_type == CA_OBJ_RECORD ) {
       rb_raise(rb_eTypeError,
-               "can not store a record array of %"PRIsVALUE
-               " into a record array of %"PRIsVALUE,
+               "%s: can not store a record array of %"PRIsVALUE
+               " into a record array of %"PRIsVALUE, ca_calling_method_name(),
                rb_ca_data_class(rval), rb_ca_data_class(self));
     }
     rb_raise(rb_eTypeError,
-             "can not store a %"PRIsVALUE" array into a record array of %"PRIsVALUE,
+             "%s: can not store a %"PRIsVALUE" array into a record array of %"PRIsVALUE, ca_calling_method_name(),
              rb_obj_class(rval), rb_ca_data_class(self));
   }
   if ( ca_is_face(ca) ) {
@@ -659,8 +659,8 @@ ca_face_source_for_store (VALUE self, CArray *ca, VALUE rval)
       return rval;
     }
     rb_raise(rb_eTypeError,
-             "can not store a %"PRIsVALUE" array into %s array "
-             "(to_type(:object) gives its values)",
+             "%s: can not store a %"PRIsVALUE" array into %s array "
+             "(to_type(:object) gives its values)", ca_calling_method_name(),
              rb_obj_class(rval), ca_type_name[ca->data_type]);
   }
   return rb_funcall(rval, rb_intern("to_type"), 1, INT2NUM(CA_OBJECT));
@@ -1160,6 +1160,51 @@ rb_ca_mapping_new (VALUE cary, CArray *mapper)
   return rb_ca_fancy_index_chain(cary, rmapper);
 }
 
+/* The index a[:m, x] stands for: a.m(x), called as a public method of
+   the array would be (a[:puts] does not run Kernel#puts).  The form names
+   a predicate, so the answer must be a boolean array of the array's shape;
+   anything else -- a number, an address list, an array of ranks -- would be
+   read as some other kind of index and pick the wrong cells without a word.
+   `kw` says whether the last argument is keywords for the method. */
+static VALUE
+ca_index_method_answer (VALUE self, VALUE sym, int argc, const VALUE *argv,
+                        int kw)
+{
+  volatile VALUE idx;
+  CArray *ca, *ci;
+  int i, same;
+
+  idx = rb_funcallv_public_kw(self, SYM2ID(sym), argc, argv, kw);
+  if ( ! rb_obj_is_carray(idx) ) {
+    rb_raise(rb_eTypeError,
+             "%s: %"PRIsVALUE" returned an object of class %"PRIsVALUE"; a method in an index "
+             "must return a boolean array of the array's shape",
+             ca_calling_method_name(), rb_inspect(sym), rb_obj_class(idx));
+  }
+  GetCArray(self, ca);
+  GetCArray(idx, ci);
+  if ( ci->data_type != CA_BOOLEAN ) {
+    rb_raise(rb_eTypeError,
+             "%s: %"PRIsVALUE" returned a CArray of data type %s; a method in an index "
+             "must return a boolean array of the array's shape",
+             ca_calling_method_name(), rb_inspect(sym),
+             ca_type_name[ci->data_type]);
+  }
+  same = ( ci->ndim == ca->ndim );
+  for (i = 0; same && i < ca->ndim; i++) {
+    same = ( ci->dim[i] == ca->dim[i] );
+  }
+  if ( ! same ) {
+    rb_raise(rb_eArgError,
+             "%s: %"PRIsVALUE" returned a boolean array of shape %"PRIsVALUE
+             "; a method in an index must return one of the array's shape "
+             "%"PRIsVALUE,
+             ca_calling_method_name(), rb_inspect(sym),
+             rb_inspect(rb_ca_dim(idx)), rb_inspect(rb_ca_dim(self)));
+  }
+  return idx;
+}
+
 VALUE
 rb_ca_mapping (int argc, VALUE *argv, VALUE self)
 {
@@ -1241,8 +1286,8 @@ rb_ca_fetch_method (int argc, VALUE *argv, VALUE self)
 
   /* slab sigil (:>) interception.  Pre-strip :> -> nil and Integer ->
      length-1 Range so mask / fancy outer slots route through the regular
-     dispatch (CA_REG_SELECT / CA_REG_GRID / CA_REG_MAPPING) before being
-     wrapped in CASlabIterator. */
+     dispatch (CA_REG_SELECT / CA_REG_GRID / CA_REG_ADDRESS_ARRAY) before
+     being wrapped in CASlabIterator. */
   if ( ca_argv_has_slab_sigil(argc, argv) ) {
     return rb_ca_fetch_slab_sigil(argc, argv, self);
   }
@@ -1309,17 +1354,17 @@ rb_ca_fetch_method (int argc, VALUE *argv, VALUE self)
   case CA_REG_REPEAT:
     obj = rb_ca_repeat(argc, argv, self);
     break;
-  case CA_REG_MAPPING:
+  case CA_REG_ADDRESS_ARRAY:
     obj = rb_ca_fancy_index_chain(self, argv[0]);
     break;
   case CA_REG_GRID:
     obj = rb_ca_grid(argc, argv, self);
     break;
   case CA_REG_METHOD_CALL: {
-    /* a[:eq, 0] is a[a.eq(0)]: a public method of the array, as a call
-       written out would reach (a[:puts] does not run Kernel#puts). */
+    /* a[:eq, 0] is a[a.eq(0)]; keywords go to the method as keywords */
     volatile VALUE idx;
-    idx = rb_funcallv_public(self, SYM2ID(info.symbol), argc-1, argv+1);
+    idx = ca_index_method_answer(self, info.symbol, argc-1, argv+1,
+                                 rb_keyword_given_p());
     obj = rb_ca_fetch(self, idx);
     break;
   }
@@ -1334,12 +1379,12 @@ rb_ca_fetch_method (int argc, VALUE *argv, VALUE self)
     }
     else {
       rb_raise(rb_eIndexError,
-               "can't refer member of carray doesn't have data_class");
+               "%s: a String names a member, and only a struct array has members", ca_calling_method_name());
     }
     break;
   }
   default:
-    rb_raise(rb_eIndexError, "invalid index specified");
+    rb_raise(rb_eIndexError, "%s: invalid index specified", ca_calling_method_name());
   }
 
   /* Wrapper lift at the read touch point: if `self` is a Face or a
@@ -1387,11 +1432,11 @@ rb_ca_fetch_newaxis (int argc, VALUE *argv, VALUE self, CArray *ca)
     if ( a == sym_gt || a == sym_perc
          || a == Qfalse || a == sym_tilde ) {
       rb_raise(rb_eIndexError,
-               "newaxis (:_) cannot be combined with :>, :%%, "
-               "or rubber dim (false / :~)");
+               "%s: newaxis (:_) cannot be combined with :>, :%%, "
+               "or rubber dim (false / :~)", ca_calling_method_name());
     }
     if ( nclean >= CA_RANK_MAX ) {   /* rank-check: a count of indices */
-      rb_raise(rb_eIndexError, "too many indices");
+      rb_raise(rb_eIndexError, "%s: too many indices", ca_calling_method_name());
     }
     clean[nclean++] = a;
   }
@@ -1400,8 +1445,8 @@ rb_ca_fetch_newaxis (int argc, VALUE *argv, VALUE self, CArray *ca)
      for partial indices, which is incoherent with axis-position newaxis). */
   if ( nclean != ca->ndim ) {
     rb_raise(rb_eIndexError,
-             "newaxis (:_) requires full per-axis indexing "
-             "(got %d non-:_ indices for ndim %d)",
+             "%s: newaxis (:_) requires full per-axis indexing "
+             "(got %d non-:_ indices for ndim %d)", ca_calling_method_name(),
              nclean, (int) ca->ndim);
   }
 
@@ -1415,7 +1460,7 @@ rb_ca_fetch_newaxis (int argc, VALUE *argv, VALUE self, CArray *ca)
     VALUE blocks[CA_RANK_MAX];
     ca_check_rank_fits(nunder, NULL);   /* the result has the :_ axes only */
     for (i = 0; i < nclean; i++) {
-      blocks[i] = rb_assoc_new(clean[i], INT2FIX(1));
+      blocks[i] = rb_range_new(clean[i], clean[i], 0);
     }
     base = rb_ca_fetch_method(nclean, blocks, self);
     for (i = 0; i < nunder; i++) {
@@ -1470,7 +1515,7 @@ rb_ca_fetch_newaxis (int argc, VALUE *argv, VALUE self, CArray *ca)
     }
   }
   if ( base_cursor != cb->ndim ) {
-    rb_raise(rb_eIndexError, "newaxis: base axis count mismatch");
+    rb_raise(rb_eIndexError, "%s: newaxis: base axis count mismatch", ca_calling_method_name());
   }
 
   for (i = 0; i < nfinal; i++) {
@@ -1545,7 +1590,7 @@ rb_ca_fetch_slab_sigil (int argc, VALUE *argv, VALUE self)
     int rndim;
     if ( argc > ca->ndim + 1 ) {
       rb_raise(rb_eIndexError,
-               "index specification exceeds the ndim of carray (%i)",
+               "%s: index specification exceeds the ndim of carray (%i)", ca_calling_method_name(),
                ca->ndim);
     }
     rndim = ca->ndim - argc + 1;
@@ -1565,7 +1610,7 @@ rb_ca_fetch_slab_sigil (int argc, VALUE *argv, VALUE self)
   }
 
   if ( eargc > CA_RANK_MAX ) {   /* rank-check: a count of indices */
-    rb_raise(rb_eIndexError, "too many indices");
+    rb_raise(rb_eIndexError, "%s: too many indices", ca_calling_method_name());
   }
 
   for (i = 0; i < eargc; i++) {
@@ -1588,7 +1633,7 @@ rb_ca_fetch_slab_sigil (int argc, VALUE *argv, VALUE self)
   base = rb_ca_fetch_method(eargc, clean, self);
   if ( ! rb_obj_is_kind_of(base, rb_cCArray) ) {
     rb_raise(rb_eIndexError,
-             "slab sigil (:>) requires the base view to be a CArray");
+             "%s: slab sigil (:>) requires the base view to be a CArray", ca_calling_method_name());
   }
   klass = rb_const_get(rb_cObject, rb_intern("CASlabIterator"));
   return rb_funcall(klass, rb_intern("new"), 2, base, slab_axes);
@@ -1780,8 +1825,8 @@ rb_ca_store_method (int argc, VALUE *argv, VALUE self)
      supported" message instead of a misleading TypeError. */
   if ( ! ca_argv_is_method_call(argc, argv) && ca_argv_has_slab_sigil(argc, argv) ) {
     rb_raise(rb_eIndexError,
-             "assignment through a slab iterator (:>) is not supported "
-             "(use a block index, e.g. ca[range, nil] = val, or each_slab)");
+             "%s: assignment through a slab iterator (:>) is not supported "
+             "(use a block index, e.g. ca[range, nil] = val, or each_slab)", ca_calling_method_name());
   }
 
   info.range_check = 1;
@@ -1838,8 +1883,8 @@ rb_ca_store_method (int argc, VALUE *argv, VALUE self)
     /* assignment through a slab iterator (:>) is not supported.
        Use a block index (ca[range, nil] = val) or each_slab/map_slab. */
     rb_raise(rb_eIndexError,
-             "assignment through a slab iterator (:>) is not supported "
-             "(use a block index, e.g. ca[range, nil] = val, or each_slab)");
+             "%s: assignment through a slab iterator (:>) is not supported "
+             "(use a block index, e.g. ca[range, nil] = val, or each_slab)", ca_calling_method_name());
     break;
   }
   case CA_REG_REPEAT: {
@@ -1847,7 +1892,7 @@ rb_ca_store_method (int argc, VALUE *argv, VALUE self)
     obj = rb_ca_store_all(obj, rval);
     break;
   }
-  case CA_REG_MAPPING: {
+  case CA_REG_ADDRESS_ARRAY: {
     obj = rb_ca_fancy_index_chain(dest, argv[0]);
     obj = rb_ca_store_all(obj, rval);
     break;
@@ -1862,7 +1907,9 @@ rb_ca_store_method (int argc, VALUE *argv, VALUE self)
        store then goes through it, as the read does -- only the cells it
        picks are written. */
     volatile VALUE idx;
-    idx = rb_funcallv_public(self, SYM2ID(info.symbol), argc-1, argv+1);
+    /* Ruby allows no keywords in an index assignment, so there are none
+       to pass on. */
+    idx = ca_index_method_answer(self, info.symbol, argc-1, argv+1, 0);
     obj = rb_ca_store(dest, idx, rval);
     break;
   }
@@ -1874,7 +1921,7 @@ rb_ca_store_method (int argc, VALUE *argv, VALUE self)
     }
     else {
       rb_raise(rb_eIndexError, 
-               "can't store member of carray doesn't have data_class");
+               "%s: a String names a member, and only a struct array has members", ca_calling_method_name());
     }
     break;
   }
@@ -2018,7 +2065,7 @@ rb_ca_s_scan_index (VALUE self, VALUE rdim, volatile VALUE ridx)
     break;
   case CA_REG_REPEAT:
   case CA_REG_GRID:
-  case CA_REG_MAPPING:
+  case CA_REG_ADDRESS_ARRAY:
   case CA_REG_METHOD_CALL:
   case CA_REG_MEMBER:
     break;
@@ -2494,7 +2541,7 @@ Init_carray_access (void)
   rb_define_const(rb_cObject, "CA_REG_ITERATOR", INT2NUM(CA_REG_ITERATOR));
   rb_define_const(rb_cObject, "CA_REG_REPEAT",   INT2NUM(CA_REG_REPEAT));
   rb_define_const(rb_cObject, "CA_REG_GRID",     INT2NUM(CA_REG_GRID));
-  rb_define_const(rb_cObject, "CA_REG_MAPPING",  INT2NUM(CA_REG_MAPPING));
+  rb_define_const(rb_cObject, "CA_REG_ADDRESS_ARRAY", INT2NUM(CA_REG_ADDRESS_ARRAY));
   rb_define_const(rb_cObject, "CA_REG_METHOD_CALL",
                                                  INT2NUM(CA_REG_METHOD_CALL));
   rb_define_const(rb_cObject, "CA_REG_MEMBER",   INT2NUM(CA_REG_MEMBER));

@@ -10,7 +10,7 @@ require 'test/unit'
 class TestTopkTieOrder < Test::Unit::TestCase
 
   def reference (a, k, axis, desc)
-    full = a.order(axis: axis, descending: desc).sort_index(axis: axis, kind: :stable)
+    full = a.rank_index(axis: axis, descending: desc).sort_index(axis: axis, kind: :stable)
     spec = Array.new(a.ndim, nil)
     spec[axis] = 0...k
     full[*spec].to_a

@@ -286,14 +286,14 @@ class TestMemoryViewImportContract < Test::Unit::TestCase
     assert_raise(TypeError) { CScalar.from_memory_view(pr) }
     assert_raise(TypeError) { CATime.from_memory_view(pr) }
     assert_equal [1, 2], CArray.from_memory_view(pr).to_a
-    assert_equal [1, 2], CArray::Int32.from_memory_view(pr).to_a
+    assert_equal [1, 2], CArray.from_memory_view(pr, data_type: :int32).to_a
   end
 
   def test_type_class_forwarders_take_a_mask
     d = P.new(i32(1, 2), format: "l", item_size: 4)
     m = P.new("\0\1", format: "?", item_size: 1)
-    assert_equal [1, UNDEF], CArray::Int32.wrap_memory_view(d, mask: m).to_a
-    assert_equal [1, UNDEF], CArray::Int32.from_memory_view(d, mask: m).to_a
+    assert_equal [1, UNDEF], CArray.wrap_memory_view(d, mask: m, data_type: :int32).to_a
+    assert_equal [1, UNDEF], CArray.from_memory_view(d, mask: m, data_type: :int32).to_a
   end
 
   # ---------- diagnostic ----------

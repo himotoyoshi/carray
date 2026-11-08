@@ -1466,9 +1466,10 @@ rb_ca_grid (int argc, VALUE *argv, VALUE self)
       TypedData_Get_Struct(rval, CArray, &carray_data_type, cb);
       if ( cb->elements != dim_size ) {
         rb_raise(rb_eArgError,
-                 "mismatch of # of elements ( %lld <=> %lld ) in reference "
-                 "by selection on axis %d",
-                 (long long) cb->elements, (long long) dim_size, (int) i);
+                 "%s: boolean selector of %lld elements for axis %d of length "
+                 "%lld (one element per index along the axis)",
+                 ca_calling_method_name(), (long long) cb->elements, (int) i,
+                 (long long) dim_size);
       }
       rval = rb_ca_where(rval);
     }

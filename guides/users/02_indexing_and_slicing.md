@@ -143,7 +143,7 @@ a[nil, (1..3).step(2)]
 #       [ 9, 11 ] ]           starting from column 1 instead
 ```
 
-A step of zero is an error, since it would name the same index for ever. There is a second spelling, `[start, count, step]`, which says how many to take rather than where to stop; [Indexer reference](16_indexer_reference.md) covers it and every other form of `[]`.
+A step of zero is an error, since it would name the same index for ever. `range % step` is the same as `range.step(step)`, so `a[nil, (1..3) % 2]` reads the same columns. A Ruby Array is not an index: to take a number of elements rather than stop at an index, write the end as `start...start + count`. [Indexer reference](16_indexer_reference.md) covers every form of `[]`.
 
 ## Mixing integers, `nil`, and ranges
 
@@ -251,22 +251,22 @@ a[a.gt(5)] = 0
 Indexing with an integer CArray picks out elements by address — the single number that names an element in the flattened array, as above:
 
 ```ruby
-b = CA_INT([10, 20, 30, 40, 50])
-b[CA_INT([0, 2, 4])]    #  => [ 10, 30, 50 ]    the elements at addresses 0, 2, 4
+b = CA_INT32([10, 20, 30, 40, 50])
+b[CA_INT32([0, 2, 4])]    #  => [ 10, 30, 50 ]    the elements at addresses 0, 2, 4
 ```
 
 For a multi-dimensional array the addresses run through the whole array, not along one axis:
 
 ```ruby
 a = CArray.int32(3, 4).seq!
-a[CA_INT([0, 5, 11])]   #  => [ 0, 5, 11 ]      addresses 0, 5 and 11
+a[CA_INT32([0, 5, 11])]   #  => [ 0, 5, 11 ]      addresses 0, 5 and 11
 ```
 
 Like every other form of indexing in CArray, this returns a view — assigning through it writes back to the source:
 
 ```ruby
-b = CA_INT([10, 20, 30, 40, 50])
-b[CA_INT([0, 2, 4])] = 0
+b = CA_INT32([10, 20, 30, 40, 50])
+b[CA_INT32([0, 2, 4])] = 0
 b                       #  => [ 0, 20, 0, 40, 0 ]
 ```
 
@@ -275,11 +275,11 @@ b                       #  => [ 0, 20, 0, 40, 0 ]
 A masked cell of the position array selects nothing. Its place stays in the result and reads as masked, and assigning through it leaves the source alone there:
 
 ```ruby
-b = CA_INT([10, 20, 30, 40, 50])
-i = CA_INT([4, 0, 2])
+b = CA_INT32([10, 20, 30, 40, 50])
+i = CA_INT32([4, 0, 2])
 i[1] = UNDEF
 b[i]                    #  => [ 50, _, 30 ]
-b[i] = CA_INT([1, 2, 3])
+b[i] = CA_INT32([1, 2, 3])
 b                       #  => [ 10, 20, 3, 40, 1 ]
 ```
 
@@ -319,12 +319,12 @@ A right-hand side of matching shape is copied in element by element:
 ```ruby
 a = CArray.int32(3, 4).seq!
 
-a[nil, 0] = CA_INT([7, 8, 9])   #  copy three values into the first column
+a[nil, 0] = CA_INT32([7, 8, 9])   #  copy three values into the first column
 #  => [ [ 7,  1,  2,  3 ],
 #       [ 8,  5,  6,  7 ],
 #       [ 9,  9, 10, 11 ] ]
 
-a[0..1, 0..1] = CA_INT([[100, 200], [300, 400]])  #  copy a 2x2 block in
+a[0..1, 0..1] = CA_INT32([[100, 200], [300, 400]])  #  copy a 2x2 block in
 #  => [ [ 100, 200,  2,  3 ],
 #       [ 300, 400,  6,  7 ],
 #       [   9,   9, 10, 11 ] ]
@@ -353,7 +353,7 @@ a[] = 0                          #  fill every element with 0
 #       [ 0, 0, 0, 0 ],
 #       [ 0, 0, 0, 0 ] ]
 
-a[] = CA_INT([[1, 2, 3, 4],      #  replace the contents from another array
+a[] = CA_INT32([[1, 2, 3, 4],      #  replace the contents from another array
               [5, 6, 7, 8],
               [9,10,11,12]])
 #  => [ [ 1,  2,  3,  4 ],

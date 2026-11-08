@@ -640,7 +640,7 @@ class TestCAFrameDatetimeVerbs < Test::Unit::TestCase
       "CAConstString"  => CArray.const_string(%w[2024-06-15 2024-06-16]),
       "CAFixlenString" => CArray.fixlen_string(%w[2024-06-15 2024-06-16]),
     }.each do |label, col|
-      df = CAFrame.new("t" => col).parse_to_time("t", unit: :D)
+      df = CAFrame.new("t" => col).parse_time("t", unit: :D)
       assert_kind_of CATime, df["t"]
       assert_equal "2024-06-15", df["t"][0].to_s   # :D scalar prints date-only (unit-aware)
     end
@@ -648,17 +648,23 @@ class TestCAFrameDatetimeVerbs < Test::Unit::TestCase
 
   def test_parse_rejects_non_string_column
     assert_raise(ArgumentError) do
-      CAFrame.new("t" => CA_INT32([1, 2])).parse_to_time("t")
+      CAFrame.new("t" => CA_INT32([1, 2])).parse_time("t")
     end
   end
 
   def test_parse_chains_into_set_index
     df = CAFrame.new("time" => CA_OBJECT(%w[2024-01-01 2024-01-02]),
                      "x"    => CA_FLOAT64([1, 2]))
-    g = df.parse_to_time("time").set_index("time")
+    g = df.parse_time("time").set_index("time")
     assert_equal "time", g.axis_name
     assert_kind_of CATime, g.index
     assert_equal "2024-01-01", g.index[0].to_s     # dates alone read as :D
+  end
+
+  def test_the_old_time_verb_names_are_gone
+    df = CAFrame.new("t" => CA_INT64([0, 1]))
+    assert_equal false, df.respond_to?(:parse_to_time)
+    assert_raise(ArgumentError) { df.to_time("t", epoch: "1990-01-01") }
   end
 
   def test_to_time_integer_unix_epoch
@@ -668,10 +674,10 @@ class TestCAFrameDatetimeVerbs < Test::Unit::TestCase
                  df["t"].to_a.map(&:to_s)
   end
 
-  def test_to_time_custom_epoch
+  def test_to_time_custom_origin
     # netCDF-style "hours since 1990-01-01"
     df = CAFrame.new("t" => CA_INT64([0, 24, 48]))
-    df = df.to_time("t", unit: :h, epoch: "1990-01-01")
+    df = df.to_time("t", unit: :h, origin: "1990-01-01")
     assert_equal ["1990-01-01T00:00:00Z", "1990-01-02T00:00:00Z",
                   "1990-01-03T00:00:00Z"], df["t"].to_a.map(&:to_s)
   end
@@ -689,15 +695,15 @@ class TestCAFrameDatetimeVerbs < Test::Unit::TestCase
                  df["t"].to_a.map(&:to_s)
   end
 
-  def test_to_time_grid_keeps_an_epoch_phase_the_keyword_form_drops
+  def test_to_time_grid_keeps_an_origin_phase_the_keyword_form_drops
     values = CA_INT64([0, 1, 2])
     grid   = CAFrame.new("t" => values.copy)
     grid = grid.to_time("t", CATime::Grid.parse("days since 1980-01-01 12:00"))
     assert_equal ["1980-01-01 12:00", "1980-01-02 12:00", "1980-01-03 12:00"],
                  grid["t"].strftime("%Y-%m-%d %H:%M").to_a
-    # the keyword epoch is read on the unit grid, so the time of day is lost
+    # the keyword origin is read on the unit grid, so the time of day is lost
     keyword = CAFrame.new("t" => values.copy)
-    keyword = keyword.to_time("t", unit: :D, epoch: "1980-01-01 12:00")
+    keyword = keyword.to_time("t", unit: :D, origin: "1980-01-01 12:00")
     assert_equal ["1980-01-01 00:00", "1980-01-02 00:00", "1980-01-03 00:00"],
                  keyword["t"].strftime("%Y-%m-%d %H:%M").to_a
   end
@@ -709,7 +715,7 @@ class TestCAFrameDatetimeVerbs < Test::Unit::TestCase
 
   def test_to_time_whole_float_accepted
     df = CAFrame.new("t" => CA_FLOAT64([1.0, 2.0]))
-    df = df.to_time("t", unit: :D, epoch: "1899-12-30") # Excel serial date
+    df = df.to_time("t", unit: :D, origin: "1899-12-30") # Excel serial date
     assert_equal ["1899-12-31", "1900-01-01"],   # :D scalars print date-only
                  df["t"].to_a.map(&:to_s)
   end
@@ -736,14 +742,14 @@ class TestCAFrameDatetimeVerbs < Test::Unit::TestCase
   def test_parse_preserves_mask_and_masks_unparseable
     # unparseable ("bad") and nil cells stay missing (parse-mask), not epoch
     df = CAFrame.new("t" => CA_OBJECT(["2024-01-01", "bad", "2024-01-03", nil]))
-    df = df.parse_to_time("t", unit: :D)
+    df = df.parse_time("t", unit: :D)
     assert_equal [false, true, false, true], df["t"].is_masked.to_a
     assert_equal 1, df["t"].day[0]
   end
 
   def test_missing_column_raises
     df = CAFrame.new("t" => CA_OBJECT(%w[2024-01-01]))
-    assert_raise(KeyError) { df.parse_to_time("nope") }
+    assert_raise(KeyError) { df.parse_time("nope") }
     assert_raise(KeyError) { df.to_time("nope") }
   end
 end

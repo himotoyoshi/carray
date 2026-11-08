@@ -86,4 +86,16 @@ class TestCAFramePercentile < Test::Unit::TestCase
     assert_raise(CArray::DataTypeError) { df.group_by("g").percentile(50, "s") }
     assert_raise(ArgumentError) { df.windows(on: "t", before: 2).percentile(50, "v", "v") }
   end
+
+  # A CScalar is one percentage, as the core reads it.
+  def test_a_cscalar_percentage_is_one_percentage
+    df = CAFrame.new({ "x" => CA_FLOAT64([1, 2, 3, 4]), "g" => CA_INT32([0, 0, 1, 1]) })
+    s = CScalar.new(:float64)
+    s[0] = 50.0
+    assert_equal [2.5], df.percentile(s, "x")["x"].to_a
+    assert_equal [1.5, 3.5], df.group_by("g").percentile(s, "x")["x"].to_a
+    u = CScalar.new(:float64)
+    u[0] = UNDEF
+    assert_raise(ArgumentError) { df.percentile(u, "x") }
+  end
 end

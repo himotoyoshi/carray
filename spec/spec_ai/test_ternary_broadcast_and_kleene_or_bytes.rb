@@ -102,7 +102,7 @@ class TestTernaryBroadcastAndKleeneOrBytes < Test::Unit::TestCase
 
   def test_shapes_that_do_not_broadcast_are_still_refused
     a = CArray.float64(3, 4).seq!
-    b = CA_DOUBLE([1.0])
+    b = CA_FLOAT64([1.0])
     assert_raise(ArgumentError) { a.fma(a, b) }
     assert_raise(ArgumentError) { a.lazy.fma(a.lazy, b.lazy) }
   end

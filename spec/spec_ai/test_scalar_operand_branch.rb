@@ -60,11 +60,11 @@ class TestScalarOperandBranch < Test::Unit::TestCase
   end
 
   def test_strided_operand_and_mask
-    a = operand(CA_FLOAT64, 74)[[0, 37, 2]]
+    a = operand(CA_FLOAT64, 74)[(0...74) % 2]
     filled = CArray.float64(37) { 1.5 }
     assert_equal (a - filled).to_a, (a - 1.5).to_a
     m = operand(CA_FLOAT64, 37)
-    m[[0, 5, 3]] = UNDEF
+    m[(0..12) % 3] = UNDEF
     assert_equal (m * CArray.float64(37) { 2.0 }).to_a, (m * 2.0).to_a
     assert_equal (m > CArray.float64(37) { 3.0 }).to_a, (m > 3.0).to_a
   end

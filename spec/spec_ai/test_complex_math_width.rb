@@ -81,8 +81,8 @@ class TestComplexMathWidth < Test::Unit::TestCase
 
   def test_power_agrees_across_widths
     e = Complex(2.0, 0.5)
-    narrow = c64.power(CA_CMPLX64([e] * SAMPLES.size))
-    wide   = c128.power(CA_CMPLX128([e] * SAMPLES.size))
+    narrow = c64.pow(CA_CMPLX64([e] * SAMPLES.size))
+    wide   = c128.pow(CA_CMPLX128([e] * SAMPLES.size))
     assert_equal CA_CMPLX64,  narrow.data_type
     assert_equal CA_CMPLX128, wide.data_type
     SAMPLES.each_index do |i|

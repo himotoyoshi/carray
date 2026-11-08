@@ -166,7 +166,7 @@ The engine dispatches as a fallback chain:
    `self[starts[0] + i0·steps[0], starts[1] + i1·steps[1], …]`), the
    engine calls `copy_block`. This catches the common cases:
    contiguous slice (`obj[1..2, 1..2].copy` → `steps == [1, 1]`),
-   stepped slice (`obj[[nil, 2], [nil, 2]].copy` → `steps == [2, 2]`).
+   stepped slice (`obj[(0..) % 2, (0..) % 2].copy` → `steps == [2, 2]`).
 2. **`copy_addrs` next.** If `copy_block` is not defined, or the
    request fails the per-axis gate (transpose, fancy mapper, negative
    stride — anything that isn't an order-preserving sub-region), the

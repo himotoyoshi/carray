@@ -13,7 +13,7 @@ require "objspace"
 class TestCAShift < Test::Unit::TestCase
 
   def setup
-    @a  = CArray.int(6).tap { |__a| __a[] = [1, 2, 3, 4, 5, 6] }
+    @a  = CArray.int32(6).tap { |__a| __a[] = [1, 2, 3, 4, 5, 6] }
     @sh = @a.shift(2)   # shift right by 2
   end
 
@@ -37,7 +37,7 @@ class TestCAShift < Test::Unit::TestCase
   end
 
   def test_2d_shift
-    a  = CArray.int(3, 3).tap { |__a| __a[] = [*1..9] }
+    a  = CArray.int32(3, 3).tap { |__a| __a[] = [*1..9] }
     sh = a.shift(1, 0)   # shift row-wise by 1
     assert_equal CAShift, sh.class
   end
@@ -49,7 +49,7 @@ class TestCAShift < Test::Unit::TestCase
   end
 
   def test_gc_safety
-    a = CArray.int(100).tap { |i| i[] = i }
+    a = CArray.int32(100).tap { |i| i[] = i }
     100.times { a.shift(10) }
     GC.start
     assert true, "GC did not crash after allocating many CAShifts"

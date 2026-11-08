@@ -851,10 +851,18 @@ rb_ca_reshape (int argc, VALUE *argv, VALUE self)
        a subset), and on non-contiguous parents the compose-fold
        path corrupts data outright — hence the raise. */
     if (prod != ca->elements) {
+      /* Name the shape with each nil replaced by the axis it copied, so
+         the reader sees where the element count comes from. */
+      volatile VALUE shape = rb_str_new_cstr("[");
+      for (i = 0; i < argc; i++) {
+        rb_str_catf(shape, (i ? ", %lld" : "%lld"), (long long) new_dim[i]);
+      }
+      rb_str_cat_cstr(shape, "]");
       rb_raise(rb_eArgError,
-               "reshape: cannot reshape array of %lld elements into a shape "
-               "of %lld elements (use -1 / :~ to infer a dim)",
-               (long long) ca->elements, (long long) prod);
+               "reshape: cannot reshape array of %lld elements into the shape "
+               "%s of %lld elements (use -1 / :~ to infer a dim)",
+               (long long) ca->elements, StringValueCStr(shape),
+               (long long) prod);
     }
   }
 

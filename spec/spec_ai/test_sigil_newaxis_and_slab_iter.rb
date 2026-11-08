@@ -195,19 +195,19 @@ class TestSlabSigil < Test::Unit::TestCase
   end
 
   def test_slab_weighted
-    a  = CA_DOUBLE([[1, 2, 3], [10, 20, 30]])
-    w  = CA_DOUBLE([[1, 1, 2], [1, 1, 2]])
+    a  = CA_FLOAT64([[1, 2, 3], [10, 20, 30]])
+    w  = CA_FLOAT64([[1, 1, 2], [1, 1, 2]])
     si = a[nil, :>]
     assert_equal a.wsum(w, axis: 1).to_a,  si.wsum(w).to_a
     assert_equal a.wmean(w, axis: 1).to_a, si.wmean(w).to_a
     # multi-axis slab (core wsum/wmean accept multi-axis)
-    b  = CA_DOUBLE([[[1, 2], [3, 4]], [[10, 20], [30, 40]]])
+    b  = CA_FLOAT64([[[1, 2], [3, 4]], [[10, 20], [30, 40]]])
     wb = b * 0 + 1
     assert_equal b.wsum(wb, axis: [1, 2]).to_a, b[nil, :>, :>].wsum(wb).to_a
   end
 
   def test_slab_min_max_addr
-    a  = CA_DOUBLE([[3, 1, 2], [6, 4, 5]])
+    a  = CA_FLOAT64([[3, 1, 2], [6, 4, 5]])
     si = a[nil, :>]
     assert_equal a.min_index(axis: 1).to_a, si.min_index.to_a   # axis-local index
     assert_equal a.min_addr(axis: 1).to_a,  si.min_addr.to_a    # flat source address
@@ -215,7 +215,7 @@ class TestSlabSigil < Test::Unit::TestCase
   end
 
   def test_slab_sort_addr_index_parity
-    a  = CA_DOUBLE([[3, 1, 2], [6, 4, 5]])
+    a  = CA_FLOAT64([[3, 1, 2], [6, 4, 5]])
     si = a[nil, :>]                       # slab = axis 1
     assert_equal a.sort_addr(axis: 1).to_a,  si.sort_addr.to_a   # flat source address
     assert_equal a.sort_index(axis: 1).to_a, si.sort_index.to_a  # axis-local index
@@ -229,7 +229,7 @@ class TestSlabSigil < Test::Unit::TestCase
   end
 
   def test_slab_tier3_order_stats
-    a  = CA_DOUBLE([[1, 2, 3, 4, 5], [10, 20, 30, 40, 50]])
+    a  = CA_FLOAT64([[1, 2, 3, 4, 5], [10, 20, 30, 40, 50]])
     si = a[nil, :>]
     assert_equal a.median(axis: 1).to_a,         si.median.to_a
     assert_equal a.percentile(25, axis: 1).to_a, si.percentile(25).to_a
@@ -237,8 +237,12 @@ class TestSlabSigil < Test::Unit::TestCase
     assert_equal 5, q.size
     assert_equal a.quantile(axis: 1).map(&:to_a), q.map(&:to_a)
     # multi-axis slab: the order stat folds each slab flat (via reduce_slab)
-    b = CA_DOUBLE([[[1, 2], [3, 4]], [[10, 20], [30, 40]]])   # 2 slabs of 2x2
+    b = CA_FLOAT64([[[1, 2], [3, 4]], [[10, 20], [30, 40]]])   # 2 slabs of 2x2
     assert_equal [2.5, 25.0], b[nil, :>, :>].median.to_a
+    # the forms of p: several give one CArray with p in front, an Array an Array
+    assert_equal [[1.75, 17.5], [3.25, 32.5]], b[nil, :>, :>].percentile(25, 75).to_a
+    assert_equal [[1.75, 17.5], [3.25, 32.5]], b[nil, :>, :>].percentile([25, 75]).map(&:to_a)
+    assert_equal [[1.75, 17.5]], b[nil, :>, :>].percentile([25]).map(&:to_a)
     # masked source: each slab's order statistic skips masked cells (present
     # values only), inherited from the per-axis masked support.
     m = a.to_ca; m[0, 0] = UNDEF   # row0 present [2,3,4,5] -> median 3.5
@@ -331,7 +335,7 @@ class TestSlabSigil < Test::Unit::TestCase
   def test_introspection
     it = @a[nil, :>]
     assert_equal 1, it.ndim
-    assert_equal [3], it.dim
+    assert_equal [3], it.shape
     assert_equal [1], it.slab_axes
   end
 
@@ -376,7 +380,7 @@ class TestSigilRetirementAndReservation < Test::Unit::TestCase
     a = CArray.int32(3, 4).seq
     %i[i j k a z].each do |sym|
       e = assert_raise(IndexError) { a[sym, nil] }
-      assert_match(/\Asymbol :\w is reserved\z/, e.message)
+      assert_match(/\A\[\]=?: symbol :\w has no meaning as an index /, e.message)
     end
   end
 

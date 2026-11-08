@@ -28,15 +28,10 @@ class TestIndexEmptyRun < Test::Unit::TestCase
   end
 
   def test_block_forms
-    assert_equal [], a[[2, 0]].to_a
-    assert_equal [], a[[2, 0, 1]].to_a
-    assert_equal [], a[[2, 0, -1]].to_a
-    assert_equal [], a[[2...2, 1]].to_a
-    assert_equal [], a[[(2..), 1]].to_a
+    assert_equal [], a[(2...2) % -1].to_a
+    assert_equal [], a[(2..) % 1].to_a
     assert_equal [], a[(2...2).step(1)].to_a
     assert_equal [], a[(2..).step(2)].to_a
-    assert_raise(IndexError) { a[[3, 0]] }
-    assert_raise(IndexError) { a[[2, 1]] }
     assert_raise(IndexError) { a[(3..).step(1)] }
   end
 
@@ -44,9 +39,7 @@ class TestIndexEmptyRun < Test::Unit::TestCase
     e = CA_INT32([])
     assert_equal [], e[0...0].to_a
     assert_equal [], e[0..].to_a
-    assert_equal [], e[[0, 0]].to_a
-    assert_equal [], e[[nil, 2]].to_a
-    assert_raise(IndexError) { e[[0, 1]] }
+    assert_equal [], e[(0..) % 2].to_a
   end
 
   def test_the_view_works_on
@@ -60,7 +53,7 @@ class TestIndexEmptyRun < Test::Unit::TestCase
   def test_store_into_an_empty_run
     b = a
     b[2...2] = 9
-    b[[2, 0]] = []
+    b[(2..) % 1] = []
     assert_equal [1, 2], b.to_a
   end
 

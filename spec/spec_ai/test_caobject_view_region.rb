@@ -1,5 +1,6 @@
 require "test/unit"
 require "carray"
+require_relative "xfer_region_key"
 
 # Regression: a view over a CAObject (or any other non-entity boundary root)
 # must reach a kernel through the region protocol, asking the root only for
@@ -49,7 +50,7 @@ class TestCAObjectViewRegion < Test::Unit::TestCase
 
     def copy_block(starts, counts, steps, data)
       @log << [:copy_block, counts.to_a.inject(:*)]
-      data[] = @back[*starts.each_index.map { |k| [starts[k], counts[k], steps[k]] }]
+      data[] = @back[*starts.each_index.map { |k| XferRegionKey.of(starts[k], counts[k], steps[k]) }]
     end
 
     def copy_addrs(addrs, data)
@@ -81,8 +82,8 @@ class TestCAObjectViewRegion < Test::Unit::TestCase
 
   # A stepped slice still travels as one block request, with the step in it.
   def test_stepped_slice_asks_for_a_stepped_block
-    view = @src[[(0..-1), 2], [(0..-1), 4]]
-    assert_equal @back[[(0..-1), 2], [(0..-1), 4]].sum, view.sum
+    view = @src[(0..) % 2, (0..) % 4]
+    assert_equal @back[(0..) % 2, (0..) % 4].sum, view.sum
     assert_equal [[:copy_block, 32 * 24]], @src.log
   end
 
@@ -151,12 +152,12 @@ class TestCAObjectViewRegion < Test::Unit::TestCase
 
     def copy_block(starts, counts, steps, data)
       @log << [:copy_block, counts.to_a.inject(:*)]
-      data[] = @buf[*starts.each_index.map { |k| [starts[k], counts[k], steps[k]] }]
+      data[] = @buf[*starts.each_index.map { |k| XferRegionKey.of(starts[k], counts[k], steps[k]) }]
     end
 
     def sync_block(starts, counts, steps, data)
       @log << [:sync_block, counts.to_a.inject(:*)]
-      @buf[*starts.each_index.map { |k| [starts[k], counts[k], steps[k]] }] = data
+      @buf[*starts.each_index.map { |k| XferRegionKey.of(starts[k], counts[k], steps[k]) }] = data
     end
 
     def copy_addrs(addrs, data) = data[] = @buf[addrs]
@@ -233,9 +234,9 @@ class TestCAObjectViewRegion < Test::Unit::TestCase
     lazy = raw.swap_bytes                  # CAMonOp
     ref  = raw.swap_bytes.copy             # same values, entity root
     assert_equal CAMonOp, lazy.class
-    assert_equal ref[[100, 80]].reshape(20, 4).sum(axis: 1).to_a,
-                 lazy[[100, 80]].reshape(20, 4).sum(axis: 1).to_a
-    assert_equal ref[[100, 40]].sum, lazy[[100, 40]].sum
+    assert_equal ref[100...180].reshape(20, 4).sum(axis: 1).to_a,
+                 lazy[100...180].reshape(20, 4).sum(axis: 1).to_a
+    assert_equal ref[100...140].sum, lazy[100...140].sum
   end
 
   # --- index selection (CAGrid) over a root with no memory to lend ------

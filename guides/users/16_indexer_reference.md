@@ -119,31 +119,28 @@ A `step` of zero is a `ArgumentError`.
 * **Shape back:** the axis is kept at `(count, step)` length.
 * **Class back:** `CABlock`.
 
-### 1.5 The `[start, count, step]` array form
+### 1.5 A Ruby Array is not an index
 
-A Ruby `Array` in an axis position is shorthand for a strided run. The classifier accepts four shapes:
+A Ruby `Array` in an axis position raises `TypeError`. Ruby has no literal that holds a start, a count and a step together, so a run is written as a Range, with `%` for a step. `range % step` is Ruby's `Range#%`, the same as `range.step(step)`.
 
-| form                  | meaning                                              |
-|-----------------------|------------------------------------------------------|
-| `[i]`                 | one element at `i` (kept as a length-1 axis)         |
-| `[nil, step]`         | from index 0 with the given step                     |
-| `[start, count]`      | `count` consecutive elements starting at `start`     |
-| `[start, count, step]`| `count` elements starting at `start`, stepping by `step` |
+| run                                              | write                                        |
+|--------------------------------------------------|----------------------------------------------|
+| one element, keeping the axis                    | `i..i`                                       |
+| `count` elements starting at `start`             | `start...start + count`                      |
+| every `step`-th element from `start` to the end  | `(start..) % step`                           |
+| `count` elements starting at `start`, `step` apart | `(start..start + (count - 1) * step) % step` |
 
 ```ruby
 v = CArray.int32(10).seq!
-v[[2]]                #  => [ 2 ]                length-1 axis (not a scalar)
-v[[nil, 2]]           #  => [ 0, 2, 4, 6, 8 ]    every other element from 0
-v[[3, 4]]             #  => [ 3, 4, 5, 6 ]       four elements starting at 3
-v[[1, 3, 2]]          #  => [ 1, 3, 5 ]          three elements, step 2
+v[2..2]               #  => [ 2 ]                length-1 axis (not a scalar)
+v[(0..) % 2]          #  => [ 0, 2, 4, 6, 8 ]    every other element from 0
+v[3...7]              #  => [ 3, 4, 5, 6 ]       four elements starting at 3
+v[(1..5) % 2]         #  => [ 1, 3, 5 ]          three elements, step 2
 ```
 
-Note that `[i]` keeps the axis (it is a one-cell block), while a bare integer `i` drops it (it is a scalar). This distinction matters for things like translating to NetCDF hyperslab notation.
+Note that `i..i` keeps the axis (it is a one-cell run), while a bare integer `i` drops it (it is a scalar). This distinction matters for things like translating to NetCDF hyperslab notation.
 
-A `step` of zero, or an `Array` of any length other than 1, 2, or 3, is an error.
-
-* **Shape back:** the axis is kept at the length of the strided run.
-* **Class back:** `CABlock`.
+A list of positions that is not a run is an integer CArray (section 3).
 
 ### 1.6 The rubber sigil — `:~` (or `false`)
 
@@ -194,7 +191,7 @@ This is the flatten form. The result is a 1-D view onto the same storage.
 * **Shape back:** 1-D, length `a.elements`.
 * **Class back:** `CARefer`.
 
-### 2.3 Single Range / ArithmeticSequence / Array — flat slice
+### 2.3 Single Range / ArithmeticSequence — flat slice
 
 ```ruby
 a[1..3]            #  => [ 1, 2, 3 ]    flat positions 1..3
@@ -233,8 +230,8 @@ A boolean array of another shape, or a 1-D one of another size, is an `ArgumentE
 For a 1-D `b`, an integer CArray picks elements at the given positions:
 
 ```ruby
-b = CA_INT([10, 20, 30, 40, 50])
-b[CA_INT([0, 2, 4])]   #  => [ 10, 30, 50 ]
+b = CA_INT32([10, 20, 30, 40, 50])
+b[CA_INT32([0, 2, 4])]   #  => [ 10, 30, 50 ]
 ```
 
 * **Shape back:** same shape as the index CArray.
@@ -245,8 +242,8 @@ b[CA_INT([0, 2, 4])]   #  => [ 10, 30, 50 ]
 When the source has `ndim > 1`, a single integer CArray is treated as flat addresses into the source:
 
 ```ruby
-a[CA_INT([0, 5, 11])]    #  => [ 0, 5, 11 ]     flat positions 0, 5, 11
-a[CA_INT([[0, 1], [10, 11]])]
+a[CA_INT32([0, 5, 11])]    #  => [ 0, 5, 11 ]     flat positions 0, 5, 11
+a[CA_INT32([[0, 1], [10, 11]])]
 #  => [ [ 0,  1 ],
 #       [ 10, 11 ] ]                            keeps the index shape
 ```
@@ -261,7 +258,7 @@ A CArray of any other data type (not boolean, not integer) is an `IndexError`.
 Pass one integer CArray per axis to take the **Cartesian product** of the picks.
 
 ```ruby
-a[CA_INT([0, 2]), CA_INT([1, 3])]
+a[CA_INT32([0, 2]), CA_INT32([1, 3])]
 #  => [ [ 1, 3 ],
 #       [ 9, 11 ] ]
 ```
@@ -269,7 +266,7 @@ a[CA_INT([0, 2]), CA_INT([1, 3])]
 This form mixes with `nil`:
 
 ```ruby
-a[CA_INT([0, 2]), nil]
+a[CA_INT32([0, 2]), nil]
 #  => [ [ 0, 1,  2,  3 ],
 #       [ 8, 9, 10, 11 ] ]
 ```
@@ -287,7 +284,7 @@ A symbol in the first argument position is sugar for asking the array a question
 a[:method, arg]   # is  a[a.method(arg)]
 ```
 
-One difference: when the method returns a Ruby Array, the Array is read as one key per axis, so `a[:m]` with `m` returning `[1, 2]` is `a[1, 2]`, not `a[[1, 2]]`. A method can return a key for every axis this way.
+One difference: when the method returns a Ruby Array, the Array is read as one key per axis, so `a[:m]` with `m` returning `[1, 2]` is `a[1, 2]`. A method can return a key for every axis this way.
 
 So `:eq` turns the indexer into a **condition matcher**, the same as building a boolean mask first and using the form in §3.1.
 
@@ -305,7 +302,7 @@ c[:le, 2]    #  => [ 0, 1, 2 ]
 For floating arrays, `:is_invalid` picks every NaN and infinity:
 
 ```ruby
-e = CA_DOUBLE([1.0, Float::NAN, 3.0, Float::INFINITY, 5.0])
+e = CA_FLOAT64([1.0, Float::NAN, 3.0, Float::INFINITY, 5.0])
 e[:is_invalid]    #  => [ NaN, Infinity ]
 ```
 
@@ -320,8 +317,8 @@ d[:eq, 0] = -1      #  => [ -1, 1, 2, -1, -1 ]
 This form is useful in the middle of a chain. Selecting by a property of a value means naming that value twice, and a chain has no name for it. Without the symbol key, the code must break the chain or use `then`:
 
 ```ruby
-a = CA_DOUBLE([1.0, 0.0, -1.0, 4.0])
-b = CA_DOUBLE([2.0, 0.0, 4.0, 0.0])
+a = CA_FLOAT64([1.0, 0.0, -1.0, 4.0])
+b = CA_FLOAT64([2.0, 0.0, 4.0, 0.0])
 a / b                                  #  => [ 0.5, NaN, -0.25, Infinity ]
 
 (a / b)[:is_finite]                    #  => [ 0.5, -0.25 ]
@@ -350,7 +347,7 @@ This sigil turns the indexer into a repetition operation rather than a selection
 `:%` in the first position turns the array into a `CARepeat` view of the given target shape. The source is replicated to fill the new axes.
 
 ```ruby
-v = CA_INT([1, 2, 3])
+v = CA_INT32([1, 2, 3])
 v[:%, 2, 3].shape    #  => [3, 2, 3]
 v[:%, 2, 3]
 #  => [ [ [ 1, 1, 1 ],
@@ -370,7 +367,7 @@ v[:%, 2, 3]
 `:_` introduces a new size-1 axis at its position. Unlike every other indexer form, `:_` *adds* an axis rather than selecting from one.
 
 ```ruby
-v = CA_INT([1, 2, 3])
+v = CA_INT32([1, 2, 3])
 v[:_, nil].shape    #  => [1, 3]    add a leading size-1 axis (a row)
 v[nil, :_].shape    #  => [3, 1]    add a trailing size-1 axis (a column)
 
@@ -387,7 +384,7 @@ v[1, :_].shape       #  => [1]       one element, held at rank 1
 v[1, :_, :_].shape   #  => [1, 1]    the same element at rank 2
 ```
 
-The result is still a view — it reads, writes back to `v`, and carries the mask. Note that it states its rank, so `v[1, :_]` pairs with another 1-D array, not with a 2-D one. To keep an axis rather than drop it, index it with something that is not a scalar — `v[[1], :_]` or `v[1..1, :_]` both give `[1, 1]` — which is the same rule every axis follows.
+The result is still a view — it reads, writes back to `v`, and carries the mask. Note that it states its rank, so `v[1, :_]` pairs with another 1-D array, not with a 2-D one. To keep an axis rather than drop it, index it with something that is not a scalar — `v[1..1, :_]` gives `[1, 1]` — which is the same rule every axis follows.
 
 * **Class back:** `CAStride` (a reshape view).
 
@@ -441,8 +438,8 @@ a[:eq, 0] = -1              #  same effect through the predicate key
 
 ```ruby
 a = CArray.int32(3, 4).seq!
-a[nil, 0] = CA_INT([7, 8, 9])
-a[0..1, 0..1] = CA_INT([[100, 200], [300, 400]])
+a[nil, 0] = CA_INT32([7, 8, 9])
+a[0..1, 0..1] = CA_INT32([[100, 200], [300, 400]])
 ```
 
 A slice of one array can be copied into a slice of another:
@@ -460,7 +457,7 @@ dst[0..1, 1..2] = src[1..2, 0..1]
 ```ruby
 a = CArray.int32(3, 4).seq!
 a[] = 0                                     #  zero everything
-a[] = CA_INT([[1, 2, 3, 4],
+a[] = CA_INT32([[1, 2, 3, 4],
               [5, 6, 7, 8],
               [9,10,11,12]])                #  replace contents
 ```

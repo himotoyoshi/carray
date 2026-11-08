@@ -456,9 +456,9 @@ compare directly.
 ```ruby
 require "carray"
 
-a = CA_INT([1, 2, 3])
-b = CA_INT([4, 5, 6])
-c = CA_INT([7, 8, 9])
+a = CA_INT32([1, 2, 3])
+b = CA_INT32([4, 5, 6])
+c = CA_INT32([7, 8, 9])
 ```
 
 `axis: 0` (default) — K axis outermost.  Each row is one source array.
@@ -485,10 +485,10 @@ puts CArray.stack([a, b, c], axis: -1).inspect
 ### `stack` — 2-D inputs, three axis positions
 
 ```ruby
-a = CA_INT([[1, 2, 3],
+a = CA_INT32([[1, 2, 3],
             [4, 5, 6]])   # shape [2, 3]
 
-b = CA_INT([[7,  8,  9],
+b = CA_INT32([[7,  8,  9],
             [10, 11, 12]])
 ```
 
@@ -536,10 +536,10 @@ puts CArray.stack([a, b], axis: -1).inspect
 ### `meld` — concatenate along an existing axis
 
 ```ruby
-a = CA_INT([[1, 2, 3],
+a = CA_INT32([[1, 2, 3],
             [4, 5, 6]])   # shape [2, 3]
 
-b = CA_INT([[7,  8,  9],
+b = CA_INT32([[7,  8,  9],
             [10, 11, 12]])
 ```
 
@@ -566,10 +566,10 @@ puts CArray.meld([a, b], axis: 1).inspect
 ### `stack` vs `meld` — side by side
 
 ```ruby
-a = CA_INT([[1, 2],
+a = CA_INT32([[1, 2],
             [3, 4]])   # shape [2, 2]
 
-b = CA_INT([[5, 6],
+b = CA_INT32([[5, 6],
             [7, 8]])
 ```
 
@@ -615,10 +615,10 @@ puts m[0..1, nil].inspect     # == a  (need to know the split point)
 ### `montage` — uniform tile grid
 
 ```ruby
-a = CA_INT([[1,  2 ], [3,  4 ]])
-b = CA_INT([[5,  6 ], [7,  8 ]])
-c = CA_INT([[9,  10], [11, 12]])
-d = CA_INT([[13, 14], [15, 16]])
+a = CA_INT32([[1,  2 ], [3,  4 ]])
+b = CA_INT32([[5,  6 ], [7,  8 ]])
+c = CA_INT32([[9,  10], [11, 12]])
+d = CA_INT32([[13, 14], [15, 16]])
 ```
 
 `[2, 2]` tile grid: a=top-left, b=top-right, c=bottom-left, d=bottom-right.
@@ -637,10 +637,10 @@ puts CArray.montage([a, b, c, d], [2, 2]).inspect
 Pieces may differ in size along the assembly axis.
 
 ```ruby
-a = CA_INT([[1, 2, 3],
+a = CA_INT32([[1, 2, 3],
             [4, 5, 6]])           # shape [2, 3]
 
-b = CA_INT([[7,  8,  9 ],
+b = CA_INT32([[7,  8,  9 ],
             [10, 11, 12],
             [13, 14, 15]])        # shape [3, 3]  ← different row count
 ```
@@ -663,17 +663,17 @@ Pieces may differ in both row height and column width, following block-matrix
 rules (consistent within each tile-row and tile-column).
 
 ```ruby
-A = CA_INT([[1,  2,  3],
+A = CA_INT32([[1,  2,  3],
             [4,  5,  6]])         # shape [2, 3]
 
-B = CA_INT([[7,  8 ],
+B = CA_INT32([[7,  8 ],
             [9,  10]])            # shape [2, 2]
 
-C = CA_INT([[11, 12, 13],
+C = CA_INT32([[11, 12, 13],
             [14, 15, 16],
             [17, 18, 19]])        # shape [3, 3]
 
-D = CA_INT([[20, 21],
+D = CA_INT32([[20, 21],
             [22, 23],
             [24, 25]])            # shape [3, 2]
 ```
@@ -691,8 +691,8 @@ puts CArray.mosaic([A, B, C, D], [2, 2]).inspect
 ### `tabulate` — 1-D columns into a 2-D table
 
 ```ruby
-id   = CA_INT([101, 102, 103])
-flag = CA_INT([[1, 0],
+id   = CA_INT32([101, 102, 103])
+flag = CA_INT32([[1, 0],
                [0, 1],
                [1, 1]])           # 2-column block, shape [3, 2]
 ```
@@ -710,7 +710,7 @@ puts CArray.tabulate([id, flag], data_type: :int32).inspect
 Mixed numeric types are promoted when `data_type:` is omitted:
 
 ```ruby
-puts CArray.tabulate([CA_INT([1, 2, 3]), CA_FLOAT64([0.5, 1.5, 2.5])]).inspect
+puts CArray.tabulate([CA_INT32([1, 2, 3]), CA_FLOAT64([0.5, 1.5, 2.5])]).inspect
 #=> <CArray.float64(3,2): elem=6 mem=48b
 #   [ [ 1.0, 0.5 ],
 #     [ 2.0, 1.5 ],
@@ -720,7 +720,7 @@ puts CArray.tabulate([CA_INT([1, 2, 3]), CA_FLOAT64([0.5, 1.5, 2.5])]).inspect
 ### `split` — inverse of `stack`
 
 ```ruby
-m = CA_INT([[1, 2, 3],
+m = CA_INT32([[1, 2, 3],
             [4, 5, 6],
             [7, 8, 9]])
 ```
@@ -759,7 +759,7 @@ CArray.stack(m.split(axis: 1), axis: 1) == m   # true
 Views write back to the original — use `.copy` for an independent copy:
 
 ```ruby
-rows[0][] = CA_INT([10, 20, 30])
+rows[0][] = CA_INT32([10, 20, 30])
 puts m.inspect
 #=> <CArray.int32(3,3): elem=9 mem=36b
 #   [ [ 10, 20, 30 ],
@@ -770,9 +770,9 @@ puts m.inspect
 ### `CAStack#append` — grow an existing stack
 
 ```ruby
-a = CA_INT([[1,  2 ], [3,  4 ]])
-b = CA_INT([[5,  6 ], [7,  8 ]])
-c = CA_INT([[9,  10], [11, 12]])
+a = CA_INT32([[1,  2 ], [3,  4 ]])
+b = CA_INT32([[5,  6 ], [7,  8 ]])
+c = CA_INT32([[9,  10], [11, 12]])
 
 s = CArray.stack([a, b])
 puts s.inspect
@@ -796,7 +796,7 @@ puts s.inspect
 ### `data_type` promotion
 
 ```ruby
-puts CA_INT([1, 2, 3]).inspect
+puts CA_INT32([1, 2, 3]).inspect
 #=> <CArray.int32(3): elem=3 mem=12b
 #   [ 1, 2, 3 ]>
 
@@ -805,7 +805,7 @@ puts CA_FLOAT64([0.5, 1.5, 2.5]).inspect
 #   [ 0.5, 1.5, 2.5 ]>
 
 # int32 + float64 → float64 (automatic)
-puts CArray.stack([CA_INT([1, 2, 3]), CA_FLOAT64([0.5, 1.5, 2.5])]).inspect
+puts CArray.stack([CA_INT32([1, 2, 3]), CA_FLOAT64([0.5, 1.5, 2.5])]).inspect
 #=> <CAStack.float64(2,3): elem=6 mem=48b
 #   [ [ 1.0, 2.0, 3.0 ],
 #     [ 0.5, 1.5, 2.5 ] ]>

@@ -78,8 +78,8 @@ class TestAccumulateRewire < Test::Unit::TestCase
 
   def test_accumulate_vs_sum_data_type_difference
     a = CArray.int32(5).seq
-    assert_kind_of Integer, a.accumulate          # preserves int
-    assert_kind_of Float, a.sum                    # widens to f64
-    assert_equal a.accumulate, a.sum.to_i
+    assert_equal CA_INT32, a.accumulate(axis: 0, keep_axis: true).data_type  # keeps int32
+    assert_equal CA_INT64, a.sum(axis: 0, keep_axis: true).data_type         # widens to int64
+    assert_equal a.accumulate, a.sum
   end
 end

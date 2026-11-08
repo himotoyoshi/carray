@@ -24,8 +24,8 @@ class TestStrideComposeSharedAxis < Test::Unit::TestCase
       ->(a) { a[1..2, 1..3].reshape(3, 2)[0..1, nil] },
       ->(a) { a[1..2, 1..3].copy.reshape(3, 2)[0..1, nil] } ],
     "[[nil,2],[nil,2]].reshape(3,2)[0..1,0..1]" => [
-      ->(a) { a[[nil, 2], [nil, 2]].reshape(3, 2)[0..1, 0..1] },
-      ->(a) { a[[nil, 2], [nil, 2]].copy.reshape(3, 2)[0..1, 0..1] } ],
+      ->(a) { a[(0..) % 2, (0..) % 2].reshape(3, 2)[0..1, 0..1] },
+      ->(a) { a[(0..) % 2, (0..) % 2].copy.reshape(3, 2)[0..1, 0..1] } ],
     "transpose.reshape(6,4)[0..1,nil]" => [
       ->(a) { a.transpose.reshape(6, 4)[0..1, nil] },
       ->(a) { a.transpose.copy.reshape(6, 4)[0..1, nil] } ],

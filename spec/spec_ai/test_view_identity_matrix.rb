@@ -4,7 +4,7 @@
 #
 # CArray keeps a class per kind of view where other array libraries collapse
 # them all into one.  That is a promise made to the reader of `p a`: the class
-# names the derivation, `virtual?` says the array computes rather than owns,
+# names the derivation, `view?` says the array computes rather than owns,
 # and `parent` is the link back to what it was derived from.  The CAStride
 # unification changed how these classes are implemented but was not allowed to
 # touch any of that.
@@ -178,7 +178,7 @@ class TestViewIdentityMatrix < Test::Unit::TestCase
 
   def test_every_view_reports_itself_virtual
     each_view do |row, _source, view|
-      assert_equal true,  view.virtual?, "#{row[:name]} is not virtual?"
+      assert_equal true,  view.view?, "#{row[:name]} is not view?"
       assert_equal false, view.entity?,  "#{row[:name]} claims to be an entity"
     end
   end

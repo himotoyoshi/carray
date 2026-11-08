@@ -76,7 +76,7 @@ class TestOperandDescriptorPhase1 < Test::Unit::TestCase
   def test_prefix_index_only_after_merge
     # axes [INDEX, STRIDE(full), STRIDE(full)] -> S1 merges inner two
     # to one STRIDE; prefix becomes [INDEX] alone, slab covers merged STRIDE.
-    a = CArray.int(5, 3, 4).seq
+    a = CArray.int32(5, 3, 4).seq
     m = CArray.boolean(5).tap { |__a| __a[] = [1, 0, 1, 1, 0] }
     v = a[m, nil, nil]
     expected = gather_gt_3d(a, mask_to_idx(m), (0...3).to_a, (0...4).to_a)
@@ -87,7 +87,7 @@ class TestOperandDescriptorPhase1 < Test::Unit::TestCase
     # axes [INDEX, STRIDE(partial,non-full)] — S1 merge won't fire on the
     # inner pair (mid not full); prefix is [INDEX, STRIDE], non-trivial
     # offset computation exercised.
-    a = CArray.int(4, 5, 3).seq
+    a = CArray.int32(4, 5, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 1, 0, 1] }
     v = a[m, nil, 0..1]
     expected = gather_gt_3d(a, mask_to_idx(m), (0...5).to_a, (0..1).to_a)
@@ -96,7 +96,7 @@ class TestOperandDescriptorPhase1 < Test::Unit::TestCase
 
   def test_prefix_with_scalar_axis
     # Scalar argument (count=1) — STRIDE axis with byte_step irrelevant.
-    a = CArray.int(4, 3, 5).seq
+    a = CArray.int32(4, 3, 5).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, 1, nil]
     expected = gather_gt_3d(a, mask_to_idx(m), [1], (0...5).to_a)
@@ -104,7 +104,7 @@ class TestOperandDescriptorPhase1 < Test::Unit::TestCase
   end
 
   def test_prefix_with_negative_range_stride_step1
-    a = CArray.int(4, 3, 5).seq
+    a = CArray.int32(4, 3, 5).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, -2..-1, nil]
     expected = gather_gt_3d(a, mask_to_idx(m), [1, 2], (0...5).to_a)
@@ -117,7 +117,7 @@ class TestOperandDescriptorPhase1 < Test::Unit::TestCase
   # ---------------------------------------------------------------
 
   def test_prefix_two_index_axes_fenced_by_inner_stride
-    a = CArray.int(4, 3, 5).seq
+    a = CArray.int32(4, 3, 5).seq
     m0 = CArray.boolean(4).tap { |__a| __a[] = [1, 1, 0, 1] }
     m1 = CArray.boolean(3).tap { |__a| __a[] = [1, 0, 1] }
     # Take dim-0 by mask AND dim-2 by stride; intermediate STRIDE blocks merge.
@@ -136,9 +136,9 @@ class TestOperandDescriptorPhase1 < Test::Unit::TestCase
   # ---------------------------------------------------------------
 
   def test_cagrid_two_index_prefix
-    a = CArray.int(5, 4, 3).seq
-    i0 = CArray.int(3).tap { |__a| __a[] = [0, 2, 4] }
-    i1 = CArray.int(2).tap { |__a| __a[] = [1, 3] }
+    a = CArray.int32(5, 4, 3).seq
+    i0 = CArray.int32(3).tap { |__a| __a[] = [0, 2, 4] }
+    i1 = CArray.int32(2).tap { |__a| __a[] = [1, 3] }
     # Inner nil -> CAGrid produces INDEX (full range as INDEX).
     v = a.grid(i0, i1, nil)
     expected = gather_gt_3d(a, [0, 2, 4], [1, 3], (0...3).to_a)
@@ -150,10 +150,10 @@ class TestOperandDescriptorPhase1 < Test::Unit::TestCase
   # ---------------------------------------------------------------
 
   def test_scatter_through_classified_prefix
-    a = CArray.int(4, 3, 5).seq
+    a = CArray.int32(4, 3, 5).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, nil, nil]
-    src = CArray.int(3, 3, 5).seq + 10_000
+    src = CArray.int32(3, 3, 5).seq + 10_000
     v[] = src
     mask_to_idx(m).each_with_index do |i, vi|
       3.times do |j|
@@ -170,7 +170,7 @@ class TestOperandDescriptorPhase1 < Test::Unit::TestCase
   # ---------------------------------------------------------------
 
   def test_fill_value_through_classified_prefix
-    a = CArray.int(4, 3, 5).seq
+    a = CArray.int32(4, 3, 5).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     v = a[m, nil, nil]
     v[] = 42
@@ -191,7 +191,7 @@ class TestOperandDescriptorPhase1 < Test::Unit::TestCase
   def test_large_iteration_count
     # 100*1*1 = 100 prefix iters, each slab small -> Phase 1 inner
     # offset path runs many times.  No regression in correctness.
-    a = CArray.int(100, 5, 6).seq
+    a = CArray.int32(100, 5, 6).seq
     m = CArray.boolean(100).tap { |__a| __a[] = Array.new(100) { |i| i.odd? ? 1 : 0 } }
     v = a[m, 1..3, nil]
     expected = gather_gt_3d(a, mask_to_idx(m), [1, 2, 3], (0...6).to_a)

@@ -116,14 +116,14 @@ p CArray.float64(5).randomn
 # ------------------------------------------------------------
 # From a Ruby Array
 # ------------------------------------------------------------
-# CA_DOUBLE, CA_FLOAT, CA_INT (and the other type shortcuts) build a
+# CA_FLOAT64, CA_FLOAT32, CA_INT32 (and the other type shortcuts) build a
 # CArray of the named data type from a Ruby Array.
 
-p CA_DOUBLE([1.0, 2.0, 3.0])
+p CA_FLOAT64([1.0, 2.0, 3.0])
 #  => <CArray.float64(3): elem=3 mem=24b
 #     [ 1.0, 2.0, 3.0 ]>
 
-p CA_INT([1, 2, 3])
+p CA_INT32([1, 2, 3])
 #  => <CArray.int32(3): elem=3 mem=12b
 #     [ 1, 2, 3 ]>
 

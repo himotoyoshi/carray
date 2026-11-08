@@ -3,15 +3,15 @@
 # SO.4+ — percentile multi-p + method: tests (PROPOSAL_SORT_AXIS rev8).
 #
 # Pins:
-#   - Multi-p variadic with axis: returns Array of CArrays (one per p)
-#   - Array p / CArray p with axis: auto-flatten to variadic, same return
+#   - The form p is written in decides the form of the answer: one p gives
+#     one answer, an Array of p an Array, and several p (or a CArray of p)
+#     one CArray with the p axes in front of the answer's axes
 #   - method: 5 NumPy methods (:linear default / :lower / :higher /
 #     :nearest / :midpoint), each verified against known sorted input
 #   - method validation (unknown method raises)
 #   - p validation (any out-of-range raises)
 #   - Empty pers raises
 #   - SO.4 single-p path remains intact (= backward compat)
-#   - Flat path unaffected (= multi-p flat still returns Array of Floats)
 
 require "test/unit"
 require "carray"
@@ -24,8 +24,8 @@ class TestPercentileSO4Plus < Test::Unit::TestCase
     a = CArray.float64(11)
     (0..10).each { |i| a[i] = i.to_f }    # [0..10]
     result = a.percentile(0, 25, 50, 75, 100, axis: 0)
-    assert_kind_of(Array, result)
-    assert_equal(5, result.length)
+    assert_kind_of(CArray, result)
+    assert_equal([5], result.shape)
     [0.0, 2.5, 5.0, 7.5, 10.0].each_with_index do |expected, i|
       assert_in_delta(expected, result[i], 1e-12, "p index #{i}")
     end
@@ -37,18 +37,19 @@ class TestPercentileSO4Plus < Test::Unit::TestCase
     # 25th pct of row i = 11i + 2.5 (linear interp at idx 2.5)
     # 75th pct of row i = 11i + 7.5
     result = a.percentile(25, 75, axis: 1)
-    assert_equal(2, result.length)
-    assert_equal([2.5, 13.5, 24.5], result[0].to_a)
-    assert_equal([7.5, 18.5, 29.5], result[1].to_a)
+    assert_equal([2, 3], result.shape)
+    assert_equal([2.5, 13.5, 24.5], result[0, nil].to_a)
+    assert_equal([7.5, 18.5, 29.5], result[1, nil].to_a)
   end
 
-  # ---- Array p / CArray p auto-flatten ---------------------------------
+  # ---- Array p / CArray p ---------------------------------------------
 
   def test_array_p_with_axis
     a = CArray.float64(11)
     (0..10).each { |i| a[i] = i.to_f }
     result = a.percentile([25, 50, 75], axis: 0)
-    assert_equal(3, result.length)
+    assert_kind_of(Array, result)
+    assert_equal(3, result.size)
     assert_in_delta(2.5, result[0], 1e-12)
     assert_in_delta(5.0, result[1], 1e-12)
     assert_in_delta(7.5, result[2], 1e-12)
@@ -60,7 +61,8 @@ class TestPercentileSO4Plus < Test::Unit::TestCase
     ps = CArray.float64(3)
     [25, 50, 75].each_with_index { |v, i| ps[i] = v }
     result = a.percentile(ps, axis: 0)
-    assert_equal(3, result.length)
+    assert_kind_of(CArray, result)
+    assert_equal([3], result.shape)
     assert_in_delta(2.5, result[0], 1e-12)
     assert_in_delta(5.0, result[1], 1e-12)
     assert_in_delta(7.5, result[2], 1e-12)
@@ -134,8 +136,7 @@ class TestPercentileSO4Plus < Test::Unit::TestCase
     # Row i sorted = [11i, 11i+1, ..., 11i+10]
     # p=25 method=:lower -> idx 2 -> 11i + 2
     # p=75 method=:lower -> idx 7 -> 11i + 7
-    assert_equal([2.0, 13.0], res[0].to_a)
-    assert_equal([7.0, 18.0], res[1].to_a)
+    assert_equal([[2.0, 13.0], [7.0, 18.0]], res.to_a)
   end
 
   # ---- validation errors -----------------------------------------------
@@ -168,21 +169,22 @@ class TestPercentileSO4Plus < Test::Unit::TestCase
     assert_in_delta(5.0, r[0], 1e-12)
   end
 
-  def test_flat_multi_p_unchanged
+  def test_flat_multi_p
     a = CArray.float64(11)
     (0..10).each { |i| a[i] = i.to_f }
     r = a.percentile(25, 50, 75)
+    assert_kind_of(CArray, r)
+    assert_equal(:float64, r.data_type_name.to_sym)
+    assert_equal([2.5, 5.0, 7.5], r.to_a)
+    r = a.percentile([25, 50, 75])
     assert_kind_of(Array, r)
-    assert_equal(3, r.length)
-    assert_in_delta(2.5, r[0], 1e-12)
-    assert_in_delta(5.0, r[1], 1e-12)
-    assert_in_delta(7.5, r[2], 1e-12)
+    assert_equal([2.5, 5.0, 7.5], r)
   end
 
   def test_quantile_flat
     a = CArray.float64(11)
     (0..10).each { |i| a[i] = i.to_f }
-    # quantile = percentile(0, 25, 50, 75, 100), flat -> Array<Float> len 5
+    # quantile = percentile([0, 25, 50, 75, 100]), flat -> Array<Float> len 5
     q = a.quantile
     assert_kind_of(Array, q)
     assert_equal(5, q.length)
@@ -215,27 +217,50 @@ class TestPercentileSO4Plus < Test::Unit::TestCase
 
   def test_quantile_positional_rejected
     a = CArray.float64(5).seq
-    assert_raise(ArgumentError) { a.quantile(50) }
+    e = assert_raise(ArgumentError) { a.quantile(50) }
+    assert_match(/use percentile\(p\)/, e.message)
   end
 
-  # ---- single-p unwrap (flat and per-axis) ------------------------------
+  # ---- one p in an Array or a CArray keeps its form ---------------------
 
-  def test_single_p_array_form_unwraps
+  def test_single_p_array_form_stays_an_array
     a = CArray.float64(11)
     (0..10).each { |i| a[i] = i.to_f }
-    # percentile([50]) -> Float (single-p Array unwraps)
-    assert_kind_of(Float, a.percentile([50]))
-    assert_in_delta(5.0, a.percentile([50]), 1e-12)
-    # percentile(CArray[50]) -> Float
+    assert_equal([5.0], a.percentile([50]))
     ps = CArray.float64(1); ps[0] = 50.0
-    assert_in_delta(5.0, a.percentile(ps), 1e-12)
+    r = a.percentile(ps)
+    assert_kind_of(CArray, r)
+    assert_equal([5.0], r.to_a)
+    ps = CArray.float64(2, 2); ps[] = [[25, 50], [75, 100]]
+    assert_equal([[2.5, 5.0], [7.5, 10.0]], a.percentile(ps).to_a)
   end
 
-  def test_single_p_axis_carray_form_unwraps
+  def test_single_p_axis_array_form_stays_an_array
     a = CArray.float64(3, 11).seq
     r = a.percentile([50], axis: 1)
-    assert_kind_of(CArray, r)
-    assert_equal([5.0, 16.0, 27.0], r.to_a)
+    assert_kind_of(Array, r)
+    assert_equal([[5.0, 16.0, 27.0]], r.map(&:to_a))
+  end
+
+  def test_listed_and_carray_p_answer_in_one_carray
+    a = CArray.float64(3, 11).seq
+    ps = CArray.float64(2, 2); ps[] = [[0, 25], [75, 100]]
+    r = a.percentile(ps, axis: 1)
+    assert_equal([2, 2, 3], r.shape)
+    assert_equal([7.5, 18.5, 29.5], r[1, 0, nil].to_a)
+    r = a.percentile(25, 75, axis: 1, keep_axis: true)
+    assert_equal([2, 3, 1], r.shape)
+    m = a.copy; m[0, nil] = UNDEF
+    r = m.percentile(25, 75, axis: 1)
+    assert_equal([[true, false, false]] * 2, r.is_masked.to_a)
+  end
+
+  def test_p_forms_cannot_be_mixed
+    a = CArray.float64(5).seq
+    assert_raise(ArgumentError) { a.percentile([25], 75) }
+    assert_raise(ArgumentError) { a.percentile(25, CA_FLOAT64([75])) }
+    p = CA_FLOAT64([25, 75]); p[0] = UNDEF
+    assert_raise(ArgumentError) { a.percentile(p) }
   end
 
   # An object array's interpolation weight is (n-1)*p/100 - k, exactly.
@@ -269,7 +294,7 @@ class TestPercentileSO4Plus < Test::Unit::TestCase
       assert_equal a.sum(axis: 0).class, a.percentile(30, axis: 0).class
       assert_equal [a.sum(axis: 0).class], a.quantile(axis: 0).map(&:class).uniq
       assert_equal [1], a.median(axis: 0, keep_axis: true).shape
-      assert_equal [[1]], a.percentile(30, 60, axis: 0, keep_axis: true).map(&:shape).uniq
+      assert_equal [[1]], a.percentile([30, 60], axis: 0, keep_axis: true).map(&:shape).uniq
     end
     assert_equal UNDEF, f.mask_where(CArray.boolean(5) { true }).median(axis: 0)
     x = CArray.const_string(%w[ab cd ab]).to_string
@@ -282,7 +307,7 @@ class TestPercentileSO4Plus < Test::Unit::TestCase
   def test_object_answer_along_an_axis_is_an_array_of_its_own
     o = CArray.object(3, 4) { |i, j| Rational(i + j, 3) }
     assert_equal CArray, o.median(axis: 1).class
-    assert_equal [CArray], o.percentile(0, 100, axis: 1).map(&:class).uniq
+    assert_equal [CArray], o.percentile([0, 100], axis: 1).map(&:class).uniq
   end
 
 end

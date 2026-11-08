@@ -13,14 +13,14 @@
 class CAFrame
   # Raised when the contents of a column cannot be read as asked: a cell
   # that does not read as the type a +cast+ (or +read_csv+'s +types:+) asks
-  # for under on_error: :raise, a cell +parse_to_time+ cannot read, a column
-  # whose time format +infer_time_format+ / parse_to_time(name, :infer)
+  # for under on_error: :raise, a cell +parse_time+ cannot read, a column
+  # whose time format +infer_time_format+ / parse_time(name, :infer)
   # cannot find, or a float column +to_time+ cannot read as whole counts.
   # The message names the column and the cell. The arguments were fine; the
   # column's contents are what did not read.
   class UnreadableColumn < StandardError; end
 
-  # Raised when +infer_time_format+ / parse_to_time(name, :infer) finds more
+  # Raised when +infer_time_format+ / parse_time(name, :infer) finds more
   # than one format every cell fits ("01/02/2024" and "03/04/2024" are both
   # day-first and month-first). The text reads in each of them, so it is
   # not an UnreadableColumn; +formats+ gives the candidates, to choose one and
@@ -192,9 +192,8 @@ class CAFrame
     end
   end
 
-  # A Ruby Array is no df[] key, read or written: CArray reads one as
-  # [start, count], where [0, 2] would be rows 0 and 1 rather than rows 0
-  # and 2. Says what to write for what the Array holds.
+  # A Ruby Array is no df[] key, read or written, as it is no CArray index
+  # either. Says what to write for what the Array holds.
   private def refuse_array_key(key, verb = "df[]")
     strings = !key.empty? && key.all? { |k| k.is_a?(String) }
     hint = if strings && verb == "df[]"
@@ -229,8 +228,8 @@ class CAFrame
   # +sel+ is a row-axis indexer key, classified exactly as CArray classifies a
   # 1-D column key (docs/topics/Indexer_decision_tree.md): a slice (BLOCK —
   # Range / ArithmeticSequence), a boolean CArray (SELECT), an integer CArray
-  # (GRID), or an Integer (a single row). A Ruby Array, which the column
-  # indexer would read as [start, count], is refused, as df[] refuses it.
+  # (GRID), or an Integer (a single row). A Ruby Array, which is no index,
+  # is refused, as df[] refuses it.
   # Mask and delete take the others and are forwarded to the column indexer,
   # so their errors match the rest of CArray. Splice reuses the same
   # classifier (CArray.scan_index) but needs a contiguous slice, so it takes
@@ -1231,9 +1230,9 @@ class CAFrame
   end
 
   # Resolve a contiguous span [lo, hi) for splice, reusing the row-axis indexer
-  # classifier (CArray.scan_index) so negatives, exclusive ends,
-  # ArithmeticSequence and the [start, count(, step)] array forms parse exactly
-  # as they do for a column key. Only a POINT (single row) or a step-1 BLOCK
+  # classifier (CArray.scan_index) so negatives, exclusive ends and
+  # ArithmeticSequence parse exactly as they do for a column key. Only a
+  # POINT (single row) or a step-1 BLOCK
   # (contiguous slice) has a span to replace; a strided or scattered selector
   # raises.
   #
@@ -1261,8 +1260,8 @@ class CAFrame
       [start, start + count]
     else
       raise ArgumentError,
-            "splice (df[...] = frame) needs a contiguous slice (Range, Integer, " \
-            "or [start, count]); got #{selector.class}"
+            "splice (df[...] = frame) needs a contiguous slice (Range or " \
+            "Integer); got #{selector.class}"
     end
   end
 
@@ -1362,14 +1361,16 @@ class CAFrame
   # percentile(p, *names): the percentage comes first. A name there is the
   # order of median's arguments carried over, said so; a percentage out of
   # range is refused by the core here, before any column is asked whether
-  # it has a percentile.
+  # it has a percentile.  A CScalar is one percentage, as the core reads it;
+  # the percentage is returned as a Numeric.
   def self.check_percentage(p)
-    unless p.is_a?(Numeric)
+    unless p.is_a?(Numeric) || p.is_a?(CScalar)
       raise ArgumentError,
             "percentile: give the percentage first, then the column names " \
             "(got #{p.inspect}; percentile(90, \"x\"))"
     end
     CArray.float64(1).percentile(p)
+    p.is_a?(CScalar) ? p[0] : p
   end
   private_class_method :check_percentage
 

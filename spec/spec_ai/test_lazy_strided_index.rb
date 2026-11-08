@@ -15,7 +15,7 @@ class TestLazyStridedIndex < Test::Unit::TestCase
   def test_binop_strided_block_matches_eager
     view  = CArray.fuse { @a + @b }
     eager = @a + @b
-    [[0, 3, 2], [1, 2, 3], [0, 2, 5], [1, 3, 1], [2, 2, 2]].each do |spec|
+    [(0..4) % 2, (1..4) % 3, (0..5) % 5, (1..3) % 1, (2..4) % 2].each do |spec|
       assert_equal eager[spec].to_a, view[spec].to_a,
                    "strided read #{spec.inspect} disagrees with the eager result"
     end
@@ -26,21 +26,21 @@ class TestLazyStridedIndex < Test::Unit::TestCase
     b = CArray.float64(4, 6) { |i, j| j.to_f }
     view  = CArray.fuse { a * b }
     eager = a * b
-    assert_equal eager[[0, 2, 2], [1, 3, 2]].to_a,
-                 view[[0, 2, 2], [1, 3, 2]].to_a
+    assert_equal eager[(0..2) % 2, (1..5) % 2].to_a,
+                 view[(0..2) % 2, (1..5) % 2].to_a
   end
 
   def test_binop_strided_with_a_scalar_right
     view  = CArray.fuse { @a * 2.0 }
     eager = @a * 2.0
-    assert_equal eager[[0, 3, 2]].to_a, view[[0, 3, 2]].to_a
+    assert_equal eager[(0..4) % 2].to_a, view[(0..4) % 2].to_a
   end
 
   def test_monop_and_bincmp_were_already_right
-    assert_equal (@a * 10.0)[[0, 3, 2]].to_a,
-                 CArray.fuse { @a * 10.0 }[[0, 3, 2]].to_a
-    assert_equal (@a > @b)[[0, 3, 2]].to_a,
-                 CArray.fuse { @a > @b }[[0, 3, 2]].to_a
+    assert_equal (@a * 10.0)[(0..4) % 2].to_a,
+                 CArray.fuse { @a * 10.0 }[(0..4) % 2].to_a
+    assert_equal (@a > @b)[(0..4) % 2].to_a,
+                 CArray.fuse { @a > @b }[(0..4) % 2].to_a
   end
 
   def test_contiguous_reads_are_unchanged

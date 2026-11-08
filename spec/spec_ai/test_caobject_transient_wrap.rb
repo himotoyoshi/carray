@@ -1,5 +1,6 @@
 require "test/unit"
 require "carray"
+require_relative "xfer_region_key"
 require_relative "../../utils/measure_leak"
 require "rbconfig"
 
@@ -32,7 +33,7 @@ class TestCAObjectTransientWrap < Test::Unit::TestCase
     end
     def copy_block(s, c, t, d)
       @kept = [d]
-      d[] = @back[*s.each_index.map { |k| [s[k], c[k], t[k]] }]
+      d[] = @back[*s.each_index.map { |k| XferRegionKey.of(s[k], c[k], t[k]) }]
     end
   end
 

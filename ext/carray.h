@@ -1018,21 +1018,6 @@ extern VALUE rb_mCA;
 extern VALUE rb_mCAMath;
 extern VALUE rb_eCADataTypeError;
 
-extern VALUE rb_cCArrayBoolean;
-extern VALUE rb_cCArrayUInt8;
-extern VALUE rb_cCArrayUInt16;
-extern VALUE rb_cCArrayUInt32;
-extern VALUE rb_cCArrayUInt64;
-extern VALUE rb_cCArrayInt8;
-extern VALUE rb_cCArrayInt16;
-extern VALUE rb_cCArrayInt32;
-extern VALUE rb_cCArrayInt64;
-extern VALUE rb_cCArrayFloat32;
-extern VALUE rb_cCArrayFloat64;
-extern VALUE rb_cCArrayCmplx64;
-extern VALUE rb_cCArrayCmplx128;
-extern VALUE rb_cCArrayObject;
-
 /* -------------------------------------------------------------------- */
 
 #define CA_CHECK_DATA_TYPE(data_type) \
@@ -1138,6 +1123,10 @@ NORETURN(void ca_index_out_of_range (ca_size_t idx, ca_size_t n, const char *wha
    (nan / inf included), else as Complex() does; anything else raises. */
 double complex ca_str_to_cmplx (VALUE str);
 
+/* Any other value as a complex cell: to_c, else to_f; nil and a value
+   with neither raise. */
+double complex ca_obj_to_cmplx (VALUE num);
+
 static inline double complex
 rb_carray_num2cmplx (VALUE num)
 {
@@ -1150,21 +1139,7 @@ rb_carray_num2cmplx (VALUE num)
   if ( RB_TYPE_P(num, T_STRING) ) {
     return ca_str_to_cmplx(num);
   }
-  if ( NIL_P(num) ) {
-    rb_raise(rb_eTypeError, "can't convert nil into Complex");
-  }
-  if ( rb_respond_to(num, rb_intern("to_c")) ) {
-    VALUE c = rb_funcall(num, rb_intern("to_c"), 0);
-    if ( ! RB_TYPE_P(c, T_COMPLEX) ) {
-      rb_raise(rb_eTypeError, "can't convert %"PRIsVALUE" to Complex (%"PRIsVALUE"#to_c gives %"PRIsVALUE")",
-               rb_obj_class(num), rb_obj_class(num), rb_obj_class(c));
-    }
-    return CMPLX(NUM2DBL(rb_complex_real(c)), NUM2DBL(rb_complex_imag(c)));
-  }
-  if ( rb_respond_to(num, rb_intern("to_f")) ) {
-    return (double complex) NUM2DBL(rb_funcall(num, rb_intern("to_f"), 0));
-  }
-  rb_raise(rb_eTypeError, "can not convert to complex");
+  return ca_obj_to_cmplx(num);
 }
 
 static inline VALUE
@@ -1227,7 +1202,7 @@ enum {
   CA_REG_ITERATOR,
   CA_REG_REPEAT,
   CA_REG_GRID,
-  CA_REG_MAPPING,
+  CA_REG_ADDRESS_ARRAY,
   CA_REG_METHOD_CALL,
   CA_REG_MEMBER,
   CA_REG_ATTRIBUTE,
@@ -1469,8 +1444,6 @@ ca_install_obj_type (VALUE klass,
 		     const ca_operation_function_t *func,
 		     size_t func_size);
 
-
-VALUE   ca_data_type_class (int8_t data_type);
 
 void    ca_mark (void *ap);
 void    ca_free (void *ap);

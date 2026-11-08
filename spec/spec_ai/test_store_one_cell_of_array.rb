@@ -34,10 +34,4 @@ class TestStoreOneCellOfArray < Test::Unit::TestCase
     assert_equal true, a[1].equal?(x)
   end
 
-  def test_the_type_symbol_of_the_complex_classes_is_their_data_type
-    assert_equal :cmplx64, CArray::Complex64::TypeSymbol
-    assert_equal :cmplx128, CArray::Complex128::TypeSymbol
-    assert_equal CA_CMPLX64([1]).data_type_name.to_sym, CArray::Complex64::TypeSymbol
-  end
-
 end

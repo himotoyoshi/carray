@@ -382,7 +382,7 @@ class TestAxisGroupSurface < Test::Unit::TestCase
   def test_iterator_is_not_an_array
     it = @t[@mon, nil, nil]
     assert_not_respond_to it, :to_ca
-    assert_kind_of CArray, it.value
+    assert_kind_of CArray, it.source
     assert_kind_of AxisGroup, it.spec
   end
 
@@ -391,7 +391,7 @@ class TestAxisGroupSurface < Test::Unit::TestCase
   def test_group_conform_count_family_and_tier2
     keys = %w[b a b c a b]
     cat  = CA_OBJECT(keys).categorize                # labels [b,a,c]
-    val  = CA_DOUBLE([10, 20, 30, 40, 50, 60])
+    val  = CA_FLOAT64([10, 20, 30, 40, 50, 60])
     g    = val[cat]
     ref  = val.group_by_category(cat)                # the reference sibling
     assert_equal ref.count_not_masked.to_a, g.count_not_masked(axis: :group).to_a
@@ -406,7 +406,7 @@ class TestAxisGroupSurface < Test::Unit::TestCase
 
   def test_group_conform_masked_value_count_split
     cat = CA_OBJECT(%w[b a b c a b]).categorize
-    val = CA_DOUBLE([10, 20, 30, 40, 50, 60]); val[2] = UNDEF   # 'b' loses one value
+    val = CA_FLOAT64([10, 20, 30, 40, 50, 60]); val[2] = UNDEF   # 'b' loses one value
     g   = val[cat]
     assert_equal [2, 2, 1], g.count_not_masked(axis: :group).to_a
     assert_equal [3, 2, 1], g.elements(axis: :group).to_a        # classified, mask-independent
@@ -431,29 +431,29 @@ class TestAxisGroupSurface < Test::Unit::TestCase
 
   def test_group_conform_weighted
     cat = CA_OBJECT(%w[b a b c a b]).categorize
-    val = CA_DOUBLE([10, 20, 30, 40, 50, 60])
-    wts = CA_DOUBLE([1, 1, 2, 1, 3, 1])
+    val = CA_FLOAT64([10, 20, 30, 40, 50, 60])
+    wts = CA_FLOAT64([1, 1, 2, 1, 3, 1])
     g   = val[cat]; ref = val.group_by_category(cat)
     assert_group_match ref.wsum(wts),  g.wsum(wts, axis: :group)
     assert_group_match ref.wmean(wts), g.wmean(wts, axis: :group)
     # weighted with an empty group + a value-masked cell: matches categorical
     c2 = CA_OBJECT(%w[a a b]).categorize(labels: %w[a b c])   # 'c' empty
-    v2 = CA_DOUBLE([10, 20, 30]); v2[0] = UNDEF
-    w2 = CA_DOUBLE([2, 3, 1])
+    v2 = CA_FLOAT64([10, 20, 30]); v2[0] = UNDEF
+    w2 = CA_FLOAT64([2, 3, 1])
     assert_group_match v2.group_by_category(c2).wmean(w2), v2[c2].wmean(w2, axis: :group)
   end
 
   def test_group_conform_min_max_addr
     # single group axis: flat source address matches the categorical sibling
     cat = CA_OBJECT(%w[b a b c a b]).categorize
-    val = CA_DOUBLE([10, 20, 30, 40, 50, 60])
+    val = CA_FLOAT64([10, 20, 30, 40, 50, 60])
     g   = val[cat]; ref = val.group_by_category(cat)
     assert_equal ref.min_addr.to_a, g.min_addr(axis: :group).to_a
     assert_equal ref.max_addr.to_a, g.max_addr(axis: :group).to_a
     assert_equal g.min(axis: :group).to_a, val.reshape(6)[g.min_addr(axis: :group)].to_a
     # 2-D with a preserved band axis + multiple cells per (group, band): the flat
     # address must index back into the raveled source (band-order reconstruction).
-    v   = CA_DOUBLE([[10, 2], [3, 40], [50, 6], [7, 80]])   # shape [4, 2]
+    v   = CA_FLOAT64([[10, 2], [3, 40], [50, 6], [7, 80]])   # shape [4, 2]
     lat = CA_INT32([0, 1, 0, 1]).categorize                 # group axis0 -> rows {0,2},{1,3}
     g2  = v[lat, nil]                                        # band = axis1
     ma  = g2.min_addr(axis: :group)
@@ -461,13 +461,13 @@ class TestAxisGroupSurface < Test::Unit::TestCase
     assert_equal g2.min(axis: :group).to_a, v.reshape(8)[ma].to_a
     assert_equal g2.max(axis: :group).to_a, v.reshape(8)[g2.max_addr(axis: :group)].to_a
     # empty group -> masked
-    g3 = CA_DOUBLE([10, 20, 30])[CA_OBJECT(%w[a a b]).categorize(labels: %w[a b c])]
+    g3 = CA_FLOAT64([10, 20, 30])[CA_OBJECT(%w[a a b]).categorize(labels: %w[a b c])]
     assert_equal true, g3.min_addr(axis: :group).is_masked[2]
   end
 
   def test_group_conform_flat_order_and_iterate
     cat = CA_OBJECT(%w[b a b c a b]).categorize
-    val = CA_DOUBLE([10, 20, 30, 40, 50, 60])
+    val = CA_FLOAT64([10, 20, 30, 40, 50, 60])
     g   = val[cat]; ref = val.group_by_category(cat)
     # order statistics + sort_addr match the categorical sibling (flat grouping)
     assert_equal ref.median.to_a,          g.median(axis: :group).to_a
@@ -792,7 +792,7 @@ class TestAxisGroupSurface < Test::Unit::TestCase
   # n=1 -> 0.0). Previously axis-group masked empty groups and variance n<2.
   def test_group_conform_eri_matches_categorical
     cat = CA_OBJECT(%w[a a b]).categorize(labels: %w[a b c])  # 'c' empty, 'b' singleton
-    val = CA_DOUBLE([10, 20, 30])
+    val = CA_FLOAT64([10, 20, 30])
     g   = val[cat]; ref = val.group_by_category(cat)
     %i[sum prod count mean min max variance stddev variancep stddevp].each do |op|
       assert_group_match ref.send(op), g.send(op, axis: :group), op
@@ -922,7 +922,7 @@ class TestAxisGroupSurface < Test::Unit::TestCase
 
   def test_a_group_of_nothing_but_nan_answers_nan_and_no_position
     nan = 0.0 / 0.0
-    a = CA_DOUBLE([[nan], [nan], [1.0], [5.0]])
+    a = CA_FLOAT64([[nan], [nan], [1.0], [5.0]])
     codes = CACategorical.from_codes(CArray.uint8(4) { |i| i < 2 ? 0 : 1 }, ["a", "b"])
     g = a.axis_group(codes, nil)
 
@@ -942,7 +942,7 @@ class TestAxisGroupSurface < Test::Unit::TestCase
     nan = 0.0 / 0.0
     codes = CACategorical.from_codes(CArray.uint8(3) { 0 }, ["a"])
     [[nan, 1.0, 5.0], [1.0, nan, 5.0], [1.0, 5.0, nan]].each do |vals|
-      a = CA_DOUBLE(vals).reshape(3, 1)
+      a = CA_FLOAT64(vals).reshape(3, 1)
       g = a.axis_group(codes, nil)
       assert_equal(1.0, a[g].min(axis: :group)[0, 0], vals.inspect)
       assert_equal(5.0, a[g].max(axis: :group)[0, 0], vals.inspect)
@@ -966,7 +966,7 @@ class TestAxisGroupSurface < Test::Unit::TestCase
   def test_the_group_iterator_reports_its_shape
     t, it = simple_group
     assert_equal([2, 2], it.shape)
-    assert_equal([2, 2], it.dim)
+    refute it.respond_to?(:dim)
     assert_equal(2, it.ndim)
     # and it is the shape a reduction actually comes back in
     assert_equal(it.shape, t[t.axis_group(*[CACategorical.from_codes(

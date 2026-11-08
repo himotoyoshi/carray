@@ -57,7 +57,7 @@ class TestShuffleMovesTheMask < Test::Unit::TestCase
 
   def test_all_cells
     a = CArray.int32(8).seq
-    a[[1, 4]] = UNDEF
+    a[1...5] = UNDEF
     check(a)
   end
 

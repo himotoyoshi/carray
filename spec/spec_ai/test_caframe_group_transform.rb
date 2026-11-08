@@ -7,7 +7,7 @@ require "carray"
 
 class TestCAFrameGroupTransform < Test::Unit::TestCase
 
-  OPS = { lag: [[], { n: 1 }], order: [[], {}], cumsum: [[], {}], cumprod: [[], {}],
+  OPS = { lag: [[], { n: 1 }], rank_index: [[], {}], cumsum: [[], {}], cumprod: [[], {}],
           cummax: [[], {}], cummin: [[], {}], cumcount: [[], {}] }.freeze
 
   def frame
@@ -44,22 +44,22 @@ class TestCAFrameGroupTransform < Test::Unit::TestCase
     grp = frame.group_by("station")
     assert_equal [UNDEF, UNDEF, 10.0, 20.0, 11.0, UNDEF], grp.lag("temp").to_a
     assert_equal [11.0, 22.0, 9.0, UNDEF, UNDEF, UNDEF], grp.lag("temp", n: -1).to_a
-    assert_equal [1, 0, 2, 1, 0, UNDEF], grp.order("temp").to_a
-    assert_equal [1, 1, 0, 0, 2, UNDEF], grp.order("temp", descending: true).to_a
+    assert_equal [1, 0, 2, 1, 0, UNDEF], grp.rank_index("temp").to_a
+    assert_equal [1, 1, 0, 0, 2, UNDEF], grp.rank_index("temp", descending: true).to_a
   end
 
   def test_order_descending_keeps_ties_in_row_order
     df = CAFrame.new("st" => CA_INT32([1, 1, 2, 1, 2]), "t" => CA_INT32([5, 3, 7, 5, 7]))
-    assert_equal [0, 2, 0, 1, 1], df.group_by("st").order("t", descending: true).to_a
+    assert_equal [0, 2, 0, 1, 1], df.group_by("st").rank_index("t", descending: true).to_a
   end
 
   def test_order_dense_descending_starts_at_zero_in_each_group
     df = CAFrame.new("st" => CA_INT32([1, 1, 1, 2, 2]), "t" => CA_INT32([10, 12, 12, 5, 7]))
     assert_equal [1, 0, 0, 1, 0],
-                 df.group_by("st").order("t", descending: true, method: :dense).to_a
+                 df.group_by("st").rank_index("t", descending: true, method: :dense).to_a
     nan = Float::NAN
     df = CAFrame.new("st" => CA_INT32([1, 1, 1]), "t" => CA_FLOAT64([nan, 1.0, nan]))
-    assert_equal [1, 0, 1], df.group_by("st").order("t", method: :dense).to_a
+    assert_equal [1, 0, 1], df.group_by("st").rank_index("t", method: :dense).to_a
   end
 
   def test_several_names
@@ -95,8 +95,8 @@ class TestCAFrameGroupTransform < Test::Unit::TestCase
   # A wrong keyword is refused, rather than leaving every column out.
   def test_keywords_are_checked
     grp = frame.group_by("station")
-    assert_raise(ArgumentError) { grp.order(method: :average) }
-    assert_raise(ArgumentError) { grp.order("temp", kind: :merge) }
+    assert_raise(ArgumentError) { grp.rank_index(method: :average) }
+    assert_raise(ArgumentError) { grp.rank_index("temp", kind: :merge) }
     assert_raise(TypeError) { grp.lag(n: 1.5) }
     assert_raise(TypeError) { grp.lag("temp", 1) }   # n is a keyword, 1 is not a column name
   end

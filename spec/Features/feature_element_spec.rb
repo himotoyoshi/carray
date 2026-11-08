@@ -5,26 +5,26 @@ describe "Feature: Element" do
 
   example "elem_swap" do
     #
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     a.elem_swap([1,1], [-1,-1])
     is_asserted_by {  8 == a[1, 1] }
     is_asserted_by {  4 == a[-1, -1] }
 
     #
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     a[1,1] = UNDEF
     a.elem_swap([1,1], [-1,-1])
     is_asserted_by {  8 == a[1, 1] }
     is_asserted_by {  UNDEF == a[-1, -1] }
 
     #
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     a.elem_swap(0, -1)
     is_asserted_by {  8 == a[0, 0] }
     is_asserted_by {  0 == a[-1, -1] }
 
     #
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     a[0,0] = UNDEF
     a.elem_swap(0, -1)
     is_asserted_by {  8 == a[0, 0] }
@@ -34,26 +34,26 @@ describe "Feature: Element" do
 
   example "elem_copy" do
     #
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     a.elem_copy([1,1], [-1,-1])
     is_asserted_by {  4 == a[1, 1] }
     is_asserted_by {  4 == a[-1, -1] }
 
     #
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     a[1,1] = UNDEF
     a.elem_copy([1,1], [-1,-1])
     is_asserted_by {  UNDEF == a[1, 1] }
     is_asserted_by {  UNDEF == a[-1, -1] }
 
     #
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     a.elem_copy(0, -1)
     is_asserted_by {  0 == a[0, 0] }
     is_asserted_by {  0 == a[-1, -1] }
 
     #
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     a[0,0] = UNDEF
     a.elem_copy(0, -1)
     is_asserted_by {  UNDEF == a[0, 0] }
@@ -63,13 +63,13 @@ describe "Feature: Element" do
 
   example "elem_fetch" do
     #
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     is_asserted_by {  4 == a.elem_fetch([1, 1]) }
     a[1,1] = UNDEF
     is_asserted_by {  UNDEF == a.elem_fetch([1, 1]) }
 
     #
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     is_asserted_by {  4 == a.elem_fetch(4) }
     a[1,1] = UNDEF
     is_asserted_by {  UNDEF == a.elem_fetch(4) }
@@ -77,14 +77,14 @@ describe "Feature: Element" do
 
   example "elem_store" do
     #
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     a.elem_store([1,1], -4)
     is_asserted_by {  (-4) == a.elem_fetch([1, 1]) }
     a.elem_store([1,1], UNDEF)
     is_asserted_by {  UNDEF == a.elem_fetch([1, 1]) }
 
     #
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     a.elem_store(4, -4)
     is_asserted_by {  (-4) == a.elem_fetch(4) }
     a.elem_store(4, UNDEF)
@@ -93,14 +93,14 @@ describe "Feature: Element" do
 
   example "elem_incr_decr" do
     #
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     a.elem_incr([1,1])
     is_asserted_by {  5 == a.elem_fetch([1, 1]) }
     a.elem_decr([1,1])
     is_asserted_by {  4 == a.elem_fetch([1, 1]) }
 
     #
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     a.elem_incr(4)
     is_asserted_by {  5 == a.elem_fetch(4) }
     a.elem_decr(4)

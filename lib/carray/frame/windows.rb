@@ -102,7 +102,7 @@ class WindowedFrame
   #   a percentile.
   # @return [CAFrame, CArray] as the other windowed reductions return.
   def percentile (p, *names, min_count: nil, fill_value: nil)
-    CAFrame.__send__(:check_percentage, p)
+    p = CAFrame.__send__(:check_percentage, p)
     window_reduce(:percentile, names, [p], min_count: min_count, fill_value: fill_value)
   end
 

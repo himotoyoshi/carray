@@ -107,7 +107,7 @@ class TestMemoryViewBorrower < Test::Unit::TestCase
   def test_block_stepped_is_strided
     ca = CArray.int32(10).seq
     # Take every other element: positions 0, 2, 4, 6, 8
-    bl = ca[[0, 5, 2]]
+    bl = ca[(0..8) % 2]
     assert_equal(CA_OBJ_BLOCK, bl.obj_type)
     v = MVBorrower.inspect_view(bl, STRIDES)
     assert_equal([5], v[:shape])
@@ -217,13 +217,13 @@ class TestMemoryViewBorrower < Test::Unit::TestCase
     # That had wrong MV semantics (deferred sync on release).  Now we
     # reject; consumers that need a contig snapshot export arr.copy.
     ca = CArray.int32(10).seq
-    bl = ca[[0, 5, 2]]   # strided
+    bl = ca[(0..8) % 2]   # strided
     assert_nil(MVBorrower.inspect_view(bl, MVBorrower::SIMPLE))
   end
 
   def test_strides_flag_accepts_strided
     ca = CArray.int32(10).seq
-    bl = ca[[0, 5, 2]]
+    bl = ca[(0..8) % 2]
     v = MVBorrower.inspect_view(bl, STRIDES)
     assert_not_nil(v)
   end

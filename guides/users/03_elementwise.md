@@ -99,19 +99,25 @@ a - b
 #       [ -27, -36, -45 ] ]
 ```
 
-A Ruby Array on the right of an operator is read as an array of its cells, nested Arrays giving its axes, so its shape has to match as an array's would. Each cell takes the type it would take as a scalar operand: Integers against an integer array keep the array's type, a Float widens the result.
+A Ruby Array is not an operand of a numeric or boolean array: `a + [[1, 1, 1], [2, 2, 2]]` raises TypeError. Make the Ruby Array a CArray first, and write the data type you mean:
 
 ```ruby
-a + [[1, 1, 1], [2, 2, 2]]
+a + CA_INT32([[1, 1, 1], [2, 2, 2]])
 #  => [ [ 1, 2, 3 ],
 #       [ 5, 6, 7 ] ]
 
-a.eq([[0, 0, 2], [3, 0, 5]])
+a + CA_FLOAT64([[0.5, 0.5, 0.5], [1, 1, 1]])
+#  => [ [ 0.5, 1.5, 2.5 ],
+#       [ 4.0, 5.0, 6.0 ] ]
+
+a.eq(CA_INT32([[0, 0, 2], [3, 0, 5]]))
 #  => [ [ true, false, true ],
 #       [ true, false, true ] ]
 ```
 
-Against an object array an Array stays one value, as a cell of such an array can hold an Array.
+The type you write takes part in the promotion as any CArray does. A CArray of an integer type cuts a Float down to an integer (`CA_INT32([1.5])` is `[1]`), so write a float type when the values have fractions. Do not use `to_ca` for this: `[1, 2, 3].to_ca` is an object array, so `a + [1, 2, 3].to_ca` is an object array too.
+
+Against an object array an Array stays one value, as a cell of such an array can hold an Array. Some Faces read an Array in their own way: a time array compares with an Array of times cell by cell.
 
 ## In-place forms
 
@@ -150,8 +156,8 @@ An in-place form keeps the array's existing data type: it never widens the array
 When the two sides of an operation have different element types, CArray picks a result type that can hold both, and promotes the operands to it. The rule is the usual numeric one: a floating-point operand carries the result to floating point, a complex one to complex, and a wider integer takes a narrower one with it.
 
 ```ruby
-i = CA_INT([1, 2, 3])
-f = CA_DOUBLE([0.5, 0.5, 0.5])
+i = CA_INT32([1, 2, 3])
+f = CA_FLOAT64([0.5, 0.5, 0.5])
 
 (i + f)                        #  => [ 1.5, 2.5, 3.5 ]
 (i + f).data_type              #  => :float64      the float operand wins
@@ -160,56 +166,56 @@ f = CA_DOUBLE([0.5, 0.5, 0.5])
 A scalar counts the same way:
 
 ```ruby
-(CA_INT([1, 2, 3]) / 2.0).data_type    #  => :float64
+(CA_INT32([1, 2, 3]) / 2.0).data_type    #  => :float64
 ```
 
 `CArray.result_type` answers the same question without doing the work, which is useful when you want to know what an expression will land in:
 
 ```ruby
 CArray.result_type(CA_INT8([1]), CA_INT32([1]))     #  => :int32
-CArray.result_type(CA_INT([1]), CA_DOUBLE([1.0]))   #  => :float64
+CArray.result_type(CA_INT32([1]), CA_FLOAT64([1.0]))   #  => :float64
 ```
 
-To land somewhere else, cast before the operation — `a.float64`, or `CA_DOUBLE(a)` (see [Creating arrays](01_creating_arrays.md)).
+To land somewhere else, cast before the operation — `a.float64`, or `CA_FLOAT64(a)` (see [Creating arrays](01_creating_arrays.md)).
 
 ## Mathematical functions
 
 Elementary functions are methods on the array. They return a new array of results.
 
 ```ruby
-CA_DOUBLE([0, 1, 4, 9]).sqrt
+CA_FLOAT64([0, 1, 4, 9]).sqrt
 #  => [ 0.0, 1.0, 2.0, 3.0 ]
 
-CA_DOUBLE([-2, 3, -4]).abs
+CA_FLOAT64([-2, 3, -4]).abs
 #  => [ 2.0, 3.0, 4.0 ]
 ```
 
 Rounding functions take a float array to whole-number floats:
 
 ```ruby
-CA_DOUBLE([1.4, 2.5, -1.6, 3.7]).floor
+CA_FLOAT64([1.4, 2.5, -1.6, 3.7]).floor
 #  => [ 1.0, 2.0, -2.0, 3.0 ]
 
-CA_DOUBLE([1.4, 2.5, -1.6, 3.7]).ceil
+CA_FLOAT64([1.4, 2.5, -1.6, 3.7]).ceil
 #  => [ 2.0, 3.0, -1.0, 4.0 ]
 
-CA_DOUBLE([1.4, 2.5, -1.6, 3.7]).round
+CA_FLOAT64([1.4, 2.5, -1.6, 3.7]).round
 #  => [ 1.0, 3.0, -2.0, 4.0 ]
 ```
 
 For functions whose results are not round numbers, the output below is shown rounded for readability:
 
 ```ruby
-CA_DOUBLE([0, 1, 2]).exp
+CA_FLOAT64([0, 1, 2]).exp
 #  => [ 1.0, 2.7183, 7.3891 ]
 
-CA_DOUBLE([1, Math::E, Math::E ** 2]).log
+CA_FLOAT64([1, Math::E, Math::E ** 2]).log
 #  => [ 0.0, 1.0, 2.0 ]
 
-CA_DOUBLE([0, Math::PI / 2, Math::PI]).sin
+CA_FLOAT64([0, Math::PI / 2, Math::PI]).sin
 #  => [ 0.0, 1.0, 1.2246467991473532e-16 ]    shown in full, see below
 
-CA_DOUBLE([0, Math::PI / 2, Math::PI]).cos
+CA_FLOAT64([0, Math::PI / 2, Math::PI]).cos
 #  => [ 1.0, 6.123233995736766e-17, -1.0 ]
 ```
 
@@ -218,8 +224,8 @@ The last two are printed in full rather than rounded, because rounding them woul
 Two-argument functions are methods too. `atan2` takes the `y` array as the receiver and `x` as the argument; `hypot` gives the Euclidean length of the two operands position by position:
 
 ```ruby
-y = CA_DOUBLE([3.0, 4.0])
-x = CA_DOUBLE([4.0, 3.0])
+y = CA_FLOAT64([3.0, 4.0])
+x = CA_FLOAT64([4.0, 3.0])
 
 y.hypot(x)        #  => [ 5.0, 5.0 ]              sqrt(y*y + x*x)
 y.atan2(x)        #  => [ 0.6435, 0.9273 ]        the angle, in radians
@@ -232,7 +238,7 @@ The usual set is available — `exp`, `log`, `log10`, `sqrt`, `sin`, `cos`, `tan
 Comparison methods return a boolean array — `1` where the condition holds, `0` where it does not. Use the named methods `eq`, `ne`, `lt`, `le`, `gt`, `ge`:
 
 ```ruby
-c = CA_INT([1, 2, 3, 4, 5])
+c = CA_INT32([1, 2, 3, 4, 5])
 
 c.gt(3)      #  => [ 0, 0, 0, 1, 1 ]    greater than 3
 c.le(2)      #  => [ 1, 1, 0, 0, 0 ]    less than or equal to 2
@@ -252,7 +258,7 @@ c <= 2       #  => [ 1, 1, 0, 0, 0 ]
 > **`==` is not an element-wise `eq`.** `a == b` answers one question about the two arrays taken whole — are they equal? — with a single `true` or `false`. The element-wise comparison is `a.eq(b)`, and `a.ne(b)` for `!=`. `==` is Ruby's own whole-object equality, and cannot be repurposed. It asks whether the contents are the same, so an array with NaN equals its copy; `eq` compares cell by cell, where NaN equals nothing.
 >
 > ```ruby
-> c = CA_INT([1, 2, 3, 4, 5])
+> c = CA_INT32([1, 2, 3, 4, 5])
 >
 > c == 3       #  => false             one boolean: "is c equal to 3?"
 > c.eq(3)      #  => [ 0, 0, 1, 0, 0 ] element-wise result you wanted
@@ -261,16 +267,16 @@ c <= 2       #  => [ 1, 1, 0, 0, 0 ]
 The flip side is that `==` is exactly the tool for the question it answers: "are these two whole arrays equal?" It returns `true` when the operands have the same shape and every element matches, and `false` otherwise; `!=` is its negation. Arrays of different data types compare unequal.
 
 ```ruby
-CA_INT([1, 2, 3]) == CA_INT([1, 2, 3])   #  => true
-CA_INT([1, 2, 3]) == CA_INT([1, 2, 9])   #  => false
-CA_INT([1, 2, 3]) == CA_DOUBLE([1, 2, 3])   #  => false   different data type
+CA_INT32([1, 2, 3]) == CA_INT32([1, 2, 3])   #  => true
+CA_INT32([1, 2, 3]) == CA_INT32([1, 2, 9])   #  => false
+CA_INT32([1, 2, 3]) == CA_FLOAT64([1, 2, 3])   #  => false   different data type
 ```
 
 Comparison between two arrays of the same shape is element by element:
 
 ```ruby
-x = CA_INT([1, 5, 3, 7, 2])
-y = CA_INT([4, 2, 3, 6, 8])
+x = CA_INT32([1, 5, 3, 7, 2])
+y = CA_INT32([4, 2, 3, 6, 8])
 
 x.gt(y)      #  => [ 0, 1, 0, 1, 0 ]    x > y position by position
 x.eq(y)      #  => [ 0, 0, 1, 0, 0 ]
@@ -332,7 +338,7 @@ When both operands are arrays, the result is masked wherever either operand was 
 A boolean array — one whose `data_type` is `:boolean` — is what comparisons return, and what `&` / `|` / `^` combine. CArray prints `true` as `1` and `false` as `0`, which makes the patterns easy to read. (This section is the introduction; [The boolean data type](27_boolean_arrays.md) covers the type in full, including its arithmetic behaviour and how masks interact with `&` / `|`.)
 
 ```ruby
-a = CA_INT([1, 2, 3, 4, 5])
+a = CA_INT32([1, 2, 3, 4, 5])
 
 b = a.gt(2)
 b                       #  => [ 0, 0, 1, 1, 1 ]
@@ -414,7 +420,7 @@ a                       #  => [ 1, 2, 0, 0, 0 ]
 A handful of methods test each element of a float array and produce a boolean array. They are the natural way to find NaN / Inf / finite cells before acting on them.
 
 ```ruby
-x = CA_DOUBLE([1.0, 0.0/0.0, 1.0/0.0, -2.0, 3.0])
+x = CA_FLOAT64([1.0, 0.0/0.0, 1.0/0.0, -2.0, 3.0])
 #  0.0/0.0 is NaN, 1.0/0.0 is Inf
 
 x.is_nan                #  => [ 0, 1, 0, 0, 0 ]
@@ -446,7 +452,7 @@ Methods marked **!** also have an in-place bang form that writes the result back
 |               | `a.copysign(b)`   | ✓     | Magnitude of `a` with sign of `b`                  |
 |               | `a.nextafter(b)`  | ✓     | Next representable float from `a` toward `b`       |
 |               | `a.logaddexp(b)`  | ✓     | `log(exp(a) + exp(b))`, numerically stable         |
-|               | `a.pmax(b)`, `a.pmin(b)`         | ✓ | Pairwise (element-wise) max / min, **NaN-skip** (C99 `fmax` / `fmin`; if one operand is NaN the other wins). Alias: `fmax` / `fmin`. |
+|               | `a.pmax(b)`, `a.pmin(b)`         | ✓ | Pairwise (element-wise) max / min, **NaN-skip** (C99 `fmax` / `fmin`; if one operand is NaN the other wins). |
 |               | `a.maximum(b)`, `a.minimum(b)`   | ✓ | Same but **NaN-propagate**: if either operand is NaN the result is NaN. |
 |               | `a.fma(b, c)`     | ✓     | Fused multiply-add: `a * b + c`                    |
 |               | `a.fms(b, c)`     | ✓     | Fused multiply-subtract: `a * b - c`               |

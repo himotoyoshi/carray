@@ -1050,7 +1050,9 @@ rb_ca_s_fixlen (int argc, VALUE *argv, VALUE klass)
 #define rb_ca_s_body(code)                              \
 {                                                       \
   if ( argc == 0 ) {                                    \
-    return ca_data_type_class(code);                    \
+    rb_raise(rb_eArgError,                              \
+             "CArray.%s: give the shape of the new array", \
+             ca_type_name[code]);                       \
   }                                                     \
   else {                                                \
     volatile VALUE ropt = rb_pop_options(&argc, &argv); \
@@ -1644,7 +1646,7 @@ rb_cs_coerce (VALUE self, VALUE other)
 */
 
 /* Internal primitive that wraps rb_carray_new (= uninit alloc) for the
-   Ruby-side CArray.empty factory in lib/carray/data_type_extension.rb.
+   Ruby-side CArray.empty factory in lib/carray/factories.rb.
    Bypasses the explicit MEMZERO that CArray.new (= rb_carray_new_safe)
    pays for safety. CA_OBJECT silently falls through to the zero-VALUE
    init inside carray_setup_i (= required for GC), so it is safe to
@@ -1666,7 +1668,7 @@ rb_ca_s_alloc_uninit (VALUE klass, VALUE rtype, VALUE rshape)
 }
 
 /* Internal primitive behind CArray.empty(data_type, dim, bytes: nil) in
-   lib/carray/construct.rb, which also routes the compatibility spelling
+   lib/carray/factories.rb, which also routes the compatibility spelling
    CArray.empty(*shape).  It is CArray.new with the fill left out: the
    arguments are read by the same function, and the buffer comes from
    rb_carray_new (= no MEMZERO) rather than rb_carray_new_safe.  A block

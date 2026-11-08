@@ -7,8 +7,8 @@
 #   volatile VALUE out (×3) in ary_flatten_upto_level paths
 #     -> triggered by nested Ruby Array assignment: ca[] = [[1,2],[3,4]]
 #     -> three code paths depending on array shape:
-#        (a) same shape as CArray  (e.g. 2D array -> CArray.int(2,3))
-#        (b) shape mismatch / partial level (e.g. [[1,2,3],[4,5,6]] -> CArray.int(6))
+#        (a) same shape as CArray  (e.g. 2D array -> CArray.int32(2,3))
+#        (b) shape mismatch / partial level (e.g. [[1,2,3],[4,5,6]] -> CArray.int32(6))
 #        (c) 3D nesting
 #
 #   volatile VALUE index in rb_ca_store2
@@ -28,33 +28,33 @@ class TestCarrayAccess < Test::Unit::TestCase
   # ------------------------------------------------------------------
 
   def test_nested_assign_2d_int
-    a = CArray.int(2, 3)
+    a = CArray.int32(2, 3)
     a[] = [[1, 2, 3],
            [4, 5, 6]]
-    assert_equal CA_INT([[1, 2, 3],
+    assert_equal CA_INT32([[1, 2, 3],
                          [4, 5, 6]]), a
   end
 
   def test_nested_assign_2d_double
-    a = CArray.double(2, 3)
+    a = CArray.float64(2, 3)
     a[] = [[1.0, 2.0, 3.0],
            [4.0, 5.0, 6.0]]
-    assert_equal CA_DOUBLE([[1.0, 2.0, 3.0],
+    assert_equal CA_FLOAT64([[1.0, 2.0, 3.0],
                              [4.0, 5.0, 6.0]]), a
   end
 
   def test_nested_assign_square
-    a = CArray.int(3, 3)
+    a = CArray.int32(3, 3)
     a[] = [[1, 2, 3],
            [4, 5, 6],
            [7, 8, 9]]
-    assert_equal CA_INT([[1, 2, 3],
+    assert_equal CA_INT32([[1, 2, 3],
                          [4, 5, 6],
                          [7, 8, 9]]), a
   end
 
   def test_nested_assign_3d
-    a = CArray.int(2, 2, 2)
+    a = CArray.int32(2, 2, 2)
     a[] = [[[1, 2], [3, 4]],
            [[5, 6], [7, 8]]]
     assert_equal (1..8).to_a, a.flatten.to_a
@@ -65,9 +65,9 @@ class TestCarrayAccess < Test::Unit::TestCase
   # ------------------------------------------------------------------
 
   def test_nested_assign_to_1d
-    a = CArray.int(6)
+    a = CArray.int32(6)
     a[] = [[1, 2, 3], [4, 5, 6]]
-    assert_equal CA_INT([1, 2, 3, 4, 5, 6]), a
+    assert_equal CA_INT32([1, 2, 3, 4, 5, 6]), a
   end
 
   def test_nested_assign_to_1d_object
@@ -81,16 +81,16 @@ class TestCarrayAccess < Test::Unit::TestCase
   # ------------------------------------------------------------------
 
   def test_store_point_2d
-    a = CArray.int(3, 3).seq!
+    a = CArray.int32(3, 3).seq!
     a[1, 1] = -1
-    assert_equal  4, CArray.int(3, 3).seq![1, 1]   # original
+    assert_equal  4, CArray.int32(3, 3).seq![1, 1]   # original
     assert_equal(-1, a[1, 1])
     assert_equal  0, a[0, 0]
     assert_equal  8, a[2, 2]
   end
 
   def test_store_point_negative_index
-    a = CArray.int(3, 3).seq!
+    a = CArray.int32(3, 3).seq!
     a[-1, -1] = 99
     assert_equal 99, a[2, 2]
     assert_equal 99, a[-1, -1]
@@ -98,7 +98,7 @@ class TestCarrayAccess < Test::Unit::TestCase
   end
 
   def test_store_point_3d
-    a = CArray.double(2, 2, 2)
+    a = CArray.float64(2, 2, 2)
     a[] = 0.0
     a[1, 0, 1] = 7.5
     assert_in_delta 7.5, a[1, 0, 1], 1e-10
@@ -106,17 +106,17 @@ class TestCarrayAccess < Test::Unit::TestCase
   end
 
   def test_store_point_all_elements
-    a = CArray.int(4, 4)
+    a = CArray.int32(4, 4)
     a[] = 0
     16.times { |k| a[k / 4, k % 4] = k + 1 }
-    assert_equal CA_INT([[1,  2,  3,  4],
+    assert_equal CA_INT32([[1,  2,  3,  4],
                          [5,  6,  7,  8],
                          [9,  10, 11, 12],
                          [13, 14, 15, 16]]), a
   end
 
   def test_store_point_out_of_bounds
-    a = CArray.int(3, 3)
+    a = CArray.int32(3, 3)
     assert_raise(IndexError) { a[0,  3] = 1 }
     assert_raise(IndexError) { a[-4, 0] = 1 }
   end
@@ -130,9 +130,9 @@ class TestCarrayAccess < Test::Unit::TestCase
     GC.stress = true
     begin
       10.times do
-        a = CArray.int(3, 3)
+        a = CArray.int32(3, 3)
         a[] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
-        assert_equal CA_INT([[1, 2, 3], [4, 5, 6], [7, 8, 9]]), a
+        assert_equal CA_INT32([[1, 2, 3], [4, 5, 6], [7, 8, 9]]), a
       end
     ensure
       GC.stress = old_stress
@@ -143,10 +143,10 @@ class TestCarrayAccess < Test::Unit::TestCase
     old_stress = GC.stress
     GC.stress = true
     begin
-      a = CArray.int(4, 4)
+      a = CArray.int32(4, 4)
       a[] = 0
       16.times { |k| a[k / 4, k % 4] = k + 1 }
-      assert_equal CA_INT([[1,  2,  3,  4],
+      assert_equal CA_INT32([[1,  2,  3,  4],
                            [5,  6,  7,  8],
                            [9,  10, 11, 12],
                            [13, 14, 15, 16]]), a

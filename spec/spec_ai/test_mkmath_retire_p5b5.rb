@@ -102,7 +102,7 @@ class TestMkmathRetireP5b5 < Test::Unit::TestCase
   def test_pow_integer_to_integer_via_power_kernel
     i = CArray.int32(3); i[] = [2, 3, 4]
     j = CArray.int32(3); j[] = [3, 2, 2]
-    assert_equal [8, 9, 16], i.power(j).to_a
+    assert_equal [8, 9, 16], i.pow(j).to_a
   end
 
   def test_pow_complex_integer_exponent
@@ -146,7 +146,7 @@ class TestMkmathRetireP5b5 < Test::Unit::TestCase
     a = CArray.int32(2); a[] = [0, 2]
     # `0 ** -1` => 1/0 raises ZeroDivisionError via op_powi's ca_zerodiv()
     e = CArray.int32(2); e[] = [-1, -1]
-    assert_raise(ZeroDivisionError) { a.power(e) }
+    assert_raise(ZeroDivisionError) { a.pow(e) }
   end
 
   # --- mkkernel.rb HEADER_BLOCKS mechanism -----------------------------

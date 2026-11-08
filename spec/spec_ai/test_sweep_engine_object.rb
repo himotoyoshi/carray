@@ -63,7 +63,7 @@ class TestSweepEngineObject < Test::Unit::TestCase
   def test_masked_scratch_input
     RAW.each do |m|
       source = floats.as_type(:object)
-      source[[3, 7]] = UNDEF
+      source[3...10] = UNDEF
       out = CArray.object(N)
       CArray.send(m, out, source)
       assert_equal source.is_masked.to_a, out.is_masked.to_a, m.to_s

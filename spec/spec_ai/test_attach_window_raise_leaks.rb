@@ -523,7 +523,7 @@ class TestAttachWindowRaiseLeaks < Test::Unit::TestCase
 
   # The parent's sync raises inside fill_data.
   {
-    "bits"     => ->(b) { b.bits },
+    "bitarray" => ->(b) { b.bitarray },
     "bitfield" => ->(b) { b.bitfield(0..1, CA_INT8) },
   }.each do |name, mk|
     releases("#{name}_fill_parent_sync_raises", RuntimeError) do

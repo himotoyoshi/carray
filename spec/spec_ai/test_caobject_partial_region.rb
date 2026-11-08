@@ -185,7 +185,7 @@ class TestCAObjectPartialRegion < Test::Unit::TestCase
   def test_copy_block_invoked_for_stepped_block
     obj = POBlock.new([8, 8])
     # carray stepped slice: [[range, step], ...]
-    view = obj[[nil, 2], [nil, 2]]
+    view = obj[(0..) % 2, (0..) % 2]
     result = view.copy.to_a
     assert_equal(4, result.size)
     call = obj.block_calls.find { |c| c[:kind] == :copy }
@@ -203,7 +203,7 @@ class TestCAObjectPartialRegion < Test::Unit::TestCase
   def test_contiguous_detection_idiom
     obj = POBlock.new([6, 6])
     obj[2..3, 2..3].copy         # contiguous
-    obj[[nil, 2], [nil, 2]].copy # stepped
+    obj[(0..) % 2, (0..) % 2].copy # stepped
     copies = obj.block_calls.select { |c| c[:kind] == :copy }
     assert_equal(2, copies.size)
     assert(copies[0][:steps].all? { |s| s == 1 }, "contiguous")
@@ -359,7 +359,7 @@ class TestCAObjectPartialRegion < Test::Unit::TestCase
     # Skip: would require step = dim[k], degenerate, view becomes count=1 axis.
     # Instead pin "step = 2" which is the common stepped slice.
     obj = POBlock.new([6, 6])
-    view = obj[[nil, 2], 0..1]   # axis 0 stepped, axis 1 contig
+    view = obj[(0..) % 2, 0..1]   # axis 0 stepped, axis 1 contig
     result = view.copy.to_a
     assert_equal(3, result.size)    # 6/2 = 3 along axis 0
     call = obj.block_calls.find { |c| c[:kind] == :copy }

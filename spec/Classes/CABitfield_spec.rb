@@ -6,7 +6,7 @@ describe "TestCArrayCABitfield " do
 
   example "basic_features" do
     # ---
-    a = CArray.int(3,3)
+    a = CArray.int32(3,3)
     b = a.bitfield(0)
     b[] = 1
     is_asserted_by { a.template { 1 } == a }
@@ -15,21 +15,21 @@ describe "TestCArrayCABitfield " do
     is_asserted_by { a.template { 0 } == a }
     is_asserted_by { b.template { 0 } == b }
     # ---
-    a = CArray.int(3,3)
+    a = CArray.int32(3,3)
     b = a.bitfield(0..1)
     b[] = 3
     is_asserted_by { a.template { 3 } == a }
     is_asserted_by { b.template { 3 } == b }
     
     # ---
-    a = CArray.int(3,3)
+    a = CArray.int32(3,3)
     b = a.bitfield(5..6)
     b[] = 3
     is_asserted_by { a.template { 3 << 5 } == a }
     is_asserted_by { b.template { 3 } == b }
     
     # ---
-    a = CArray.int(3,3)
+    a = CArray.int32(3,3)
     b = a.bitfield(27..28)
     b[] = 3
     is_asserted_by { a.template { 3 << 27 } == a }

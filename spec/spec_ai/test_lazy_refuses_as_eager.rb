@@ -25,8 +25,8 @@ class TestLazyRefusesAsEager < Test::Unit::TestCase
     int8:    -> { CA_INT8([1, -2]) },
     uint8:   -> { CA_UINT8([1, 2]) },
     int32:   -> { CA_INT32([1, -2]) },
-    float64: -> { CA_DOUBLE([1.5, -2.0]) },
-    cmplx:   -> { CA_DCOMPLEX([1 + 1i, 2]) },
+    float64: -> { CA_FLOAT64([1.5, -2.0]) },
+    cmplx:   -> { CA_CMPLX128([1 + 1i, 2]) },
     bool:    -> { CA_BOOLEAN([1, 0]) },
     object:  -> { CA_OBJECT([1, "a"]) },
   }.freeze

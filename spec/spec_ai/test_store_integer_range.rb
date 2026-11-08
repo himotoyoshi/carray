@@ -24,7 +24,7 @@ class TestStoreIntegerRange < Test::Unit::TestCase
     "fill(v)"   => ->(t, v) { CArray.send(t, 1).fill(v)[0] },
     "elem_store" => ->(t, v) { a = CArray.send(t, 1); a.elem_store(0, v); a[0] },
     "a[bool] = v" => ->(t, v) { a = CArray.send(t, 1); a[CA_BOOLEAN([1])] = v; a[0] },
-    "a[[0]] = v"  => ->(t, v) { a = CArray.send(t, 1); a[[0]] = v; a[0] },
+    "a[0..0] = v" => ->(t, v) { a = CArray.send(t, 1); a[0..0] = v; a[0] },
   }
 
   def test_every_integer_type_is_listed

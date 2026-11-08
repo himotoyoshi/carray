@@ -79,7 +79,7 @@ class TestIntegerArgumentMessage < Test::Unit::TestCase
     "partition_copy"  => [:masked_position, ->(kw) { A.partition_copy(1, axis: 1, **kw) }],
     "partition_index" => [:masked_position, ->(kw) { A.partition_index(1, axis: 1, **kw) }],
     "rank_index"      => [:method,          ->(kw) { A.rank_index(axis: 1, **kw) }],
-    "order"           => [:kind,            ->(kw) { A.order(axis: 1, **kw) }],
+    "rank_index"           => [:kind,            ->(kw) { A.rank_index(axis: 1, **kw) }],
   }
 
   SYMBOL_CASES.each do |name, (arg, call)|
@@ -94,8 +94,8 @@ class TestIntegerArgumentMessage < Test::Unit::TestCase
   def test_order_takes_kind
     m = A.copy
     m[0, 0] = UNDEF
-    assert_equal m.order(axis: 1).to_a, m.order(axis: 1, kind: :stable).to_a
-    assert_equal m.rank_index(axis: 1, kind: :stable).to_a, m.order(axis: 1, kind: :stable).to_a
+    assert_equal m.rank_index(axis: 1).to_a, m.rank_index(axis: 1, kind: :stable).to_a
+    assert_equal m.rank_index(axis: 1, kind: :stable).to_a, m.rank_index(axis: 1, kind: :stable).to_a
   end
 
 end

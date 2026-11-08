@@ -37,9 +37,7 @@ class CARecord
   #   @return [CArray] the view-flat addresses of a sort by the declared order.
   # @!method sort_index(axis: nil, kind: :quick, masked_position: :last)
   #   @return [CArray] the per-fiber indices of a sort by the declared order.
-  # @!method rank_index(axis: nil)
-  #   @return [CArray] each record's rank by the declared order.
-  # @!method order(axis: nil, descending: false, method: :ordinal, kind: :quick)
+  # @!method rank_index(axis: nil, descending: false, method: :ordinal, kind: :quick)
   #   @return [CArray] each record's rank by the declared order.
   # @!method min_index(axis: nil)
   #   @return [Integer, CArray] where the smallest record sits.
@@ -47,7 +45,7 @@ class CARecord
   #   @return [Integer, CArray] where the largest record sits.
   # @!method partition_index(kth, axis: nil)
   #   @return [CArray] the indices that partition about the `kth` record.
-  [:sort_addr, :sort_index, :rank_index, :order,
+  [:sort_addr, :sort_index, :rank_index,
    :min_index, :max_index, :partition_index].each do |op|
     define_method(op, &Ractor.make_shareable(proc { |*args, **kw| record_rank.public_send(op, *args, **kw) }))
   end
@@ -125,13 +123,13 @@ class CARecord
   def record_rank_of (records)
     rank = nil
     record_order_by.each do |key|
-      r = records[key].flatten.order(method: :dense)
+      r = records[key].flatten.rank_index(method: :dense)
       if rank.nil?
         rank = r
       else
         top  = r.max
         span = top.equal?(UNDEF) ? 1 : top + 1
-        rank = (rank * span + r).order(method: :dense)
+        rank = (rank * span + r).rank_index(method: :dense)
       end
     end
     rank

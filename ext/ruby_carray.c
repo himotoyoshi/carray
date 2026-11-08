@@ -33,7 +33,6 @@ VALUE CA_UNSPECIFIED;
 void Init_carray_core ();
 void Init_carray_undef ();
 void Init_carray_class ();
-void Init_carray_data_type ();
 void Init_carray_test ();
 void Init_carray_attribute ();
 void Init_carray_loop ();
@@ -283,7 +282,6 @@ Init_carray_ext (void)
   Init_carray_core(); /* Init_carray_core should be called first*/
 
   Init_carray_class();
-  Init_carray_data_type();
   Init_carray_test();
   Init_carray_attribute();
   Init_carray_undef();

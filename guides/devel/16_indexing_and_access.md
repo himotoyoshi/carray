@@ -58,7 +58,7 @@ construction:
 | `CA_REG_SELECT` | a `CASelect` (boolean / fancy selection) |
 | `CA_REG_GRID` | a `CAGrid` ([ch. 7](07_axis_descriptor_framework.md)) |
 | `CA_REG_REPEAT` | `CARepeat` |
-| `CA_REG_MAPPING` (one index array) | a `CAGrid` over the flattened buffer, reshaped by a `CARefer` when the index array has several axes |
+| `CA_REG_ADDRESS_ARRAY` (one index array) | a `CAGrid` over the flattened buffer, reshaped by a `CARefer` when the index array has several axes |
 | `CA_REG_ADDRESS` / `CA_REG_ADDRESS_COMPLEX` | flat addressing into the buffer |
 
 ## The scalar boundary

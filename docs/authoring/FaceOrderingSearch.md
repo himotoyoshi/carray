@@ -365,8 +365,8 @@ Face says so, whatever the storage's `data_type`:
   fixlen array sorts by. A fixlen storage that is *not* ORDERABLE is not taken
   as ordered by its bytes: a little-endian number or a byte range would sort
   silently wrong.
-- **not ORDERABLE, with an `#order` of its own → that order.** `CAConstString`
-  and `CARecord` define `#order` (a record ranks by the members the struct
+- **not ORDERABLE, with an `#rank_index` of its own → that order.** `CAConstString`
+  and `CARecord` define `#rank_index` (a record ranks by the members the struct
   names in `order_by:`, and raises when it names none), so the families that
   order by a key (`sort_addr`, `rank_index`, `partition`, `nlargest`,
   `max_by_key`, ...) take it. Their own `min` / `max` / comparison operators

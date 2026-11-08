@@ -57,8 +57,8 @@ class TestObjectPercentile < Test::Unit::TestCase
 
   def test_object_percentile_axis_multi_p_shared_sort
     a = CArray.object(2, 5) { |i, j| 10*i + j }
-    r = a.percentile(0, 50, 100, axis: 1)
-    assert_equal 3, r.length
+    r = a.percentile([0, 50, 100], axis: 1)
+    assert_equal 3, r.size
     assert_equal 0.0,  r[0][0]
     assert_equal 2.0,  r[1][0]
     assert_equal 4.0,  r[2][0]

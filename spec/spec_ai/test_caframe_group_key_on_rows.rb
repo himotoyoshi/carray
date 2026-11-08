@@ -15,7 +15,7 @@ class TestCAFrameGroupKeyOnRows < Test::Unit::TestCase
   end
 
   def test_row_shaped_verbs_refuse_the_key
-    [-> { @g.cumsum("k") }, -> { @g.cumcount("k") }, -> { @g.order("k") },
+    [-> { @g.cumsum("k") }, -> { @g.cumcount("k") }, -> { @g.rank_index("k") },
      -> { @g.lag("k") }, -> { @g.cumsum("v", "k") }].each do |call|
       e = assert_raise(ArgumentError) { call.call }
       assert_match(/"k" is the group key/, e.message)

@@ -125,8 +125,7 @@ class TestCAString < Test::Unit::TestCase
     s = CArray.string(["a", nil])
     o = CA_OBJECT(["c", "d"])
     [s + s, s + "x", s.add("x"), s * 2, s.mul(2), s % "x", s.mod("x"),
-     s + o, s + o.lazy, s.pmax("m"), s.pmin(o), s.maximum(o), s.minimum(o),
-     s.fmax(o), s.fmin(o)].each do |r|
+     s + o, s + o.lazy, s.pmax("m"), s.pmin(o), s.maximum(o), s.minimum(o)].each do |r|
       assert_kind_of CAString, r
       assert_equal true, r.is_masked[1]
     end

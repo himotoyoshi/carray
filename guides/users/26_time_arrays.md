@@ -91,7 +91,7 @@ CArray.time(CA_OBJECT(%w[2024-01-15 2024-02-15]), unit: :D)    # CArray
 CArray.time(%w[15/01/2024 20/06/2024], format: "%d/%m/%Y", unit: :D)
 ```
 
-Without `unit:`, the values are read in the finest unit they show, so nothing they hold is cut off: text written to the day comes back in `:D`, to the second in `:s`, and with a fraction in `:ms`, `:us` or `:ns` by its digits — the same reading `parse_to_time` gives a frame's text column. With `format:`, it is the finest field the format writes; an Integer is `:s`, a `Time` the finest its value needs, a `Date` `:D`.
+Without `unit:`, the values are read in the finest unit they show, so nothing they hold is cut off: text written to the day comes back in `:D`, to the second in `:s`, and with a fraction in `:ms`, `:us` or `:ns` by its digits — the same reading `parse_time` gives a frame's text column. With `format:`, it is the finest field the format writes; an Integer is `:s`, a `Time` the finest its value needs, a `Date` `:D`.
 
 ```ruby
 CArray.time(%w[2024-01-15 2024-02-15]).unit   # => D
@@ -489,7 +489,7 @@ dt = CArray.time_series("2024-06-17", count: 5, unit: :D)[CA_INT64([2,0,4,1,3])]
 # a shuffled time axis
 
 dt.sort_index          # => [1, 3, 0, 4, 2]  (indices that sort it)
-dt.order               # => [2, 0, 4, 1, 3]  (each cell's rank, 0 = earliest)
+dt.rank_index               # => [2, 0, 4, 1, 3]  (each cell's rank, 0 = earliest)
 dt.min_index           # => 1                (position of the earliest instant)
 dt.max_index           # => 2
 dt.partition_index(2)  # partial-sort indices with the 2nd element in place
@@ -700,7 +700,7 @@ Compose `floor` with `categorize` (see [Categories and grouping](24_categories_a
 ```ruby
 d     = CArray.time(
   CA_OBJECT(["2024-01-15", "2024-02-03", "2024-02-28", "2023-12-31"]), unit: :D)
-temps = CA_DOUBLE([1, 2, 3, 4])
+temps = CA_FLOAT64([1, 2, 3, 4])
 
 cat = d.floor(unit: "1 month").categorize(sort_labels: true)
 cat.labels.map { |s| s.to_time.strftime("%Y-%m") }

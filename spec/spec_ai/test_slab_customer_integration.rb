@@ -53,7 +53,7 @@ class TestSlabCustomerIntegrationBeta5 < Test::Unit::TestCase
 
   def test_uniq_numeric_path_unaffected
     # Sanity: numeric mask_duplicates still uses the sort_addr_ki path.
-    a = CA_INT([1, 2, 3, 2, 1])
+    a = CA_INT32([1, 2, 3, 2, 1])
     u = a.mask_duplicates
     assert_equal [false, false, false, true, true],
                  u.mask.to_a
@@ -137,7 +137,7 @@ class TestSlabCustomerIntegrationBeta5 < Test::Unit::TestCase
 
   def test_percentile_object_axis_multi_p
     a = CArray.object(2, 5) { |i, j| (i + 1) * (j + 1) }
-    ps = a.percentile(25, 50, 75, axis: 1)
+    ps = a.percentile([25, 50, 75], axis: 1)
     assert_equal 3, ps.size
     # row 0: [1,2,3,4,5] — p25=2, p50=3, p75=4 (linear)
     # row 1: [2,4,6,8,10] — p25=4, p50=6, p75=8 (linear)

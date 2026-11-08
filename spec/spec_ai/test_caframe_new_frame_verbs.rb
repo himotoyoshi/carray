@@ -3,7 +3,7 @@
 require "test/unit"
 require "carray"
 
-# set_index / reset_index / cast / promote / parse_to_time / to_time return a
+# set_index / reset_index / cast / promote / parse_time / to_time return a
 # new frame and leave the receiver as it is. The new frame shares the columns
 # it did not replace, so a write to a cell through it reaches the receiver;
 # copy cuts that.
@@ -16,7 +16,7 @@ class TestCAFrameNewFrameVerbs < Test::Unit::TestCase
   def test_the_receiver_is_left_as_it_is
     df = frame
     { set_index: ["t"], cast: [{ "v" => :float32 }], promote: [:object],
-      parse_to_time: ["s"], to_time: ["t"] }.each do |verb, args|
+      parse_time: ["s"], to_time: ["t"] }.each do |verb, args|
       out = df.public_send(verb, *args)
       assert_not_same df, out, verb.to_s
       assert_nil df.index, verb.to_s

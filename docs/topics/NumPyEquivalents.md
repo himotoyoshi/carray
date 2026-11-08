@@ -13,7 +13,7 @@ Where one library has no direct counterpart, the row gives the nearest way to do
 
 | NumPy | CArray | Notes |
 |---|---|---|
-| `np.zeros((3, 4))` | `CArray.zeros(3, 4)` | float64. For another type: `CArray::Int32.zeros(3, 4)`, or `CArray.int32(3, 4)`, which is zero-filled |
+| `np.zeros((3, 4))` | `CArray.zeros(3, 4)` | float64. For another type: `CArray.zeros(3, 4, data_type: :int32)`, or `CArray.int32(3, 4)`, which is zero-filled |
 | `np.ones((3, 4))` | `CArray.ones(3, 4)` | float64, as above |
 | `np.empty((3, 4))` | `CArray.empty(3, 4)` | |
 | `np.full((2, 2), 7)` | `CArray.full([2, 2], 7)` | The type comes from the value: an Integer gives int64 |
@@ -73,7 +73,7 @@ Where one library has no direct counterpart, the row gives the nearest way to do
 | `a[1, 2]` | `a[1, 2]` | *same* |
 | `a[1]` (2-D) | `a[1, nil]` | With one Integer key, `a[1]` reads element 1 in flat order, not row 1 |
 | `a[1:3]` | `a[1...3, nil]` | A Ruby Range: `...` excludes the end, `..` includes it (`a[1..2, nil]` is the same rows). A **view**, as in NumPy |
-| `a[:, ::2]` | `a[nil, [nil, 2]]` | **View** |
+| `a[:, ::2]` | `a[nil, (0..) % 2]` | **View** |
 | `a[:, ::-1]` | `a[nil, -1..0]` | A Range that counts down reads backwards. NumPy's `a[3:0]` is empty, CArray's `a[3..0]` is elements 3, 2, 1, 0 |
 | `a[np.newaxis, :, :]` | `a[:_, nil, nil]` | |
 | `a[..., 1]` | `a[:~, 1]` | |
@@ -83,7 +83,7 @@ Where one library has no direct counterpart, the row gives the nearest way to do
 
 | NumPy | CArray | Notes |
 |---|---|---|
-| `a[[0, 2]]` | `a[CA_INT64([0, 2]), nil]` | The index must be an integer CArray. A Ruby Array key `[0, 2]` means *start 0, count 2*. A writable **view** (NumPy returns a copy) |
+| `a[[0, 2]]` | `a[CA_INT64([0, 2]), nil]` | The index must be an integer CArray; a Ruby Array is not an index and raises `TypeError`. A writable **view** (NumPy returns a copy) |
 | `a[np.ix_([0, 2], [1, 3])]` | `a[CA_INT64([0, 2]), CA_INT64([1, 3])]` | Two index arrays select the grid of rows × columns. A writable **view** (NumPy returns a copy) |
 | `a[[0, 2], [1, 3]]` (pointwise) | `a.gather_nd(CA_INT64([[0, 1], [2, 3]]))` | Each row of the index array is one `(i, j)` |
 | `a[a > 5]` | `a[a > 5]` | A writable **view** (NumPy returns a copy) |
@@ -161,8 +161,8 @@ Where one library has no direct counterpart, the row gives the nearest way to do
 | `np.sqrt(a)` (integers) | `a.sqrt` | float64 |
 | `np.maximum(a, b)` | `a.maximum(b)` | NaN wins, *same* |
 | `np.minimum(a, b)` | `a.minimum(b)` | NaN wins, *same* |
-| `np.fmax(a, b)` | `a.fmax(b)` | NaN loses |
-| `np.fmin(a, b)` | `a.fmin(b)` | NaN loses |
+| `np.fmax(a, b)` | `a.pmax(b)` | NaN loses |
+| `np.fmin(a, b)` | `a.pmin(b)` | NaN loses |
 | `np.clip(a, 2, 5)` | `a.clip(2, 5)` | |
 | `np.abs(a)` | `a.abs` | *same* |
 | `np.sign(a)` | `a.sign` | *same* |

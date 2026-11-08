@@ -71,7 +71,7 @@ class TestStringFacesAnswerAlike < Test::Unit::TestCase
     assert_alike(%w[aa aa aa 1]) { |a| a.pmin("aa") }
     assert_alike(%w[ab b ab aa]) { |a| a.maximum("aa") }
     assert_kind_of(CAConstString, CArray.const_string(VALUES).pmax("aa"))
-    assert_equal(%w[ab b ab 1], CArray.const_string(VALUES).fmax(CArray.const_string(VALUES)).to_a)
+    assert_equal(%w[ab b ab 1], CArray.const_string(VALUES).pmax(CArray.const_string(VALUES)).to_a)
   end
 
   def test_addresses_of_the_extremes

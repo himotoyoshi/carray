@@ -788,14 +788,15 @@ ca_face_require_orderable (VALUE face, const char *name, const char *verb)
   }
 }
 
-/* Whether a Face is ordered by its own #order rather than by its storage:
-   it is not ORDERABLE and answers #order itself (CAConstString, CARecord),
-   so a family that orders by a key can take that order.  CArray#order is
-   not one: it sorts the storage and comes back to the gate. */
+/* Whether a Face is ordered by its own #rank_index rather than by its
+   storage: it is not ORDERABLE and answers #rank_index itself
+   (CAConstString, CARecord), so a family that orders by a key can take that
+   order.  CArray#rank_index is not one: it sorts the storage and comes back
+   to the gate. */
 int
 ca_face_orders_by_itself (VALUE face)
 {
-  ID id_order  = rb_intern("order");
+  ID id_order  = rb_intern("rank_index");
   ID id_method = rb_intern("method");
   ID id_owner  = rb_intern("owner");
   CArray *ca;

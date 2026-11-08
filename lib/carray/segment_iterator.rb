@@ -48,7 +48,7 @@ class CASegmentIterator < CAIterator
             "segments: the segments span #{origin}...#{finish}, " \
             "outside the #{value.elements} elements of the value"
     end
-    @value     = value
+    @source     = value
     @src_shape = value.shape
     @k         = bounds.elements - 1
     @ndim      = 1
@@ -143,15 +143,23 @@ class CASegmentIterator < CAIterator
   end
 
   # @overload sum
-  #   Returns per-segment sums in the data type `CArray#sum` promotes the value
-  #   to (float64 for an integer value).  `accumulate` is the same fold kept in
-  #   the value's own type.  An empty or fully-masked segment sums the empty
-  #   set, which is the additive identity `0` (unmasked) — the same contract as
-  #   `CArray#sum` on an empty / all-masked array.
+  #   Returns per-segment sums in the data type `CArray#sum` answers in: int64
+  #   for a signed integer value (uint64 for an unsigned one), float64 when a
+  #   sum is out of that range, and float64 for a float value.  `accumulate`
+  #   is the same fold kept in the value's own type.  An empty or fully-masked
+  #   segment sums the empty set, which is the additive identity `0`
+  #   (unmasked) — the same contract as `CArray#sum` on an empty / all-masked
+  #   array.
   #   @return [CArray]
   def sum(axis: nil)
     return axis_sum(axis) if axis
     m = moments
+    if integer_payload?
+      return per_segment_total(:sum) unless m
+      return integer_total(:sum, m[:sum], min: m[:min], max: m[:max], count: m[:count]) {
+        per_segment_total(:sum)
+      }
+    end
     return per_segment(core_reduce_kind(:sum)) { |s| s.sum } unless m
     m[:sum].copy                    # the moments sum IS the core fold (empty -> 0.0)
   end
@@ -215,8 +223,11 @@ class CASegmentIterator < CAIterator
   #   `:linear` interpolation, matching `CArray#percentile`).  Empty segments
   #   are MASKED.  Order statistics need every value of a segment held together —
   #   this is the reduceat that only the eager grouped copy can serve.
+  #   Several p are taken in every form `CArray#percentile` takes, and
+  #   answered in the form p was written in (ReductionCountAndFill reads
+  #   them, one p at a time).
   #   @param p [Numeric] percentile in 0..100.
-  #   @return [CArray]
+  #   @return [CArray, Array<CArray>]
   def percentile (p, axis: nil)
     return axis_order_stat(axis, :percentile, p) if axis
     unless kernel_reads?
@@ -234,7 +245,8 @@ class CASegmentIterator < CAIterator
   #   MASKED. For a single fraction q in 0..1 use `percentile(q * 100)`.
   #   @param axis [Integer, nil] as for {#percentile}.
   #   @return [Array<CArray>]
-  def quantile (axis: nil)
+  def quantile (*args, axis: nil)
+    CAIterator.refuse_quantile_arguments(args)
     return CArray.__name_errors_after_method__(:quantile) { [0, 25, 50, 75, 100].map { |p| percentile(p, axis: axis) } } if axis
     unless kernel_reads?
       return CArray.__name_errors_after_method__(:quantile) { [0, 25, 50, 75, 100].map { |p| percentile(p) } }
@@ -281,12 +293,20 @@ class CASegmentIterator < CAIterator
   end
 
   # @overload prod
-  #   Returns per-segment products as float64 (matching `CArray#prod`). An
-  #   empty / fully-masked segment is `1.0` (the multiplicative identity).
+  #   Returns per-segment products in the data type `CArray#prod` answers in:
+  #   int64 for a signed integer value (uint64 for an unsigned one), float64
+  #   when a product is out of that range, and float64 for a float value. An
+  #   empty / fully-masked segment is `1` (the multiplicative identity).
   #   Single-pass reduceat for numeric values; per-segment fallback otherwise.
   #   @return [CArray]
   def prod(axis: nil)
     return axis_prod(axis) if axis
+    if integer_payload?
+      return per_segment_total(:prod) unless kernel_reads?
+      out = CArray.float64(@k)
+      grouped.send(:__reduceat_prod__, @offsets, out)
+      return integer_total(:prod, out) { per_segment_total(:prod) }
+    end
     return per_segment(core_reduce_kind(:prod)) { |s| s.prod } unless kernel_reads?
     out = CArray.float64(@k)
     grouped.send(:__reduceat_prod__, @offsets, out)
@@ -604,7 +624,7 @@ class CASegmentIterator < CAIterator
       raise TypeError, "lag: n must be an Integer (got #{n.class})"
     end
     return axis_lag(n, axis) if axis
-    out = blank_like(@value, @src_shape)
+    out = blank_like(@source, @src_shape)
     out[] = UNDEF
     m = grouped.elements
     return out if m.zero?
@@ -619,7 +639,7 @@ class CASegmentIterator < CAIterator
       pos   = CArray.int64(m).seq! - start
       lagged[n > 0 ? pos.lt(n) : pos.ge(@bounds[seg + 1] - start + n)] = UNDEF
     end
-    out.reshape(@value.elements)[perm] = lagged
+    out.reshape(@source.elements)[perm] = lagged
     out
   end
 
@@ -635,10 +655,10 @@ class CASegmentIterator < CAIterator
   def strip_mask (method:, axis: nil)
     backward = CAIterator.hold_backward?(method)
     return axis_hold(method, axis) if axis
-    if @value.face? && ! face_output?
-      return scatter_segments(->(shape) { blank_like(@value, shape) }) { |s| s.strip_mask(method: method) }
+    if @source.face? && ! face_output?
+      return scatter_segments(->(shape) { blank_like(@source, shape) }) { |s| s.strip_mask(method: method) }
     end
-    out = blank_like(@value, @src_shape)
+    out = blank_like(@source, @src_shape)
     out[] = UNDEF
     m = grouped.elements
     return out if m.zero?
@@ -657,27 +677,27 @@ class CASegmentIterator < CAIterator
     end
     filled = grouped[source.pmin(m - 1).pmax(0)].copy
     filled[found.not] = UNDEF
-    out.reshape(@value.elements)[perm] = filled
+    out.reshape(@source.elements)[perm] = filled
     out
   end
 
-  # @overload order(descending: false, method: :ordinal, kind: :quick)
+  # @overload rank_index(descending: false, method: :ordinal, kind: :quick)
   #   Returns each cell's rank among the members of its segment, source-shaped
-  #   int64, as `CArray#order` ranks a 1-D array: `0` is the smallest, ties
+  #   int64, as `CArray#rank_index` ranks a 1-D array: `0` is the smallest, ties
   #   are broken by position (`:ordinal`) or share a rank (`:dense`), and
   #   `descending:` reverses the order. A masked cell, and a cell in no
   #   segment, is UNDEF.
   #   @return [CArray]
-  def order (axis: nil, descending: false, method: :ordinal, kind: :quick)
-    return axis_order(axis, descending: descending, method: method, kind: kind) if axis
+  def rank_index (axis: nil, descending: false, method: :ordinal, kind: :quick)
+    return axis_rank_index(axis, descending: descending, method: method, kind: kind) if axis
     out = CArray.int64(*@src_shape)
     out[] = UNDEF
     # The keywords are checked by the core, on no cells, so a segment
-    # iterator refuses what CArray#order refuses.
-    CArray.int64(0).order(descending: descending, method: method, kind: kind)
+    # iterator refuses what CArray#rank_index refuses.
+    CArray.int64(0).rank_index(descending: descending, method: method, kind: kind)
     # The core ranks every value once, so the order and the ties are its own.
     # Ranked in the asked direction, so tied cells keep their order either way.
-    ranks = grouped.order(method: :dense, kind: kind, descending: descending)
+    ranks = grouped.rank_index(method: :dense, kind: kind, descending: descending)
     m = grouped.elements
     return out if m.zero?
     seg     = CArray.segment_index(offsets: @bounds)
@@ -699,7 +719,7 @@ class CASegmentIterator < CAIterator
       local[sorted] = CArray.int64(m).seq! - first
     end
     local[present.not] = UNDEF
-    out.reshape(@value.elements)[perm] = local
+    out.reshape(@source.elements)[perm] = local
     out
   end
 
@@ -734,7 +754,7 @@ class CASegmentIterator < CAIterator
 
   def scan_answered (op)
     # An empty Face has no cell to ask the core about, and nothing to scan.
-    if @value.face? && @value.elements.zero?
+    if @source.face? && @source.elements.zero?
       return op == :cumcount ? CArray.int64(*@src_shape) : blank_output(@src_shape)
     end
     answer = core_scan_answer(op)
@@ -742,8 +762,8 @@ class CASegmentIterator < CAIterator
       return scatter_segments(->(shape) { blank_like(answer, shape) }) { |s| s.public_send(op) }
     end
     bundle = @k > 0 ? [codes, @k, [0]]
-                    : [CArray.int64(@value.elements).fill(-1), 1, [0]]
-    scan_source.reshape(@value.elements)
+                    : [CArray.int64(@source.elements).fill(-1), 1, [0]]
+    scan_source.reshape(@source.elements)
                .__scan_by_axis_groups__([0], [bundle], op)
                .reshape(*@src_shape)
   end
@@ -751,7 +771,7 @@ class CASegmentIterator < CAIterator
   # The core's scan of one cell of the value: the scan answers in its data
   # type and Face. A scan the core refuses raises here, in the core's words.
   def core_scan_answer (op)
-    (@core_scan_answer ||= {})[op] ||= CAIterator.core_probe(@value).public_send(op)
+    (@core_scan_answer ||= {})[op] ||= CAIterator.core_probe(@source).public_send(op)
   end
 
   # Whether the axis-group scan kernel gives the core's answer. It reads
@@ -762,12 +782,12 @@ class CASegmentIterator < CAIterator
   # (the core counts a boolean's running sum in uint64).
   def kernel_scans? (op, answer)
     return false unless CArray.__fast_paths_enabled__(:segment_scan_kernel)
-    return false if @value.face? || answer.face? || @value.complex? || @value.data_type == CA_FIXLEN
+    return false if @source.face? || answer.face? || @source.complex? || @source.data_type == CA_FIXLEN
     kernel_type =
       case op
       when :cumcount         then CA_INT64
-      when :cumsum, :cumprod then @value.data_type == CA_OBJECT ? CA_OBJECT : CA_FLOAT64
-      else @value.data_type
+      when :cumsum, :cumprod then @source.data_type == CA_OBJECT ? CA_OBJECT : CA_FLOAT64
+      else @source.data_type
       end
     answer.data_type == kernel_type
   end
@@ -784,14 +804,14 @@ class CASegmentIterator < CAIterator
       lo, hi = @bounds[c], @bounds[c + 1]
       transformed[lo...hi] = surface_for(transformed, yield(grouped[lo...hi])) if hi > lo
     end
-    out.reshape(@value.elements)[perm] = transformed
+    out.reshape(@source.elements)[perm] = transformed
     out
   end
 
   # A blank array for #map: of +data_type+ when one is given, otherwise of the
   # same kind as the value.
   def blank_output (shape, data_type = nil)
-    data_type ? CArray.new(data_type, shape) : blank_like(@value, shape)
+    data_type ? CArray.new(data_type, shape) : blank_like(@source, shape)
   end
 
   # An answer as +out+ can hold it. A Face goes into an object array as its
@@ -815,7 +835,7 @@ class CASegmentIterator < CAIterator
 
   # The values as they were when the iterator was built, in source order.
   # Every no-axis reduction works from the contiguous copy taken then; the
-  # scans read @value, so a write through the source between two calls used to
+  # scans read @source, so a write through the source between two calls used to
   # be visible to a cumsum and not to a sum, off one iterator.
   #
   # Rebuilt rather than copied a second time: @perm is exactly the classified
@@ -826,7 +846,7 @@ class CASegmentIterator < CAIterator
   def scan_source
     @scan_source ||=
       begin
-        snap = @value.template
+        snap = @source.template
         snap.reshape(snap.elements)[perm] = grouped
         snap
       end
@@ -847,7 +867,7 @@ class CASegmentIterator < CAIterator
   # first time one of them asks, since the reductions do not need it.
   def codes
     @codes ||= begin
-      c = CArray.int64(@value.elements).fill(-1)
+      c = CArray.int64(@source.elements).fill(-1)
       if grouped.elements > 0
         c[@origin...(@origin + grouped.elements)] =
           CArray.segment_index(offsets: @bounds)
@@ -864,6 +884,7 @@ class CASegmentIterator < CAIterator
   # The weighted kernel reads float64 weights; the per-segment fallback hands
   # them to the core as they are, so an object weight stays exact.
   def scatter_weights (weights, as_float64 = true)
+    CArray.send(:refuse_ruby_array, "wsum/wmean", "a weight array") if weights.is_a?(Array)
     unless weights.elements == codes.elements
       raise ArgumentError,
             "wsum/wmean: weights.elements (#{weights.elements}) != " \
@@ -927,7 +948,7 @@ class CASegmentIterator < CAIterator
 
   def edge_values (op)
     n = grouped.elements
-    if n.zero? || (@value.face? && ! face_output?) || ! CArray.__fast_paths_enabled__(:segment_edge_kernel) ||
+    if n.zero? || (@source.face? && ! face_output?) || ! CArray.__fast_paths_enabled__(:segment_edge_kernel) ||
        n >= EDGE_KERNEL_MAX_LENGTH.fetch(op) * @k
       return per_segment(core_reduce_kind(op)) { |s| s.public_send(op) }
     end
@@ -1026,7 +1047,7 @@ class CASegmentIterator < CAIterator
   # type but a boolean widens, `prod` on an object stays an object).  A payload
   # the core refuses to fold this way raises here, with the core's own error.
   # Probes the core with a one-cell array of the value's data type and takes
-  # the answer's. Asks @value rather than the grouped copy, which has the same
+  # the answer's. Asks @source rather than the grouped copy, which has the same
   # data type but does not exist on an iterator that answers only the
   # per-fiber form -- and `accumulate(axis:)`, the one axis: member that needs
   # this, is exactly the case that would have found it missing.
@@ -1041,7 +1062,7 @@ class CASegmentIterator < CAIterator
   def core_reduce_kind (op, *args)
     memo = (@core_reduce_kind ||= {})
     return memo[[op, args]] if memo.key?([op, args])
-    probe = CAIterator.core_probe(@value)
+    probe = CAIterator.core_probe(@source)
     memo[[op, args]] = probe && probe.public_send(op, *args, axis: 1)
   end
 
@@ -1050,7 +1071,45 @@ class CASegmentIterator < CAIterator
   # into; another -- a const string's records index a shared pool, a
   # categorical's codes index a vocabulary -- has no blank form to fill.
   def face_output?
-    @value.face? && @value.__send__(:holds_new_values?)
+    @source.face? && @source.__send__(:holds_new_values?)
+  end
+
+  # Whether the value is an integer array, whose sum and product the core
+  # answers in int64 / uint64 (float64 past that range).
+  def integer_payload?
+    @source.integer? && ! @source.face?
+  end
+
+  # Below 2**53 every integer is a float64, and a float64 total of integers
+  # whose partial totals stay below it is exact.
+  EXACT_IN_FLOAT64 = 2.0 ** 53
+
+  # The core's sum or product of an integer value, from a fused kernel's
+  # float64 answer +out+.  The kernel's answer is exact while every partial
+  # total stays below 2**53.  For a sum, the largest magnitude in a piece
+  # times its count bounds the partial totals; for a product of integers, the
+  # partial products only grow in magnitude (until a factor 0 makes them 0),
+  # so the answer bounds them.  Within the bound the answer is read back in
+  # the core's integer type; beyond it, the block answers piece by piece
+  # through the core.
+  def integer_total (op, out, min: nil, max: nil, count: nil)
+    exact = if op == :sum
+              (max.float64.abs.pmax(min.float64.abs) * count.float64).lt(EXACT_IN_FLOAT64).all
+            else
+              out.abs.lt(EXACT_IN_FLOAT64).all
+            end
+    exact ? out.to_type(core_reduce_type(op)) : yield
+  end
+
+  # An integer value's sum or product, each segment folded by the core: the
+  # answers are integers, or floats where one is out of range, and the output
+  # is float64 if any of them is.
+  def per_segment_total (op)
+    answers = Array.new(@k) { |c| segment_slice(c).public_send(op) }
+    type = answers.all?(Integer) ? core_reduce_type(op) : CA_FLOAT64
+    out = CArray.new(type, [@k])
+    answers.each_with_index { |v, c| out[c] = v }
+    out
   end
 
   # Build a length-k typed output by folding each segment's members with the
@@ -1066,7 +1125,7 @@ class CASegmentIterator < CAIterator
             CArray.new(CA_OBJECT, [@k])
           elsif ! (kind.is_a?(CArray) && kind.face?)
             bytes = if kind.is_a?(CArray) then kind.bytes
-                    elsif data_type == @value.data_type then @value.bytes
+                    elsif data_type == @source.data_type then @source.bytes
                     else 0 end
             CArray.new(data_type, [@k], bytes: bytes)
           elsif kind.__send__(:holds_new_values?)
@@ -1119,7 +1178,7 @@ class CASegmentIterator < CAIterator
     raise NotImplementedError, "#{self.class} has no axis: form"
   end
 
-  def axis_order (*)
+  def axis_rank_index (*)
     raise NotImplementedError, "#{self.class} has no axis: form"
   end
 
@@ -1147,7 +1206,7 @@ class CASegmentIterator < CAIterator
   # value and weight are both present, as CArray#wsum / #wmean count them.
   def present_pair_count (weights, axis)
     if axis
-      paired = @value.copy
+      paired = @source.copy
       paired[weights.is_masked] = UNDEF if weights.has_mask?
       return paired.group_by_category(@cat).count_not_masked(axis: axis)
     end
@@ -1179,7 +1238,16 @@ class CASegmentIterator < CAIterator
     # The segment reduction already leaves an empty segment as the core does,
     # so only a min_count asking for more is applied here.  The reduction the
     # member is made of is the block (super).
-    private def reduce_counted (op, args, kw)
+    private def reduce_counted (op, args, kw, &block)
+      if op == :percentile
+        return CAIterator.percentile_in_form(args) { |p|
+          reduce_counted_one(op, [p], kw.dup, &block)
+        }
+      end
+      reduce_counted_one(op, args, kw, &block)
+    end
+
+    private def reduce_counted_one (op, args, kw)
       min_count  = kw.delete(:min_count)
       fill_value = kw.delete(:fill_value)
       need = CArray.__present_cells_needed_per_result_cell__(op, min_count, 0)
@@ -1202,7 +1270,7 @@ class CASegmentIterator < CAIterator
       if short
         (result.is_a?(Array) ? result : [result]).each { |r| r[short] = UNDEF }
       end
-      CArray.__fill_undefined_result_cells__(result, fill_value)
+      CArray.__fill_undefined_result_cells__(result, fill_value, op.to_sym)
     end
   end
   prepend ReductionCountAndFill
@@ -1212,8 +1280,8 @@ class CASegmentIterator < CAIterator
   # place, so the result shows the source's attributes, as CArray#lag and
   # CArray#strip_mask(method:) do.
   prepend(Module.new do
-    def lag (*args, **keywords) = @value.__send__(:carry_attrs, super)
-    def strip_mask (**keywords) = @value.__send__(:carry_attrs, super)
+    def lag (*args, **keywords) = @source.__send__(:carry_attrs, super)
+    def strip_mask (**keywords) = @source.__send__(:carry_attrs, super)
   end)
 end
 

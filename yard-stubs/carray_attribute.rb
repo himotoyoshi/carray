@@ -148,14 +148,22 @@ class CArray
   def scalar?; end
 
   # @overload entity?
-  #   Returns `true` if `self` is an entity array (not a virtual
-  #   view).
+  #   Returns `true` if `self` is an entity: an array whose `ptr`
+  #   always holds its memory.  The memory may be its own or, for a
+  #   {CAWrap}, memory owned elsewhere.  The opposite of {#view?}.
   #   @return [Boolean]
   def entity?; end
 
+  # @overload view?
+  #   Returns `true` if `self` is a view: an array that holds no
+  #   memory of its own and takes its values from a parent or from a
+  #   computation.  The opposite of {#entity?}.
+  #   @return [Boolean]
+  def view?; end
+
   # @overload virtual?
-  #   Returns `true` if `self` is a virtual array (a view, not an
-  #   entity).
+  #   The same as {#view?}.
+  #   @deprecated Use {#view?}.
   #   @return [Boolean]
   def virtual?; end
 

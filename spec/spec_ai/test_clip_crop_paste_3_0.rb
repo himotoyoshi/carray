@@ -12,19 +12,19 @@ require 'carray'
 class TestClipValueClamp < Test::Unit::TestCase
 
   def test_clip_both_bounds
-    a = CA_INT([1, 5, 10, 15, 20])
+    a = CA_INT32([1, 5, 10, 15, 20])
     assert_equal [5, 5, 10, 15, 15], a.clip(5, 15).to_a
   end
 
   def test_clip_min_only
     # nil max -> one-sided clamp from below (dispatches to pmax kernel).
-    a = CA_INT([1, 5, 10, 15, 20])
+    a = CA_INT32([1, 5, 10, 15, 20])
     assert_equal [5, 5, 10, 15, 20], a.clip(5, nil).to_a
   end
 
   def test_clip_max_only
     # nil min -> one-sided clamp from above (dispatches to pmin kernel).
-    a = CA_INT([1, 5, 10, 15, 20])
+    a = CA_INT32([1, 5, 10, 15, 20])
     assert_equal [1, 5, 10, 10, 10], a.clip(nil, 10).to_a
   end
 
@@ -32,7 +32,7 @@ class TestClipValueClamp < Test::Unit::TestCase
     # `clip!` is retired per the view-by-default convention
     # (CLAUDE.md: view-counterpart のある bang 兄弟は廃止).  Canonical
     # in-place idiom: `a[] = a.clip(lo, hi)`.
-    a = CA_INT([1, 5, 10, 15, 20])
+    a = CA_INT32([1, 5, 10, 15, 20])
     refute a.respond_to?(:clip!), "clip! should be retired in 3.0"
     a[] = a.clip(5, 15)
     assert_equal [5, 5, 10, 15, 15], a.to_a
@@ -44,12 +44,12 @@ class TestClipValueClamp < Test::Unit::TestCase
     # semantics: strict `x < min` OR `x > max` (= consistent with the
     # no-fill simple-clamp path).  Value 15 stays as 15 (was -1 in the
     # pre-3.0 `>= max` form).
-    a = CA_INT([1, 5, 10, 15, 20])
+    a = CA_INT32([1, 5, 10, 15, 20])
     assert_equal [-1, 5, 10, 15, -1], a.clip(5, 15, -1).to_a
   end
 
   def test_clip_with_fill_value_one_sided
-    a = CA_INT([1, 5, 10, 15, 20])
+    a = CA_INT32([1, 5, 10, 15, 20])
     assert_equal [-1, 5, 10, 15, 20], a.clip(5, nil, -1).to_a
     assert_equal [1, 5, 10, 15, -1],  a.clip(nil, 15, -1).to_a
   end
@@ -58,14 +58,14 @@ class TestClipValueClamp < Test::Unit::TestCase
     # `fill_value = UNDEF` lets the indexer-assignment path create mask
     # cells for out-of-range entries — a CArray-specific workflow not
     # available in NumPy.
-    a = CA_INT([1, 5, 10, 15, 20])
+    a = CA_INT32([1, 5, 10, 15, 20])
     r = a.clip(5, 15, UNDEF)
     assert_equal [UNDEF, 5, 10, 15, UNDEF], r.to_a
     assert_equal [true, false, false, false, true], r.mask.to_a
   end
 
   def test_clip_both_nil_raises
-    a = CA_INT([1, 5, 10, 15, 20])
+    a = CA_INT32([1, 5, 10, 15, 20])
     assert_raise(ArgumentError) { a.clip(nil, nil) }
   end
 
@@ -80,7 +80,7 @@ class TestClipValueClamp < Test::Unit::TestCase
   end
 
   def test_clip_returns_fresh_copy
-    a = CA_INT([1, 5, 10, 15, 20])
+    a = CA_INT32([1, 5, 10, 15, 20])
     b = a.clip(5, 15)
     refute_same a, b
     assert_equal [1, 5, 10, 15, 20], a.to_a
@@ -95,7 +95,7 @@ end
 class TestTrimGoneIn3_0 < Test::Unit::TestCase
 
   def test_trim_method_removed
-    a = CA_INT([1, 2, 3])
+    a = CA_INT32([1, 2, 3])
     refute a.respond_to?(:trim), "CArray#trim should be removed in 3.0"
     refute a.respond_to?(:trim!), "CArray#trim! should be removed in 3.0"
   end

@@ -31,7 +31,7 @@ info.index    # payload — shape depends on info.type (see §4)
 - `info.type` — one of:
   `CA_REG_ALL`, `_ADDRESS`, `_FLATTEN`, `_ADDRESS_COMPLEX`,
   `_POINT`, `_BLOCK`, `_SELECT`, `_ITERATOR`, `_REPEAT`,
-  `_GRID`, `_MAPPING`, `_METHOD_CALL`, `_MEMBER`.
+  `_GRID`, `_ADDRESS_ARRAY`, `_METHOD_CALL`, `_MEMBER`.
 - `info.index_type[i]` — when populated, one of `CA_IDX_SCALAR`,
   `_ALL`, `_BLOCK`, `_SYMBOL`, `_REPEAT`.
 - `CA_IDX_REPEAT` is not produced by the classifier directly: when
@@ -60,7 +60,7 @@ Evaluated in order; the first match wins.
 | `argv[0]` is `Symbol`, `strlen(sym) > 1`                     | `METHOD_CALL`   | `[]` (`info.symbol = arg`)         |
 | `argv[0] == false` or `:~`                                   | `ALL`           | `[]`  (`:~` = rubber sigil, RB.1)  |
 | `argv[0]` is integer CArray, `ndim == 1`, `cs.ndim == 1`     | `GRID`          | `[]`                               |
-| `argv[0]` is integer CArray (other shape)                    | `MAPPING`       | `[]`                               |
+| `argv[0]` is integer CArray (other shape)                    | `ADDRESS_ARRAY` | `[]`                               |
 | `argv[0]` is boolean CArray of the array's shape, or 1-D with `cs.elements == ca.elements` | `SELECT` | `[]` (`info.select = cs`) |
 | `argv[0]` is boolean CArray of another shape (more than one axis) | raises `ArgumentError` | —                       |
 | `argv[0]` is 1-D boolean CArray, element count mismatch      | raises `ArgumentError` | —                            |
@@ -75,11 +75,11 @@ public method is called, as `a.m(x)` written out would reach one, so
 length test is the whole gate, so a single-character symbol never reaches
 it.  The arguments after the symbol are the method's, whatever they are:
 `:_`, `:>` and the other index markers among them are passed to the
-method, not read as markers.  A method that returns a Ruby Array has it
-read as a list of keys, one per axis (`a[:m]` returning `[1, 2]` is
-`a[1, 2]`), so a method can return a key for every axis; a CArray it
-returns is read as one key.  `a[:m, x] = v` computes the index the same
-way and stores through it, writing only the cells it picks.
+method, not read as markers.  The method must return a boolean array of
+the array's shape, which selects the cells it marks true; any other answer
+(a Ruby Array, an integer CArray, a boolean array of another shape) raises.
+`a[:m, x] = v` computes the selector the same way and stores through it,
+writing only the cells it picks.
 
 ### 2.3 `argc == 1`, `ndim > 1`
 
@@ -87,7 +87,7 @@ way and stores through it, writing only the cells it picks.
 |--------------------------------------------|---------------------|------------------------------------|
 | `argv[0]` is `Integer` or `Float`          | `ADDRESS`           | `[addr]` (the key read as `key(v)`, §3.3.1) |
 | `argv[0] == nil`                           | `FLATTEN`           | `[]`                               |
-| anything else (`Range`, `ArithSeq`, `Array`, …) | `ADDRESS_COMPLEX` | `[[start, count, step]]` (see §2.4) |
+| anything else (`Range`, `ArithSeq`, …) | `ADDRESS_COMPLEX` | `[[start, count, step]]` (see §2.4) |
 
 When `argc == 1`, `ndim == 1`, and `argv[0]` is an `Integer` or `Float`, none of
 the above match and the call falls through to the main loop (§3),
@@ -146,14 +146,7 @@ Each `argv[i]` is classified, populating `info.index_type[i]` and
 | `false` or `:~`                                 | rubber expansion: fill `rndim = ndim - argc + 1` axes with `ALL` (`:~` = rubber sigil, RB.1; `false` legacy) | — | —                  |
 | `Range`                                         | `BLOCK`             | `{start, count, step = ±1}` (see §3.3.1)    | range check; an empty range (`2...2`, or `2..` at the end) is `{start, 0, 1}` and may start at the end of the axis |
 | `Enumerator::ArithmeticSequence`                | `BLOCK`             | `{start, count, step}` (step from the seq)  | `step == 0` raises `ArgumentError`            |
-| `[nil]`                                         | `ALL`               | none                                        | —                                            |
-| `[Range]`                                       | (re-enters Range path) | —                                        | —                                            |
-| `[Integer]`                                     | `BLOCK`             | `{start = k, count = 1, step = 1}`          | range check                                  |
-| `[nil, step]`                                   | `BLOCK`             | `{start = 0, count = (dim-1)/step + 1, step}`; a negative step reads the first cell only; `count = 0` when `dim == 0` | `step == 0` raises                           |
-| `[Range, step]`                                 | `BLOCK`             | `{start, count, step}`                      | range check; `step == 0` raises              |
-| `[start, count]`                                | `BLOCK`             | `{start, count, step = 1}`                  | range check on `start` and `start+count-1`; with `count == 0` `start` may be the end of the axis |
-| `[start, count, step]`                          | `BLOCK`             | `{start, count, step}`                      | range check; `step == 0` raises              |
-| `Array` of any other length                     | raises `IndexError` | —                                           | —                                            |
+| Ruby `Array` (any length)                       | raises `TypeError`  | —                                           | a run of cells is a `Range`, with `%` for a step (`(start..) % step`); a list of positions is an integer CArray (§3.6) |
 | `:>`                                            | `SYMBOL`            | `{id = :>, spec = nil}`                     | slab-axis (iterator) marker (SI.2)           |
 | `:_`                                            | raises `IndexError` | —                                           | newaxis — handled at `[]` / `[]=`, not here  |
 | any other `Symbol`                              | raises `IndexError` | —                                           | (use `:>` instead)                           |
@@ -206,7 +199,7 @@ else:
   index[i].block = {start, count, step}
 ```
 
-With an explicit step (an ArithmeticSequence or `[range, step]`) the
+With an explicit step (an ArithmeticSequence) the
 step says the direction, as it does in Ruby: a step that points away
 from the end reads no cells (`(0..4).step(-1)`), and an endless one with
 a negative step goes down to the first cell (`3.step(by: -1)` reads 3,
@@ -222,7 +215,7 @@ same cells whichever view is built:
 
 - an Integer picks one cell and drops its axis (`a[i, 1]` has the shape
   of `i`);
-- a Range, an ArithmeticSequence or an Array form picks its run;
+- a Range or an ArithmeticSequence picks its run;
 - `nil` picks the whole axis, and the rubber marker expands as above;
 - an integer CArray picks the cells it lists along its axis; a boolean
   one the cells it marks, and it must be as long as the axis.
@@ -297,7 +290,7 @@ classification according to the region:
 | `SELECT`          | `[]`                                                                  |
 | `REPEAT`          | `[]`                                                                  |
 | `GRID`            | `[]`                                                                  |
-| `MAPPING`         | `[]`                                                                  |
+| `ADDRESS_ARRAY`   | `[]`                                                                  |
 | `METHOD_CALL`     | `[]`                                                                  |
 | `MEMBER`          | `[]`                                                                  |
 
@@ -314,23 +307,20 @@ hyperslab notation, for example, treats them differently.
 
 | trigger                                              | exception class    | message                                                                                       |
 |------------------------------------------------------|--------------------|-----------------------------------------------------------------------------------------------|
-| element-count mismatch on boolean-CArray `SELECT`    | `ArgumentError`     | `mismatch of # of elements ( %lld <=> %lld ) in reference by selection`                       |
-| boolean `SELECT` of another shape (more than one axis) | `ArgumentError`   | `boolean selector of shape %s for an array of shape %s (...)`                                  |
-| boolean key in a grid not as long as its axis        | `ArgumentError`     | `mismatch of # of elements ( %lld <=> %lld ) in reference by selection on axis %d`            |
-| `argc == 1` with CArray of an invalid data_type      | `IndexError`       | `data_type %s is invalid for reference by selection/mapping(should be boolean or integer)`     |
-| rubber dim overflow (`argc > ndim + 1`)              | `IndexError`       | `index specification exceeds the ndim of carray (%i)`                                          |
-| arity mismatch without rubber dim                    | `IndexError`       | `%i indices given for a carray of ndim %i`                                                     |
+| element-count mismatch on a 1-D boolean `SELECT`     | `ArgumentError`     | `[]: boolean selector of %lld elements for an array of %lld elements (...)` (`[]=` for a store) |
+| boolean `SELECT` of another shape (more than one axis) | `ArgumentError`   | `[]: boolean selector of shape %s for an array of shape %s (...)`                              |
+| boolean key in a grid not as long as its axis        | `ArgumentError`     | `[]: boolean selector of %lld elements for axis %d of length %lld (...)`                       |
+| `argc == 1` with CArray of an invalid data_type      | `IndexError`       | `[]: a selector of data type %s is not allowed (it must be boolean or integer)`               |
+| rubber dim overflow (`argc > ndim + 1`)              | `IndexError`       | `[]: index specification exceeds the ndim of carray (%i)`                                      |
+| arity mismatch without rubber dim                    | `IndexError`       | `[]: %i indices given for a carray of ndim %i`                                                 |
 | integer axis out of range                            | `IndexError`       | `[]: index %lld is out of range for length %lld on axis %d` (`[]=` for a store)                |
 | `Range` / `ArithmeticSequence` endpoint out of range | `IndexError`       | same as above                                                                                  |
-| `step == 0` (`ArithmeticSequence`)                   | `ArgumentError`     | `step in index equals to 0 in block reference`                                                 |
-| `step == 0` (`[nil, step]`)                          | `ArgumentError`     | same as above                                                                                  |
-| `step == 0` (`[Range, step]`)                        | `ArgumentError`     | same as above                                                                                  |
-| `step == 0` (`[s, c, step]`)                         | `ArgumentError`     | same as above                                                                                  |
-| `Array` of length other than 1, 2, 3                 | `IndexError`       | `invalid form of index range at %i-dim (should be [start[,count[,step]]], [range, step])`     |
-| `Symbol` other than `:>` in an axis position         | `IndexError`       | `symbol :%s is invalid as the index for slab iterator (use :> instead)`                       |
-| arity mismatch after rubber expansion                | `IndexError`       | `%i indices given for a carray of ndim %i`                                                     |
-| multi-arg form with CArray of an invalid data_type   | `IndexError`       | `data_type %s is invalid for reference by gridding at %i-dim (should be boolean or integer)`  |
-| any unrecognised argument                            | `IndexError`       | `object '%s' is invalid for the index for reference at %i-dim`                                |
+| `step == 0` (`ArithmeticSequence`)                   | `ArgumentError`     | `[]: step in index equals to 0 in block reference`                                             |
+| Ruby `Array` in an index position                   | `TypeError`        | `[]: a Ruby Array is not an index; give a run of cells as a Range, e.g. start...start + count or (start..) % step, and a list of positions as a CArray, e.g. CA_INT64(ary)` |
+| `Symbol` other than `:>` in an axis position         | `IndexError`       | `[]: symbol :%s has no meaning as an index (an index takes :_, :%, :~ and :>)`                |
+| arity mismatch after rubber expansion                | `IndexError`       | `[]: %i indices given for a carray of ndim %i`                                                 |
+| multi-arg form with CArray of an invalid data_type   | `IndexError`       | `[]: an index of data type %s is not allowed for axis %i (it must be boolean or integer)`     |
+| any unrecognised argument                            | `IndexError`       | `[]: %s is not an index for axis %i`                                                          |
 
 ---
 

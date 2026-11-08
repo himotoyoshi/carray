@@ -219,20 +219,14 @@ end
 
 class TestWindowIterator30BackwardCompat < Test::Unit::TestCase
 
-  # The 2.0 construction CAWindowIterator.new(window_view) reads the geometry
-  # (ranges / bounds / fill_value) back from the CAWindow view.
-  def test_from_window_view_each
-    a      = CArray.int32(5).seq
-    kernel = a.window(0..2, bounds: "fill", fill_value: 99)
-    got    = CAWindowIterator.new(kernel).each.to_a.map(&:to_a)
+  # A CAWindow view does not stand for the geometry of the windows: the
+  # ranges are given to windows, and a filled margin is fill_value:.
+  def test_a_window_view_is_not_a_window_geometry
+    a = CArray.int32(5).seq
+    assert_raise(ArgumentError) { CAWindowIterator.new(a.window(0..2)) }
+    assert_raise(TypeError) { a.windows(a.window(0..2)) }
+    got = a.windows(0..2, fill_value: 99).each.to_a.map(&:to_a)
     assert_equal [[0, 1, 2], [1, 2, 3], [2, 3, 4], [3, 4, 99], [4, 99, 99]], got
-  end
-
-  def test_from_window_view_reduction
-    a      = CArray.float64(6).seq(1)
-    kernel = a.window(-1..1)                       # legacy FILL, fill_value 0
-    assert_equal a.windows(-1..1, fill_value: 0.0).sum.to_a,
-                 CAWindowIterator.new(kernel).sum.to_a
   end
 
   # Given ranges, a CAWindow view is an array like any other: the windows
@@ -387,4 +381,13 @@ class TestWindowIterator30OneSidedWindows < Test::Unit::TestCase
     assert_equal UNDEF, @a.windows(1..2).min_addr[7]
   end
 
+
+  # An unknown boundary policy is refused when the windows are made.
+  def test_unknown_bounds_is_refused_at_once
+    a = CArray.float64(4).seq
+    [:bogus, :mask, "skip"].each do |b|
+      e = assert_raise(ArgumentError) { a.windows(-1..1, bounds: b) }
+      assert_match(/\Awindows: unknown bounds: .* \(use :skip, :nearest, :constant or :truncate\)/, e.message)
+    end
+  end
 end

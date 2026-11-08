@@ -87,7 +87,7 @@ class TestLazyPowIpower < Test::Unit::TestCase
   def test_masked_parent_preserves_mask
     m = CA_FLOAT64([2.0, 3.0, 4.0])
     m.mask = CA_BOOLEAN([0, 1, 0])
-    eager_r = m.power(2)
+    eager_r = m.pow(2)
     lazy_r  = (m.lazy ** 2).to_ca
     assert_equal eager_r.mask.to_a, lazy_r.mask.to_a
     assert_equal eager_r.to_a, lazy_r.to_a
@@ -191,18 +191,18 @@ class TestLazyPowIpower < Test::Unit::TestCase
 
   # Up to the fourth power and down to -2, at most two roundings.
   def test_small_exponents_are_products
-    a = CA_DOUBLE([1.1, -2.7, 3.3e-5, 0.0, -0.0])
+    a = CA_FLOAT64([1.1, -2.7, 3.3e-5, 0.0, -0.0])
     sq = a * a
     assert_equal sq.to_a.map(&:inspect), (a ** 2).to_a.map(&:inspect)
     assert_equal (sq * a).to_a.map(&:inspect), (a ** 3).to_a.map(&:inspect)
     assert_equal (sq * sq).to_a.map(&:inspect), (a ** 4).to_a.map(&:inspect)
     assert_equal (1.0 / sq).to_a.map(&:inspect), (a ** -2).to_a.map(&:inspect)
-    assert_equal (sq * sq).to_a.map(&:inspect), (a ** CA_DOUBLE([4.0] * 5)).to_a.map(&:inspect)
+    assert_equal (sq * sq).to_a.map(&:inspect), (a ** CA_FLOAT64([4.0] * 5)).to_a.map(&:inspect)
   end
 
   def test_scalar_exponent_matches_ruby_pow
-    assert_equal 1.0000001 ** 1000, (CA_DOUBLE([1.0000001]) ** 1000)[0]
-    assert_equal 1.0000001 ** 1000, (CA_DOUBLE([1.0000001]).lazy ** 1000).copy[0]
-    assert_equal 1.0, (CA_DOUBLE([-1.0]) ** (2**53 + 1))[0]
+    assert_equal 1.0000001 ** 1000, (CA_FLOAT64([1.0000001]) ** 1000)[0]
+    assert_equal 1.0000001 ** 1000, (CA_FLOAT64([1.0000001]).lazy ** 1000).copy[0]
+    assert_equal 1.0, (CA_FLOAT64([-1.0]) ** (2**53 + 1))[0]
   end
 end

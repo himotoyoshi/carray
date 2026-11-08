@@ -146,7 +146,7 @@ Let the data set the edges so every bin holds roughly the same count: compute th
 temp   = CArray.float64(1000) { |i| rand * 30 + 268 }
 n_bins = 10
 qs     = Array.new(n_bins + 1) { |i| i * 100.0 / n_bins }   # 0, 10, ..., 100
-edges  = temp.percentile(*qs)                                # 11 numeric edges
+edges  = temp.percentile(qs)                                 # 11 numeric edges
 codes  = temp.bin_to(edges, include_max: true)               # last bin inclusive
 labels = Array.new(n_bins) { |i| "q#{i + 1}" }
 
@@ -279,7 +279,7 @@ A few patterns come up often enough to write down; each is a short composition o
 **Rule-based classification.** When the category is a predicate, not a stored key, write straight into a codes array. Start every cell excluded (the all-ones sentinel), then let each rule paint over the cells it matches; anything no rule touches stays masked:
 
 ```ruby
-x = CA_DOUBLE([-2.0, 0.0, 1.5, -1.0, 3.0])
+x = CA_FLOAT64([-2.0, 0.0, 1.5, -1.0, 3.0])
 
 codes = CArray.uint8(x.size).fill(0xFF)      # start all-excluded
 codes[x.eq(0)] = 0
@@ -422,7 +422,7 @@ A cell is excluded — out of vocabulary, or masked in `cat` — when it joins n
 
 ```ruby
 keys   = %w[x y z x q x]                                  # 'q' is out of vocabulary
-values = CA_DOUBLE([1, 2, 3, 4, 5, 6])
+values = CA_FLOAT64([1, 2, 3, 4, 5, 6])
 cat    = CA_OBJECT(keys).categorize(labels: %w[x y z w])  # 'w' never appears
 
 grp = values.group_by_category(cat)
@@ -442,7 +442,7 @@ They agree unless `value` carries a mask.
 
 ```ruby
 keys = %w[a a a b]
-vals = CA_DOUBLE([10, 20, 30, 40]); vals[1] = UNDEF   # one value missing
+vals = CA_FLOAT64([10, 20, 30, 40]); vals[1] = UNDEF   # one value missing
 cat  = CA_OBJECT(keys).categorize(labels: %w[a b c])
 
 grp = vals.group_by_category(cat)
@@ -474,7 +474,7 @@ The sample variance divides by n − 1, so a single-value group has none and is 
 
 ```ruby
 cat = CA_OBJECT(%w[a b b]).categorize
-grp = CA_DOUBLE([5, 10, 20]).group_by_category(cat)
+grp = CA_FLOAT64([5, 10, 20]).group_by_category(cat)
 grp.variance    #  => [ UNDEF, 50.0 ]   'a' has one value
 grp.variancep   #  => [ 0.0, 25.0 ]
 ```
@@ -500,7 +500,7 @@ When the named reductions are not enough, three methods pass the members of each
 
 ```ruby
 cat = CA_OBJECT(%w[a a b b]).categorize
-grp = CA_DOUBLE([10, 20, 30, 40]).group_by_category(cat)
+grp = CA_FLOAT64([10, 20, 30, 40]).group_by_category(cat)
 
 grp.each { |members| p members.to_a }   # side effect only; returns self
 #  => [10.0, 20.0]
@@ -524,7 +524,7 @@ The iterator does **not** mix in `Enumerable` — only the methods documented he
 
 ```ruby
 keys = CA_OBJECT([%w[a b], %w[b a]])   # 2x2
-vals = CA_DOUBLE([[1, 2], [3, 4]])
+vals = CA_FLOAT64([[1, 2], [3, 4]])
 grp  = vals.group_by_category(keys.categorize)
 grp.labels   #  => ["a", "b"]
 grp.sum      #  => [ 5.0, 5.0 ]     a = {(0,0), (1,1)}, b = {(0,1), (1,0)}
@@ -535,7 +535,7 @@ grp.sum      #  => [ 5.0, 5.0 ]     a = {(0,0), (1,1)}, b = {(0,1), (1,0)}
 A categorical group-by sorts the value so that each category becomes one contiguous run, then reduces each run. When the pieces are already contiguous in the value — the rows of a sparse matrix, the records of a ragged array — the sort can be skipped and the runs named directly, by their boundaries or by their lengths:
 
 ```ruby
-v  = CA_DOUBLE([3, 1, 4, 1, 5, 9, 2, 6])
+v  = CA_FLOAT64([3, 1, 4, 1, 5, 9, 2, 6])
 it = v.segments(lengths: [3, 0, 5])     # the same as offsets: [0, 3, 3, 8]
 
 it.max        #  => [ 4.0, UNDEF, 9.0 ]    an empty segment has no maximum
@@ -848,7 +848,7 @@ Every reduction returns a length-`k` `CArray` aligned to `cat.labels` unless not
 | `first` / `last` | as `CArray#first` / `#last` | first / last present member, in source order; none = `UNDEF` |
 | `nunique` | int64 | distinct present members; none = `0` |
 | `lag(n)` | source-shaped | the value `n` steps earlier among the category's members; none = `UNDEF` |
-| `order` | source-shaped int64 | each cell's rank among the category's members, as `CArray#order` |
+| `rank_index` | source-shaped int64 | each cell's rank among the category's members, as `CArray#rank_index` |
 | `strip_mask(method: :ffill)` / `:bfill` | source-shaped | each masked cell filled from the category's members; nothing to carry = `UNDEF` |
 | `min_index` / `max_index` | int64 | group-local position of the min / max |
 | `min_addr` / `max_addr` | int64 | flat source address of the min / max |

@@ -22,8 +22,8 @@ class TestIndexerKeysContract < Test::Unit::TestCase
   # ---------- keys beside a CArray ----------
 
   def test_ranges_beside_an_index_array_read_as_a_block_does
-    [-1..1, 2..1, 1.., ..2, -2...0, 1...3, [1, 2], [0, 2, 2], (3..0).step(-2),
-     0.step(3, 2), [nil, 2]].each do |col|
+    [-1..1, 2..1, 1.., ..2, -2...0, 1...3, (0..2) % 2, (3..0).step(-2),
+     0.step(3, 2), (0..) % 2].each do |col|
       assert_grid_reads_as_block(col)
     end
   end
@@ -31,7 +31,7 @@ class TestIndexerKeysContract < Test::Unit::TestCase
   def test_ranges_beside_a_boolean_on_axis_0
     a = a34
     b = CA_BOOLEAN([1, 0, 1])
-    [3..1, 1..2, -1..0, [nil, 2]].each do |col|
+    [3..1, 1..2, -1..0, (0..) % 2].each do |col|
       assert_equal [a[0, col].to_a, a[2, col].to_a], a[b, col].to_a, col.inspect
     end
     assert_equal [2, 0], a[b, 2...2].shape
@@ -86,21 +86,17 @@ class TestIndexerKeysContract < Test::Unit::TestCase
     assert_equal [],           b[(0..4).step(-1)].to_a
     assert_equal [],           b[(4..0).step(1)].to_a
     assert_equal [],           b[2.step(4, -1)].to_a
-    assert_equal [],           b[[0..4, -1]].to_a
-    assert_equal [0],          b[[nil, -1]].to_a   # from the first cell
-    assert_equal [0, 2, 4],    b[[nil, 2]].to_a
     assert_equal [4, 3, 2, 1], b[(4...0).step(-1)].to_a
   end
 
-  def test_a_float_with_a_fraction_in_a_range_an_array_form_or_a_step_is_refused
+  def test_a_float_with_a_fraction_in_a_range_or_a_step_is_refused
     b = CArray.int32(5).seq
-    [1.5..3, 1..2.5, [1.5, 2], [1, 2.9], 0.step(4, 1.5)].each do |k|
+    [1.5..3, 1..2.5, 0.step(4, 1.5)].each do |k|
       assert_raise(IndexError, k.inspect) { b[k] }
     end
     # a Float holding an integer (a count from sum) is that integer
     assert_equal [1, 2, 3], b[1.0..3].to_a
     assert_equal [0, 2, 4], b[(0..4).step(2.0)].to_a
-    assert_equal [1, 2],    b[[1, 2.0]].to_a
   end
 
   def test_a_scalar_key_takes_a_float_that_holds_an_integer
@@ -156,7 +152,6 @@ class TestIndexerKeysContract < Test::Unit::TestCase
     assert_equal 7, v[-(2**62)]                 # from the end
     assert_equal 7, v[2**62 + 9]
     assert_equal [7, 7, 7], v[(2**62)..(2**62 + 2)].to_a
-    assert_equal [7, 7], v[[2**62, 2]].to_a
     assert_raise(IndexError) { v[2**62 + 10] }  # past the end, by the usual check
     assert_raise(IndexError) { v[-(2**62) - 11] }
 
@@ -201,7 +196,7 @@ class TestIndexerKeysContract < Test::Unit::TestCase
       assert_raise(IndexError, k.inspect) { v[(0..9).step(k)] }
     end
     err = assert_raise(IndexError) { v[2.0**53 + 2] }
-    assert_match(/invalid for the index/, err.message)
+    assert_match(/is not an index for axis/, err.message)
   end
 
   def test_ranges_on_an_axis_of_length_zero

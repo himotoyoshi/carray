@@ -207,18 +207,17 @@ class TestLazyCmpP45Property < Test::Unit::TestCase
       eager_tree, spec = build_tree(depth, true, rng)
       eager_result = eval_eager(eager_tree, spec)
       lazy_result  = eval_lazy(eager_tree, spec).to_ca
-      # CArray#mask returns 0 (Integer) when no mask is present, or a
-      # CArrayMask view otherwise.  Both sides must agree on presence.
+      # Both sides must agree on whether a mask is present.
+      assert_equal eager_result.has_mask?, lazy_result.has_mask?,
+                   "mask presence seed=#{seed_offset} depth=#{depth}"
       e_mask = eager_result.mask
       l_mask = lazy_result.mask
-      if e_mask.is_a?(CArray) || l_mask.is_a?(CArray)
-        assert_kind_of CArray, e_mask
-        assert_kind_of CArray, l_mask
+      if eager_result.has_mask?
         assert_equal e_mask.to_a, l_mask.to_a,
                      "mask parity seed=#{seed_offset} depth=#{depth}"
         n = eager_result.elements
         n.times do |i|
-          next if e_mask[i] != 0
+          next if e_mask[i]
           assert_equal eager_result[i], lazy_result[i],
                        "value at unmasked cell #{i} seed=#{seed_offset}"
         end

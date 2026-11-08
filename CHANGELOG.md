@@ -34,6 +34,135 @@ and a newer one. The 1.x history, up to the 2.0.0 release, is in
      neighbour ("as well", "the producer above") or leave unnamed the
      method, class or keyword it is about. -->
 
+## 3.0.8
+
+This release tidies the public surface before 3.1. Most entries below
+remove a second way to write something or refuse an input that was read
+in a way the caller may not have meant; each says what to write instead.
+
+- New: `CArray::Limits` holds the range of each numeric type:
+  `CArray::Limits::INT32_MAX`, `UINT8_MIN`, `FLOAT64_EPSILON`,
+  `FLOAT32_TINY` and the rest. A complex type uses the constants of its
+  float type.
+
+- New: `CArray#view?`, the opposite of `entity?`. `virtual?` remains as
+  the old name.
+
+- New: `zeros`, `ones`, `eye`, `identity`, `linspace`, `arange` and
+  `full` take the element type as `data_type:`, e.g.
+  `CArray.zeros(3, 4, data_type: :int32)`.
+
+- Change: the classes `CArray::Int32`, `CArray::Float64` and the others
+  for each data type are removed, with the Numo names `SFloat`, `DFloat`,
+  `SComplex`, `DComplex` and `RObject`. Name the type with `data_type:`:
+  `CArray.from_memory_view(obj, data_type: :float64)`,
+  `CArray.wrap_memory_view(obj, data_type: :int16)`,
+  `CArray.linspace(0, 10, 5, data_type: :int32)`. The limits that were
+  constants on the classes (`CArray::Int32::MAX`) are in
+  `CArray::Limits`. `CArray.int32` and the other type methods without a
+  shape raise `ArgumentError` instead of returning a class. For C
+  extensions: `rb_cCArrayInt32` and the others, and
+  `ca_data_type_class`, are removed from `carray.h`.
+
+- Change: a Ruby Array is no longer an index. `a[[start, count, step]]`
+  raises `TypeError`; write a Range (`a[start...start + count]`,
+  `a[(start..) % step]`) or, for a list of positions, a CArray
+  (`a[CA_INT64(ary)]`).
+
+- Change: a Ruby Array is no longer an operand of a numeric or boolean
+  array (`a + [1, 2, 3]`), nor a value of `then_else`, `select` or
+  `conditional` beside numeric values, nor weights of `histogram`,
+  `bincount` and `bincount_nd`. Make it a CArray of the type you mean
+  first, e.g. `CA_FLOAT64(ary)`.
+
+- Change: `CArray#order` is folded into `rank_index`, and `order` is
+  renamed `rank_index` on the iterators and on `CAFrame`.
+
+- Change: removed second names. `fmax` / `fmin` (use `pmax` / `pmin`),
+  `power` / `power!` (use `**` / `pow` / `pow!`), `as_float128` and
+  `as_cmplx256`, `CAWindow#fill_value=`, `CACategorical#bincount`,
+  `CAIterator#dim` (use `shape`). `GroupedFrame#ngroup` is `ngroups`.
+
+- Change: the array an iterator walks is `source` on every iterator
+  (it was `reference` on the slab iterator and `value` on the group
+  iterators).
+
+- Change: `CAFrame#parse_to_time` is `parse_time`, and the `epoch:`
+  keyword of `CAFrame#to_time` is `origin:`.
+
+- Change: `percentile` answers in the form `p` is written in, on arrays,
+  iterators and frames: one `p` (a Numeric or a CScalar) gives one
+  answer, an Array of `p` an Array, and several `p` or a CArray of `p`
+  one CArray with the `p` axes in front. An Array of one `p` used to give
+  a bare answer.
+
+- Change: `roll` needs one shift per axis, as `shift` does. `a.roll(1)`
+  on a 2-D array used to roll axis 0 alone; write `a.roll(1, 0)`.
+
+- Change: `window` takes `bounds:` `:fill`, `:nearest`, `:ruby` or
+  `:strict`; `:mask`, `:periodic` and `:reflect` raise. For masked cells
+  outside, give `fill_value: UNDEF`. `CAWindow#bounds` returns a Symbol.
+
+- Change: `windows` no longer reads the window geometry from a
+  `CAWindow` view (`CAWindowIterator.new(a.window(...))`); a CAWindow is
+  rolled over like any other array. `blocks` takes only Integer tile
+  sizes; the `lo..hi` offset form is gone.
+
+- Change: a Symbol in an index that names a method (`a[:gt, 0]`) must
+  return a boolean array of the array's shape, and keywords after the
+  Symbol are passed to the method. Any other one-character Symbol than
+  the index markers raises `IndexError`, and a struct member is named by
+  a String. A single `:%` on an array of more than one axis raises
+  instead of flattening it.
+
+- Change: the sum and product of an integer array are `int64` (or
+  `uint64` for an unsigned array) while they fit, and `float64` past that
+  range; a wrapped total is never returned. Along an axis the answer is
+  `float64` as a whole if any cell is. Use `accumulate` for a sum that
+  wraps in the array's type.
+
+- Change: a Ruby Integer that an integer array's type can not hold is
+  taken by what the operation does with it: `+ - * & | ^` give the answer
+  modulo 2 ** bits, `pmax` and the like take it at the type's bound when
+  it can never be picked, and `/ % divmod fmod` raise `RangeError`.
+  Comparisons, `count` and `search` answer by value.
+
+- Change: beside a boolean array, `& | ^` (and `and!`, `or!`, `xor!`)
+  read `1` and `0` as `true` and `false` and refuse other numbers. Beside
+  a numeric array, `is_in` and the other value-set methods read `true`
+  and `false` as `1` and `0`.
+
+- Change: storing `nil` into a numeric or boolean cell raises the same
+  `TypeError` for every type (it was `CArray::DataTypeError` for a
+  boolean cell); write `UNDEF` to mask a cell. `scatter_*!` takes nil
+  and text with no number as a store does.
+
+- Change: `eq`, `ne`, `count` and `search` on a `CATime` or
+  `CATimedelta` array find no cell for a value no time can be, as a
+  numeric array finds none for `nil`.
+
+- Change: a `fill_value:` with a fraction for an integer answer raises
+  `ArgumentError`; a sum or product takes an out-of-range `fill_value:`
+  as `float64`.
+
+- Change: `CArray#to_s` returns the `inspect` text, so interpolation and
+  `puts` show the array. `io.write(a)` writes that text; use
+  `dump_binary` for the bytes.
+
+- Change: for C extensions, `CA_REG_MAPPING` is renamed
+  `CA_REG_ADDRESS_ARRAY`.
+
+- Change: the C type names for data types (`:int`, `:float`, `:double`,
+  `CArray.byte` and the rest) are marked deprecated in the
+  documentation, which now writes the width names (`:int32`, `:float64`,
+  `CArray.uint8`). They keep working.
+
+- Fix: autoloaded methods load from any Ractor on Ruby 4.0 and later.
+  Ruby 3.4 still refuses it, as Ruby 3.4 deadlocks there.
+
+- Fix: the product of an integer array along an axis is 0, not NaN,
+  where a float64 overflow came before a zero factor.
+
 ## 3.0.7
 
 - New: `CATime` and `CATimedelta` take the word forms of their operators

@@ -22,7 +22,8 @@ class TestCAFrameGroupBy < Test::Unit::TestCase
   def test_group_by_returns_grouped_frame
     grp = @df.group_by("station")
     assert_kind_of GroupedFrame, grp
-    assert_equal 3, grp.ngroup
+    assert_equal 3, grp.ngroups
+    refute grp.respond_to?(:ngroup)
     assert_equal ["tokyo", "osaka", "kyoto"], grp.labels
   end
 
@@ -108,7 +109,7 @@ class TestCAFrameGroupBy < Test::Unit::TestCase
 
   def test_escape_path_high_ngroup_membership_and_order
     # The escape helpers (table / Proc) ride the categorical grouping plan
-    # (perm/offsets), not a per-group O(N) scan. Verify at high ngroup that
+    # (perm/offsets), not a per-group O(N) scan. Verify at high ngroups that
     # each group gets exactly its rows, in ascending original order.
     ng = 50
     n  = 1000
@@ -251,7 +252,7 @@ class TestCAFrameGroupBy < Test::Unit::TestCase
                      "p" => CA_OBJECT(["p", "p", "p"]),
                      "v" => CA_FLOAT64([1, 2, 3]))
     grp = df.group_by("k", "p")
-    assert_equal 2, grp.ngroup
+    assert_equal 2, grp.ngroups
     assert_equal [["a", "p"], ["c", "p"]], grp.labels.to_a
     assert_equal [1.0, 3.0], grp.aggregate("s" => ["v", :sum])["s"].to_a
   end
@@ -1119,18 +1120,18 @@ class TestCAFrameSort < Test::Unit::TestCase
   end
 
   def test_sort_by_block_descending_via_dense_rank
-    s = @df.sort_by { |f| f["temp"].order(descending: true, method: :dense) }
+    s = @df.sort_by { |f| f["temp"].rank_index(descending: true, method: :dense) }
     assert_equal [30.0, 25.0, 22.0, 19.0], s["temp"].to_a
   end
 
   def test_sort_by_block_descending_object_key
     df = CAFrame.new("s" => CA_OBJECT(%w[b a b c]), "v" => CA_INT32([1, 2, 3, 4]))
-    s = df.sort_by { |f| f["s"].order(descending: true, method: :dense) }
+    s = df.sort_by { |f| f["s"].rank_index(descending: true, method: :dense) }
     assert_equal %w[c b b a], s["s"].to_a
   end
 
   def test_sort_by_block_multi_key_mixed_direction
-    m = @df.sort_by { |f| [f["station"], f["temp"].order(descending: true, method: :dense)] }
+    m = @df.sort_by { |f| [f["station"], f["temp"].rank_index(descending: true, method: :dense)] }
     assert_equal %w[osaka osaka tokyo tokyo], m["station"].to_a
     assert_equal [30.0, 25.0, 22.0, 19.0], m["temp"].to_a
   end
@@ -1140,7 +1141,7 @@ class TestCAFrameSort < Test::Unit::TestCase
     # A dense rank keeps the tie equal so the later key is consulted.
     df = CAFrame.new("station" => CA_OBJECT(%w[z a m a]),
                      "temp"    => CA_FLOAT64([25, 25, 19, 30]))
-    m = df.sort_by { |f| [f["temp"].order(descending: true, method: :dense), f["station"]] }
+    m = df.sort_by { |f| [f["temp"].rank_index(descending: true, method: :dense), f["station"]] }
     assert_equal [30.0, 25.0, 25.0, 19.0], m["temp"].to_a
     assert_equal %w[a a z m], m["station"].to_a
   end

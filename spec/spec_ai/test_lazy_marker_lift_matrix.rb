@@ -86,7 +86,7 @@ class TestLazyMarkerLiftMatrix < Test::Unit::TestCase
   #   :other   -> not a CArray (an iterator), handed back untouched
   INDEX_FORMS = {
     "ADDRESS       [5]"          => [->(v) { v[5] },              :scalar],
-    "ADDRESS_CPLX  [[1,3,5]]"    => [->(v) { v[[1, 3, 5]] },      :lift],
+    "ADDRESS_CPLX  [(1..11) % 5]" => [->(v) { v[(1..11) % 5] },    :lift],
     "FLATTEN       [nil]"        => [->(v) { v[nil] },            :lift],
     "POINT         [1,2]"        => [->(v) { v[1, 2] },           :scalar],
     "ALL           [nil,nil]"    => [->(v) { v[nil, nil] },       :lift],

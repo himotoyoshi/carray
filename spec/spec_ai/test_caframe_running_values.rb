@@ -19,7 +19,7 @@ class TestCAFrameRunningValues < Test::Unit::TestCase
     assert_equal [3.0, 3.0, 3.0, 3.0, 5.0], df.cummax("v").to_a
     assert_equal [1, 2, 2, 3, 4], df.cumcount("v").to_a
     assert_equal [1, 2, 6, 24, 120], df.cumprod("n").to_a
-    assert_equal [1, 2, UNDEF, 3, 0], df.order("v", descending: true).to_a
+    assert_equal [1, 2, UNDEF, 3, 0], df.rank_index("v", descending: true).to_a
     out = df.cummin("v", "n")
     assert_kind_of CAFrame, out
     assert_equal df.index.to_a, out.index.to_a if df.index

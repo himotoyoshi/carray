@@ -95,7 +95,7 @@ module StackMeldCases
         return [e, e.copy, "frozen#{m}", true]
       when :block
         base = entity(type, shape.map { |d| d * 2 + 1 }, masked)
-        v = base[*shape.map { |d| [1, d, 2] }]
+        v = base[*shape.map { |d| (1...1 + 2 * d) % 2 }]
         return [v, v.copy, "block#{m}", false]
       when :transpose
         v = entity(type, shape.reverse, masked).transpose

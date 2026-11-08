@@ -14,7 +14,6 @@ class TestFloatIsNotACount < Test::Unit::TestCase
     "CArray.int32"        => ->(x) { CArray.int32(x) },
     "CArray.float64"      => ->(x) { CArray.float64(x, 2) },
     "CArray.object"       => ->(x) { CArray.object(x) },
-    "CArray::Int32.new"   => ->(x) { CArray::Int32.new(x) },
     "CArray.fixlen"       => ->(x) { CArray.fixlen(x, bytes: 2) },
     "bytes:"              => ->(x) { CArray.fixlen(2, bytes: x) },
     "CArray.new bytes:"   => ->(x) { CArray.new(:fixlen, [2], bytes: x) },
@@ -31,7 +30,6 @@ class TestFloatIsNotACount < Test::Unit::TestCase
     "window range"        => ->(x) { A.window(0..x) },
     "bitfield range"      => ->(x) { A.bitfield(0..x) },
     "blocks"              => ->(x) { A.blocks(x) },
-    "blocks range"        => ->(x) { A.blocks(0..x) },
     "CAFrame#head"        => ->(x) { CAFrame.new({ "a" => A }).head(x) },
     "CAFrame#tail"        => ->(x) { CAFrame.new({ "a" => A }).tail(x) },
   }.freeze
@@ -59,9 +57,10 @@ class TestFloatIsNotACount < Test::Unit::TestCase
     assert_raise(TypeError) { CArray.index2addr(1, shape: [2.5]) }
   end
 
-  def test_an_endless_block_range_is_refused_by_name
+  def test_a_block_range_is_refused_by_name
     e = assert_raise(TypeError) { A.blocks(2..) }
     assert_match(/blocks/, e.message)
+    assert_raise(TypeError) { A.blocks(0..2) }
   end
 
   # --- the address helpers read a key as `[]` does ---------------------------

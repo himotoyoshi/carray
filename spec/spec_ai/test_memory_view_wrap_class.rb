@@ -38,12 +38,6 @@ class TestMemoryViewWrapClass < Test::Unit::TestCase
                  MVWrapClassSubclass.wrap_memory_view(@src).class
   end
 
-  def test_data_type_class_still_forwards_to_carray
-    # CArray::Float64 is not a CArray subclass; it forwards through
-    # lib/carray/construct.rb, so the receiver is CArray again.
-    assert_equal CAWrap, CArray::Float64.wrap_memory_view(@src).class
-  end
-
   # ---------------- it is still an ordinary wrap ----------------
 
   def test_subclass_wrap_is_an_entity_of_the_wrap_obj_type

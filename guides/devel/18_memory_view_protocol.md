@@ -25,8 +25,8 @@ Three class methods import a foreign MemoryView producer:
   over the foreign buffer for a row-major contiguous source, or a `CAStride` for a
   strided one.
 
-A typeless producer (`format == NULL`) is accepted with an explicit `data_type:` or via
-`CArray::Float64.from_memory_view(obj)` — the importer supplies the element type
+A typeless producer (`format == NULL`) is accepted with an explicit `data_type:`
+(`CArray.from_memory_view(obj, data_type: :float64)`) — the importer supplies the element type
 the producer didn't declare.
 
 ### Naming where a borrowed buffer came from

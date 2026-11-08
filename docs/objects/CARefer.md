@@ -150,7 +150,7 @@ new shape must equal the source element count — a mismatch raises rather
 than silently truncating:
 
 ```ruby
-m.reshape(5)                 # ArgumentError: cannot reshape 12 elements into 5
+m.reshape(5)                 # ArgumentError: cannot reshape array of 12 elements into the shape [5]
 ```
 
 At most one `-1` / `:~` placeholder is allowed.

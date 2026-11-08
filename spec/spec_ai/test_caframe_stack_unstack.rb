@@ -89,6 +89,6 @@ class TestCAFrameStackUnstack < Test::Unit::TestCase
     err = assert_raise(ArgumentError) { @s.group_by("rh") }
     assert_match(/not one value per row/, err.message)
     g = @s.group_by(@s["rh"][nil, 0] > 55)
-    assert_equal 2, g.ngroup
+    assert_equal 2, g.ngroups
   end
 end

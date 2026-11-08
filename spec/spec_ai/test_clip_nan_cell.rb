@@ -6,7 +6,7 @@ require "carray"
 class TestClipNanCell < Test::Unit::TestCase
 
   def test_one_and_two_sided_agree
-    a = CA_DOUBLE([Float::NAN, 1, 5])
+    a = CA_FLOAT64([Float::NAN, 1, 5])
     assert_equal [true, false, false], a.clip(0, 2).is_nan.to_a
     assert_equal [true, false, false], a.clip(0, nil).is_nan.to_a
     assert_equal [true, false, false], a.clip(nil, 2).is_nan.to_a
@@ -17,7 +17,7 @@ class TestClipNanCell < Test::Unit::TestCase
   end
 
   def test_pmax_still_answers_the_other_operand
-    assert_equal [0.0, 1.0, 5.0], CA_DOUBLE([Float::NAN, 1, 5]).pmax(0).to_a
+    assert_equal [0.0, 1.0, 5.0], CA_FLOAT64([Float::NAN, 1, 5]).pmax(0).to_a
   end
 
   def test_integers_unchanged

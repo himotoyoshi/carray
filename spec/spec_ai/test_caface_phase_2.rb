@@ -194,7 +194,7 @@ class TestCAFacePhase2 < Test::Unit::TestCase
     o = CA_INT32([0, 1, 2]).time(unit: "3 hours", origin: "2022-01-01T09:00")
     assert_equal "2022-01-01T12:00:00Z", o[1].to_s
     # a Float / boolean receiver is lossy / non-integer -> raise
-    assert_raise(TypeError) { CA_DOUBLE([1.0]).time(unit: :s) }
+    assert_raise(TypeError) { CA_FLOAT64([1.0]).time(unit: :s) }
     assert_raise(TypeError) { CA_BOOLEAN([1]).timedelta(unit: :s) }
   end
 

@@ -203,7 +203,7 @@ class TestMemoryViewImport < Test::Unit::TestCase
 
   def test_from_strided_stepped_block
     ca = CArray.int32(10).seq
-    bl = ca[[0, 5, 2]]   # every other element: [0, 2, 4, 6, 8]
+    bl = ca[(0..8) % 2]   # every other element: [0, 2, 4, 6, 8]
     ca2 = CArray.from_memory_view(bl)
     assert_equal([5], ca2.shape)
     assert_equal([0, 2, 4, 6, 8], ca2.to_a)
@@ -211,7 +211,7 @@ class TestMemoryViewImport < Test::Unit::TestCase
 
   def test_from_strided_2d_stepped
     ca = CArray.int32(5, 5).seq
-    bl = ca[[0, 3, 2], [0, 3, 2]]   # 3x3, every other element
+    bl = ca[(0..4) % 2, (0..4) % 2]   # 3x3, every other element
     ca2 = CArray.from_memory_view(bl)
     assert_equal(bl.to_a, ca2.to_a)
   end
@@ -250,7 +250,7 @@ class TestMemoryViewImport < Test::Unit::TestCase
     # Previously rejected; with the CAStride wrap path the strided
     # producer is accepted and returned as a CAStride.
     ca = CArray.int32(5, 5).seq
-    bl = ca[[0, 3, 2], [0, 3, 2]]   # strided
+    bl = ca[(0..4) % 2, (0..4) % 2]   # strided
     rewrap = CArray.wrap_memory_view(bl)
     assert_kind_of(CAStride, rewrap)
     assert_equal(bl.to_a, rewrap.to_a)

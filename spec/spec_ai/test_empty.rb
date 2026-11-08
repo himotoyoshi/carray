@@ -27,25 +27,11 @@ class TestCArrayEmpty < Test::Unit::TestCase
     assert_equal [7], a.shape
   end
 
-  # --- typed class dispatch
-
-  def test_typed_class_int32
-    a = CArray::Int32.empty(3, 4)
-    assert_equal [3, 4], a.shape
-    assert_equal CA_INT32, a.data_type
-  end
-
-  def test_typed_class_float32
-    a = CArray::Float32.empty([5])
-    assert_equal [5], a.shape
-    assert_equal CA_FLOAT32, a.data_type
-  end
-
   # --- CA_OBJECT fallback: silently zero-VALUE init (= GC safety),
   # so reading garbage is impossible; we verify the cells are the
   # canonical zero VALUE (= SIZE2NUM(0)).
   def test_object_dtype_silent_zero_value_init
-    a = CArray::Object.empty(3)
+    a = CArray.empty(:object, [3])
     assert_equal [3], a.shape
     assert_equal CA_OBJECT, a.data_type
     a.each { |v| assert_equal 0, v }
@@ -54,8 +40,8 @@ class TestCArrayEmpty < Test::Unit::TestCase
   # --- caller-fills-it round trip
 
   def test_caller_fills_then_reads
-    a = CArray::Int32.empty(5)
-    a[] = CA_INT([10, 20, 30, 40, 50])
+    a = CArray.empty(:int32, [5])
+    a[] = CA_INT32([10, 20, 30, 40, 50])
     assert_equal [10, 20, 30, 40, 50], a.to_a
   end
 
@@ -142,20 +128,12 @@ class TestCArrayEmpty < Test::Unit::TestCase
     assert_equal from_new.message, from_empty.message
   end
 
-  # --- the compatibility form still reaches DataTypeExtension#empty
+  # --- the compatibility form: shape only, float64
 
   def test_compatibility_forms_unchanged
     assert_equal [2, 3], CArray.empty(2, 3).shape
     assert_equal CA_FLOAT64, CArray.empty(2, 3).data_type
     assert_equal [2, 3], CArray.empty([2, 3]).shape
-    assert_equal [3], CArray::Int64.empty(3).shape
-    assert_equal CA_INT64, CArray::Int64.empty(3).data_type
-  end
-
-  # The routing in construct.rb hands the compatibility form on with
-  # `super`, which only has somewhere to go while this holds.
-  def test_data_type_extension_is_still_in_the_singleton_ancestry
-    assert_include CArray.singleton_class.ancestors, CArray::DataTypeExtension
   end
 
 end

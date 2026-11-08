@@ -31,7 +31,7 @@ class TestCAFake < Test::Unit::TestCase
 
   def test_same_element_count_as_parent
     a64 = CArray.int64(5).tap { |__a| __a[] = [*0..4] }
-    fk  = a64.fake(CA_DOUBLE)
+    fk  = a64.fake(CA_FLOAT64)
     assert_equal a64.elements, fk.elements
   end
 

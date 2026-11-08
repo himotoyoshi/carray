@@ -82,7 +82,7 @@ class TestIterRactorScratch < Test::Unit::TestCase
           b = CArray.boolean(n, cols)
           b[n - 1, cols - 1] = 1 if id.even?
           m.mask = b
-          odd, even = m[[1, n / 2, 2], nil], m[[0, n / 2, 2], nil]
+          odd, even = m[(1..) % 2, nil], m[(0..) % 2, nil]
           bad = 0
           3000.times do
             bad += 1 unless odd.any_masked? == id.even?

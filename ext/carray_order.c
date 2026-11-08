@@ -9,7 +9,7 @@
 
 /* Interned IDs used by the dispatchers below.  rb_funcall is retained
  * only where there is no clean C entry: `-` (operator dispatch in
- * rb_ca_order handles Integer vs CArray uniformly via method dispatch)
+ * rb_ca_rank_index handles Integer vs CArray uniformly via method dispatch)
  * and Symbol tag comparison for `method:` kwarg. */
 static ID id_axis, id_sub,
           id_sym_binary, id_sym_linear;
@@ -453,7 +453,7 @@ ca_search_query_read (VALUE *pself, VALUE *pquery)
   CArray *ca;
   GetCArray(*pself, ca);
   *pquery = ca_truth_as_number(ca, *pquery);
-  if ( ! ca_query_matches_nothing(ca, *pquery) || ca_is_complex_type(ca) ) {
+  if ( ! ca_query_matches_nothing(*pself, ca, *pquery) || ca_is_complex_type(ca) ) {
     return;
   }
   if ( ca_is_face(ca) ) {
@@ -633,7 +633,7 @@ ca_by_key_comparable (VALUE key)
   if ( ca->data_type == CA_FIXLEN ) {
     VALUE opts = rb_hash_new();
     rb_hash_aset(opts, ID2SYM(rb_intern("method")), ID2SYM(rb_intern("dense")));
-    return rb_funcallv_kw(key, rb_intern("order"), 1, &opts, RB_PASS_KEYWORDS);
+    return rb_funcallv_kw(key, rb_intern("rank_index"), 1, &opts, RB_PASS_KEYWORDS);
   }
   return key;
 }
@@ -1218,7 +1218,7 @@ rb_ca_topk_positions (VALUE self, long cap, long axis_norm, int desc)
     VALUE kw = rb_hash_new();
     rb_hash_aset(kw, ID2SYM(rb_intern("axis")), raxis_norm);
     rb_hash_aset(kw, ID2SYM(rb_intern("descending")), desc ? Qtrue : Qfalse);
-    VALUE rank = rb_funcallv_kw(self, rb_intern("order"), 1, &kw, RB_PASS_KEYWORDS);
+    VALUE rank = rb_funcallv_kw(self, rb_intern("rank_index"), 1, &kw, RB_PASS_KEYWORDS);
     VALUE full = rb_ca_sort_index_ki_quick(rank, raxis_norm);
     if ( cap >= dim_axis ) {
       return rb_ca_copy(full);
@@ -1354,12 +1354,12 @@ rb_ca_nsmallest (int argc, VALUE *argv, VALUE self)
   return rb_ca_topk_values(self, argv[0], raxis, 0, "nsmallest");
 }
 
-/* ---- order(axis:, descending:, method:) -------------------------------
+/* ---- rank_index(axis:, descending:, method:) ---------------------------
  *
  * method: :ordinal (default) assigns every cell a distinct rank (ties
  * broken by stable original position, scipy.stats.rankdata 'ordinal'
  * style).  method: :dense assigns tied values the same rank (no gaps),
- * the standard "dense rank" -- lets order(descending:) compose as a
+ * the standard "dense rank" -- lets rank_index(descending:) compose as a
  * sort_addr priority key without silently dropping a lower-priority
  * key on ties: ordinal ranks are already a total order (no two cells
  * ever compare equal), so a later sort_addr key never gets consulted;
@@ -1371,7 +1371,7 @@ rb_ca_nsmallest (int argc, VALUE *argv, VALUE self)
  * order in both directions. */
 
 static VALUE
-rb_ca_order (int argc, VALUE *argv, VALUE self)
+rb_ca_rank_index (int argc, VALUE *argv, VALUE self)
 {
   VALUE ropt = rb_pop_options(&argc, &argv);
   VALUE raxis = Qnil, rdesc = Qfalse, rmethod = Qnil, rkind = Qnil;
@@ -1389,10 +1389,10 @@ rb_ca_order (int argc, VALUE *argv, VALUE self)
     rb_hash_aset(kw, ID2SYM(rb_intern("descending")), Qtrue);
     rb_hash_aset(kw, ID2SYM(rb_intern("method")), ID2SYM(rb_intern("dense")));
     rb_hash_aset(kw, ID2SYM(rb_intern("kind")), do_stable ? ID2SYM(rb_intern("stable")) : ID2SYM(rb_intern("quick")));
-    VALUE ranked = rb_funcallv_kw(self, rb_intern("order"), 1, &kw, RB_PASS_KEYWORDS);
+    VALUE ranked = rb_funcallv_kw(self, rb_intern("rank_index"), 1, &kw, RB_PASS_KEYWORDS);
     rb_hash_delete(kw, ID2SYM(rb_intern("descending")));
     rb_hash_delete(kw, ID2SYM(rb_intern("method")));
-    return rb_funcallv_kw(ranked, rb_intern("order"), 1, &kw, RB_PASS_KEYWORDS);
+    return rb_funcallv_kw(ranked, rb_intern("rank_index"), 1, &kw, RB_PASS_KEYWORDS);
   }
 
   /* The kernel's dense == 2 is the descending dense rank. */
@@ -1410,7 +1410,7 @@ rb_ca_order (int argc, VALUE *argv, VALUE self)
     }
     return rb_ca_reshape((int) ca->ndim, shape_argv, ranked);
   }
-  long axis_norm = rb_ca_normalize_axis_value(self, raxis, "order");
+  long axis_norm = rb_ca_normalize_axis_value(self, raxis, "rank_index");
   /* Output data_type: CA_SIZE (int64 on 64-bit builds), as the rest of the
      *_index family. */
   return rb_ca_rank_index_ki_kind_dense(self, LONG2NUM(axis_norm), do_stable, kmode);
@@ -1580,7 +1580,7 @@ Init_carray_order (void)
   rb_define_method(rb_cCArray, "nsmallest",        rb_ca_nsmallest,        -1);
   rb_define_method(rb_cCArray, "nlargest_index",   rb_ca_nlargest_index,   -1);
   rb_define_method(rb_cCArray, "nsmallest_index",  rb_ca_nsmallest_index,  -1);
-  rb_define_method(rb_cCArray, "order",            rb_ca_order,            -1);
+  rb_define_method(rb_cCArray, "rank_index",       rb_ca_rank_index,       -1);
   rb_define_method(rb_cCArray, "linear_section",   rb_ca_linear_section_m, -1);
   rb_define_method(rb_cCArray, "linear_fetch",     rb_ca_linear_fetch_m,   -1);
 

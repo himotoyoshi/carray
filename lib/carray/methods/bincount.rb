@@ -27,8 +27,8 @@ class CArray
   #     labels = CA_INT32([0, 1, 1, 2, 0, 1])
   #     labels.bincount                    # => CA_UINT32([2, 3, 1])
   #     labels.bincount(length: 5)         # => CA_UINT32([2, 3, 1, 0, 0])
-  #     weights = CA_DOUBLE([1, 2, 3, 4, 5, 6])
-  #     labels.bincount(weights: weights)  # => CA_DOUBLE([6, 11, 4])
+  #     weights = CA_FLOAT64([1, 2, 3, 4, 5, 6])
+  #     labels.bincount(weights: weights)  # => CA_FLOAT64([6, 11, 4])
   def bincount(weights: nil, length: 0)
     unless [CA_INT8, CA_INT16, CA_INT32, CA_INT64,
             CA_UINT8, CA_UINT16, CA_UINT32, CA_UINT64].include?(data_type)
@@ -42,6 +42,7 @@ class CArray
       raise ArgumentError, "bincount: length: must not be negative (got #{length})"
     end
     unless weights.nil?
+      CArray.send(:refuse_ruby_array, "bincount", "a weight array") if weights.is_a?(Array)
       unless weights.is_a?(CArray)
         raise ArgumentError, "bincount: weights must be a CArray"
       end
@@ -86,6 +87,7 @@ class CArray
     n = [length, label_max + 1].max
 
     if weights
+      CArray.send(:refuse_ruby_array, "bincount", "a weight array") if weights.is_a?(Array)
       unless weights.is_a?(CArray)
         raise ArgumentError, "bincount: weights must be a CArray"
       end

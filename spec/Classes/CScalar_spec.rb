@@ -4,7 +4,7 @@ require "rspec-power_assert"
 describe "CScalar#[]" do
 
   example "basic" do
-    a = CA_DOUBLE(3.0)
+    a = CA_FLOAT64(3.0)
 
     # a[] and a[0] read the value
     is_asserted_by { a[] == 3.0 }
@@ -23,18 +23,18 @@ describe "CScalar#[]" do
   end
 
   example "select" do
-    a = CA_DOUBLE(3.0)
+    a = CA_FLOAT64(3.0)
     idx = CA_BOOLEAN([true,false,true,false,true])
     expect { a[idx] }.to raise_error(ArgumentError)
   end
 
   example "mapping" do
-    a = CA_DOUBLE(3.0)
-    expect { a[CA_INT([0,0,0,0,0])] }.to raise_error(ArgumentError)
+    a = CA_FLOAT64(3.0)
+    expect { a[CA_INT32([0,0,0,0,0])] }.to raise_error(ArgumentError)
   end
 
   example "method" do
-    a = CA_DOUBLE(3.0)
+    a = CA_FLOAT64(3.0)
     expect { a[:gt,1] = 10 }.to raise_error(ArgumentError)
     is_asserted_by { a[0] == 3.0 }
   end

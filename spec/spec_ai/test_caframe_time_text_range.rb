@@ -30,7 +30,7 @@ class TestCAFrameTimeTextRange < Test::Unit::TestCase
   end
 
   def test_a_coarser_unit_reads_every_date
-    t = frame.parse_to_time("t", unit: :us)["t"]
+    t = frame.parse_time("t", unit: :us)["t"]
     assert_equal ["2300-01-01T00:00:00.000000Z", "1650-06-01T00:00:00.000000Z",
                   "2024-01-01T00:00:00.123456Z"], t.to_a.map(&:to_s)
   end

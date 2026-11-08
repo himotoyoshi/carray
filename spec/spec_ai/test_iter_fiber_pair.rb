@@ -57,7 +57,7 @@ class TestIterFiberPair < Test::Unit::TestCase
       transpose: [a.transpose, b.transpose],
       row_block: [a[1..3, nil], b[1..3, nil]],
       col_block: [a[nil, 1..3], b[nil, 1..3]],
-      strided:   [a[nil, [nil, 2]], b[nil, [nil, 2]]],
+      strided:   [a[nil, (0..) % 2], b[nil, (0..) % 2]],
       lazy:      [a.lazy * 2, b.lazy * 3],
       mixed:     [a.transpose.transpose, b[nil, nil]],
     }.each do |name, (x, y)|
@@ -71,7 +71,7 @@ class TestIterFiberPair < Test::Unit::TestCase
       entity:    [a, b],
       transpose: [a.transpose, b.transpose],
       col_block: [a[nil, 1..3], b[nil, 1..3]],
-      strided:   [a[nil, [nil, 2]], b[nil, [nil, 2]]],
+      strided:   [a[nil, (0..) % 2], b[nil, (0..) % 2]],
       lazy:      [a.lazy * 2, b.lazy * 3],
     }.each do |name, (x, y)|
       assert_fibers_agree(x, y, 0, name.to_s)

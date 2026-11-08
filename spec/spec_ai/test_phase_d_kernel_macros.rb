@@ -92,12 +92,12 @@ class TestPhaseDKernelMacros < Test::Unit::TestCase
     assert_in_delta((a.sum(axis: 0) - a.sum(axis: 0)).abs.max, 0.0, 1e-4)
   end
 
-  def test_sum_ki_native_int32_full_returns_float
+  def test_sum_ki_native_int32_full_returns_integer
     a = CArray.int32(20).seq
-    # int32 source, output data_type = float64 (matches CArray#sum)
+    # int32 source: the sum is an integer (int64), as long as it is in range
     s = a.sum(axis: 0)
-    assert_kind_of(Float, s)
-    assert_in_delta(190.0, s, 1e-9)  # 0+1+...+19 = 190
+    assert_kind_of(Integer, s)
+    assert_equal(190, s)  # 0+1+...+19 = 190
   end
 
   def test_sum_ki_native_int32_masked
@@ -142,9 +142,9 @@ class TestPhaseDKernelMacros < Test::Unit::TestCase
 
   def test_prod_ki_int32_2d
     a = CArray.int32(3, 4).seq + 1
-    # Per-column product, output is f64
-    assert_equal([45.0, 120.0, 231.0, 384.0], a.prod(axis: 0).to_a)
-    assert_equal(CA_FLOAT64, a.prod(axis: 0).data_type)
+    # Per-column product, an integer source answers in int64
+    assert_equal([45, 120, 231, 384], a.prod(axis: 0).to_a)
+    assert_equal(CA_INT64, a.prod(axis: 0).data_type)
   end
 
   def test_prod_ki_masked

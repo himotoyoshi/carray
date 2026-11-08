@@ -38,43 +38,43 @@ class TestAxisDispatchCSA < Test::Unit::TestCase
   # ---- 2-D ----
 
   def test_2d_mask_with_nil
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     assert_d3_matches a[m, nil]
   end
 
   def test_2d_mask_with_range
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     assert_d3_matches a[m, 0..1]
   end
 
   def test_2d_mask_with_scalar
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     assert_d3_matches a[m, 1..1]
   end
 
   def test_2d_negative_range
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     assert_d3_matches a[m, -2..-1]
   end
 
   def test_2d_all_true_mask
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).fill(1)
     assert_d3_matches a[m, nil]
   end
 
   def test_2d_empty_mask
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).fill(0)
     assert_d3_matches a[m, nil]
   end
 
   def test_2d_single_true_mask
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [0, 0, 1, 0] }
     assert_d3_matches a[m, nil]
   end
@@ -82,7 +82,7 @@ class TestAxisDispatchCSA < Test::Unit::TestCase
   # ---- 3-D ----
 
   def test_3d_mask_outer_with_nils
-    a = CArray.int(3, 2, 2).seq
+    a = CArray.int32(3, 2, 2).seq
     m = CArray.boolean(3).tap { |__a| __a[] = [1, 0, 1] }
     assert_d3_matches a[m, nil, nil]
   end
@@ -91,13 +91,13 @@ class TestAxisDispatchCSA < Test::Unit::TestCase
     # The bug-prone case from CSA Phase 1 — partial AP at axis 1
     # with single-cell AP at axis 2.  D3 must take the general
     # (non-slab) path here.
-    a = CArray.int(3, 4, 2).seq
+    a = CArray.int32(3, 4, 2).seq
     m = CArray.boolean(3).tap { |__a| __a[] = [1, 0, 1] }
     assert_d3_matches a[m, 1..2, 0..0]
   end
 
   def test_3d_mask_with_range_and_nil
-    a = CArray.int(4, 3, 2).seq
+    a = CArray.int32(4, 3, 2).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     assert_d3_matches a[m, 1..2, nil]
   end
@@ -111,7 +111,7 @@ class TestAxisDispatchCSA < Test::Unit::TestCase
   end
 
   def test_larger_2d
-    a = CArray.int(20, 10).seq
+    a = CArray.int32(20, 10).seq
     m = CArray.boolean(20).tap { |i| i[] = i % 3 == 0 }
     assert_d3_matches a[m, 2..7]
   end
@@ -124,8 +124,8 @@ class TestAxisDispatchCAGrid < Test::Unit::TestCase
   # ---- 1-D ----
 
   def test_1d_integer_grid
-    a   = CArray.int(6).tap { |__a| __a[] = [10, 20, 30, 40, 50, 60] }
-    idx = CArray.int(3).tap { |__a| __a[] = [5, 2, 0] }
+    a   = CArray.int32(6).tap { |__a| __a[] = [10, 20, 30, 40, 50, 60] }
+    idx = CArray.int32(3).tap { |__a| __a[] = [5, 2, 0] }
     assert_d3_matches a.grid(idx)
   end
 
@@ -138,38 +138,38 @@ class TestAxisDispatchCAGrid < Test::Unit::TestCase
   # ---- 2-D ----
 
   def test_2d_all_nil
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     assert_d3_matches a.grid(nil, nil)
   end
 
   def test_2d_idx_and_nil
-    a   = CArray.int(4, 3).seq
-    idx = CArray.int(2).tap { |__a| __a[] = [0, 2] }
+    a   = CArray.int32(4, 3).seq
+    idx = CArray.int32(2).tap { |__a| __a[] = [0, 2] }
     assert_d3_matches a.grid(idx, nil)
   end
 
   def test_2d_nil_and_idx
-    a   = CArray.int(4, 3).seq
-    idx = CArray.int(2).tap { |__a| __a[] = [1, 2] }
+    a   = CArray.int32(4, 3).seq
+    idx = CArray.int32(2).tap { |__a| __a[] = [1, 2] }
     assert_d3_matches a.grid(nil, idx)
   end
 
   def test_2d_idx_and_idx
-    a   = CArray.int(4, 3).seq
-    ri  = CArray.int(2).tap { |__a| __a[] = [0, 2] }
-    ci  = CArray.int(2).tap { |__a| __a[] = [1, 2] }
+    a   = CArray.int32(4, 3).seq
+    ri  = CArray.int32(2).tap { |__a| __a[] = [0, 2] }
+    ci  = CArray.int32(2).tap { |__a| __a[] = [1, 2] }
     assert_d3_matches a.grid(ri, ci)
   end
 
   def test_2d_range_inputs
     # Range becomes INDEX (CAGrid loses STRIDE structure) — D3
     # still must reproduce the existing attach output exactly.
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     assert_d3_matches a.grid(nil, 0..1)
   end
 
   def test_2d_boolean_input
-    a = CArray.int(4, 3).seq
+    a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }
     assert_d3_matches a.grid(m, nil)
   end
@@ -177,16 +177,16 @@ class TestAxisDispatchCAGrid < Test::Unit::TestCase
   # ---- 3-D ----
 
   def test_3d_mixed
-    a   = CArray.int(3, 4, 2).seq
-    idx = CArray.int(2).tap { |__a| __a[] = [0, 3] }
+    a   = CArray.int32(3, 4, 2).seq
+    idx = CArray.int32(2).tap { |__a| __a[] = [0, 3] }
     assert_d3_matches a.grid(nil, idx, nil)
   end
 
   def test_3d_all_idx
-    a    = CArray.int(3, 4, 2).seq
-    r    = CArray.int(2).tap { |__a| __a[] = [0, 2] }
-    s    = CArray.int(2).tap { |__a| __a[] = [1, 3] }
-    t    = CArray.int(1).tap { |__a| __a[] = [0] }
+    a    = CArray.int32(3, 4, 2).seq
+    r    = CArray.int32(2).tap { |__a| __a[] = [0, 2] }
+    s    = CArray.int32(2).tap { |__a| __a[] = [1, 3] }
+    t    = CArray.int32(1).tap { |__a| __a[] = [0] }
     assert_d3_matches a.grid(r, s, t)
   end
 
@@ -194,13 +194,13 @@ class TestAxisDispatchCAGrid < Test::Unit::TestCase
 
   def test_float_data_type
     a   = CArray.float64(5, 4).seq * 0.25
-    idx = CArray.int(2).tap { |__a| __a[] = [1, 3] }
+    idx = CArray.int32(2).tap { |__a| __a[] = [1, 3] }
     assert_d3_matches a.grid(idx, nil)
   end
 
   def test_larger_2d
-    a   = CArray.int(20, 10).seq
-    idx = CArray.int(5).tap { |__a| __a[] = [0, 3, 7, 14, 19] }
+    a   = CArray.int32(20, 10).seq
+    idx = CArray.int32(5).tap { |__a| __a[] = [0, 3, 7, 14, 19] }
     assert_d3_matches a.grid(idx, nil)
   end
 
@@ -212,7 +212,7 @@ class TestAxisDispatchCrossEquivalence < Test::Unit::TestCase
 
   def test_csa_mask_equals_cagrid_where
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_dispatch_attach_debug)
-    a = CArray.int(8, 5).seq
+    a = CArray.int32(8, 5).seq
     m = CArray.boolean(8).tap { |__a| __a[] = [1, 0, 1, 1, 0, 1, 0, 1] }
     csa_bytes  = a[m, nil]._dispatch_attach_debug
     grid_bytes = a.grid(m.where, nil)._dispatch_attach_debug
@@ -223,7 +223,7 @@ class TestAxisDispatchCrossEquivalence < Test::Unit::TestCase
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_dispatch_attach_debug)
     # CSA: STRIDE on axis 1; CAGrid: INDEX on axis 1 (Range collapsed).
     # Different descriptors, same bytes out of D3.
-    a = CArray.int(8, 5).seq
+    a = CArray.int32(8, 5).seq
     m = CArray.boolean(8).tap { |__a| __a[] = [1, 0, 1, 0, 1, 0, 1, 0] }
     csa_bytes  = a[m, 1..3]._dispatch_attach_debug
     grid_bytes = a.grid(m.where, 1..3)._dispatch_attach_debug

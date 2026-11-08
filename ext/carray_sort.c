@@ -737,7 +737,7 @@ ca_order_key (VALUE v, const char *name)
   if ( ca_face_orders_by_itself(v) ) {
     VALUE opts = rb_hash_new();
     rb_hash_aset(opts, ID2SYM(rb_intern("method")), ID2SYM(rb_intern("dense")));
-    return rb_funcallv_kw(v, rb_intern("order"), 1, &opts, RB_PASS_KEYWORDS);
+    return rb_funcallv_kw(v, rb_intern("rank_index"), 1, &opts, RB_PASS_KEYWORDS);
   }
   ca_face_require_orderable(v, name, "order");
   return rb_ca_strip_face_value(v);

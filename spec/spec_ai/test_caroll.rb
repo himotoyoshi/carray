@@ -111,12 +111,15 @@ class TestCARoll < Test::Unit::TestCase
   # Argument handling
   # ------------------------------------------------------------------
 
-  def test_missing_axes_default_to_zero
+  # One shift per axis, as shift takes: a missing axis is not taken as 0.
+  def test_one_shift_per_axis
     a = CArray.int32(3, 4).seq
-    # 1 arg on 2D parent → axis 0 only, axis 1 = 0
-    v = a.roll(1)
+    e = assert_raise(ArgumentError) { a.roll(1) }
+    assert_equal "roll: give one shift per axis (2 for this array, got 1)", e.message
+    e = assert_raise(ArgumentError) { a.shift(1) }
+    assert_equal "shift: give one shift per axis (2 for this array, got 1)", e.message
     expected = [[8, 9, 10, 11], [0, 1, 2, 3], [4, 5, 6, 7]]
-    assert_equal expected, v.to_a
+    assert_equal expected, a.roll(1, 0).to_a
   end
 
   def test_too_many_args_raises
@@ -124,10 +127,10 @@ class TestCARoll < Test::Unit::TestCase
     assert_raise(ArgumentError) { a.roll(1, 2) }
   end
 
-  def test_no_args_is_identity
+  def test_no_args_raises
     a = CArray.int32(5).seq
-    v = a.roll
-    assert_equal a.to_a, v.to_a
+    assert_raise(ArgumentError) { a.roll }
+    assert_equal a.to_a, a.roll(0).to_a
   end
 
   # ------------------------------------------------------------------

@@ -1274,17 +1274,18 @@ pct_flat (VALUE self, VALUE pers_ary, long min_count, VALUE fill_value,
   return result;
 }
 
-/* [shared] normalise + validate the p list: unwrap a single Array/CArray
-   arg, reject empty, require each p be Numeric in [0,100]. */
+/* [shared] read the p arguments.  The form the caller wrote p in decides
+   the form of the answer; the private class methods CArray.percentile_arguments
+   and CArray.percentile_answer (Ruby) hold that rule for the core and the
+   iterators alike.  Returns the p values as a flat
+   Array and sets *form.  Each p must be Numeric in [0,100]. */
 static VALUE
-pct_flatten_validate_pers (VALUE pers)
+pct_read_pers (int argc, VALUE *argv, VALUE *form)
 {
-  if ( RARRAY_LEN(pers) == 1 ) {
-    VALUE first = rb_ary_entry(pers, 0);
-    if ( RB_TYPE_P(first, T_ARRAY) ) pers = first;
-    else if ( rb_obj_is_kind_of(first, rb_cCArray) )
-      pers = rb_funcall(first, rb_intern("to_a"), 0);
-  }
+  VALUE read = rb_funcall(rb_cCArray, rb_intern("percentile_arguments"), 1,
+                          rb_ary_new_from_values(argc, argv));
+  VALUE pers = rb_ary_entry(read, 0);
+  *form = rb_ary_entry(read, 1);
   long len = RARRAY_LEN(pers);
   if ( len == 0 )
     rb_raise(rb_eArgError, "percentile: at least one p value required");
@@ -1301,7 +1302,7 @@ pct_flatten_validate_pers (VALUE pers)
   return pers;
 }
 
-/* [entry] percentile(*pers, axis:, min_count:, fill_value:, method:,
+/* [entry] percentile(p, axis:, min_count:, fill_value:, method:,
    keep_axis:).  Dispatches fixlen -> reject, object -> object lane,
    numeric -> numeric lane. */
 static VALUE
@@ -1349,20 +1350,18 @@ rb_ca_percentile_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
     fill_value = ca_fill_as(fill_value, CA_FLOAT64);
   }
 
-  VALUE pers = pct_flatten_validate_pers(rb_ary_new_from_values(argc, argv));
+  VALUE form;
+  VALUE pers = pct_read_pers(argc, argv, &form);
   pct_validate_method(method);
   int keep_axis = RTEST(rkeep);
-  int single_p = (RARRAY_LEN(pers) == 1);
 
   /* numeric lane bakes keep_axis into the reduced output; object lane
      returns unwrapped results and is keep-wrapped here (insert_axis for
      the per-axis form, obj_keep_axis_full for the flat form) -- matching
      production's structure for arbitrary-object results.
 
-     Return shape: multi-p returns Array<Float> (flat) or Array<CArray>
-     (per-axis); single-p unwraps the length-1 Array so the caller gets
-     Float / CArray directly.  A single Array or CArray p argument is
-     flattened first and follows the same rule (length 1 unwraps). */
+     The lanes answer an Array with one answer per p; the form the caller
+     wrote p in decides what is returned (CArray.percentile_answer). */
   VALUE result;
   if ( !NIL_P(raxis) ) {
     long axis = rb_ca_normalize_axis_value(self, raxis, NULL);
@@ -1409,9 +1408,14 @@ rb_ca_percentile_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
   }
   /* self may be the float64 view made above, read through its CArray */
   RB_GC_GUARD(self);
-
-  if ( single_p ) return rb_ary_entry(result, 0);
-  return result;
+  {
+    VALUE dt = ID2SYM(rb_intern(is_obj ? "object" : "float64"));
+    VALUE answer = rb_funcall(rb_cCArray, rb_intern("percentile_answer"), 3,
+                              result, form, dt);
+    RB_GC_GUARD(form);
+    RB_GC_GUARD(result);
+    return answer;
+  }
 }
 
 static VALUE
@@ -1421,22 +1425,25 @@ rb_ca_percentile_m_body (int argc, VALUE *argv, VALUE self)
   return rb_ca_percentile_kw(argc, argv, ropt, self);
 }
 
-/* [entry] quantile(axis:, keep_axis:) = percentile(0, 25, 50, 75, 100, ...).
-   Return shape: Array<Float> len 5 (flat) or Array<CArray> len 5 (per-axis),
-   matching percentile's multi-p wrapping since we pass 5 fixed p values. */
+/* [entry] quantile(axis:, keep_axis:) = percentile([0, 25, 50, 75, 100], ...).
+   The five p values go in as one Array, so the answer is an Array of five:
+   Floats (flat) or CArrays (per-axis). */
 static VALUE
 rb_ca_quantile_m_body (int argc, VALUE *argv, VALUE self)
 {
   VALUE ropt = rb_pop_options(&argc, &argv);
   if ( argc != 0 )
-    rb_raise(rb_eArgError, "quantile: no positional args accepted (got %d)", argc);
+    rb_raise(rb_eArgError, "quantile: takes no positional arguments (got %d); for the value at p percent, use percentile(p)", argc);
   VALUE raxis = Qnil, rkeep = Qfalse;
   rb_scan_options(ropt, "axis,keep_axis", &raxis, &rkeep);
   VALUE opts = rb_hash_new();
   if ( !NIL_P(raxis) ) rb_hash_aset(opts, ID2SYM(rb_intern("axis")), raxis);
   rb_hash_aset(opts, ID2SYM(rb_intern("keep_axis")), rkeep);
-  VALUE pa[5] = { INT2FIX(0), INT2FIX(25), INT2FIX(50), INT2FIX(75), INT2FIX(100) };
-  return rb_ca_percentile_kw(5, pa, opts, self);
+  VALUE pa[1] = { rb_ary_new_from_args(5, INT2FIX(0), INT2FIX(25), INT2FIX(50),
+                                       INT2FIX(75), INT2FIX(100)) };
+  VALUE answer = rb_ca_percentile_kw(1, pa, opts, self);
+  RB_GC_GUARD(pa[0]);
+  return answer;
 }
 
 

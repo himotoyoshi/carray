@@ -142,7 +142,7 @@ class TestT1KernelIterator < Test::Unit::TestCase
     # leaf shape lines up; pinning a hand-picked stride pattern keeps
     # the scratch path covered.
     a = CArray.float64(10, 6).seq
-    v = a[nil, [0..5, 2]]   # every other column, shape [10, 3], strides [48, 16]
+    v = a[nil, (0..5) % 2]   # every other column, shape [10, 3], strides [48, 16]
     r = CArray.t1_smoke(v)
     assert_equal OK,           r[:rc]
     assert_equal v.elements,   r[:total_elems]
@@ -172,7 +172,7 @@ class TestT1KernelIterator < Test::Unit::TestCase
   def test_cagrid_view_l1_scratch_path
     # CAGrid (a[idx, nil]) — accepted via descriptor path in sub-step 5.1.
     a = CArray.int32(5, 5).seq
-    idx = CA_INT([0, 2, 4])
+    idx = CA_INT32([0, 2, 4])
     v = a[idx, nil]
     assert_equal CAGrid, v.class
     r = CArray.t1_smoke(v)
@@ -345,10 +345,10 @@ class TestT1KernelIterator < Test::Unit::TestCase
 
   def test_l2_inner_step_alias_strided
     omit "asserts the iterator's route" if CArray.__iter_by_transfer_only__
-    # a[nil, [0..5, 2]] — every other column, shape [10, 3].
+    # a[nil, (0..5) % 2] — every other column, shape [10, 3].
     # Strides [48, 16]. Outer walks 10 rows, each n=3 stride=16.
     a = CArray.float64(10, 6).seq
-    v = a[nil, [0..5, 2]]
+    v = a[nil, (0..5) % 2]
     r = CArray.t1_smoke_strided(v)
     assert_equal OK,            r[:rc]
     assert_equal 10,            r[:slabs]
@@ -396,7 +396,7 @@ class TestT1KernelIterator < Test::Unit::TestCase
     # F-2 (rev6): innermost axis STRIDE (axis 1 full), outer axis INDEX
     # (explicit integer index).  L2 alias activates per selected row.
     a = CArray.int32(5, 5).seq
-    idx = CA_INT([0, 2, 4])
+    idx = CA_INT32([0, 2, 4])
     v = a[idx, nil]
     r = CArray.t1_smoke_strided(v)
     assert_equal OK,            r[:rc]
@@ -463,7 +463,7 @@ class TestT1KernelIterator < Test::Unit::TestCase
     # CAGrid: writes via the kernel propagate to parent at the
     # indexed rows.
     a = CArray.float64(5, 5).seq
-    idx = CA_INT([1, 3])
+    idx = CA_INT32([1, 3])
     v = a[idx, nil]
     rc = CArray.t1_smoke_write_fill_f64(v, -1.0)
     assert_equal CArray::T1_ITER_OK, rc
@@ -484,7 +484,7 @@ class TestT1KernelIterator < Test::Unit::TestCase
     # equivalent for duplicate indices and we just check parity with
     # the view's own scatter behaviour (= existing v[] = val path).
     a = CArray.float64(5).seq
-    idx = CA_INT([0, 0, 2])   # parent[0] hit twice
+    idx = CA_INT32([0, 0, 2])   # parent[0] hit twice
     v = a[idx]
     rc = CArray.t1_smoke_write_fill_f64(v, 42.0)
     assert_equal CArray::T1_ITER_OK, rc
@@ -619,9 +619,9 @@ class TestT1KernelIterator < Test::Unit::TestCase
   def test_write_l2_sort_per_row
     omit "asserts the iterator's route" if CArray.__iter_by_transfer_only__
     a = CArray.float64(3, 4).seq
-    a[0, nil] = CA_DOUBLE([3.0, 1.0, 4.0, 1.5])
-    a[1, nil] = CA_DOUBLE([9.0, 2.0, 6.0, 5.0])
-    a[2, nil] = CA_DOUBLE([8.0, 7.0, 1.0, 3.0])
+    a[0, nil] = CA_FLOAT64([3.0, 1.0, 4.0, 1.5])
+    a[1, nil] = CA_FLOAT64([9.0, 2.0, 6.0, 5.0])
+    a[2, nil] = CA_FLOAT64([8.0, 7.0, 1.0, 3.0])
     rc = CArray.t1_smoke_sort_row_f64(a)
     assert_equal CArray::T1_ITER_OK, rc
     assert_equal [1.0, 1.5, 3.0, 4.0], a[0, nil].to_a
@@ -635,10 +635,10 @@ class TestT1KernelIterator < Test::Unit::TestCase
     # back through the same composed_strides path.  We sort the
     # transposed view per-row (= a column of the original).
     a = CArray.float64(4, 3).seq
-    a[0, nil] = CA_DOUBLE([3.0, 9.0, 8.0])
-    a[1, nil] = CA_DOUBLE([1.0, 2.0, 7.0])
-    a[2, nil] = CA_DOUBLE([4.0, 6.0, 1.0])
-    a[3, nil] = CA_DOUBLE([1.5, 5.0, 3.0])
+    a[0, nil] = CA_FLOAT64([3.0, 9.0, 8.0])
+    a[1, nil] = CA_FLOAT64([1.0, 2.0, 7.0])
+    a[2, nil] = CA_FLOAT64([4.0, 6.0, 1.0])
+    a[3, nil] = CA_FLOAT64([1.5, 5.0, 3.0])
     v = a.transpose   # shape [3, 4]
     rc = CArray.t1_smoke_sort_row_f64(v)
     assert_equal CArray::T1_ITER_OK, rc

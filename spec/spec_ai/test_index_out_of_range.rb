@@ -16,15 +16,13 @@ class TestIndexOutOfRange < Test::Unit::TestCase
     "a[i]"            => ->(t, i) { t.a[i] },
     "a[i] = v"        => ->(t, i) { x = t.a; x[i] = 0; x.to_a },
     "a2[0, i]"        => ->(t, i) { t.a2[0, i] },
-    "a[[i]]"          => ->(t, i) { t.a[[i]].to_a },
-    "a[[i]] = v"      => ->(t, i) { x = t.a; x[[i]] = 0; x.to_a },
     "a[CArray]"       => ->(t, i) { t.a[CA_INT64([i])].to_a },
     "a[CArray] = v"   => ->(t, i) { x = t.a; x[CA_INT64([i])] = 0; x.to_a },
     "a[i..i]"         => ->(t, i) { t.a[i..i].to_a },
-    "a[[i, 1]]"       => ->(t, i) { t.a[[i, 1]].to_a },
-    "a[[i, 1]] = v"   => ->(t, i) { x = t.a; x[[i, 1]] = 0; x.to_a },
-    "a[[i, 1, 1]]"    => ->(t, i) { t.a[[i, 1, 1]].to_a },
-    "a2[[i, 1], nil]" => ->(t, i) { t.a2[nil, [i, 1]].to_a },
+    "a[i..i] = v"     => ->(t, i) { x = t.a; x[i..i] = 0; x.to_a },
+    "a[(i..i) % 1]"   => ->(t, i) { t.a[(i..i) % 1].to_a },
+    "a[(i..i) % 1] = v" => ->(t, i) { x = t.a; x[(i..i) % 1] = 0; x.to_a },
+    "a2[nil, i..i]"   => ->(t, i) { t.a2[nil, i..i].to_a },
     "elem_fetch"      => ->(t, i) { t.a.elem_fetch(i) },
     "elem_store"      => ->(t, i) { x = t.a; x.elem_store(i, 0); x.to_a },
     "index2addr"      => ->(t, i) { t.a2.index2addr(0, i) },
@@ -52,30 +50,6 @@ class TestIndexOutOfRange < Test::Unit::TestCase
       end
     end
   end
-  # A block's start counts from the end when negative; its last cell is
-  # counted from that start and has to lie inside as it is -- it does not
-  # wrap back in from either end.
-  BLOCKS_INSIDE  = [[0, 4], [-4, 4], [-2, 2], [-1, 1], [1, 2, 2], [-3, 2, 2],
-                    [-1, 2, -2], [3, 4, -1], [2, 0], [-1, 0]]
-  BLOCKS_OUTSIDE = [[-1, 2], [-2, 3], [-4, 5], [0, 5], [1, 2, -2],
-                    [-1, 3, -2], [-3, 2, 3], [3, 2, 1]]
-
-  def test_a_block_stays_inside
-    BLOCKS_INSIDE.each do |b|
-      start = b[0] < 0 ? b[0] + N : b[0]
-      step  = b[2] || 1
-      want  = Array.new(b[1]) { |k| a.to_a[start + k * step] }
-      assert_equal want, a[b].to_a, b.inspect
-      x = a
-      x[b] = 0
-      assert_equal want.size, x.to_a.count(0), "#{b.inspect} = 0"
-    end
-    BLOCKS_OUTSIDE.each do |b|
-      assert_raise(IndexError, b.inspect) { a[b] }
-      assert_raise(IndexError, "#{b.inspect} = 0") { x = a; x[b] = 0 }
-    end
-  end
-
   # An empty array has no cell to name: every door raises, elem_fetch too.
   def test_an_empty_array_has_no_cell
     e = CArray.int32(0)

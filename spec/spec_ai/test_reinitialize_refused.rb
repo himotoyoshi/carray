@@ -59,7 +59,7 @@ class TestReinitializeRefused < Test::Unit::TestCase
     views = [
       a[0..1, nil], a.transpose, a.reshape(16), a[a > 5], a[i, nil],
       a.flatten[i], a.shift(1, 0), a.window(0..1, 0..1), a.tile(2, 1),
-      a.roll(1, 0), a.fake(:float64), a.bits, a.bitfield(0, 3),
+      a.roll(1, 0), a.fake(:float64), a.bitarray, a.bitfield(0, 3),
       a.swap_bytes, a.lazy, a.lazy + 1, a.lazy > 1, -a.lazy,
       a[2, :%, :%],
     ].compact

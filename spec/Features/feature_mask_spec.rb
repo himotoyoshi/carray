@@ -122,7 +122,7 @@ describe "Feature: Masking" do
 
   example "any_masked?" do
     #
-    a = CA_INT(0..2)
+    a = CA_INT32(0..2)
     a.mask = 0
     is_asserted_by { false == a.any_masked? }
     a[1] = UNDEF
@@ -201,7 +201,7 @@ describe "Feature: Masking" do
   end
   
   example "compare with UNDEF" do
-    a = CA_INT([1,UNDEF,2])
+    a = CA_INT32([1,UNDEF,2])
     is_asserted_by { a.eq(UNDEF) == a.is_masked }
     is_asserted_by { a.ne(UNDEF) == a.is_not_masked }
   end
@@ -562,9 +562,9 @@ describe "Feature: Masking" do
     # ---
     a = CArray.int32(10).seq!(1)
     a[2] = UNDEF
-    is_asserted_by { CA_DOUBLE([1, 3, 3, 7, 12, 18, 25, 33, 42, 52]) ==
+    is_asserted_by { CA_FLOAT64([1, 3, 3, 7, 12, 18, 25, 33, 42, 52]) ==
                  a.cumsum() }
-    is_asserted_by { CA_DOUBLE([1, 3, 3, 7, 12, 18, 25, 33, 42, 52]) ==
+    is_asserted_by { CA_FLOAT64([1, 3, 3, 7, 12, 18, 25, 33, 42, 52]) ==
                  a.cumsum(axis: 0) }
   end
 
@@ -573,9 +573,9 @@ describe "Feature: Masking" do
     # ---
     a = CArray.int32(5).seq!(1)
     a[2] = UNDEF
-    is_asserted_by { CA_DOUBLE([1, 2, 2, 8, 40]) ==
+    is_asserted_by { CA_FLOAT64([1, 2, 2, 8, 40]) ==
                  a.cumprod() }
-    is_asserted_by { CA_DOUBLE([1, 2, 2, 8, 40]) ==
+    is_asserted_by { CA_FLOAT64([1, 2, 2, 8, 40]) ==
                  a.cumprod(axis: 0) }
   end
 

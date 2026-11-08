@@ -37,8 +37,8 @@ require_relative "../../lib/carray"
 class TestCABlockIteratorDup < Test::Unit::TestCase
 
   def setup
-    @a = CArray.int(6).tap { |__a| __a[] = [1, 2, 3, 4, 5, 6] }
-    @iter = @a.blocks(0..1)   # size-2 tiles, 3 tiles
+    @a = CArray.int32(6).tap { |__a| __a[] = [1, 2, 3, 4, 5, 6] }
+    @iter = @a.blocks(2)      # size-2 tiles, 3 tiles
   end
 
   def test_dup_does_not_raise
@@ -67,7 +67,7 @@ end
 class TestCAWindowIteratorDup < Test::Unit::TestCase
 
   def setup
-    @a = CArray.int(6).tap { |__a| __a[] = [1, 2, 3, 4, 5, 6] }
+    @a = CArray.int32(6).tap { |__a| __a[] = [1, 2, 3, 4, 5, 6] }
     @iter = @a.windows(-1..1)   # width-3 window
   end
 
@@ -97,7 +97,7 @@ end
 class TestCASlabIteratorDup < Test::Unit::TestCase
 
   def setup
-    @a = CArray.int(3, 4).tap { |__a| __a[] = [*1..12] }
+    @a = CArray.int32(3, 4).tap { |__a| __a[] = [*1..12] }
     @iter = @a[nil, :>]   # row iterator (slab axis 1, outer axis 0)
   end
 
@@ -105,9 +105,9 @@ class TestCASlabIteratorDup < Test::Unit::TestCase
     assert_nothing_raised { @iter.dup }
   end
 
-  def test_copy_has_reference
+  def test_copy_has_source
     copy = @iter.dup
-    assert_not_nil copy.instance_variable_get(:@reference)
+    assert_not_nil copy.source
   end
 
   def test_copy_preserves_slab_axes

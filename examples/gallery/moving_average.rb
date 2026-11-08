@@ -60,7 +60,7 @@ wider = signal.windows(-5..5).mean
 # per-cell weighted mean. Gaussian weights let nearby samples
 # contribute more than distant ones, so peaks and troughs stay closer
 # to where the signal actually put them.
-gauss_w  = CA_DOUBLE([0.06, 0.24, 0.4, 0.5, 0.4, 0.24, 0.06])
+gauss_w  = CA_FLOAT64([0.06, 0.24, 0.4, 0.5, 0.4, 0.24, 0.06])
 gaussian = signal.windows(-3..3).wmean(gauss_w)
 
 puts "\nfirst five values (rounded to 3 decimals for readability):"

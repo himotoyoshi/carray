@@ -24,10 +24,6 @@
                   aliases (CA_BYTE / CA_INT / CA_FLOAT / CA_SIZE /
                   ...) reuse the canonical entry.
 
-  Sibling of ext/carray_data_type.c (type-tag class shells +
-  data_type id <-> class mapping); the CA_<TYPE>(data) functions
-  here pair with the typed classes registered there.
-
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
@@ -598,6 +594,56 @@ ca_decimal_string_store (VALUE str, int8_t data_type, void *out)
   }
 }
 
+/* A Ruby Array given where one value of a cell is read (fill, a search
+   query, a weight, a fill_value: ...).  It has no data type of its own, so
+   it is not read as several values here either: the caller gives one value,
+   or a CArray of the type it means where the method takes an array. */
+void
+ca_refuse_array_value (const char *kind)
+{
+  rb_raise(rb_eTypeError, "%s: a Ruby Array is not a value of %s cell",
+           ca_calling_method_name(), kind);
+}
+
+/* nil given where one value of a cell is read.  nil is no number; UNDEF is
+   the value that masks a cell. */
+void
+ca_refuse_nil_value (const char *kind)
+{
+  rb_raise(rb_eTypeError,
+           "%s: nil is not a value of %s cell; assign UNDEF to mask the cell",
+           ca_calling_method_name(), kind);
+}
+
+/* A value with no conversion to a number (a Symbol, say) stored into a
+   numeric cell.  Without this the store raises the conversion's own
+   TypeError, which does not name the method. */
+static VALUE
+ca_number_of_value (VALUE v, int integer, const char *kind)
+{
+  ID conv = integer ? rb_intern("to_int") : rb_intern("to_f");
+  if ( ! rb_respond_to(v, conv) &&
+       ! ( integer && rb_respond_to(v, rb_intern("to_i")) ) ) {
+    rb_raise(rb_eTypeError, "%s: %"PRIsVALUE" (%"PRIsVALUE") is not a value of %s cell",
+             ca_calling_method_name(), rb_inspect(v), rb_obj_class(v), kind);
+  }
+  return integer ? rb_Integer(v) : rb_Float(v);
+}
+
+/* A Ruby Array given where an array with a data type is expected, from C
+   (the Ruby side has CArray.refuse_ruby_array).  role names what it would
+   have been ("an operand"). */
+void
+ca_refuse_ruby_array (VALUE v, const char *role)
+{
+  if ( RB_TYPE_P(v, T_ARRAY) ) {
+    rb_raise(rb_eTypeError,
+             "%s: a Ruby Array is not %s; make it a CArray of the type you "
+             "mean first, e.g. CA_INT64(ary) or CA_FLOAT64(ary)",
+             ca_calling_method_name(), role);
+  }
+}
+
 boolean8_t
 OBJ2BOOL (VALUE v)
 {
@@ -614,11 +660,14 @@ OBJ2BOOL (VALUE v)
       return (boolean8_t) flag;
     }
   }
-  {
-    VALUE inspect = rb_inspect(v);
-    rb_raise(rb_eCADataTypeError,
-             "can't cast object '%s' to <boolean>", StringValuePtr(inspect));
+  if ( RB_TYPE_P(v, T_ARRAY) ) {
+    ca_refuse_array_value("a boolean");
   }
+  if ( NIL_P(v) ) {
+    ca_refuse_nil_value("a boolean");
+  }
+  rb_raise(rb_eCADataTypeError, "%s: can't cast object '%"PRIsVALUE"' to <boolean>",
+           ca_calling_method_name(), rb_inspect(v));
 }
 
 VALUE
@@ -668,8 +717,14 @@ OBJ2DBL (VALUE val)
     ca_decimal_string_store(val, CA_FLOAT64, &d);
     return d;
   }
+  case T_ARRAY:
+    ca_refuse_array_value("a float");
+    return 0.0;
+  case T_NIL:
+    ca_refuse_nil_value("a float");
+    return 0.0;
   default:
-    return NUM2DBL(rb_Float(val));
+    return NUM2DBL(ca_number_of_value(val, 0, "a float"));
   }
 }
 
@@ -726,6 +781,12 @@ ca_str_to_cmplx_nonfinite (VALUE str, double complex *out)
   return 1;
 }
 
+static VALUE
+ca_kernel_complex (VALUE str)
+{
+  return rb_funcall(rb_mKernel, rb_intern("Complex"), 1, str);
+}
+
 /* A real is read as a decimal number; anything else goes to Complex(). */
 double complex
 ca_str_to_cmplx (VALUE str)
@@ -743,8 +804,41 @@ ca_str_to_cmplx (VALUE str)
     return z;
   }
   rstr = rb_funcall(str, rb_intern("strip"), 0);
-  c = rb_funcall(rb_mKernel, rb_intern("Complex"), 1, rstr);
+  {
+    int state = 0;
+    /* protect: converts the caller's value; nothing is held */
+    c = rb_protect(ca_kernel_complex, rstr, &state);
+    if ( state ) {
+      rb_set_errinfo(Qnil);
+      rb_raise(rb_eArgError, "%s: %+"PRIsVALUE" cannot be read as a complex number",
+               ca_calling_method_name(), str);
+    }
+  }
   return CMPLX(NUM2DBL(rb_complex_real(c)), NUM2DBL(rb_complex_imag(c)));
+}
+
+double complex
+ca_obj_to_cmplx (VALUE num)
+{
+  if ( NIL_P(num) ) {
+    ca_refuse_nil_value("a complex");
+  }
+  if ( RB_TYPE_P(num, T_ARRAY) ) {
+    ca_refuse_array_value("a complex");
+  }
+  if ( rb_respond_to(num, rb_intern("to_c")) ) {
+    VALUE c = rb_funcall(num, rb_intern("to_c"), 0);
+    if ( ! RB_TYPE_P(c, T_COMPLEX) ) {
+      rb_raise(rb_eTypeError, "%s: can't convert %"PRIsVALUE" to Complex (%"PRIsVALUE"#to_c gives %"PRIsVALUE")",
+               ca_calling_method_name(), rb_obj_class(num), rb_obj_class(num), rb_obj_class(c));
+    }
+    return CMPLX(NUM2DBL(rb_complex_real(c)), NUM2DBL(rb_complex_imag(c)));
+  }
+  if ( rb_respond_to(num, rb_intern("to_f")) ) {
+    return (double complex) NUM2DBL(rb_funcall(num, rb_intern("to_f"), 0));
+  }
+  rb_raise(rb_eTypeError, "%s: can't convert %"PRIsVALUE" to Complex",
+           ca_calling_method_name(), rb_obj_class(num));
 }
 
 /* Object -> double with parse-failure signalling.  Returns 1 and sets *out
@@ -959,7 +1053,10 @@ rb_obj2long (VALUE val)
   case T_BIGNUM:
     return (long) NUM2LL(val);
   case T_NIL:
-    rb_raise(rb_eTypeError, "can't convert nil into Integer");
+    ca_refuse_nil_value("an integer");
+    break;
+  case T_ARRAY:
+    ca_refuse_array_value("an integer");
     break;
   case T_STRING: {
     int64_t v;
@@ -967,7 +1064,7 @@ rb_obj2long (VALUE val)
     return (long) v;
   }
   default:
-    return NUM2LONG(rb_Integer(val));
+    return NUM2LONG(ca_number_of_value(val, 1, "an integer"));
   }
 }
 
@@ -980,7 +1077,10 @@ rb_obj2ulong (VALUE val)
   case T_BIGNUM:
     return (unsigned long) rb_num2ull(val);
   case T_NIL:
-    rb_raise(rb_eTypeError, "can't convert nil into Integer");
+    ca_refuse_nil_value("an integer");
+    break;
+  case T_ARRAY:
+    ca_refuse_array_value("an integer");
     break;
   case T_STRING: {
     uint64_t v;
@@ -988,7 +1088,7 @@ rb_obj2ulong (VALUE val)
     return (unsigned long) v;
   }
   default:
-    return NUM2ULONG(rb_Integer(val));
+    return NUM2ULONG(ca_number_of_value(val, 1, "an integer"));
   }
 }
 
@@ -999,7 +1099,10 @@ rb_obj2ll (VALUE val)
   case T_FIXNUM:
     return NUM2LONG(val);
   case T_NIL:
-    rb_raise(rb_eTypeError, "can't convert nil into Integer");
+    ca_refuse_nil_value("an integer");
+    break;
+  case T_ARRAY:
+    ca_refuse_array_value("an integer");
     break;
   case T_STRING: {
     int64_t v;
@@ -1007,7 +1110,7 @@ rb_obj2ll (VALUE val)
     return (long long) v;
   }
   default:
-    return NUM2LL(rb_Integer(val));
+    return NUM2LL(ca_number_of_value(val, 1, "an integer"));
   }
 }
 
@@ -1018,7 +1121,10 @@ rb_obj2ull (VALUE val)
   case T_FIXNUM:
     return NUM2ULONG(val);
   case T_NIL:
-    rb_raise(rb_eTypeError, "can't convert nil into Integer");
+    ca_refuse_nil_value("an integer");
+    break;
+  case T_ARRAY:
+    ca_refuse_array_value("an integer");
     break;
   case T_STRING: {
     uint64_t v;
@@ -1026,7 +1132,7 @@ rb_obj2ull (VALUE val)
     return (unsigned long long) v;
   }
   default:
-    return rb_num2ull(rb_Integer(val));
+    return rb_num2ull(ca_number_of_value(val, 1, "an integer"));
   }
 }
 
@@ -1824,12 +1930,6 @@ VALUE rb_ca_as_float64 (VALUE self)
   rb_ca_as_type_method_body(CA_FLOAT64);
 }
 
-/* CArray#as_float128 -- short-hand of as_type(:float128). */
-VALUE rb_ca_as_float128 (VALUE self)
-{
-  rb_ca_as_type_method_body(CA_FLOAT128);
-}
-
 /* CArray#as_cmplx64 -- short-hand of as_type(:cmplx64). */
 VALUE rb_ca_as_cmplx64 (VALUE self)
 {
@@ -1840,12 +1940,6 @@ VALUE rb_ca_as_cmplx64 (VALUE self)
 VALUE rb_ca_as_cmplx128 (VALUE self)
 {
   rb_ca_as_type_method_body(CA_CMPLX128);
-}
-
-/* CArray#as_cmplx256 -- short-hand of as_type(:cmplx256). */
-VALUE rb_ca_as_cmplx256 (VALUE self)
-{
-  rb_ca_as_type_method_body(CA_CMPLX256);
 }
 
 /* CArray#as_object -- short-hand of as_type(:object). */
@@ -2323,19 +2417,29 @@ void
 ca_check_integer_fits (VALUE v, int8_t dt)
 {
   if ( ca_integer_range_side(v, dt) != 0 ) {
-    rb_raise(rb_eRangeError, "%"PRIsVALUE" is out of range for %s",
-             rb_inspect(v), ca_type_name[dt]);
+    rb_raise(rb_eRangeError, "%s: %"PRIsVALUE" is out of range for %s",
+             ca_calling_method_name(), rb_inspect(v), ca_type_name[dt]);
   }
 }
 
 /* The store reader for an integer cell: the value as an Integer, refused
-   when it does not fit the cell's type, as an operator refuses it.  A
-   store raises where an array cast (to_type) keeps the C conversion.  A
-   non-Integer goes through Integer() (1.5 is 1; nil and NaN raise). */
+   when it does not fit the cell's type.  A store writes a value of the
+   cell's type, so a Ruby value it can not hold -- an Integer or a Float
+   alike -- is refused, though an operation such as + keeps its answer
+   modulo 2 ** bits.  An array cast (to_type, or a store from an integer
+   array) keeps the C conversion.  A non-Integer goes through Integer()
+   (1.5 is 1; nil and NaN raise). */
 VALUE
 ca_obj2integer_fitting (VALUE v, int8_t data_type)
 {
-  VALUE integer = RB_INTEGER_TYPE_P(v) ? v : rb_Integer(v);
+  VALUE integer;
+  if ( RB_TYPE_P(v, T_ARRAY) ) {
+    ca_refuse_array_value("an integer");
+  }
+  if ( NIL_P(v) ) {
+    ca_refuse_nil_value("an integer");
+  }
+  integer = RB_INTEGER_TYPE_P(v) ? v : ca_number_of_value(v, 1, "an integer");
   if ( FIXNUM_P(integer) ) {
     long x = FIX2LONG(integer);
     int fits;
@@ -2368,6 +2472,198 @@ ca_obj2integer_store (CArray *dst, VALUE v, int8_t data_type)
   return ca_obj2integer_fitting(v, data_type);
 }
 
+/* Whether Integer v is in the range of integer data type dt; a Fixnum
+   is answered without calling Ruby. */
+static int
+ca_integer_fits_type (VALUE v, int8_t dt)
+{
+  if ( FIXNUM_P(v) ) {
+    long x = FIX2LONG(v);
+    switch ( dt ) {
+    case CA_INT8:   return ( x >= INT8_MIN  && x <= INT8_MAX );
+    case CA_UINT8:  return ( x >= 0         && x <= UINT8_MAX );
+    case CA_INT16:  return ( x >= INT16_MIN && x <= INT16_MAX );
+    case CA_UINT16: return ( x >= 0         && x <= UINT16_MAX );
+    case CA_INT32:  return ( x >= INT32_MIN && x <= INT32_MAX );
+    case CA_UINT32: return ( x >= 0         && (unsigned long) x <= UINT32_MAX );
+    case CA_INT64:  return 1;
+    case CA_UINT64: return ( x >= 0 );
+    default:        return 1;
+    }
+  }
+  return ca_integer_range_side(v, dt) == 0;
+}
+
+/* Whether every value of integer type `inner` is a value of `outer`. */
+static int
+ca_integer_type_within (int8_t inner, int8_t outer)
+{
+  int inner_unsigned = ( inner == CA_UINT8 || inner == CA_UINT16 ||
+                         inner == CA_UINT32 || inner == CA_UINT64 );
+  int outer_unsigned = ( outer == CA_UINT8 || outer == CA_UINT16 ||
+                         outer == CA_UINT32 || outer == CA_UINT64 );
+  if ( inner_unsigned == outer_unsigned ) {
+    return ca_sizeof[inner] <= ca_sizeof[outer];
+  }
+  return inner_unsigned && ca_sizeof[inner] < ca_sizeof[outer];
+}
+
+/* An Integer taken into integer data type `dt` as C converts a wider
+   integer to it: modulo 2 ** bits, read as signed for a signed type. */
+VALUE
+ca_integer_wrap_to_type (VALUE v, int8_t dt)
+{
+  int sign_extend = ( dt == CA_INT8 || dt == CA_INT16 ||
+                      dt == CA_INT32 || dt == CA_INT64 );
+  if ( ca_integer_fits_type(v, dt) ) {
+    return v;
+  }
+  return ca_integer_wrap_bits(v, (int) ca_sizeof[dt] * 8, sign_extend);
+}
+
+static VALUE
+ca_integer_tree_wrap (VALUE v, int8_t dt)
+{
+  volatile VALUE out;
+  long i, n;
+  if ( RB_INTEGER_TYPE_P(v) ) {
+    return ca_integer_wrap_to_type(v, dt);
+  }
+  if ( ! RB_TYPE_P(v, T_ARRAY) ) {
+    return v;
+  }
+  n   = RARRAY_LEN(v);
+  out = rb_ary_new_capa(n);
+  for (i=0; i<n; i++) {
+    rb_ary_push(out, ca_integer_tree_wrap(RARRAY_AREF(v, i), dt));
+  }
+  return out;
+}
+
+/* The bound of integer data type dt on the side of v (side < 0: the
+   least value, side > 0: the greatest). */
+static VALUE
+ca_integer_type_bound (int8_t dt, int side)
+{
+  switch ( dt ) {
+  case CA_INT8:   return INT2FIX(side < 0 ? INT8_MIN  : INT8_MAX);
+  case CA_UINT8:  return INT2FIX(side < 0 ? 0         : UINT8_MAX);
+  case CA_INT16:  return INT2FIX(side < 0 ? INT16_MIN : INT16_MAX);
+  case CA_UINT16: return INT2FIX(side < 0 ? 0         : UINT16_MAX);
+  case CA_INT32:  return side < 0 ? LL2NUM(INT32_MIN) : LL2NUM(INT32_MAX);
+  case CA_UINT32: return side < 0 ? INT2FIX(0) : ULL2NUM(UINT32_MAX);
+  case CA_INT64:  return side < 0 ? LL2NUM(INT64_MIN) : LL2NUM(INT64_MAX);
+  default:        return side < 0 ? INT2FIX(0) : ULL2NUM(UINT64_MAX);
+  }
+}
+
+/* An operand of min (how = CA_SCALAR_FOR_MIN) or max beside an array of
+   integer type dt.  An Integer past the side where it can never be picked
+   -- above the type for min, below it for max -- gives the same answer as
+   the type's bound on that side, which the type holds, so it is brought to
+   that bound.  One past the other side would be picked in every cell, and
+   the type can not hold that answer, so it is refused. */
+static VALUE
+ca_integer_tree_saturate (VALUE v, int8_t dt, int how)
+{
+  volatile VALUE out;
+  long i, n;
+  if ( RB_INTEGER_TYPE_P(v) ) {
+    int side;
+    if ( ca_integer_fits_type(v, dt) ) {
+      return v;
+    }
+    side = ca_integer_range_side(v, dt);
+    if ( ( how == CA_SCALAR_FOR_MIN && side > 0 ) ||
+         ( how == CA_SCALAR_FOR_MAX && side < 0 ) ) {
+      return ca_integer_type_bound(dt, side);
+    }
+    ca_check_integer_fits(v, dt);
+    return v;
+  }
+  if ( ! RB_TYPE_P(v, T_ARRAY) ) {
+    return v;
+  }
+  n   = RARRAY_LEN(v);
+  out = rb_ary_new_capa(n);
+  for (i=0; i<n; i++) {
+    rb_ary_push(out, ca_integer_tree_saturate(RARRAY_AREF(v, i), dt, how));
+  }
+  return out;
+}
+
+void
+ca_scalar_operand_for_op (volatile VALUE *scalar, VALUE array, int how)
+{
+  CArray *ca, *cs;
+  VALUE value;
+
+  if ( ! rb_obj_is_carray(array) ) {
+    return;
+  }
+  TypedData_Get_Struct(array, CArray, &carray_data_type, ca);
+  if ( ! ca_is_integer_type(ca) || ca_is_face(ca) ) {
+    return;
+  }
+
+  /* A CScalar beside an array is a scalar operand, as a Ruby value is:
+     it is taken at its value, not converted to the array's type first.
+     One whose value the array's type holds is passed on as it is. */
+  if ( rb_obj_is_carray(*scalar) ) {
+    if ( ! RTEST(rb_obj_is_cscalar(*scalar)) || RTEST(rb_obj_is_cscalar(array)) ) {
+      return;
+    }
+    TypedData_Get_Struct(*scalar, CArray, &carray_data_type, cs);
+    if ( ! ca_is_integer_type(cs) || ca_is_face(cs) || ca_is_any_masked(cs) ||
+         ca_integer_type_within(cs->data_type, ca->data_type) ) {
+      return;
+    }
+    value = rb_ca_fetch_addr(*scalar, 0);
+    if ( ca_integer_fits_type(value, ca->data_type) ) {
+      return;
+    }
+    *scalar = value;
+  }
+
+  if ( how == CA_SCALAR_FOR_COMPARE ) {
+    return;
+  }
+  if ( how == CA_SCALAR_FOR_RING ) {
+    *scalar = ca_integer_tree_wrap(*scalar, ca->data_type);
+  }
+  else if ( how == CA_SCALAR_FOR_MIN || how == CA_SCALAR_FOR_MAX ) {
+    *scalar = ca_integer_tree_saturate(*scalar, ca->data_type, how);
+  }
+  else if ( RB_INTEGER_TYPE_P(*scalar) && ! ca_integer_fits_type(*scalar, ca->data_type) ) {
+    ca_check_integer_fits(*scalar, ca->data_type);
+  }
+}
+
+/* Prepares the scalar operands of an operation beside an integer array.
+   An integer CScalar is read as its Integer, so that it is taken as a
+   Ruby Integer is.  Then, by `how`:
+     CA_SCALAR_FOR_RING     + - * & | ^ (and fma / fms): the answer modulo
+                            2 ** bits does not depend on whether the
+                            operand was cut first, so an Integer the type
+                            can not hold is cut to it, as the cells of the
+                            answer are;
+     CA_SCALAR_FOR_MIN      an operand of min (pmin, minimum, the upper
+     CA_SCALAR_FOR_MAX      bound of clip, ...) or of max: one the type can
+                            not hold is brought to the type's bound when it
+                            can never be picked, which gives the same
+                            answer, and refused when it would be picked in
+                            every cell (ca_integer_tree_saturate);
+     CA_SCALAR_FOR_ORDER    any other operation (/ % divmod fmod): cut, the
+                            operand would give another answer, so one the
+                            type can not hold is refused;
+     CA_SCALAR_FOR_COMPARE  a comparison, which answers by value. */
+void
+ca_scalar_operands_for_op (volatile VALUE *self, volatile VALUE *other, int how)
+{
+  ca_scalar_operand_for_op(other, *self, how);
+  ca_scalar_operand_for_op(self, *other, how);
+}
+
 /* A Ruby Integer operand against an integer array is taken in the array's
    own data type, refused when it does not fit (ca_check_integer_fits).
    Widening instead would make the result's type depend on a scalar's
@@ -2388,67 +2684,34 @@ ca_integer_scalar_operand (volatile VALUE *scalar, volatile VALUE reference)
   return 1;
 }
 
-/* A Ruby Array operand against a numeric or boolean array is read as its
-   cells, as the array CArray.wrap_readonly makes of it (nested Arrays give
-   its axes).  Its data type is the
-   one the cells would take one at a time as scalar operands of the same
-   operation (an Integer
-   against an integer array takes the array's type and has to fit it),
-   promoted together.  Against an object array, a Face or a fixlen array an
-   Array stays one value. */
-static int
-ca_array_operand (volatile VALUE *ary, volatile VALUE reference, int both)
+/* A Ruby Array is not an operand of a numeric or boolean array.  It has no
+   data type of its own, so no reading of it agrees with both the scalar
+   rules and the promotion of typed arrays: the caller makes it a CArray of
+   the type it means.  The message names types to write rather than the
+   receiver's type, since a CArray of the receiver's type would truncate a
+   Float cell before the operation sees it.  Against an object array, a Face
+   or a fixlen array an Array stays one value. */
+static void
+ca_refuse_array_operand (VALUE ary, volatile VALUE reference)
 {
   CArray *cr;
-  volatile VALUE flat, probe_self, probe;
-  long i, n;
-  int8_t type = -1, seen_fix = -1, seen_big = -1, seen_flo = -1, seen_cpx = -1,
-         seen_bool = -1;
+  const char *type, *article, *example;
 
-  if ( ! RB_TYPE_P(*ary, T_ARRAY) || ! rb_obj_is_carray(reference) ) {
-    return 0;
+  if ( ! RB_TYPE_P(ary, T_ARRAY) || ! rb_obj_is_carray(reference) ) {
+    return;
   }
   TypedData_Get_Struct(reference, CArray, &carray_data_type, cr);
   if ( ca_is_face(cr) || ca_is_object_type(cr) || ca_is_fixlen_type(cr) ) {
-    return 0;
+    return;
   }
-
-  flat = rb_funcall(*ary, rb_intern("flatten"), 0);
-  n = RARRAY_LEN(flat);
-  for (i = 0; i < n; i++) {
-    VALUE e = RARRAY_AREF(flat, i);
-    int8_t *seen, t;
-    CArray *cp;
-    if      ( FIXNUM_P(e) )               seen = &seen_fix;
-    else if ( RB_TYPE_P(e, T_BIGNUM) )    seen = &seen_big;
-    else if ( RB_FLOAT_TYPE_P(e) )        seen = &seen_flo;
-    else if ( RB_TYPE_P(e, T_COMPLEX) )   seen = &seen_cpx;
-    else if ( e == Qtrue || e == Qfalse ) seen = &seen_bool;
-    else                                  seen = NULL;
-    if ( RB_INTEGER_TYPE_P(e) && ca_is_integer_type(cr) ) {
-      ca_check_integer_fits(e, cr->data_type);
-    }
-    if ( seen && *seen >= 0 ) {
-      continue;
-    }
-    probe_self = reference;
-    probe      = e;
-    if ( both ) {
-      rb_ca_cast_self_or_other(&probe_self, &probe);
-    }
-    else {
-      rb_ca_cast_other((VALUE *) &probe_self, (volatile VALUE *) &probe);
-    }
-    TypedData_Get_Struct(probe, CArray, &carray_data_type, cp);
-    t = cp->data_type;
-    if ( seen ) *seen = t;
-    type = ( type < 0 ) ? t : ca_promote_type(type, t);
-  }
-  if ( type < 0 ) {
-    type = cr->data_type;
-  }
-  *ary = rb_ca_wrap_readonly(*ary, INT2NUM(type));
-  return 1;
+  type    = ca_type_name[cr->data_type];
+  article = ( type[0] == 'i' ) ? "an" : "a";
+  example = ( cr->data_type == CA_BOOLEAN ) ? "CA_BOOLEAN(ary)"
+                                            : "CA_INT64(ary) or CA_FLOAT64(ary)";
+  rb_raise(rb_eTypeError,
+           "%s: a Ruby Array is not an operand of %s %s array; make it a "
+           "CArray of the type you mean first, e.g. %s",
+           ca_calling_method_name(), article, type, example);
 }
 
 /* CArray.cast(value) -- singleton entry delegating to rb_ca_cast, which
@@ -2512,6 +2775,16 @@ ca_value_foreign_to (CArray *ca, VALUE v)
     return 0;
   }
   return 1;
+}
+
+int
+ca_face_value_foreign (VALUE self, VALUE v)
+{
+  ID id = rb_intern("foreign_value?");
+  if ( rb_obj_is_carray(v) || ! rb_obj_respond_to(self, id, Qtrue) ) {
+    return 0;
+  }
+  return RTEST(rb_funcall(self, id, 1, v));
 }
 
 VALUE
@@ -2607,9 +2880,8 @@ rb_ca_cast_self_or_other (volatile VALUE *self, volatile VALUE *other)
     *other = ca_operand_from_memory_view(*other);
   }
 
-  if ( ! ca_array_operand(other, *self, 1) ) {
-    ca_array_operand(self, *other, 1);
-  }
+  ca_refuse_array_operand(*other, *self);
+  ca_refuse_array_operand(*self, *other);
 
   if ( ! rb_obj_is_carray(*self) ) {
     self_is_object = 1;
@@ -3097,7 +3369,7 @@ static VALUE
 rb_ca_s_result_type (int argc, VALUE *argv, VALUE klass)
 {
   int8_t cur = -1;
-  int i;
+  int i, has_array = 0;
   VALUE rest, ropt;
 
   /* Keywords are refused; without this a keyword Hash would be classified
@@ -3111,17 +3383,30 @@ rb_ca_s_result_type (int argc, VALUE *argv, VALUE klass)
     rb_raise(rb_eArgError, "result_type requires at least one argument");
   }
 
+  /* A Ruby Array has no data type: beside an object array it is one more
+     object value, and anywhere else it is refused, as an operator refuses
+     it. */
   for ( i = 0; i < argc; i++ ) {
-    if ( ! ca_arg_is_scalar(argv[i]) ) {
+    if ( RB_TYPE_P(argv[i], T_ARRAY) ) {
+      has_array = 1;
+    }
+    else if ( ! ca_arg_is_scalar(argv[i]) ) {
       int8_t t = ca_arg_to_data_type(argv[i]);
       cur = ( cur < 0 ) ? t : ca_promote_type(cur, t);
     }
   }
   for ( i = 0; i < argc; i++ ) {
-    if ( ca_arg_is_scalar(argv[i]) ) {
+    if ( ! RB_TYPE_P(argv[i], T_ARRAY) && ca_arg_is_scalar(argv[i]) ) {
       int8_t t = ca_arg_to_data_type(argv[i]);
       cur = ( cur < 0 ) ? t : ca_promote_scalar_type(cur, argv[i], t);
     }
+  }
+  if ( has_array && cur != CA_OBJECT ) {
+    rb_raise(rb_eTypeError,
+             "result_type: a Ruby Array has no data type; make it a CArray of "
+             "the type you mean first, e.g. %s",
+             ( cur == CA_BOOLEAN ) ? "CA_BOOLEAN(ary)"
+                                   : "CA_INT64(ary) or CA_FLOAT64(ary)");
   }
   /* argv points into rest, and classifying an argument can allocate */
   RB_GC_GUARD(rest);
@@ -3172,6 +3457,16 @@ rb_ca_s_promote_list (int argc, VALUE *argv, VALUE klass)
   n = RARRAY_LEN(list);
   if ( n <= 0 ) {
     rb_raise(rb_eArgError, "promote_list: list must not be empty");
+  }
+
+  /* A Ruby Array has no data type, so it is not an array to join. */
+  for ( i = 0; i < n; i++ ) {
+    if ( RB_TYPE_P(rb_ary_entry(list, i), T_ARRAY) ) {
+      rb_raise(rb_eTypeError,
+               "promote_list: a Ruby Array is not an array to join; make it a "
+               "CArray of the type you mean first, e.g. CA_INT64(ary) or "
+               "CA_FLOAT64(ary)");
+    }
   }
 
   /* Explicit data_type validation: reject Class / non-Symbol targets up
@@ -3264,7 +3559,7 @@ rb_ca_cast_other (VALUE *self, volatile VALUE *other)
     *other = ca_operand_from_memory_view(*other);
   }
 
-  ca_array_operand(other, *self, 0);
+  ca_refuse_array_operand(*other, *self);
 
   if ( ! rb_obj_is_carray(*other) ) {
     ca_refuse_foreign_operand(*other, *self);
@@ -4063,10 +4358,8 @@ Init_carray_cast (void)
   rb_define_method(rb_cCArray, "as_uint64", rb_ca_as_uint64, 0);
   rb_define_method(rb_cCArray, "as_float32", rb_ca_as_float32, 0);
   rb_define_method(rb_cCArray, "as_float64", rb_ca_as_float64, 0);
-  rb_define_method(rb_cCArray, "as_float128", rb_ca_as_float128, 0);
   rb_define_method(rb_cCArray, "as_cmplx64", rb_ca_as_cmplx64, 0);
   rb_define_method(rb_cCArray, "as_cmplx128", rb_ca_as_cmplx128, 0);
-  rb_define_method(rb_cCArray, "as_cmplx256", rb_ca_as_cmplx256, 0);
   rb_define_method(rb_cCArray, "as_object", rb_ca_as_VALUE, 0);
 
   rb_define_alias(rb_cCArray, "as_byte", "as_uint8");

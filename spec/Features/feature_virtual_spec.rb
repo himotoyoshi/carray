@@ -5,7 +5,7 @@ require "rspec-power_assert"
 describe "TestCArrayVirtual " do
 
   example "clone" do
-    a = CArray.int(3,3)
+    a = CArray.int32(3,3)
     a[1,1] = UNDEF
     b = a[1..2,1..2]
     is_asserted_by {  b == b.clone }
@@ -17,7 +17,7 @@ describe "TestCArrayVirtual " do
 
   example "attached?" do
     skip "requires CARRAY_DEV_BUILD (Ruby attach surface)" unless CArray.method_defined?(:attach)
-    a = CArray.int(10,10)
+    a = CArray.int32(10,10)
     r = a[]
     is_asserted_by {  false == r.attached? }
     r.attach{
@@ -30,7 +30,7 @@ describe "TestCArrayVirtual " do
   end
 
   example "root_array" do
-    a = CArray.int(10,10).seq
+    a = CArray.int32(10,10).seq
     b = a[]
     c = b[0..5,nil]
     d = c[c > 50]

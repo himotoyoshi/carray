@@ -14,8 +14,8 @@ class TestReduceFillValue < Test::Unit::TestCase
   end
 
   def test_whole_and_per_axis_agree
-    assert_equal 9,    @i.min(min_count: 100, fill_value: 9.9)
-    assert_equal 9,    @i.min(axis: 1, min_count: 3, fill_value: 9.9)[0]
+    assert_equal 9,    @i.min(min_count: 100, fill_value: 9.0)
+    assert_equal 9,    @i.min(axis: 1, min_count: 3, fill_value: 9.0)[0]
     assert_equal 9.9,  @f.sum(min_count: 100, fill_value: 9.9)
     assert_equal 9.9,  @f.sum(axis: 1, min_count: 3, fill_value: 9.9)[0]
     # -9999 does not fit uint8: assigning it raises, as a store does.

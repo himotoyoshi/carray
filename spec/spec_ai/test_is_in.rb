@@ -38,7 +38,7 @@ class TestIsIn < Test::Unit::TestCase
   end
 
   def test_cross_dtype_numeric_coercion
-    f = CA_DOUBLE([1.0, 2.0, 3.0])
+    f = CA_FLOAT64([1.0, 2.0, 3.0])
     assert_equal [false, true, true], f.is_in([2, 3]).to_a
   end
 
@@ -64,12 +64,12 @@ class TestIsIn < Test::Unit::TestCase
   def test_nan_collapses_and_matches
     # is_in([NaN]) marks NaN cells true (value-based NaN collapse), unlike the
     # retired contains (self.eq(NaN)) which returned false at NaN cells.
-    g = CA_DOUBLE([1.0, Float::NAN, 3.0])
+    g = CA_FLOAT64([1.0, Float::NAN, 3.0])
     assert_equal [false, true, false], g.is_in([Float::NAN]).to_a
   end
 
   def test_negative_zero_equals_positive_zero
-    z = CA_DOUBLE([-0.0, 0.0, 1.0])
+    z = CA_FLOAT64([-0.0, 0.0, 1.0])
     assert_equal [true, true, false], z.is_in([0.0]).to_a
     assert_equal [true, true, false], z.is_in([-0.0]).to_a
   end
@@ -151,8 +151,8 @@ class TestIsIn < Test::Unit::TestCase
   end
 
   def test_set_ops_nan_collapse
-    f = CA_DOUBLE([1.0, Float::NAN, 2.0])
-    g = CA_DOUBLE([Float::NAN, 2.0, 3.0])
+    f = CA_FLOAT64([1.0, Float::NAN, 2.0])
+    g = CA_FLOAT64([Float::NAN, 2.0, 3.0])
     inter = f.intersection(g).to_a
     assert_equal 2, inter.size
     assert inter[0].nan?                  # NaN counted as common
@@ -200,7 +200,7 @@ class TestIsIn < Test::Unit::TestCase
   def test_set_ops_coerce_and_view
     a = CA_INT32([[1, 2, 3], [4, 5, 6]])
     assert_equal [2, 3], a[0, nil].intersection([2, 3, 9]).to_a   # view + Array
-    f = CA_DOUBLE([1.0, 2.0, 3.0])
+    f = CA_FLOAT64([1.0, 2.0, 3.0])
     assert_equal [2.0, 3.0], f.intersection([2, 3, 9]).to_a       # dtype coerce
   end
 
@@ -215,11 +215,11 @@ class TestIsIn < Test::Unit::TestCase
     # int32 vs float64: promote to float64 (CArray.result_type), so a
     # fractional set element never truncates onto an int cell.
     si = CA_INT32([1, 2, 3])
-    of = CA_DOUBLE([2.5, 3.0, 4.0])
+    of = CA_FLOAT64([2.5, 3.0, 4.0])
     assert_equal [1.0, 2.0, 3.0, 2.5, 4.0], si.union(of).to_a
     assert_equal [3.0], si.intersection(of).to_a        # 2.5 does NOT match 2
     assert_equal [false, false, true], si.is_in(of).to_a           # 2 is not in {2.5,3.0,4.0}
-    assert_equal CA_DOUBLE, si.union(of).data_type
+    assert_equal CA_FLOAT64, si.union(of).data_type
   end
 
   def test_bare_array_literal_promotes_like_carray

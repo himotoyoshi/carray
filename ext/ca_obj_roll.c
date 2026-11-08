@@ -80,7 +80,7 @@ ca_operation_function_t ca_roll_func;
      shift[k] > 0 : shift right (last shift[k] elements wrap to front)
      shift[k] < 0 : shift left
      shift[k] is normalised into [0, parent.dim[k]) modulo dim[k].
-     Missing axes (argc < ndim from Ruby): treated as shift = 0. */
+     Ruby's roll takes one shift for each axis. */
 int
 ca_roll_setup (CARoll *ca, CArray *parent, ca_size_t *shift)
 {
@@ -622,9 +622,8 @@ rb_ca_roll_new (VALUE cary, ca_size_t *shift)
   return obj;
 }
 
-/* CArray#roll(*shifts) — cyclic shift along each axis.
-     argc < ndim : missing axes take shift = 0.
-     argc > ndim : ArgumentError. */
+/* CArray#roll(*shifts) — cyclic shift along each axis, one shift per
+   axis (ndim of them); any other number is an ArgumentError. */
 static VALUE
 rb_ca_roll (int argc, VALUE *argv, VALUE self)
 {
@@ -640,17 +639,13 @@ rb_ca_roll (int argc, VALUE *argv, VALUE self)
   ropt = rb_pop_options(&argc, &argv);
   rb_reject_options(ropt);
 
-  if ( argc > ca->ndim ) {
+  if ( argc != ca->ndim ) {
     rb_raise(rb_eArgError,
-             "roll: too many args (%d), expected at most %d (= ndim)",
-             argc, ca->ndim);
+             "roll: give one shift per axis (%d for this array, got %d)",
+             (int) ca->ndim, argc);
   }
   for ( i = 0; i < ca->ndim; i++ ) {
-    if ( i < argc ) {
-      shift[i] = ca_integer_arg(argv[i], "a shift", NULL);
-    } else {
-      shift[i] = 0;
-    }
+    shift[i] = ca_integer_arg(argv[i], "a shift", NULL);
   }
   {
     VALUE obj = rb_ca_roll_new(self, shift);

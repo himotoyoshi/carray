@@ -37,8 +37,8 @@ class TestCAObjectMaskWriteThroughView < Test::Unit::TestCase
   end
 
   VIEWS = {
-    "grid"   => ->(o) { o[CA_INT([0, 2]), nil] },
-    "grid2"  => ->(o) { o[CA_INT([0, 2]), CA_INT([1, 3])] },
+    "grid"   => ->(o) { o[CA_INT32([0, 2]), nil] },
+    "grid2"  => ->(o) { o[CA_INT32([0, 2]), CA_INT32([1, 3])] },
     "select" => ->(o) { o[o.value.gt(5)] },
     "block"  => ->(o) { o[0..1, nil] },
   }

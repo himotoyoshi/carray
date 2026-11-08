@@ -102,7 +102,7 @@ The first day of each shop has no previous day, so its change is missing.
 df = sales.select("shop", "date", "revenue").copy
 g = df.group_by("shop")
 df["share%"] = df["revenue"] / g.sum("revenue", keep_rows: true) * 100
-df["rank"]   = g.order("revenue", descending: true) + 1
+df["rank"]   = g.rank_index("revenue", descending: true) + 1
 p df.filter { |f| f["rank"] <= 2 }.sort_by_key("shop", "rank")
 # #<CAFrame nrow=6 columns=[shop:CAString, date:CATime[D], revenue:float64, share%:float64, rank:int64]>
 # shop     date        revenue     share%  rank

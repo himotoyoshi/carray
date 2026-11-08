@@ -16,7 +16,8 @@ class TestReducePresentCountMatrix < Test::Unit::TestCase
   NP = [0, 1, 2, 3]          # present cells in each piece
   P  = NP.size
   MIN_COUNTS = [nil, 0, 1, 2, 3, 4]
-  # fill_value: fills a result cell as a store of it into that cell would.
+  # fill_value: fills a result cell as a store of it into that cell would;
+  # an integer answer refuses one with a fraction.
   FILLS = [7, 1.5, "2", UNDEF, nil]
   KEYWORDS = MIN_COUNTS.map { |mc| mc.nil? ? {} : { min_count: mc } } +
              FILLS.map { |fv| { min_count: 3, fill_value: fv } }
@@ -123,13 +124,22 @@ class TestReducePresentCountMatrix < Test::Unit::TestCase
                     # min_count does not provide it; only a refusal min_count
                     # brings about is a difference
                     plain = begin; call(build.(d), op, weights.(d), {}); nil; rescue => e0; e0; end
-                    diffs << "#{klass} #{op} #{kw}: #{e.class}: #{e.message}" unless plain&.class == e.class
+                    # the core refuses the keywords too (an integer answer
+                    # refuses a fill_value with a fraction)
+                    piece_args = op == :wsum || op == :wmean ? [ones(d, L)] : (ARGS[op] || [])
+                    core = begin; d[0, nil].copy.public_send(op, *piece_args, **kw); nil; rescue => e1; e1; end
+                    diffs << "#{klass} #{op} #{kw}: #{e.class}: #{e.message}" unless plain&.class == e.class || core&.class == e.class
                     next
                   end
             (0...P).each do |i|
               piece = d[i, nil].copy
               args = op == :wsum || op == :wmean ? [ones(d, L)] : (ARGS[op] || [])
-              want = piece.public_send(op, *args, **kw)
+              want = begin
+                       piece.public_send(op, *args, **kw)
+                     rescue => e
+                       diffs << "#{klass} #{op} n=#{NP[i]} #{kw}: the core raised #{e.class} and the member answered #{got[i].inspect}"
+                       next
+                     end
               want = want.to_a if want.is_a?(CArray)
               want = want.map { |x| x.is_a?(CArray) ? x.to_a : x } if want.is_a?(Array)
               # an address indexes the source, not the piece: compare where it is UNDEF

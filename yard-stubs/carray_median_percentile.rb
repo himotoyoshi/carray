@@ -46,13 +46,25 @@ class CArray
   #   Returns percentile values at each `p` (each in `[0, 100]`)
   #   along `axis` or over all elements.
   #
-  #   `p` may be given as individual positional arguments, a single
-  #   `Array<Numeric>`, or a single 1-D `CArray`. When the effective
-  #   `p` count (after flattening) is 1, the result is unwrapped:
-  #   flat form returns a `Float`, per-axis form returns a `CArray`
-  #   (a bare value along the only axis of a 1-D array, as {#median}).
-  #   With 2 or more `p` values the result is an `Array` whose length
-  #   matches the number of requested `p` values.
+  #   The form in which `p` is given decides the form of the result.
+  #   Below, "one answer" is what one `p` gives: a `Float` (or the
+  #   element, for an object array) over all elements, and the reduced
+  #   `CArray` along `axis` (a bare value along the only axis of a 1-D
+  #   array, as {#median}).
+  #
+  #   - one Numeric, `percentile(50)`: one answer. A `CScalar` is one
+  #     Numeric here, as it is to an operator.
+  #   - one `Array`, `percentile([25, 75])`: an `Array` with one answer
+  #     per `p`, also when the Array has one element. Use this form when
+  #     the number of `p` values is not fixed.
+  #   - one `CArray` that is not a `CScalar`, `percentile(ps)`: one `CArray` of shape
+  #     `ps.shape + ` the shape of one answer.
+  #   - several Numerics, `percentile(25, 75)`: one `CArray` of shape
+  #     `[2] + ` the shape of one answer. `r[0, ...]` is the answer for
+  #     the first `p`.
+  #
+  #   An `Array` or a `CArray` cannot be given together with other `p`
+  #   values.
   #
   #   `method` picks the interpolation rule between adjacent order
   #   statistics:
@@ -85,18 +97,22 @@ class CArray
   #   @param method [Symbol] one of `:linear`, `:lower`, `:higher`,
   #     `:nearest`, `:midpoint`.
   #   @param keep_axis [Boolean]
-  #   @return [Float, CArray, Object, Array<Float>, Array<CArray>, Array<Object>]
+  #   @return [Float, Object, CArray, Array<Float>, Array<CArray>, Array<Object>]
+  #     one answer for one Numeric `p`, an `Array` for an `Array` of `p`,
+  #     and a `CArray` for several `p` or a `CArray` of `p`.
   #   @raise [CArray::DataTypeError] for fixlen data_type, or when an
   #     interpolating `method` is asked to interpolate between objects
   #     that have no arithmetic.
   #   @raise [ArgumentError] on empty `p` list, `p` outside `[0, 100]`,
-  #     empty axis, unknown `method`, or invalid option combinations.
+  #     an `Array` or `CArray` of `p` given with other `p` values, a
+  #     `CArray` of `p` with masked elements, empty axis, unknown
+  #     `method`, or invalid option combinations.
   def percentile(*); end
 
   # @overload quantile(axis: nil, keep_axis: false)
   #   Returns the five quartile percentiles
   #   `[p0, p25, p50, p75, p100]` — shorthand for
-  #   `percentile(0, 25, 50, 75, 100, axis: axis, keep_axis: keep_axis)`.
+  #   `percentile([0, 25, 50, 75, 100], axis: axis, keep_axis: keep_axis)`.
   #   Accepts no positional arguments. Flat form returns
   #   `Array<Float>` of length 5; per-axis form returns `Array<CArray>`
   #   of length 5, each CArray reduced along `axis`.

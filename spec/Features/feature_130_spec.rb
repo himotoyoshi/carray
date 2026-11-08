@@ -5,7 +5,7 @@ require "rspec-power_assert"
 describe "Test130 " do
 
   example "float_arithmetic" do
-    is_asserted_by { (CA_FLOAT([100]) + 1)[0] == 101.0 }
+    is_asserted_by { (CA_FLOAT32([100]) + 1)[0] == 101.0 }
   end
   
   example "int64" do

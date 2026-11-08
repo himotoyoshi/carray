@@ -49,7 +49,7 @@ parent_index[k] = p[k] % parent.shape[k]
 ```ruby
 require "carray"
 
-a = CA_INT([[1, 2, 3],
+a = CA_INT32([[1, 2, 3],
             [4, 5, 6]])          # shape [2, 3]
 
 v = a.tile(2, 2)
@@ -112,7 +112,7 @@ a.tile(-1)                    # IndexError
 the parent are visible through the view:
 
 ```ruby
-a = CA_INT([1, 2, 3])
+a = CA_INT32([1, 2, 3])
 v = a.tile(3)                 # [1, 2, 3, 1, 2, 3, 1, 2, 3]
 
 a[0] = 99
@@ -126,7 +126,7 @@ map to one parent cell. Writing through the view lands in the parent, and
 when tiles overlap the parent cell keeps the **last** value written:
 
 ```ruby
-a = CA_INT([0, 1, 2])         # parent
+a = CA_INT32([0, 1, 2])         # parent
 v = a.tile(2)                 # [0, 1, 2, 0, 1, 2]; v[0] and v[3] both map to a[0]
 
 v[0] = 100
@@ -153,7 +153,7 @@ write-back, take a copy (§4).
   no contiguous buffer of its own to hand back).
 
 ```ruby
-a = CA_INT([1, 2, 3])
+a = CA_INT32([1, 2, 3])
 v = a.tile(3)
 
 c = v.copy                    # independent snapshot
@@ -165,7 +165,7 @@ The equivalent eager construction is `CArray.montage` with a grid of
 identical pieces — `tile` is the single-parent view specialisation:
 
 ```ruby
-a = CA_INT([[1, 2, 3], [4, 5, 6]])
+a = CA_INT32([[1, 2, 3], [4, 5, 6]])
 
 a.tile(2, 2).to_a ==
   CArray.montage([a, a, a, a], [2, 2], axis: 0).to_a   #=> true

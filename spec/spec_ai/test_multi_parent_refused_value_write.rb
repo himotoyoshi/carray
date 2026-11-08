@@ -24,7 +24,7 @@ class TestMultiParentRefusedValueWrite < Test::Unit::TestCase
 
   VIEWS = {
     "itself"         => ->(s) { s },
-    "index array"    => ->(s) { s.ndim == 2 ? s[CA_INT([1, 0]), nil] : s[CA_INT([5, 4, 3, 2, 1, 0])] },
+    "index array"    => ->(s) { s.ndim == 2 ? s[CA_INT32([1, 0]), nil] : s[CA_INT32([5, 4, 3, 2, 1, 0])] },
     "transpose"      => ->(s) { s.ndim == 2 ? s.transpose : s },
     "boolean select" => ->(s) { s[s.template(:boolean) { 1 }] },
   }
@@ -64,7 +64,7 @@ class TestMultiParentRefusedValueWrite < Test::Unit::TestCase
     a = float_part
     b = CArray.int8(3).seq
     s = CArray.stack([a, b])
-    s[CA_INT([1, 0]), nil] = CA_FLOAT64([[7, 8, 9], [1.5, 2.5, 3.5]])
+    s[CA_INT32([1, 0]), nil] = CA_FLOAT64([[7, 8, 9], [1.5, 2.5, 3.5]])
     assert_equal [1.5, 2.5, 3.5], a.to_a
     assert_equal [7, 8, 9], b.to_a
     s.add!(1)

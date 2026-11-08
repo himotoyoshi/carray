@@ -13,7 +13,7 @@ require "objspace"
 class TestCARepeat < Test::Unit::TestCase
 
   def setup
-    @a = CArray.int(1, 4).tap { |__a| __a[] = [1, 2, 3, 4] }
+    @a = CArray.int32(1, 4).tap { |__a| __a[] = [1, 2, 3, 4] }
     @r = @a.broadcast_to(3, 4)   # tile along first dimension
   end
 
@@ -49,7 +49,7 @@ class TestCARepeat < Test::Unit::TestCase
   end
 
   def test_gc_safety
-    a = CArray.int(1, 10).tap { |i| i[] = i }
+    a = CArray.int32(1, 10).tap { |i| i[] = i }
     100.times { a.broadcast_to(5, 10) }
     GC.start
     assert true, "GC did not crash after allocating many CARepeats"

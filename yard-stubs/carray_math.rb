@@ -37,11 +37,12 @@ class CArray
   #     operands.
   #   @raise [ZeroDivisionError] when an integer divisor is `0`. Float
   #     division returns `Infinity` or `NaN` instead.
-  #   @raise [RangeError] when an Integer `other` does not fit the
-  #     integer `data_type` of `self`.
+  #   @raise [RangeError] when an Integer (or integer CScalar) `other`
+  #     does not fit the integer `data_type` of `self`: cut to the type, it
+  #     would give another quotient.
   #   @example
   #     CA_INT32([-7, -1, 7]) / 3      # => [ -3, -1, 2 ]
-  #     CA_DOUBLE([-7.0]) / 3.0        # => [ -2.3333333333333335 ]
+  #     CA_FLOAT64([-7.0]) / 3.0        # => [ -2.3333333333333335 ]
   def /(other); end
 
   # @overload div(other)
@@ -75,7 +76,7 @@ class CArray
   #   @example
   #     CA_INT32([-7, -1, 7]) % 3      # => [ 2, 2, 1 ]
   #     CA_INT32([7]) % -3             # => [ -2 ]
-  #     CA_DOUBLE([-0.4]) % 1.0        # => [ 0.6 ]
+  #     CA_FLOAT64([-0.4]) % 1.0        # => [ 0.6 ]
   def %(other); end
 
   # @overload mod(other)
@@ -109,7 +110,7 @@ class CArray
   #   @raise [CArray::DataTypeError] for a complex array.
   #   @example
   #     CA_INT32([-7, -1, 7]).fmod(3)  # => [ -1, -1, 1 ]
-  #     CA_DOUBLE([-0.4]).fmod(1.0)    # => [ -0.4 ]
+  #     CA_FLOAT64([-0.4]).fmod(1.0)    # => [ -0.4 ]
   def fmod(other); end
 
   # @overload fmod!(other)
@@ -179,6 +180,13 @@ class CArray
   #   `BigDecimal` stay exact). Boolean arrays participate as their 0/1
   #   storage and promote to `:int64`, so a difference can reach `-1`.
   #   Masked elements stay masked.
+  #
+  #   An integer result that does not fit the type wraps, as in C.  An
+  #   Integer (or integer CScalar) `other` that the integer `data_type` of
+  #   `self` can not hold is taken modulo 2 ** bits the same way, so
+  #   `CA_UINT8([1]) + 256` is `[1]` and `+ -1` is the same as `- 1`; `&`,
+  #   `|`, `^`, `-` and `*` take it so too.  A store is not an operation:
+  #   `a[0] = 256` into a uint8 array raises `RangeError`.
   #   @param other [CArray, Numeric] addend, broadcast to `self.shape`.
   #   @return [CArray] result of the promoted `data_type` of the two
   #     operands.
@@ -238,6 +246,14 @@ class CArray
   #   exponent given as a Float are within an ulp or so; give the exponent
   #   as a Float when a large one needs full precision.  The exponent can
   #   be any Integer that fits 64 bits.
+  #   On an integer array an Integer (or integer CScalar) exponent is a
+  #   count of multiplications, of any size: `CA_UINT8([2]) ** 10` is `[0]`,
+  #   as 2 multiplied by itself 10 times is in uint8.
+  #   An Integer (or integer CScalar) base on the left that the integer
+  #   `data_type` of the exponents can not hold is cut to the type where
+  #   the exponent is 0 or more, and gives 0 where it is negative (`1 / b
+  #   ** p` in integer division): `1000 ** CA_INT8([2, -1])` is `[64, 0]`,
+  #   the power computed wide and cut to int8.
   #   Masked elements stay masked.
   #   @param other [CArray, Numeric] exponent, broadcast to `self.shape`.
   #   @return [CArray] result of the promoted `data_type` of the two
@@ -246,12 +262,6 @@ class CArray
   #     CA_INT32([2, 3]) ** 3          # => [ 8, 27 ]
   #     CA_INT32([2]) ** -1            # => [ 0 ]
   def **(other); end
-
-  # @overload power(other)
-  #   Alias of {#**}.
-  #   @param other [CArray, Numeric] exponent.
-  #   @return [CArray]
-  def power(other); end
 
   # @overload rcp_mul(other)
   #   Returns `other` divided element-wise by `self` -- the reciprocal
@@ -262,7 +272,7 @@ class CArray
   #     operands.
   #   @raise [ZeroDivisionError] when an integer element of `self` is `0`.
   #   @example
-  #     CA_DOUBLE([1.0, 2.0, 4.0]).rcp_mul(2.0)   # => [ 2.0, 1.0, 0.5 ]
+  #     CA_FLOAT64([1.0, 2.0, 4.0]).rcp_mul(2.0)   # => [ 2.0, 1.0, 0.5 ]
   def rcp_mul(other); end
 
   # @overload -@
@@ -324,7 +334,7 @@ class CArray
   #   @return [CArray] `:float64`, or `self`'s own float/complex type.
   #   @raise [CArray::DataTypeError] for a boolean array.
   #   @example
-  #     CA_DOUBLE([4.0, 16.0]).rsqrt   # => [ 0.5, 0.25 ]
+  #     CA_FLOAT64([4.0, 16.0]).rsqrt   # => [ 0.5, 0.25 ]
   def rsqrt; end
 
   # @overload sign
@@ -334,7 +344,7 @@ class CArray
   #   @return [CArray] same `data_type` as `self`.
   #   @raise [CArray::DataTypeError] for an `:object` array.
   #   @example
-  #     CA_DOUBLE([-3.0, 0.0, 2.0]).sign   # => [ -1.0, 0.0, 1.0 ]
+  #     CA_FLOAT64([-3.0, 0.0, 2.0]).sign   # => [ -1.0, 0.0, 1.0 ]
   def sign; end
 
   # @overload zero
@@ -369,7 +379,7 @@ class CArray
   #     component type of `self`.
   #   @raise [CArray::DataTypeError] for a boolean or `:object` array.
   #   @example
-  #     CA_DOUBLE([-1.0, 1.0]).arg     # => [ 3.141592653589793, 0.0 ]
+  #     CA_FLOAT64([-1.0, 1.0]).arg     # => [ 3.141592653589793, 0.0 ]
   def arg; end
 
   # @overload imag_i
@@ -489,7 +499,7 @@ class CArray
   #     own float type.
   #   @raise [CArray::DataTypeError] for a boolean or complex array.
   #   @example
-  #     CA_DOUBLE([8.0, 1.0, 0.5]).logb    # => [ 3.0, 0.0, -1.0 ]
+  #     CA_FLOAT64([8.0, 1.0, 0.5]).logb    # => [ 3.0, 0.0, -1.0 ]
   def logb; end
 
   # @overload sin
@@ -665,7 +675,7 @@ class CArray
   #     own float type.
   #   @raise [CArray::DataTypeError] for a boolean or complex array.
   #   @example
-  #     CA_DOUBLE([270.0]).deg_180     # => [ -90.0 ]
+  #     CA_FLOAT64([270.0]).deg_180     # => [ -90.0 ]
   def deg_180; end
 
   # @overload deg_360
@@ -675,7 +685,7 @@ class CArray
   #     own float type.
   #   @raise [CArray::DataTypeError] for a boolean or complex array.
   #   @example
-  #     CA_DOUBLE([-10.0]).deg_360     # => [ 350.0 ]
+  #     CA_FLOAT64([-10.0]).deg_360     # => [ 350.0 ]
   def deg_360; end
 
   # @overload rad_pi
@@ -699,54 +709,53 @@ class CArray
   #   `NaN`: where one element is `NaN` the other is returned, and only
   #   two `NaN`s give `NaN`. Of `-0.0` and `0.0` the result is `0.0`,
   #   in either order. For the form that lets a `NaN` win see {#maximum}.
+  #
+  #   On an integer array an Integer `other` the type can not hold is
+  #   taken by value: one below the type is never the larger, so the
+  #   cells are returned as they are (`CA_INT8([5]).pmax(-1000)` is
+  #   `[5]`); one above it would be the answer in every cell, which the
+  #   type can not hold, so it raises `RangeError`.
   #   @param other [CArray, Numeric] the other operand, broadcast to
   #     `self.shape`.
   #   @return [CArray] result of the promoted `data_type` of the two
   #     operands (`:int64` for boolean).
   #   @raise [CArray::DataTypeError] for a complex array, which has no
   #     ordering.
+  #   @raise [RangeError] for an Integer `other` above the integer type.
   #   @example
-  #     CA_DOUBLE([Float::NAN]).pmax(1.0)      # => [ 1.0 ]
+  #     CA_FLOAT64([Float::NAN]).pmax(1.0)      # => [ 1.0 ]
   def pmax(other); end
 
   # @overload pmin(other)
   #   Returns the element-wise smaller of `self` and `other`, ignoring
   #   `NaN`. Of `-0.0` and `0.0` the result is `-0.0`, in either order.
-  #   The counterpart of {#pmax}.
+  #   The counterpart of {#pmax}: an Integer `other` above the integer
+  #   type leaves the cells as they are, one below it raises.
   #   @param other [CArray, Numeric] the other operand.
   #   @return [CArray]
   #   @raise [CArray::DataTypeError] for a complex array.
+  #   @raise [RangeError] for an Integer `other` below the integer type.
   def pmin(other); end
-
-  # @overload fmax(other)
-  #   Alias of {#pmax}, under the name C gives it.
-  #   @param other [CArray, Numeric] the other operand.
-  #   @return [CArray]
-  def fmax(other); end
-
-  # @overload fmin(other)
-  #   Alias of {#pmin}, under the name C gives it.
-  #   @param other [CArray, Numeric] the other operand.
-  #   @return [CArray]
-  def fmin(other); end
 
   # @overload maximum(other)
   #   Returns the element-wise larger of `self` and `other`,
   #   propagating `NaN`: where either element is `NaN` the result is
   #   `NaN`. Use this when a `NaN` must not be silently dropped, and
-  #   {#pmax} when it should be skipped.
+  #   {#pmax} when it should be skipped. An Integer `other` the integer
+  #   type can not hold is taken as {#pmax} takes it.
   #   @param other [CArray, Numeric] the other operand, broadcast to
   #     `self.shape`.
   #   @return [CArray] result of the promoted `data_type` of the two
   #     operands (`:int64` for boolean).
   #   @raise [CArray::DataTypeError] for a complex array.
   #   @example
-  #     CA_DOUBLE([Float::NAN]).maximum(1.0)   # => [ NaN ]
+  #     CA_FLOAT64([Float::NAN]).maximum(1.0)   # => [ NaN ]
   def maximum(other); end
 
   # @overload minimum(other)
   #   Returns the element-wise smaller of `self` and `other`,
-  #   propagating `NaN`. The counterpart of {#maximum}.
+  #   propagating `NaN`. The counterpart of {#maximum}; an Integer `other`
+  #   is taken as {#pmin} takes it.
   #   @param other [CArray, Numeric] the other operand.
   #   @return [CArray]
   #   @raise [CArray::DataTypeError] for a complex array.
@@ -760,7 +769,7 @@ class CArray
   #   @return [CArray] result of the promoted `data_type` of the three
   #     operands.
   #   @example
-  #     CA_DOUBLE([2.0]).fma(3.0, 4.0)   # => [ 10.0 ]
+  #     CA_FLOAT64([2.0]).fma(3.0, 4.0)   # => [ 10.0 ]
   def fma(a, b); end
 
   # @overload fms(a, b)
@@ -770,7 +779,7 @@ class CArray
   #   @param b [CArray, Numeric] subtrahend.
   #   @return [CArray]
   #   @example
-  #     CA_DOUBLE([2.0]).fms(3.0, 4.0)   # => [ 2.0 ]
+  #     CA_FLOAT64([2.0]).fms(3.0, 4.0)   # => [ 2.0 ]
   def fms(a, b); end
 
   # @overload eq(other)
@@ -793,7 +802,7 @@ class CArray
   #     `self.shape`.
   #   @return [CArray] `:boolean`, same shape as `self`.
   #   @example
-  #     CA_DOUBLE([1.0, 2.0]).eq(2.0)    # => [ false, true ]
+  #     CA_FLOAT64([1.0, 2.0]).eq(2.0)    # => [ false, true ]
   def eq(other); end
 
   # @overload ne(other)
@@ -894,7 +903,7 @@ class CArray
   #   @param tolerance [Numeric] largest accepted absolute difference.
   #   @return [CArray] `:boolean`.
   #   @example
-  #     CA_DOUBLE([1000.0]).is_close(1001.0, 1.0)    # => [ true ]
+  #     CA_FLOAT64([1000.0]).is_close(1001.0, 1.0)    # => [ true ]
   def is_close(other, tolerance); end
 
   # @overload is_equiv(other, tolerance)
@@ -908,8 +917,8 @@ class CArray
   #   @param tolerance [Numeric] largest accepted relative difference.
   #   @return [CArray] `:boolean`.
   #   @example
-  #     CA_DOUBLE([1000.0]).is_equiv(1001.0, 0.01)   # => [ true ]
-  #     CA_DOUBLE([0.001]).is_equiv(0.002, 0.01)     # => [ false ]
+  #     CA_FLOAT64([1000.0]).is_equiv(1001.0, 0.01)   # => [ true ]
+  #     CA_FLOAT64([0.001]).is_equiv(0.002, 0.01)     # => [ false ]
   def is_equiv(other, tolerance); end
 
   # @overload is_nan
@@ -943,7 +952,7 @@ class CArray
   #   with {#mask_where} to mask the elements a computation cannot use.
   #   @return [CArray] `:boolean`.
   #   @example
-  #     CA_DOUBLE([Float::NAN, 1.0/0, 1.0]).is_invalid  # => [ true, true, false ]
+  #     CA_FLOAT64([Float::NAN, 1.0/0, 1.0]).is_invalid  # => [ true, true, false ]
   def is_invalid; end
 
   # @overload signbit
@@ -955,7 +964,7 @@ class CArray
   #   @return [CArray] `:boolean`.
   #   @raise [CArray::DataTypeError] for a complex array.
   #   @example
-  #     CA_DOUBLE([-1.0, 0.0, -0.0]).signbit   # => [ true, false, true ]
+  #     CA_FLOAT64([-1.0, 0.0, -0.0]).signbit   # => [ true, false, true ]
   def signbit; end
 
   # @overload &(other)
@@ -970,11 +979,19 @@ class CArray
   #   genuinely depends on a masked element is the result masked. So
   #   `(a & b).not` is `true` where `a` is `false`, whatever `b` is,
   #   while `a.and(b).not` stays masked where `b` is.
+  #
+  #   On a boolean array, `other` is `true` / `false`, a boolean array,
+  #   or the integer `1` / `0`, which is read as `true` / `false`. Any
+  #   other number, and an array of numbers, has no truth value here and
+  #   raises: compare it (`ne(0)`) for its truth, or cast the boolean
+  #   array (`to_type`) for integer bits.
   #   @param other [CArray, Integer, true, false] the other operand,
   #     broadcast to `self.shape`.
   #   @return [CArray] `:boolean` for boolean operands, otherwise the
   #     promoted integer `data_type`.
-  #   @raise [CArray::DataTypeError] for a float or complex array.
+  #   @raise [CArray::DataTypeError] for a float or complex array, and
+  #     for a boolean array beside a number other than `1` / `0` or
+  #     an array of numbers.
   def &(other); end
 
   # @overload bit_and(other)
@@ -989,11 +1006,19 @@ class CArray
   #   **On boolean arrays it is three-valued (Kleene) as {#&} is; {#or}
   #   is the two-valued form.** An unknown element `OR` `true` is
   #   `true`.
+  #
+  #   On a boolean array, `other` is `true` / `false`, a boolean array,
+  #   or the integer `1` / `0`, which is read as `true` / `false`. Any
+  #   other number, and an array of numbers, has no truth value here and
+  #   raises: compare it (`ne(0)`) for its truth, or cast the boolean
+  #   array (`to_type`) for integer bits.
   #   @param other [CArray, Integer, true, false] the other operand,
   #     broadcast to `self.shape`.
   #   @return [CArray] `:boolean` for boolean operands, otherwise the
   #     promoted integer `data_type`.
-  #   @raise [CArray::DataTypeError] for a float or complex array.
+  #   @raise [CArray::DataTypeError] for a float or complex array, and
+  #     for a boolean array beside a number other than `1` / `0` or
+  #     an array of numbers.
   def |(other); end
 
   # @overload bit_or(other)
@@ -1010,11 +1035,19 @@ class CArray
   #   Unlike {#&} and {#|} this has no Kleene shortcut -- an exclusive
   #   or always depends on both operands -- so a masked element always
   #   gives a masked result.
+  #
+  #   On a boolean array, `other` is `true` / `false`, a boolean array,
+  #   or the integer `1` / `0`, which is read as `true` / `false`. Any
+  #   other number, and an array of numbers, has no truth value here and
+  #   raises: compare it (`ne(0)`) for its truth, or cast the boolean
+  #   array (`to_type`) for integer bits.
   #   @param other [CArray, Integer, true, false] the other operand,
   #     broadcast to `self.shape`.
   #   @return [CArray] `:boolean` for boolean operands, otherwise the
   #     promoted integer `data_type`.
-  #   @raise [CArray::DataTypeError] for a float or complex array.
+  #   @raise [CArray::DataTypeError] for a float or complex array, and
+  #     for a boolean array beside a number other than `1` / `0` or
+  #     an array of numbers.
   def ^(other); end
 
   # @overload bit_xor(other)
@@ -1080,7 +1113,7 @@ class CArray
   #   known -- the element-wise counterpart of keeping only complete
   #   records -- and {#&} when an answer the known side settles should
   #   stand.
-  #   @param other [CArray, true, false] the other operand, broadcast
+  #   @param other [CArray, true, false, 1, 0] the other operand, broadcast
   #     to `self.shape`.
   #   @return [CArray] `:boolean`.
   #   @raise [CArray::DataTypeError] for any `data_type` other than
@@ -1092,7 +1125,7 @@ class CArray
   #   masked element on either side makes the result masked**, as
   #   {#and} does. {#|} is the three-valued form: `true | U` is `true`,
   #   `true.or(U)` is `U`.
-  #   @param other [CArray, true, false] the other operand.
+  #   @param other [CArray, true, false, 1, 0] the other operand.
   #   @return [CArray] `:boolean`.
   #   @raise [CArray::DataTypeError] for any `data_type` other than
   #     `:boolean` or `:object`.
@@ -1101,7 +1134,7 @@ class CArray
   # @overload xor(other)
   #   Returns the logical exclusive `OR` of two boolean arrays,
   #   propagating the mask as {#and} does.
-  #   @param other [CArray, true, false] the other operand.
+  #   @param other [CArray, true, false, 1, 0] the other operand.
   #   @return [CArray] `:boolean`.
   #   @raise [CArray::DataTypeError] for any `data_type` other than
   #     `:boolean` or `:object`.
@@ -1527,15 +1560,6 @@ class CArray
   #   @return [self]
   #   @raise [CArray::DataTypeError] for a boolean array.
   def pmin!(other); end
-
-  # @overload power!(other)
-  #   Applies {#power} to `self` in place, keeping `self`'s
-  #   `data_type`.
-  #   @param other [CArray, Numeric] the other operand, broadcast to
-  #     `self.shape`.
-  #   @return [self]
-  #   @raise [CArray::DataTypeError] for a boolean array.
-  def power!(other); end
 
   # @overload rad!
   #   Applies {#rad} to `self` in place, keeping `self`'s

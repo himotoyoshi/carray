@@ -4,7 +4,7 @@ require 'rspec-power_assert'
 describe "CArray#project" do
 
   example "basic" do
-    a = CA_DOUBLE([[11,22,33],
+    a = CA_FLOAT64([[11,22,33],
                    [44,55,66],
                    [77,88,99]])
 
@@ -19,7 +19,7 @@ describe "CArray#project" do
     is_asserted_by { a.project(idxsz).shape == idxsz.shape }     ### shape is inherieted from index array
 
     is_asserted_by { 
-      a.project(idxsz) == CA_DOUBLE([[22,33,44],
+      a.project(idxsz) == CA_FLOAT64([[22,33,44],
                                      [55,66,77],
                                      [88,99,11]])
     }
@@ -28,7 +28,7 @@ describe "CArray#project" do
 
   example "permits integer array for index arugument" do
 
-    a = CA_DOUBLE([[11,22,33],
+    a = CA_FLOAT64([[11,22,33],
                    [44,55,66],
                    [77,88,99]])
 
@@ -39,7 +39,7 @@ describe "CArray#project" do
                       [4,5,6],
                       [7,8,0]])
 
-      a.project(idx8) == CA_DOUBLE([[22,33,44],
+      a.project(idx8) == CA_FLOAT64([[22,33,44],
                                     [55,66,77],
                                     [88,99,11]])
     }
@@ -50,7 +50,7 @@ describe "CArray#project" do
                         [4,5,6],
                         [7,8,0]])
 
-      a.project(idx32) == CA_DOUBLE([[22,33,44],
+      a.project(idx32) == CA_FLOAT64([[22,33,44],
                                      [55,66,77],
                                      [88,99,11]])
     }
@@ -61,7 +61,7 @@ describe "CArray#project" do
                         [4,5,6],
                         [7,8,0]])
 
-      a.project(idx64) == CA_DOUBLE([[22,33,44],
+      a.project(idx64) == CA_FLOAT64([[22,33,44],
                                      [55,66,77],
                                      [88,99,11]])
     }
@@ -70,7 +70,7 @@ describe "CArray#project" do
 
   example "returns array which has the shape of index argument" do
     # 3x4
-    a = CA_DOUBLE([[0, 1, 2, 3],
+    a = CA_FLOAT64([[0, 1, 2, 3],
                    [4, 5, 6, 7],
                                                [8, 9, 10,11]]) + 100
 
@@ -115,7 +115,7 @@ describe "CArray#project" do
 
     _ = UNDEF
 
-    a = CA_DOUBLE([[11,_ ,33],
+    a = CA_FLOAT64([[11,_ ,33],
                    [44,55,66],
                    [77,88,99]])
 
@@ -125,7 +125,7 @@ describe "CArray#project" do
                       [4,5,6],
                       [7,8,0]])
 
-      a.project(idx) == CA_DOUBLE([[_ ,33,44],
+      a.project(idx) == CA_FLOAT64([[_ ,33,44],
                                    [55,66,77],
                                    [88,99,11]])
     }
@@ -136,7 +136,7 @@ describe "CArray#project" do
                      [4,_,6],
                      [7,8,0]])
 
-      a.project(idx) == CA_DOUBLE([[_ ,33,44],
+      a.project(idx) == CA_FLOAT64([[_ ,33,44],
                                    [55,_ ,77],
                                    [88,99,11]])
     }
@@ -153,7 +153,7 @@ describe "CArray#project" do
                      [7,8,0]])
 
 
-      a[idx] == CA_DOUBLE([[_ ,33,44],
+      a[idx] == CA_FLOAT64([[_ ,33,44],
                            [55,66,77],
                            [88,99,11]])
     }
@@ -164,7 +164,7 @@ describe "CArray#project" do
       idx = CA_SIZE([[1,2,3],
                      [4,_,6],
                      [7,8,0]])
-      a[idx] == CA_DOUBLE([[_ ,33,44],
+      a[idx] == CA_FLOAT64([[_ ,33,44],
                            [55,_ ,77],
                            [88,99,11]])
     }
@@ -173,16 +173,16 @@ describe "CArray#project" do
 
   example "edge cases" do
     _ = UNDEF
-    a = CA_DOUBLE([[11,22,33],
+    a = CA_FLOAT64([[11,22,33],
                    [44,55,66],
                    [77,88,99]])
-    is_asserted_by { a.project(CA_SIZE([])) == CA_DOUBLE([]) }
-    is_asserted_by { a.project(CA_SIZE([9])) == CA_DOUBLE([_]) }
-    is_asserted_by { a.project(CA_SIZE([-1])) == CA_DOUBLE([_]) }
-    is_asserted_by { a.project(CA_SIZE([-1]), 999) == CA_DOUBLE([999]) }
-    is_asserted_by { a.project(CA_SIZE([9]), 999) == CA_DOUBLE([999]) }
-    is_asserted_by { a.project(CA_SIZE([-1]), -999) == CA_DOUBLE([-999]) }
-    is_asserted_by { a.project(CA_SIZE([9]), -999, 999) == CA_DOUBLE([999]) }
+    is_asserted_by { a.project(CA_SIZE([])) == CA_FLOAT64([]) }
+    is_asserted_by { a.project(CA_SIZE([9])) == CA_FLOAT64([_]) }
+    is_asserted_by { a.project(CA_SIZE([-1])) == CA_FLOAT64([_]) }
+    is_asserted_by { a.project(CA_SIZE([-1]), 999) == CA_FLOAT64([999]) }
+    is_asserted_by { a.project(CA_SIZE([9]), 999) == CA_FLOAT64([999]) }
+    is_asserted_by { a.project(CA_SIZE([-1]), -999) == CA_FLOAT64([-999]) }
+    is_asserted_by { a.project(CA_SIZE([9]), -999, 999) == CA_FLOAT64([999]) }
     
   end
   

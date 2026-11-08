@@ -78,7 +78,7 @@ The block can return one of two things:
 Centring each slab is a typical use of the first form:
 
 ```ruby
-m = CA_DOUBLE([[1, 2, 3, 4],
+m = CA_FLOAT64([[1, 2, 3, 4],
                [5, 6, 7, 8]])
 
 m.map_slab(axis: 1) { |slab| slab - slab.mean }
@@ -123,7 +123,7 @@ It has two forms.
 The block receives one whole slab and returns a single scalar. This is the quick way to express a reduction that does not exist as a built-in:
 
 ```ruby
-m = CA_DOUBLE([[1, 2, 3, 4],
+m = CA_FLOAT64([[1, 2, 3, 4],
                [5, 6, 7, 8]])
 
 # range (max - min) of each slab
@@ -214,7 +214,7 @@ A masked source array is passed straight through: the slab the block receives ca
 With `init:`, a masked cell reaches the block of `reduce_slab` as `UNDEF`, so the block has to skip it:
 
 ```ruby
-masked = CA_DOUBLE([[1, 2, 3],
+masked = CA_FLOAT64([[1, 2, 3],
                     [4, 5, 6]])
 masked[0, 1] = UNDEF
 
@@ -262,7 +262,7 @@ The same holds for handing a slab to another library through MemoryView (`CArray
 This example drops the smallest and the largest value of each slab before it takes the mean. The value `100` does not affect the result.
 
 ```ruby
-d = CA_DOUBLE([[1, 2, 3, 100],
+d = CA_FLOAT64([[1, 2, 3, 100],
                [5, 6, 7, 8]])
 
 d.reduce_slab(axis: 1) { |slab| slab.sort[1..-2].mean }
@@ -272,7 +272,7 @@ d.reduce_slab(axis: 1) { |slab| slab.sort[1..-2].mean }
 ### Z-score
 
 ```ruby
-d = CA_DOUBLE([[1, 2, 3],
+d = CA_FLOAT64([[1, 2, 3],
                [4, 8, 12]])
 
 d.map_slab(axis: 1) { |slab| (slab - slab.mean) / slab.stddev }
@@ -285,7 +285,7 @@ d.map_slab(axis: 1) { |slab| (slab - slab.mean) / slab.stddev }
 With `axis: [1, 2]`, each slab is one plane, and each plane is scaled by its own maximum.
 
 ```ruby
-c = CA_DOUBLE([[[ 1,  2], [ 3,  4]],
+c = CA_FLOAT64([[[ 1,  2], [ 3,  4]],
                [[10, 20], [30, 40]]])
 
 c.map_slab(axis: [1, 2]) { |slab| slab / slab.max }
@@ -315,7 +315,7 @@ g.reduce_slab(axis: 0) { |slab| (dt * (slab - slab.mean)).sum / (dt * dt).sum }
 With `init:`, the block receives the cells in order, so the result can depend on that order. This example evaluates one polynomial for each slab at `x = 10`, with Horner's method. The first slab is `x**2 + 2*x + 3`.
 
 ```ruby
-coefficients = CA_DOUBLE([[1, 2, 3],
+coefficients = CA_FLOAT64([[1, 2, 3],
                           [2, 0, 1]])
 
 coefficients.reduce_slab(axis: 1, init: 0.0) { |acc, a| acc * 10.0 + a }
@@ -327,7 +327,7 @@ coefficients.reduce_slab(axis: 1, init: 0.0) { |acc, a| acc * 10.0 + a }
 The block can use any Ruby code. This example converts the slab to a Ruby Array and uses `Enumerable#chunk`.
 
 ```ruby
-w = CA_DOUBLE([[1, 5, 6, 2, 7, 8, 9],
+w = CA_FLOAT64([[1, 5, 6, 2, 7, 8, 9],
                [9, 9, 1, 1, 1, 9, 1]])
 
 w.reduce_slab(axis: 1) { |slab|
@@ -354,7 +354,7 @@ names.reduce_slab(axis: 1) { |slab| slab.to_a.join("-") }
 The block can return `UNDEF`, and the output cell is then masked.
 
 ```ruby
-masked = CA_DOUBLE([[1, 2, 3],
+masked = CA_FLOAT64([[1, 2, 3],
                     [4, 5, 6]])
 masked[0, 1] = UNDEF
 masked[0, 2] = UNDEF

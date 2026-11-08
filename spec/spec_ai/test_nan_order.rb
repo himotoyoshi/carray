@@ -68,7 +68,7 @@ class TestNanOrder < Test::Unit::TestCase
     [false, true].each do |d|
       [:ordinal, :dense].each do |m|
         OPS["order axis=#{ax} descending=#{d} #{m}"] =
-          [d ? -1 : 1, ->(a) { a.order(axis: ax, descending: d, method: m) }]
+          [d ? -1 : 1, ->(a) { a.rank_index(axis: ax, descending: d, method: m) }]
       end
     end
     OPS["rank_index axis=#{ax}"] = [1, ->(a) { a.rank_index(axis: ax) }]

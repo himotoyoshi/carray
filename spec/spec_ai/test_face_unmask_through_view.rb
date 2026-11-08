@@ -8,7 +8,7 @@ class TestFaceUnmaskThroughView < Test::Unit::TestCase
   VIEWS = {
     "transpose"   => ->(x) { x.transpose },
     "block"       => ->(x) { x[1..2, 1..3] },
-    "index array" => ->(x) { x[nil, CA_INT([0, 2, 1, 4, 3])] },
+    "index array" => ->(x) { x[nil, CA_INT32([0, 2, 1, 4, 3])] },
   }
 
   FACES = {

@@ -181,7 +181,7 @@ class TestFactorizeAppearance < Test::Unit::TestCase
   end
 
   def test_float_plain_matches_discovery
-    a = CA_DOUBLE([1.5, 2.5, 1.5, 3.5, 2.5])
+    a = CA_FLOAT64([1.5, 2.5, 1.5, 3.5, 2.5])
     assert_categorize_matches(a, "plain float")
     assert_equal [0, 1, 0, 2, 1], a.categorize.codes.to_a
   end
@@ -192,7 +192,7 @@ class TestFactorizeAppearance < Test::Unit::TestCase
     # The old discovery path dropped NaN cells (eq(NaN) matched nothing -> masked).
     # The factorizer collapses every NaN to a single real category.
     nan = 0.0 / 0.0
-    a = CA_DOUBLE([1.0, nan, 2.0, nan, 1.0])
+    a = CA_FLOAT64([1.0, nan, 2.0, nan, 1.0])
     cat = a.categorize
     assert_equal [false, false, false, false, false], cat.codes.is_masked.to_a, "NaN cells are not masked"
     assert_equal cat.codes[1], cat.codes[3], "both NaN share one category"
@@ -209,7 +209,7 @@ class TestFactorizeAppearance < Test::Unit::TestCase
   end
 
   def test_negative_zero_folds_with_positive_zero
-    a = CA_DOUBLE([-0.0, 0.0, 1.0, -0.0])
+    a = CA_FLOAT64([-0.0, 0.0, 1.0, -0.0])
     cat = a.categorize
     assert_equal cat.codes[0], cat.codes[1], "-0.0 and +0.0 share one category"
     assert_equal 2, cat.labels.size

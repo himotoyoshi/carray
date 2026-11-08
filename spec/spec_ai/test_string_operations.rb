@@ -3,7 +3,7 @@
 # String operations live on the three String Faces (not on CArray), with a
 # tiered dispatch: L1 generic per-cell Ruby (here), overridden by a Face's
 # C-native byte ops where present (L3).  Output by return category:
-# String -> CAString, Integer -> :int, Boolean -> :boolean.
+# String -> CAString, Integer -> :int32, Boolean -> :boolean.
 #
 # Regression sweep is `rake spec_ai`.
 
@@ -60,7 +60,7 @@ class TestStringOperations < Test::Unit::TestCase
     assert_equal [true, false], a.match?(/o+/).to_a
   end
 
-  # ---- length -> :int ----------------------------------------------------
+  # ---- length -> :int32 ----------------------------------------------------
 
   def test_str_len_returns_int
     # All three Faces report the logical length: fixlen strips its NUL padding

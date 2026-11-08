@@ -6,11 +6,11 @@ describe "TestCArrayCARefer " do
 
   example "basic_features" do
     # ---
-    a = CArray.int(3,2).seq!
+    a = CArray.int32(3,2).seq!
     r = a.reshape(2,3)
     is_asserted_by { a.data_type == r.data_type }
     is_asserted_by { [2, 3] == r.shape }
-    is_asserted_by { CA_INT([[0,1,2],
+    is_asserted_by { CA_INT32([[0,1,2],
                          [3,4,5]]) == r }
 
     # ---
@@ -18,33 +18,33 @@ describe "TestCArrayCARefer " do
     # number" prefix-view (reshape to fewer elements -> view of the first
     # N) is removed; a non-preserving shape now raises.  Migration: take
     # an explicit prefix first, e.g. a.flatten[0..3].reshape(2, 2).
-    a = CArray.int(3,2).seq!
+    a = CArray.int32(3,2).seq!
     expect { a.reshape(2,2) }.to raise_error(ArgumentError)
     r = a.flatten[0..3].reshape(2, 2)
-    is_asserted_by { CA_INT([[0,1],
+    is_asserted_by { CA_INT32([[0,1],
                          [2,3]]) == r }
 
     # ---
     # data type change (int -> float)
-    a = CArray.int(3,2).seq!
+    a = CArray.int32(3,2).seq!
     r = a.refer(CA_FLOAT32, [2,3])
     rr = r.refer(CA_INT32, [3,2])
-    is_asserted_by { CA_FLOAT == r.data_type }
+    is_asserted_by { CA_FLOAT32 == r.data_type }
     is_asserted_by { a == rr }
   end
 
   example "refer_to_virtual_array" do
     # ---
-    a = CArray.int(3,3).seq!
+    a = CArray.int32(3,3).seq!
     b = a[1..2,1..2]
     r = b.reshape(4)
-    is_asserted_by { CA_INT([4, 5, 7, 8]) == r }
+    is_asserted_by { CA_INT32([4, 5, 7, 8]) == r }
 
     # ---
-    a = CArray.int(3).seq!
+    a = CArray.int32(3).seq!
     b = a[:%,3]
     r = b.reshape(9)
-    is_asserted_by { CA_INT([0, 0, 0, 1, 1, 1, 2, 2, 2]) == r }
+    is_asserted_by { CA_INT32([0, 0, 0, 1, 1, 1, 2, 2, 2]) == r }
 
   end
 
@@ -52,14 +52,14 @@ describe "TestCArrayCARefer " do
     # ---
     a = CArray.int8(3,3).seq!
     expect { a.reshape(10) }.to raise_error(ArgumentError) ### too large data num
-    expect { a.refer(CA_INT,[9]) }.to raise_error(ArgumentError)
+    expect { a.refer(CA_INT32,[9]) }.to raise_error(ArgumentError)
                                                    ### larger data type bytes
 
   end
 
   example "flatten" do
-    a = CArray.int(3,3).seq!
-    b = CArray.int(9).seq!
+    a = CArray.int32(3,3).seq!
+    b = CArray.int32(9).seq!
 
     # ---
     is_asserted_by { b == a.flatten }

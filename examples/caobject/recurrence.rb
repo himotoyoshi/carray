@@ -75,7 +75,7 @@ end
 if __FILE__ == $0
 
   x = 0.5
-  leg = CArray.float(24).recurrence!([0]=>1, [1]=>x) { |a, i|
+  leg = CArray.float32(24).recurrence!([0]=>1, [1]=>x) { |a, i|
     w  = x * a[i-1]
     wy = w - a[i-2]
     wy+w-wy/i

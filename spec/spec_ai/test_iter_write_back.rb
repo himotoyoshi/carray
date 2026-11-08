@@ -76,7 +76,7 @@ class TestIterWriteBack < Test::Unit::TestCase
     "refer"     => ->(b) { b.refer(:float64, [3, 4]) },
     "block"     => ->(b) { b[nil, 1..3] },
     "transpose" => ->(b) { b.transpose },
-    "grid"      => ->(b) { b[[0, 2], [1, 3]] },
+    "grid"      => ->(b) { b[CA_INT64([0, 2]), CA_INT64([1, 3])] },
     "window"    => ->(b) { b.window(0..1, 0..1) },
     "fake"      => ->(b) { b.fake(:float64) },
     "swap"      => ->(b) { b.swap_bytes },

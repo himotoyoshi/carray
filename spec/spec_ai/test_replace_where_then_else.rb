@@ -155,8 +155,8 @@ class TestReplaceWhereThenElse < Test::Unit::TestCase
   end
 
   def test_then_else_cscalar_keeps_type
-    cond = CA_INT([1, 2, 3, 4]).gt(2)
-    i32  = CA_INT([1, 2, 3, 4])
+    cond = CA_INT32([1, 2, 3, 4]).gt(2)
+    i32  = CA_INT32([1, 2, 3, 4])
     # CScalar branch is treated as a scalar (broadcast), keeping its type
     # (CA_INT32(0) -> int32) unlike a bare Ruby Integer (-> int64).
     r = cond.then_else(CA_INT32(0), i32)

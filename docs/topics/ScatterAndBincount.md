@@ -47,7 +47,11 @@ self.scatter_replace!(addrs, vals)  # self[addrs[i]]  = vals[i]  (last-write-win
   `self.data_type`, or a scalar broadcast to every address (any Numeric,
   `true` / `false` for a boolean target, or `UNDEF`). A scalar is
   converted as `self[i] = v` converts it: a value that does not fit the
-  type raises.
+  type raises. An Integer is the exception for `_add` / `_sub` / `_mul`
+  on an integer array: they keep the answer modulo 2 ** bits, as `add!`
+  does (`CA_INT8([0]).scatter_add!([0], 300)` gives `[44]`). `_min` /
+  `_max` take it as `pmin` / `pmax` do: one that can never win leaves the
+  cells as they are, one that would win in every cell raises.
 
 ### 1.1 Duplicate addresses accumulate (sequential, unbuffered)
 
@@ -138,8 +142,8 @@ Rules:
 
 ```ruby
 labels  = CA_INT32([0, 1, 1, 2, 0, 1])
-weights = CA_DOUBLE([1, 2, 3, 4, 5, 6])
-labels.bincount(weights: weights)  # => CA_DOUBLE([6, 11, 4])
+weights = CA_FLOAT64([1, 2, 3, 4, 5, 6])
+labels.bincount(weights: weights)  # => CA_FLOAT64([6, 11, 4])
 ```
 
 The output has the *weights* data type so the accumulator doesn't lose
@@ -155,7 +159,7 @@ out.scatter_add!(labels, 1)          # counts
 ```
 
 ```ruby
-out = CA_DOUBLE(k).fill(0)
+out = CA_FLOAT64(k).fill(0)
 out.scatter_add!(labels, weights)    # weighted sum
 ```
 
@@ -211,11 +215,11 @@ example is self-contained.
 Sum `values` grouped by an integer `group_id` in `0..K-1`:
 
 ```ruby
-values   = CA_DOUBLE([1.0, 2.5, 0.5, 4.0, 2.0, 3.0])
+values   = CA_FLOAT64([1.0, 2.5, 0.5, 4.0, 2.0, 3.0])
 group_id = CA_INT32([0,   1,   0,   2,   1,   0])
 k        = 3
 
-out = CA_DOUBLE(k).fill(0)
+out = CA_FLOAT64(k).fill(0)
 out.scatter_add!(group_id, values)
 out.to_a                              # => [4.5, 4.5, 4.0]
 ```
@@ -229,8 +233,8 @@ Combine two scatters — sum of values into the numerator, count into the
 denominator:
 
 ```ruby
-num = CA_DOUBLE(k).fill(0)
-den = CA_DOUBLE(k).fill(0)
+num = CA_FLOAT64(k).fill(0)
+den = CA_FLOAT64(k).fill(0)
 num.scatter_add!(group_id, values)
 den.scatter_add!(group_id, 1.0)      # broadcast scalar
 mean = num / den
@@ -244,12 +248,12 @@ often cleaner.
 ### 4.3 Group-by min / max / product
 
 ```ruby
-lo = CA_DOUBLE(k).fill(Float::INFINITY)
-hi = CA_DOUBLE(k).fill(-Float::INFINITY)
+lo = CA_FLOAT64(k).fill(Float::INFINITY)
+hi = CA_FLOAT64(k).fill(-Float::INFINITY)
 lo.scatter_min!(group_id, values)
 hi.scatter_max!(group_id, values)
 
-prod = CA_DOUBLE(k).fill(1.0)
+prod = CA_FLOAT64(k).fill(1.0)
 prod.scatter_mul!(group_id, values)
 ```
 
@@ -303,9 +307,9 @@ n_rows = 5
 n_cols = 5
 row    = CA_INT32([0, 1, 2, 2, 4])
 col    = CA_INT32([1, 3, 2, 2, 0])
-val    = CA_DOUBLE([1.0, 2.0, 3.0, 4.0, 5.0])
+val    = CA_FLOAT64([1.0, 2.0, 3.0, 4.0, 5.0])
 
-dense = CA_DOUBLE(n_rows, n_cols).fill(0)
+dense = CA_FLOAT64(n_rows, n_cols).fill(0)
 dense.scatter_add!(row * n_cols + col, val)
 ```
 
@@ -498,7 +502,7 @@ For the k-means "sum of samples per cluster" step you actually want a
 weighted scatter into a `(k, d)` array:
 
 ```ruby
-centroid_sum = CA_DOUBLE(k, d).fill(0)
+centroid_sum = CA_FLOAT64(k, d).fill(0)
 centroid_cnt = CA_INT64(k).fill(0)
 d.times do |j|
   centroid_sum.scatter_add!(nearest * d + j, samples[nil, j])
@@ -514,7 +518,7 @@ Sum values into a fixed-size feature vector after hashing keys:
 ```ruby
 n_features = 1 << 20
 hashes     = keys.map { |k| k.hash & (n_features - 1) }.to_ca(CA_INT32)
-feat       = CA_DOUBLE(n_features).fill(0)
+feat       = CA_FLOAT64(n_features).fill(0)
 feat.scatter_add!(hashes, values)
 ```
 
@@ -537,7 +541,7 @@ acc.counts
 
 ```ruby
 # scatter_add! streaming (any reduction)
-out = CA_DOUBLE(k).fill(0)
+out = CA_FLOAT64(k).fill(0)
 chunks.each do |chunk|                   # chunk: values + group_ids
   out.scatter_add!(chunk[:groups], chunk[:values])
 end

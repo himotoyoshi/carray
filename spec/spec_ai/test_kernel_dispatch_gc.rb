@@ -25,14 +25,14 @@ class TestKernelDispatchGC < Test::Unit::TestCase
 
   def test_bsearch_with_a_query_of_another_type
     r = CA_INT64((0...50).map { |i| i * 10 })
-    q = CA_DOUBLE((0...300).map { |i| i * 1.0 })
+    q = CA_FLOAT64((0...300).map { |i| i * 1.0 })
     b = under_stress { r.bsearch(q) }
     assert_equal 30, b.count_not_masked
   end
 
   def test_order_of_a_flattened_array
     a = CA_INT32((0...400).to_a.reverse)
-    o = under_stress { a.order }
+    o = under_stress { a.rank_index }
     assert_equal (0...400).to_a.reverse, o.to_a
   end
 end

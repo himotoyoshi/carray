@@ -81,12 +81,12 @@ mathfunc_lgamma (void *p0, void *p1)
 static VALUE
 rb_camath_lgamma (VALUE mod, VALUE rx1)
 {
-  return ca_call_cfunc_1_1(CA_DOUBLE, CA_DOUBLE,   /* out f64, in f64 */
+  return ca_call_cfunc_1_1(CA_FLOAT64, CA_FLOAT64,   /* out f64, in f64 */
                            mathfunc_lgamma, rx1);
 }
 ```
 
-(`CA_DOUBLE` is the `CA_FLOAT64` alias.) If `rx1` is an `int32` array it
+If `rx1` is an `int32` array it
 is auto-cast to `float64` on read; the result is a fresh `float64` array
 shaped like `rx1`. If `rx1` is a scalar (rank-0), the return is a Ruby
 Float rather than a CArray (`M == 1` outputs scalar-fold; see below).
@@ -107,8 +107,8 @@ mathfunc_sph_to_xyz (void *p0, void *p1, void *p2,    /* x, y, z (out) */
 static VALUE
 rb_camath_sph_to_xyz (VALUE mod, VALUE rx1, VALUE rx2, VALUE rx3)
 {
-  return ca_call_cfunc_3_3(CA_DOUBLE, CA_DOUBLE, CA_DOUBLE,   /* 3 outputs */
-                           CA_DOUBLE, CA_DOUBLE, CA_DOUBLE,   /* 3 inputs  */
+  return ca_call_cfunc_3_3(CA_FLOAT64, CA_FLOAT64, CA_FLOAT64,   /* 3 outputs */
+                           CA_FLOAT64, CA_FLOAT64, CA_FLOAT64,   /* 3 inputs  */
                            mathfunc_sph_to_xyz, rx1, rx2, rx3);
 }
 ```
@@ -178,8 +178,8 @@ static VALUE
 demo (VALUE self, VALUE r_a, VALUE r_b, VALUE r_scale, VALUE r_threshold)
 {
   ud_t ud = { NUM2DBL(r_scale), NUM2DBL(r_threshold), 0 };
-  VALUE result = ca_call_cfunc_2_2_r(CA_DOUBLE, CA_DOUBLE,   /* outputs */
-                                     CA_DOUBLE, CA_DOUBLE,   /* inputs  */
+  VALUE result = ca_call_cfunc_2_2_r(CA_FLOAT64, CA_FLOAT64,   /* outputs */
+                                     CA_FLOAT64, CA_FLOAT64,   /* inputs  */
                                      kernel_2_2, r_a, r_b, &ud);
   return rb_ary_new3(2, result, LONG2NUM((long) ud.hit_count));
 }

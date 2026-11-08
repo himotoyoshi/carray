@@ -136,7 +136,7 @@ class TestXferIndex < Test::Unit::TestCase
 
   def test_view_grid
     a = CArray.int32(5, 5).tap { |i| i[] = i }
-    assert_parity(a[[0, 2, 4], [1, 3]], "grid")
+    assert_parity(a[CA_INT64([0, 2, 4]), CA_INT64([1, 3])], "grid")
   end
 
   def test_view_select_axis

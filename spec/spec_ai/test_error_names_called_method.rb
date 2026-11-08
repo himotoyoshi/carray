@@ -77,13 +77,13 @@ class TestErrorNamesCalledMethod < Test::Unit::TestCase
   # Methods of an iterator family, each a def made by define_named_methods.
   def test_an_iterator_family_is_named
     o = CA_OBJECT([1, "a", 2, "b"])
-    t = CA_DOUBLE([0, 1, 2, 3])
+    t = CA_FLOAT64([0, 1, 2, 3])
     assert_equal "all", name_of { o.segments(lengths: [2, 2]).all }
     assert_equal "all", name_of { o.windows(on: t, before: 1).all }
     assert_equal "min", name_of { o.segments(lengths: [2, 2]).min }
     assert_equal "min", name_of { o.blocks(2).min }
     # a scan of tiles takes no arguments, as before
-    e = assert_raise(ArgumentError) { CA_DOUBLE([1, 2, 3, 4]).blocks(2).cumsum(1) }
+    e = assert_raise(ArgumentError) { CA_FLOAT64([1, 2, 3, 4]).blocks(2).cumsum(1) }
     assert_equal "wrong number of arguments (given 1, expected 0)", e.message
   end
 

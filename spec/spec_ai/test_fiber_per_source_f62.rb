@@ -71,7 +71,7 @@ class TestFiberPerSourceF62 < Test::Unit::TestCase
     # Reference: sum of non-masked cells
     ref = 0.0
     v.to_ca.each_with_addr do |val, addr|
-      next if v.mask && v.mask[addr]
+      next if v.has_mask? && v.mask[addr]
       ref += val
     end
     assert_in_delta ref, s, TOL

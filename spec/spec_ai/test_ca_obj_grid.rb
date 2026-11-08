@@ -13,8 +13,8 @@ require "objspace"
 class TestCAGrid < Test::Unit::TestCase
 
   def setup
-    @a   = CArray.int(6).tap { |__a| __a[] = [10, 20, 30, 40, 50, 60] }
-    @idx = CArray.int(3).tap { |__a| __a[] = [5, 2, 0] }
+    @a   = CArray.int32(6).tap { |__a| __a[] = [10, 20, 30, 40, 50, 60] }
+    @idx = CArray.int32(3).tap { |__a| __a[] = [5, 2, 0] }
     @g   = @a.grid(@idx)
   end
 
@@ -33,9 +33,9 @@ class TestCAGrid < Test::Unit::TestCase
   end
 
   def test_2d_cartesian_grid
-    a  = CArray.int(3, 3).tap { |__a| __a[] = [1, 2, 3, 4, 5, 6, 7, 8, 9] }
-    ri = CArray.int(2).tap { |__a| __a[] = [0, 2] }
-    ci = CArray.int(2).tap { |__a| __a[] = [1, 2] }
+    a  = CArray.int32(3, 3).tap { |__a| __a[] = [1, 2, 3, 4, 5, 6, 7, 8, 9] }
+    ri = CArray.int32(2).tap { |__a| __a[] = [0, 2] }
+    ci = CArray.int32(2).tap { |__a| __a[] = [1, 2] }
     g  = a.grid(ri, ci)
     assert_equal CAGrid, g.class
     assert_equal [2, 2], g.shape.to_a
@@ -52,9 +52,9 @@ class TestCAGrid < Test::Unit::TestCase
   end
 
   def test_gc_safety
-    a = CArray.int(100).tap { |i| i[] = i }
+    a = CArray.int32(100).tap { |i| i[] = i }
     100.times do
-      idx = CArray.int(50).tap { |i| i[] = i * 2 }
+      idx = CArray.int32(50).tap { |i| i[] = i * 2 }
       a.grid(idx)
     end
     GC.start

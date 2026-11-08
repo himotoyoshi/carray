@@ -102,11 +102,11 @@ class TestReduceFamilyComplex < Test::Unit::TestCase
 
   # ---- numeric path preserved (regression check) ----
 
-  def test_int_sum_still_widens_to_f64
+  def test_int_sum_is_an_integer
     a = CArray.int32(4).seq + 1
     r = a.sum
-    assert_equal(Float, r.class)
-    assert_in_delta(10.0, r, 1e-9)
+    assert_equal(Integer, r.class)
+    assert_equal(10, r)
   end
 
   def test_float_mean_still_f64

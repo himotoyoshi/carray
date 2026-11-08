@@ -51,14 +51,14 @@ class TestCAFrameCastText < Test::Unit::TestCase
     assert_equal [UNDEF], df.cast("r", :float64)["r"].to_a
   end
 
-  # parse_to_time used to take only a Symbol unit on the year-first path.
-  def test_parse_to_time_takes_any_unit_spelling
+  # parse_time used to take only a Symbol unit on the year-first path.
+  def test_parse_time_takes_any_unit_spelling
     df = CAFrame.new("t" => CA_OBJECT(["2024-01-01 12:34:56.5"]))
-    t = df.copy.parse_to_time("t", unit: CATime::Resolution.parse(:s))["t"]
+    t = df.copy.parse_time("t", unit: CATime::Resolution.parse(:s))["t"]
     assert_equal ["2024-01-01T12:34:56Z"], t.to_a.map(&:to_s)
-    t = df.copy.parse_to_time("t", unit: "10 minutes")["t"]
+    t = df.copy.parse_time("t", unit: "10 minutes")["t"]
     assert_equal ["2024-01-01T12:30:00Z"], t.to_a.map(&:to_s)
-    t = df.copy.parse_to_time("t", unit: :ms)["t"]
+    t = df.copy.parse_time("t", unit: :ms)["t"]
     assert_equal "ms", t.unit.to_s
   end
 

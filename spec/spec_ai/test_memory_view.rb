@@ -67,24 +67,6 @@ class TestMemoryView < Test::Unit::TestCase
     assert_false(CArray.memory_view_available?(ca))
   end
 
-  def test_complex256_rejected
-    begin
-      ca = CArray.cmplx256(2)
-    rescue
-      omit("cmplx256 not available on this platform")
-    end
-    assert_false(CArray.memory_view_available?(ca))
-  end
-
-  def test_float128_rejected
-    begin
-      ca = CArray.float128(3)
-    rescue
-      omit("float128 not available on this platform")
-    end
-    assert_false(CArray.memory_view_available?(ca))
-  end
-
   def test_fixlen_now_accepted_as_ns
     # PROPOSAL_MV_CONSUMER_FIXLEN_BYTES (2026-06-30): plain CA_FIXLEN
     # (no data_class) now exports as PEP 3118 "Ns"; previously rejected.
@@ -168,7 +150,7 @@ class TestMemoryView < Test::Unit::TestCase
 
   def test_bitarray_rejected
     ca = CArray.boolean(8)
-    ba = ca.bits
+    ba = ca.bitarray
     assert_equal(CA_OBJ_BITARRAY, ba.obj_type)
     assert_false(CArray.memory_view_available?(ba))
   end

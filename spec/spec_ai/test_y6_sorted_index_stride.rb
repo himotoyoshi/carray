@@ -13,7 +13,7 @@ class TestY6SortedIndexStridePromotion < Test::Unit::TestCase
 
   def test_csa_all_true_mask_promotes_to_stride
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_describe_axes)
-    a = CArray.int(10, 4).seq
+    a = CArray.int32(10, 4).seq
     m = CArray.boolean(10).fill(1)
     desc = a[m, nil]._describe_axes
     # All-TRUE -> STRIDE(10, 0, 1)
@@ -22,7 +22,7 @@ class TestY6SortedIndexStridePromotion < Test::Unit::TestCase
 
   def test_csa_consecutive_true_block_promotes_to_stride
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_describe_axes)
-    a = CArray.int(10, 4).seq
+    a = CArray.int32(10, 4).seq
     m = CArray.boolean(10).tap { |__a| __a[] = [0, 0, 1, 1, 1, 1, 0, 0, 0, 0] }
     desc = a[m, nil]._describe_axes
     # Block [2..5] -> STRIDE(4, 2, 1)
@@ -31,7 +31,7 @@ class TestY6SortedIndexStridePromotion < Test::Unit::TestCase
 
   def test_csa_equally_spaced_mask_promotes_to_stride
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_describe_axes)
-    a = CArray.int(10, 4).seq
+    a = CArray.int32(10, 4).seq
     m = CArray.boolean(10).tap { |__a| __a[] = [1, 0, 1, 0, 1, 0, 1, 0, 1, 0] }
     desc = a[m, nil]._describe_axes
     # Every other -> STRIDE(5, 0, 2)
@@ -40,7 +40,7 @@ class TestY6SortedIndexStridePromotion < Test::Unit::TestCase
 
   def test_csa_non_uniform_mask_keeps_index_kind
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_describe_axes)
-    a = CArray.int(10, 4).seq
+    a = CArray.int32(10, 4).seq
     m = CArray.boolean(10).tap { |__a| __a[] = [1, 1, 0, 1, 0, 0, 1, 0, 0, 0] }
     desc = a[m, nil]._describe_axes
     # Indices [0,1,3,6] non-constant step -> INDEX kind preserved
@@ -49,7 +49,7 @@ class TestY6SortedIndexStridePromotion < Test::Unit::TestCase
 
   def test_csa_single_true_promotes_to_degenerate_stride
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_describe_axes)
-    a = CArray.int(10, 4).seq
+    a = CArray.int32(10, 4).seq
     m = CArray.boolean(10).tap { |__a| __a[] = [0, 0, 0, 1, 0, 0, 0, 0, 0, 0] }
     desc = a[m, nil]._describe_axes
     # Single TRUE at position 3 -> STRIDE(1, 3, 1)
@@ -58,7 +58,7 @@ class TestY6SortedIndexStridePromotion < Test::Unit::TestCase
 
   def test_csa_empty_mask_keeps_index_kind
     omit "requires CARRAY_DEV_BUILD" unless CAGrid.method_defined?(:_describe_axes)
-    a = CArray.int(10, 4).seq
+    a = CArray.int32(10, 4).seq
     m = CArray.boolean(10).fill(0)
     desc = a[m, nil]._describe_axes
     assert_equal [:index, 0, []], desc[0]

@@ -442,10 +442,6 @@ class CACategorical < CAObject
     @category_sizes = out.freeze
   end
 
-  # Back-compatible alias; {#category_sizes} is the canonical name (a histogram
-  # `bincount` reading is misleading for per-category cell counts).
-  alias bincount category_sizes
-
   # ---- value-hash discovery family --------------------------------------
   #
   # The codes are storage and the labels are the values, so this family has to

@@ -13,7 +13,7 @@ require "objspace"
 class TestCATranspose < Test::Unit::TestCase
 
   def setup
-    @a  = CArray.int(2, 3).tap { |__a| __a[] = [1, 2, 3, 4, 5, 6] }
+    @a  = CArray.int32(2, 3).tap { |__a| __a[] = [1, 2, 3, 4, 5, 6] }
     @tr = @a.transpose(1, 0)
   end
 
@@ -35,7 +35,7 @@ class TestCATranspose < Test::Unit::TestCase
   end
 
   def test_3d_transpose
-    b  = CArray.int(2, 3, 4).tap { |i| i[] = i }
+    b  = CArray.int32(2, 3, 4).tap { |i| i[] = i }
     tr = b.transpose(2, 0, 1)   # [4, 2, 3]
     assert_equal CATranspose, tr.class
     assert_equal [4, 2, 3], tr.shape.to_a
@@ -52,7 +52,7 @@ class TestCATranspose < Test::Unit::TestCase
   end
 
   def test_gc_safety
-    a = CArray.int(10, 20).tap { |i| i[] = i }
+    a = CArray.int32(10, 20).tap { |i| i[] = i }
     100.times { a.transpose(1, 0) }
     GC.start
     assert true, "GC did not crash after allocating many CATransposes"

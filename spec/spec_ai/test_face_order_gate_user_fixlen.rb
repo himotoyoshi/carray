@@ -2,7 +2,7 @@
 #
 # A Face's storage is read as its order only when the Face declares
 # ORDERABLE_STORAGE (docs/authoring/FaceOrderingSearch.md).  A Face that
-# defines its own #order answers by that order; any other Face is refused by
+# defines its own #rank_index answers by that order; any other Face is refused by
 # every family that orders, compares, searches or hashes its cells.
 #
 # The in-tree Faces whose storage is not their order (CAConstString,
@@ -13,7 +13,7 @@
 #
 # Before, the families disagreed about it: the reductions took a fixlen
 # storage as ordered by memcmp and answered min = 256 for [256, 1, 2, 300];
-# the sort family handed it to its own #order, which is CArray#order and came
+# the sort family handed it to its own #rank_index, which is CArray#rank_index and came
 # straight back, until the stack ran out.
 
 require "test/unit"
@@ -34,8 +34,8 @@ class TestFaceOrderGateUserFixlen < Test::Unit::TestCase
   # The same Face with an order of its own: the families that can take a key
   # order by it.
   class LE16Ordered < LE16
-    def order (descending: false, method: :ordinal, **kw)
-      CA_INT64(to_a).order(descending: descending, method: method, **kw)
+    def rank_index (descending: false, method: :ordinal, **kw)
+      CA_INT64(to_a).rank_index(descending: descending, method: method, **kw)
     end
   end
 
@@ -69,7 +69,7 @@ class TestFaceOrderGateUserFixlen < Test::Unit::TestCase
     refused { a.lazy.min }
   end
 
-  # ---- the sort family: no recursion through CArray#order ----------------
+  # ---- the sort family: no recursion through CArray#rank_index ----------------
 
   def test_sort_family_refuses
     a = le16
@@ -93,7 +93,7 @@ class TestFaceOrderGateUserFixlen < Test::Unit::TestCase
     refused { a < a[2] }
   end
 
-  # ---- a Face with its own #order is ordered by it -----------------------
+  # ---- a Face with its own #rank_index is ordered by it -----------------------
 
   def test_own_order_orders_the_key_families
     a = LE16Ordered.new(storage)

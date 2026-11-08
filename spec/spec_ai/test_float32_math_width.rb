@@ -25,7 +25,7 @@ class TestFloat32MathWidth < Test::Unit::TestCase
     trunc round ceil floor frac rad deg abs
   ].freeze
 
-  BINARY = %w[power hypot atan2 fmod logaddexp copysign].freeze
+  BINARY = %w[pow hypot atan2 fmod logaddexp copysign].freeze
 
   # In (0, 1), where every op above is defined except `acosh`, which
   # wants x >= 1.  Powers of two and their halves so the operands

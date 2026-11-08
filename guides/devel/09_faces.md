@@ -146,7 +146,7 @@ in `ext/ca_obj_face.c` rather than testing the flag:
 - `ca_face_require_orderable(face, name, verb)` returns for an ORDERABLE Face
   and refuses any other, naming the method.
 - `ca_face_orders_by_itself(face)` is true for a Face that is not ORDERABLE
-  but defines `#order` (CAConstString, CARecord). Only a family that orders
+  but defines `#rank_index` (CAConstString, CARecord). Only a family that orders
   by a key may take that order instead; `ca_order_key` does.
 
 `rake face_parts_check` refuses a flag test or a direct `ca_face_refuse_order`

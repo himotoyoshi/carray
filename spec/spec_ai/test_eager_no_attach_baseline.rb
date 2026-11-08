@@ -281,7 +281,7 @@ class TestEagerNoAttachBaseline < Test::Unit::TestCase
   def test_ca_call_cfunc_1_1_self_is_mock
     # deg_360 is a 1-input mathfunc backed by ca_call_cfunc_1_1.  Mock
     # operand must not raise.
-    parent = CArray.double(5)
+    parent = CArray.float64(5)
     parent[] = [-450.0, -90.0, 0.0, 90.0, 450.0]
     m = CAMockUnattachable.wrap(parent)
     assert_equal [270.0, 270.0, 0.0, 90.0, 90.0], m.deg_360.to_a
@@ -289,8 +289,8 @@ class TestEagerNoAttachBaseline < Test::Unit::TestCase
 
   def test_ca_call_cfunc_1_2_other_is_mock
     # atan2(y, x) is backed by ca_call_cfunc_1_2.
-    y_parent = CArray.double(3); y_parent[] = [1.0, -1.0, 0.0]
-    x_parent = CArray.double(3); x_parent[] = [1.0, 1.0, -1.0]
+    y_parent = CArray.float64(3); y_parent[] = [1.0, -1.0, 0.0]
+    x_parent = CArray.float64(3); x_parent[] = [1.0, 1.0, -1.0]
     y_mock = CAMockUnattachable.wrap(y_parent)
     x_mock = CAMockUnattachable.wrap(x_parent)
     # Both inputs are mocks (attach-hostile); the wrapper must materialize
@@ -305,7 +305,7 @@ class TestEagerNoAttachBaseline < Test::Unit::TestCase
   def test_ca_call_cfunc_1_1_self_is_mock_with_mask
     # Mask must propagate via the safe gather path (not ca_attach on
     # operand mask), and the output mask must be set correctly.
-    parent = CArray.double(5)
+    parent = CArray.float64(5)
     parent[] = [10.0, 20.0, 30.0, 40.0, 50.0]
     parent[2] = UNDEF
     m = CAMockUnattachable.wrap(parent)

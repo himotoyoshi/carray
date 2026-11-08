@@ -18,16 +18,16 @@ require "carray"
 
 class TestMatchup < Test::Unit::TestCase
   def test_locate_addr_exact_match
-    ref = CA_DOUBLE([0.0, 1.0, 2.0, 3.0, 4.0])
-    self_ca = CA_DOUBLE([2.0, 4.0, 0.0])
+    ref = CA_FLOAT64([0.0, 1.0, 2.0, 3.0, 4.0])
+    self_ca = CA_FLOAT64([2.0, 4.0, 0.0])
     r = self_ca.locate_addr(ref)
     assert_equal [2, 4, 0], r.to_a
     assert_equal false, r.has_mask?
   end
 
   def test_locate_addr_oob_masks
-    ref = CA_DOUBLE([0.0, 10.0, 20.0, 30.0, 40.0, 50.0])
-    s = CA_DOUBLE([10.0, 30.0, 99.0, -5.0, 50.0])
+    ref = CA_FLOAT64([0.0, 10.0, 20.0, 30.0, 40.0, 50.0])
+    s = CA_FLOAT64([10.0, 30.0, 99.0, -5.0, 50.0])
     r = s.locate_addr(ref)
     assert_equal true, r.has_mask?
     assert_equal [false, false, true, true, false], r.mask.to_a
@@ -38,8 +38,8 @@ class TestMatchup < Test::Unit::TestCase
   end
 
   def test_locate_addr_unsorted_ref
-    ref = CA_DOUBLE([30.0, 10.0, 50.0, 0.0, 20.0, 40.0])
-    s = CA_DOUBLE([10.0, 30.0, 50.0])
+    ref = CA_FLOAT64([30.0, 10.0, 50.0, 0.0, 20.0, 40.0])
+    s = CA_FLOAT64([10.0, 30.0, 50.0])
     r = s.locate_addr(ref)
     # value at ref[idx] == self
     s.elements.times { |i| assert_equal s[i], ref[r[i]] }
@@ -51,7 +51,7 @@ class TestMatchup < Test::Unit::TestCase
   # the query to 1 and falsely matching ref[0].
   def test_locate_addr_float_query_int_ref_no_truncation
     ref  = CA_INT32([1, 2, 3])
-    q    = CA_DOUBLE([1.5, 2.0])
+    q    = CA_FLOAT64([1.5, 2.0])
     addr = q.locate_addr(ref)
     assert_equal true, addr.has_mask?
     assert_equal [true, false], addr.mask.to_a   # 1.5 masked (no match), 2.0 matched
@@ -59,23 +59,23 @@ class TestMatchup < Test::Unit::TestCase
   end
 
   def test_locate_nearest_addr_round
-    ref = CA_DOUBLE([0.0, 10.0, 20.0, 30.0, 40.0, 50.0])
-    s = CA_DOUBLE([12.0, 27.0, 8.0])
+    ref = CA_FLOAT64([0.0, 10.0, 20.0, 30.0, 40.0, 50.0])
+    s = CA_FLOAT64([12.0, 27.0, 8.0])
     r = s.locate_nearest_addr(ref)
     assert_equal [1, 3, 1], r.to_a       # 12->10, 27->30, 8->10
     assert_equal false, r.has_mask?
   end
 
   def test_locate_nearest_addr_floor
-    ref = CA_DOUBLE([0.0, 10.0, 20.0, 30.0, 40.0, 50.0])
-    s = CA_DOUBLE([12.0, 27.0, 8.0])
+    ref = CA_FLOAT64([0.0, 10.0, 20.0, 30.0, 40.0, 50.0])
+    s = CA_FLOAT64([12.0, 27.0, 8.0])
     r = s.locate_nearest_addr(ref, direction: :floor)
     assert_equal [1, 2, 0], r.to_a
   end
 
   def test_locate_nearest_addr_ceil
-    ref = CA_DOUBLE([0.0, 10.0, 20.0, 30.0, 40.0, 50.0])
-    s = CA_DOUBLE([12.0, 27.0, 8.0])
+    ref = CA_FLOAT64([0.0, 10.0, 20.0, 30.0, 40.0, 50.0])
+    s = CA_FLOAT64([12.0, 27.0, 8.0])
     r = s.locate_nearest_addr(ref, direction: :ceil)
     assert_equal [2, 3, 1], r.to_a
   end
@@ -84,22 +84,22 @@ class TestMatchup < Test::Unit::TestCase
   # end, :floor the last value for a cell after it, :ceil the first value for
   # a cell before it.  The opposite side has no match.
   def test_locate_nearest_addr_outside_the_span
-    ref = CA_DOUBLE([0.0, 10.0, 20.0, 30.0, 40.0, 50.0])
-    s = CA_DOUBLE([12.0, 999.0, -50.0, 35.0])
+    ref = CA_FLOAT64([0.0, 10.0, 20.0, 30.0, 40.0, 50.0])
+    s = CA_FLOAT64([12.0, 999.0, -50.0, 35.0])
     assert_equal [1, 5, 0, 4], s.locate_nearest_addr(ref).to_a   # 35 -> 40, round-half-up
     assert_equal [1, 5, UNDEF, 3], s.locate_nearest_addr(ref, direction: :floor).to_a
     assert_equal [2, UNDEF, 0, 4], s.locate_nearest_addr(ref, direction: :ceil).to_a
   end
 
   def test_locate_nearest_addr_tolerance_refuses_a_far_end
-    ref = CA_DOUBLE([0.0, 10.0])
-    s = CA_DOUBLE([12.0, 999.0])
+    ref = CA_FLOAT64([0.0, 10.0])
+    s = CA_FLOAT64([12.0, 999.0])
     assert_equal [1, UNDEF], s.locate_nearest_addr(ref, direction: :floor, tolerance: 5.0).to_a
   end
 
   def test_locate_nearest_addr_nan_query_matches_nothing
-    ref = CA_DOUBLE([0.0, 10.0])
-    s = CA_DOUBLE([Float::NAN, 5.0])
+    ref = CA_FLOAT64([0.0, 10.0])
+    s = CA_FLOAT64([Float::NAN, 5.0])
     [:round, :floor, :ceil].each do |d|
       assert_equal UNDEF, s.locate_nearest_addr(ref, direction: d)[0], d.inspect
     end
@@ -108,8 +108,8 @@ class TestMatchup < Test::Unit::TestCase
   def test_locate_nearest_addr_masked_query_masks
     # A masked query is undetermined, so its address is undetermined.  The
     # value sitting under the mask must not produce a match of its own.
-    ref = CA_DOUBLE([0.0, 10.0, 20.0, 30.0])
-    s = CA_DOUBLE([12.0, 21.0, 29.0])
+    ref = CA_FLOAT64([0.0, 10.0, 20.0, 30.0])
+    s = CA_FLOAT64([12.0, 21.0, 29.0])
     s[1] = UNDEF
     r = s.locate_nearest_addr(ref)
     assert_equal [false, true, false], r.mask.to_a
@@ -118,8 +118,8 @@ class TestMatchup < Test::Unit::TestCase
   end
 
   def test_locate_nearest_addr_rejects_bogus_direction
-    ref = CA_DOUBLE([0.0, 10.0])
-    s = CA_DOUBLE([5.0])
+    ref = CA_FLOAT64([0.0, 10.0])
+    s = CA_FLOAT64([5.0])
     assert_raise(ArgumentError) { s.locate_nearest_addr(ref, direction: :nearest) }
     assert_raise(ArgumentError) { s.locate_nearest_addr(ref, direction: "round") }
     assert_raise(ArgumentError) { s.locate_nearest_addr(ref, direction: nil) }
@@ -127,16 +127,16 @@ class TestMatchup < Test::Unit::TestCase
 
   # tolerance: masks cells whose |ref[addr] - self| exceeds the bound.
   def test_locate_nearest_addr_tolerance_accepts_within
-    ref = CA_DOUBLE([10.0, 20.0, 30.0, 40.0, 50.0])
-    s = CA_DOUBLE([15.0, 33.0])  # dist to nearest = 5, 3
+    ref = CA_FLOAT64([10.0, 20.0, 30.0, 40.0, 50.0])
+    s = CA_FLOAT64([15.0, 33.0])  # dist to nearest = 5, 3
     r = s.locate_nearest_addr(ref, tolerance: 5.0)
     assert_equal [1, 2], r.to_a
     assert_equal false, r.has_mask? && r.mask.to_a.any? { |m| m != 0 }
   end
 
   def test_locate_nearest_addr_tolerance_rejects_beyond
-    ref = CA_DOUBLE([10.0, 20.0, 30.0, 40.0, 50.0])
-    s = CA_DOUBLE([15.0, 33.0])  # dist to nearest = 5, 3
+    ref = CA_FLOAT64([10.0, 20.0, 30.0, 40.0, 50.0])
+    s = CA_FLOAT64([15.0, 33.0])  # dist to nearest = 5, 3
     r = s.locate_nearest_addr(ref, tolerance: 4.0)
     assert_equal true, r.has_mask?
     assert_equal [true, false], r.mask.to_a
@@ -144,8 +144,8 @@ class TestMatchup < Test::Unit::TestCase
   end
 
   def test_locate_nearest_addr_tolerance_zero_only_exact
-    ref = CA_DOUBLE([10.0, 20.0, 30.0, 40.0, 50.0])
-    s = CA_DOUBLE([20.0, 25.0, 40.0])
+    ref = CA_FLOAT64([10.0, 20.0, 30.0, 40.0, 50.0])
+    s = CA_FLOAT64([20.0, 25.0, 40.0])
     r = s.locate_nearest_addr(ref, tolerance: 0.0)
     assert_equal true, r.has_mask?
     assert_equal [false, true, false], r.mask.to_a
@@ -154,8 +154,8 @@ class TestMatchup < Test::Unit::TestCase
   end
 
   def test_locate_nearest_addr_tolerance_preserves_oob_mask
-    ref = CA_DOUBLE([10.0, 20.0, 30.0])
-    s = CA_DOUBLE([15.0, 100.0])
+    ref = CA_FLOAT64([10.0, 20.0, 30.0])
+    s = CA_FLOAT64([15.0, 100.0])
     r = s.locate_nearest_addr(ref, tolerance: 3.0)
     assert_equal true, r.has_mask?
     # 15 → 10 or 20 (dist 5), > tolerance 3 → masked
@@ -164,8 +164,8 @@ class TestMatchup < Test::Unit::TestCase
   end
 
   def test_locate_nearest_addr_tolerance_composes_with_direction
-    ref = CA_DOUBLE([10.0, 20.0, 30.0, 40.0, 50.0])
-    s = CA_DOUBLE([15.0, 25.0])   # 15→10 (:floor), 25→20 (:floor)
+    ref = CA_FLOAT64([10.0, 20.0, 30.0, 40.0, 50.0])
+    s = CA_FLOAT64([15.0, 25.0])   # 15→10 (:floor), 25→20 (:floor)
     r_floor = s.locate_nearest_addr(ref, direction: :floor, tolerance: 6.0)
     assert_equal [0, 1], r_floor.to_a
     # tolerance 4 rejects 15→10 (dist 5) but keeps 25→20 (dist 5)? both dist 5 → both rejected
@@ -180,9 +180,9 @@ class TestMatchup < Test::Unit::TestCase
   # Drop unmatched obs cells before scattering -- the mask on idx is the
   # signal that lets the caller filter both sides consistently.
   def test_locate_addr_drives_safe_scatter
-    obs_time = CA_DOUBLE([10.0, 30.0, 999.0, 50.0])
-    ref_time = CA_DOUBLE([0.0, 10.0, 20.0, 30.0, 40.0, 50.0])
-    obs_vals = CA_DOUBLE([1.0, 2.0, 3.0, 4.0])
+    obs_time = CA_FLOAT64([10.0, 30.0, 999.0, 50.0])
+    ref_time = CA_FLOAT64([0.0, 10.0, 20.0, 30.0, 40.0, 50.0])
+    obs_vals = CA_FLOAT64([1.0, 2.0, 3.0, 4.0])
     idx = obs_time.locate_addr(ref_time)
     keep = idx.is_not_masked                  # boolean mask of matchable obs
     new_data = CArray.float64(ref_time.elements) { UNDEF }
@@ -214,16 +214,16 @@ class TestMatchup < Test::Unit::TestCase
   # On a ref with duplicate values, the hash lane returns the earliest
   # (appearance-order first) address, matching the discovery family.
   def test_locate_addr_duplicate_ref_first_occurrence
-    ref = CA_INT([10, 20, 10, 30])
-    r = CA_INT([10, 30]).locate_addr(ref)
+    ref = CA_INT32([10, 20, 10, 30])
+    r = CA_INT32([10, 30]).locate_addr(ref)
     assert_equal [0, 3], r.to_a            # 10 -> first occurrence (addr 0)
     assert_equal false, r.has_mask?
   end
 
   # NaN collapses to one value across the family: a NaN query finds ref's NaN.
   def test_locate_addr_nan_collapse
-    ref = CA_DOUBLE([1.0, Float::NAN, 3.0])
-    r = CA_DOUBLE([Float::NAN, 3.0]).locate_addr(ref)
+    ref = CA_FLOAT64([1.0, Float::NAN, 3.0])
+    r = CA_FLOAT64([Float::NAN, 3.0]).locate_addr(ref)
     assert_equal [1, 2], r.to_a
     assert_equal false, r.has_mask?
   end
@@ -231,8 +231,8 @@ class TestMatchup < Test::Unit::TestCase
   # A masked ref cell does not enter the map but still occupies its address,
   # so surviving values keep their true flat address.
   def test_locate_addr_masked_ref_cell
-    ref = CA_INT([5, 6, 7]); ref[1] = UNDEF
-    r = CA_INT([7, 6]).locate_addr(ref)
+    ref = CA_INT32([5, 6, 7]); ref[1] = UNDEF
+    r = CA_INT32([7, 6]).locate_addr(ref)
     assert_equal 2, r[0]                   # 7 at addr 2 (masked cell 1 still counted)
     assert_equal [false, true], r.mask.to_a       # masked ref value 6 is absent from map
   end
@@ -290,8 +290,8 @@ class TestMatchup < Test::Unit::TestCase
 
   # 2-D self keeps its shape; addresses are flat into ref.
   def test_locate_addr_preserves_self_shape
-    ref = CA_INT([100, 200, 300])
-    s = CA_INT([[300, 100], [200, 999]])
+    ref = CA_INT32([100, 200, 300])
+    s = CA_INT32([[300, 100], [200, 999]])
     r = s.locate_addr(ref)
     assert_equal [2, 2], r.shape
     assert_equal 2, r[0, 0]

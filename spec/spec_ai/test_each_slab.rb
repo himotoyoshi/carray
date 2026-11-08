@@ -274,7 +274,7 @@ class TestEachSlabBeta4 < Test::Unit::TestCase
   # the source's mask, which finish frees.
   def test_a_kept_window_slab_shows_the_last_slab_with_its_mask
     a = CArray.int32(4, 5).seq!
-    a[[0, 2], 1] = UNDEF
+    a[0...2, 1] = UNDEF
     a[3, 4] = UNDEF
     kept = nil
     a.each_slab(axis: 1) { |row| kept = row }

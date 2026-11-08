@@ -47,10 +47,10 @@ class TestNarrowIntegerSum < Test::Unit::TestCase
       v = values(range, 40000, 7)
       a = CArray.new(type, [40000]) { v }
       m = a.copy
-      m[[0, 10000, 4]] = UNDEF
+      m[(0...40000) % 4] = UNDEF
       kept = v.each_with_index.reject { |_, i| i % 4 == 0 && i < 40000 }.map(&:first)
       assert_equal kept.sum.to_f, m.sum, "masked type #{type}"
-      assert_equal v.each_slice(2).map(&:first).sum.to_f, a[[0, 20000, 2]].sum, "strided type #{type}"
+      assert_equal v.each_slice(2).map(&:first).sum.to_f, a[(0...40000) % 2].sum, "strided type #{type}"
       b = a.reshape(4, 10000)
       assert_equal v.each_slice(10000).map { |row| row.sum.to_f }, b.sum(axis: 1).to_a, "axis 1 type #{type}"
       assert_equal (0...10000).map { |j| (0...4).sum { |i| v[i * 10000 + j] }.to_f }, b.sum(axis: 0).to_a, "axis 0 type #{type}"
@@ -128,7 +128,7 @@ class TestNarrowIntegerSum < Test::Unit::TestCase
       v = values(range, 40000, 11)
       a = CArray.new(type, [40000]) { v }
       m = a.copy
-      m[[0, 10000, 4]] = UNDEF
+      m[(0...40000) % 4] = UNDEF
       kept = v.each_with_index.reject { |_, i| i % 4 == 0 && i < 40000 }.map(&:first)
       assert_close exact_variance(kept)[0], m.variance, "masked type #{type}"
       rows = v.each_slice(10000).map { |row| exact_variance(row)[0] }

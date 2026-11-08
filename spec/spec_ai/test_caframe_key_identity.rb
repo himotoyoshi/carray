@@ -10,7 +10,7 @@ class TestCAFrameKeyIdentity < Test::Unit::TestCase
   # A composite key compares each component as a single key does: NaN is one
   # value and -0.0 is 0.0.
   def test_composite_key_components_compare_as_single_keys
-    f = CAFrame.new("a" => CA_DOUBLE([NAN, NAN, 0.0, -0.0, 1.0, 1.0]),
+    f = CAFrame.new("a" => CA_FLOAT64([NAN, NAN, 0.0, -0.0, 1.0, 1.0]),
                     "b" => CA_INT64([1, 1, 2, 2, 3, 3]),
                     "v" => CA_INT64([1, 2, 3, 4, 5, 6]))
     g = f.group_by("a", "b").sum
@@ -41,7 +41,7 @@ class TestCAFrameKeyIdentity < Test::Unit::TestCase
   end
 
   def test_composite_key_stack_rows
-    f = CAFrame.new("a" => CA_DOUBLE([NAN, NAN, 1.0, 1.0]),
+    f = CAFrame.new("a" => CA_FLOAT64([NAN, NAN, 1.0, 1.0]),
                     "b" => CA_INT64([1, 1, 2, 2]),
                     "v" => CA_INT64([1, 2, 3, 4]))
     assert_equal 2, f.stack_rows(by: ["a", "b"]).nrow
@@ -179,13 +179,13 @@ class TestCAFrameKeyIdentity < Test::Unit::TestCase
 
   # at finds a NaN label, as join and group_by match NaN keys.
   def test_at_finds_a_nan_label
-    s = CAFrame.new("k" => CA_DOUBLE([NAN, 1.0]), "v" => CA_INT64([1, 2])).set_index("k")
+    s = CAFrame.new("k" => CA_FLOAT64([NAN, 1.0]), "v" => CA_INT64([1, 2])).set_index("k")
     assert_equal 1, s.at(NAN)["v"]
     o = CAFrame.new("k" => CA_OBJECT([NAN, 1]), "v" => CA_INT64([1, 2])).set_index("k")
     assert_equal 1, o.at(0.0 / 0.0)["v"]
-    g = CAFrame.new("a" => CA_DOUBLE([NAN, NAN, 1.0]), "v" => CA_INT64([1, 2, 3])).group_by("a").sum
+    g = CAFrame.new("a" => CA_FLOAT64([NAN, NAN, 1.0]), "v" => CA_INT64([1, 2, 3])).group_by("a").sum
     assert_equal 3.0, g.at(NAN)["v"]
-    d = CAFrame.new("k" => CA_DOUBLE([NAN, NAN]), "v" => CA_INT64([1, 2])).set_index("k")
+    d = CAFrame.new("k" => CA_FLOAT64([NAN, NAN]), "v" => CA_INT64([1, 2])).set_index("k")
     e = assert_raise(ArgumentError) { d.at(NAN) }
     assert_match(/f\.index\.is_nan/, e.message)
   end

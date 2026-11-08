@@ -32,7 +32,7 @@ class TestCARefer < Test::Unit::TestCase
   end
 
   def test_reshape
-    a   = CArray.int(6).tap { |__a| __a[] = [*1..6] }
+    a   = CArray.int32(6).tap { |__a| __a[] = [*1..6] }
     r   = a.refer(CA_INT32, [2, 3])
     assert_equal CARefer, r.class
     assert_equal [2, 3], r.shape.to_a

@@ -30,7 +30,7 @@ class TestBincount < Test::Unit::TestCase
 
   def test_bincount_weighted_inherits_weights_data_type
     labels  = CA_INT64([0, 1, 1, 2, 0, 1])
-    weights = CA_DOUBLE([1, 2, 3, 4, 5, 6])
+    weights = CA_FLOAT64([1, 2, 3, 4, 5, 6])
     r = labels.bincount(weights: weights)
     assert_equal(CA_FLOAT64, r.data_type)
     assert_equal([6.0, 11.0, 4.0], r.to_a)
@@ -63,7 +63,7 @@ class TestBincount < Test::Unit::TestCase
 
   def test_bincount_weighted_masked_weights_contribute_zero
     labels  = CA_INT64([0, 1, 1])
-    weights = CA_DOUBLE([1, 2, 3])
+    weights = CA_FLOAT64([1, 2, 3])
     weights[1] = UNDEF
     # idx 1 masked weight → skipped; labels[1]=1 contributes nothing
     r = labels.bincount(weights: weights)
@@ -92,7 +92,7 @@ class TestBincount < Test::Unit::TestCase
 
   def test_bincount_float_dtype_raises
     assert_raise(CArray::DataTypeError) {
-      CA_DOUBLE([0, 1, 1]).bincount
+      CA_FLOAT64([0, 1, 1]).bincount
     }
   end
 

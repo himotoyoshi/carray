@@ -97,7 +97,7 @@ The iterator has the reductions of the [iterator family](IteratorFamily.md):
 `wmean` `min_index` `max_index` `min_addr` `max_addr`, and `each` / `reduce`.
 Each answers as the core reduction does over each window, `min_count:` and
 `fill_value:` included. The windows overlap, so the per-value operations of
-the partition members (`map`, the running scans, `lag`, `order`,
+the partition members (`map`, the running scans, `lag`, `rank_index`,
 `strip_mask(method:)`) are not offered.
 
 The value has one row per key. A value of several columns (shape

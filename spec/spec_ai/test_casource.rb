@@ -325,7 +325,7 @@ class TestCASourceSubclass < Test::Unit::TestCase
   end
 
   def test_a_sub_sampled_read_steps_by_the_request
-    assert_equal [[1, 3], [5, 7], [9, 11]], region_source[nil, [0, 2, 2]].copy.to_a
+    assert_equal [[1, 3], [5, 7], [9, 11]], region_source[nil, (0..2) % 2].copy.to_a
   end
 
   def test_a_transposed_read_returns_the_transpose
@@ -341,7 +341,7 @@ class TestCASourceSubclass < Test::Unit::TestCase
 
   def test_a_sub_sampled_write_lands_on_the_stepped_cells
     src = region_source
-    src[nil, [0, 2, 2]] = CA_UINT8([[70, 71], [72, 73], [74, 75]])
+    src[nil, (0..2) % 2] = CA_UINT8([[70, 71], [72, 73], [74, 75]])
     assert_equal [[70, 2, 71, 4], [72, 6, 73, 8], [74, 10, 75, 12]], src.to_a
   end
 

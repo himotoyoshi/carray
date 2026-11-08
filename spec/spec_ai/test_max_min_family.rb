@@ -1,14 +1,11 @@
 # frozen_string_literal: true
 #
-# pair-wise max / min — three flavours, two NaN policies.
+# pair-wise max / min — two flavours, two NaN policies.
 #
 #   maximum / minimum  NaN-propagate (= NumPy `np.maximum` / `np.minimum`)
 #   pmax / pmin        NaN-skip      (CArray legacy, via C99 fmax/fmin)
-#   fmax / fmin        NaN-skip      (Ruby aliases of pmax / pmin,
-#                                     matches NumPy `np.fmax` / `np.fmin`
-#                                     and C library)
 #
-# Integer / non-NaN: all six produce identical results.  The split only
+# Integer / non-NaN: all four produce identical results.  The split only
 # matters when an operand is NaN.  See devel/MEMO_GALAPAGOS_ESCAPE.md
 # §3 entry for the 3-name design rationale.
 
@@ -32,28 +29,15 @@ class TestMaxMinFamily < Test::Unit::TestCase
     assert_equal [5.0, 1.0, 2.0], a.pmin(b).to_a
   end
 
-  # --- fmax / fmin: Ruby aliases of pmax / pmin -------------------
+  # --- fmax / fmin and power / power! were removed -----------------
 
-  def test_fmax_is_alias_of_pmax
-    assert_equal CArray.instance_method(:pmax),
-                 CArray.instance_method(:fmax)
-  end
-
-  def test_fmin_is_alias_of_pmin
-    assert_equal CArray.instance_method(:pmin),
-                 CArray.instance_method(:fmin)
-  end
-
-  def test_fmax_byte_parity_pmax
-    a = CA_FLOAT64([NAN, 1.0, 3.0, -2.0])
-    b = CA_FLOAT64([5.0, NAN, 2.0,  0.0])
-    assert_equal a.pmax(b).to_a, a.fmax(b).to_a
-  end
-
-  def test_fmin_byte_parity_pmin
-    a = CA_FLOAT64([NAN, 1.0, 3.0, -2.0])
-    b = CA_FLOAT64([5.0, NAN, 2.0,  0.0])
-    assert_equal a.pmin(b).to_a, a.fmin(b).to_a
+  def test_the_removed_names_are_gone
+    %i[fmax fmin power power!].each do |name|
+      assert_equal false, CArray.method_defined?(name), name
+      assert_equal false, CA_FLOAT64([1.0]).lazy.respond_to?(name), name
+    end
+    assert_equal false, CArray.string(["a"]).respond_to?(:fmax)
+    assert_equal false, CArray.time(["2024-01-01"]).respond_to?(:fmax)
   end
 
   # --- maximum / minimum: NaN-propagate (NumPy np.maximum) --------
@@ -100,20 +84,19 @@ class TestMaxMinFamily < Test::Unit::TestCase
                  a.maximum(b).to_a.map { |v| v.nan? ? :nan : v }
   end
 
-  # --- integer / int: identical across all six --------------------
+  # --- integer / int: identical across all four -------------------
 
-  def test_int_all_six_identical
+  def test_int_all_four_identical
     a = CA_INT32([1, 5, 3, -2])
     b = CA_INT32([4, 2, 3,  0])
     answers = [
       a.pmax(b).to_a,
-      a.fmax(b).to_a,
       a.maximum(b).to_a,
     ].uniq
     assert_equal 1, answers.size
     assert_equal [4, 5, 3, 0], answers[0]
 
-    mins = [a.pmin(b).to_a, a.fmin(b).to_a, a.minimum(b).to_a].uniq
+    mins = [a.pmin(b).to_a, a.minimum(b).to_a].uniq
     assert_equal 1, mins.size
     assert_equal [1, 2, 3, -2], mins[0]
   end
@@ -172,12 +155,6 @@ class TestMaxMinFamily < Test::Unit::TestCase
     assert CArray.method_defined?(:minimum!)
   end
 
-  def test_fmax_bang_not_defined
-    # fmax / fmin are pure aliases via rb_define_alias; bang is NOT
-    # aliased.  Users wanting in-place use `pmax!` / `pmin!` directly.
-    refute CArray.method_defined?(:fmax!)
-    refute CArray.method_defined?(:fmin!)
-  end
 
   # Of two zeros, maximum is +0 and minimum is -0, whichever comes first.
   def test_maximum_and_minimum_of_two_zeros_do_not_depend_on_order
@@ -193,9 +170,9 @@ class TestMaxMinFamily < Test::Unit::TestCase
   # pmax / pmin follow the same rule rather than C's fmax / fmin, whose
   # choice differs between C libraries.
   def test_pmax_and_pmin_of_two_zeros_do_not_depend_on_order
-    [CArray::Float64, CArray::Float32].each do |t|
-      z = t.new(1).fill(-0.0)
-      o = t.new(1).fill(0.0)
+    [:float64, :float32].each do |t|
+      z = CArray.new(t, [1]).fill(-0.0)
+      o = CArray.new(t, [1]).fill(0.0)
       [[z, o], [o, z]].each do |a, b|
         assert_equal 1, (1.0 / a.pmax(b)[0]).infinite?
         assert_equal(-1, (1.0 / a.pmin(b)[0]).infinite?)

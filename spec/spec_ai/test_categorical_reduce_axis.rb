@@ -549,7 +549,7 @@ class TestCategoricalReduceAxis < Test::Unit::TestCase
   # iterator now costs four kernel runs instead of one, which is the price.
 
   def test_the_axis_family_answers_about_the_values_as_they_are
-    h = CA_DOUBLE([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]])
+    h = CA_FLOAT64([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]])
     cat = CA_INT32([0, 0, 1, 1]).categorize
     grp = h.group_by_category(cat)
     members = [:sum, :mean, :min, :max, :count, :prod, :variance]
@@ -566,7 +566,7 @@ class TestCategoricalReduceAxis < Test::Unit::TestCase
   end
 
   def test_the_axis_family_is_internally_consistent_after_a_write
-    h = CA_DOUBLE([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]])
+    h = CA_FLOAT64([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]])
     grp = h.group_by_category(CA_INT32([0, 0, 1, 1]).categorize)
     grp.mean(axis: 0)
     grp.variance(axis: 0)
@@ -762,7 +762,7 @@ class TestCategoricalReduceAxis < Test::Unit::TestCase
 
   def test_count_along_an_axis_still_counts_present_cells_only
     cat = CA_INT32([0, 0, 1, 1]).categorize
-    h = CA_DOUBLE([[1, 2], [3, 4], [5, 6], [7, 8]])
+    h = CA_FLOAT64([[1, 2], [3, 4], [5, 6], [7, 8]])
     h[1, 1] = UNDEF
     assert_equal([[2, 1], [2, 2]], h.group_by_category(cat).count_not_masked(axis: 0).to_a)
 
@@ -776,7 +776,7 @@ class TestCategoricalReduceAxis < Test::Unit::TestCase
     codes = CArray.uint8(4) { |i| i < 2 ? 0 : 1 }
     codes[1] = UNDEF
     cat = CACategorical.from_codes(codes, ["a", "b"])
-    h = CA_DOUBLE([[1, 2], [3, 4], [5, 6], [7, 8]])
+    h = CA_FLOAT64([[1, 2], [3, 4], [5, 6], [7, 8]])
     assert_equal([[1, 1], [2, 2]], h.group_by_category(cat).count(axis: 0).to_a)
   end
 
@@ -784,7 +784,7 @@ class TestCategoricalReduceAxis < Test::Unit::TestCase
   # walking the codes. Both count a NaN cell as present and leave out masked
   # values and masked codes, for each of the three classifier shapes.
   def test_count_agrees_between_a_numeric_and_any_other_payload
-    h = CA_DOUBLE([[1, Float::NAN, 3], [4, 5, 6], [7, 8, Float::NAN], [10, 11, 12]])
+    h = CA_FLOAT64([[1, Float::NAN, 3], [4, 5, 6], [7, 8, Float::NAN], [10, 11, 12]])
     h[2, 0] = UNDEF
     c = h.to_type(CA_CMPLX128)
     c[2, 0] = UNDEF
@@ -809,7 +809,7 @@ class TestCategoricalReduceAxis < Test::Unit::TestCase
   # it accepts.
 
   def test_band_only_works_on_a_two_dimensional_source
-    h = CA_DOUBLE([[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12]])   # [4, 3]
+    h = CA_FLOAT64([[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12]])   # [4, 3]
     cat = CA_INT32([0, 1, 1]).categorize                             # band = [3]
     r = h.group_by_category(cat).sum(axis: 0)
     assert_equal([2, 3], r.shape)
@@ -820,14 +820,14 @@ class TestCategoricalReduceAxis < Test::Unit::TestCase
   def test_case_a_wins_when_both_shapes_fit
     # a square source makes case A and band-only both fit; classifying along
     # the reduce axis is the reading that holds at every rank, so it wins
-    h = CA_DOUBLE([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    h = CA_FLOAT64([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
     cat = CA_INT32([0, 0, 1]).categorize
     assert_equal([[5.0, 7.0, 9.0], [7.0, 8.0, 9.0]],
                  h.group_by_category(cat).sum(axis: 0).to_a)
   end
 
   def test_the_refusal_does_not_list_the_shape_it_is_refusing
-    h = CA_DOUBLE([[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12]])
+    h = CA_FLOAT64([[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12]])
     e = assert_raise(ArgumentError) {
       h.group_by_category(CA_INT32([0, 1]).categorize).mean(axis: 0)
     }
@@ -843,7 +843,7 @@ class TestCategoricalReduceAxis < Test::Unit::TestCase
   # what makes this file able to catch a regression to the rank rule.
 
   def test_band_only_at_rank_two_matches_the_reference
-    h   = CA_DOUBLE([[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12]])   # [4, 3]
+    h   = CA_FLOAT64([[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12]])   # [4, 3]
     cat = CA_INT32([0, 1, 1]).categorize                               # band = [3]
     assert_equal(CategoricalReduceAxisRef.sum_ref(h, cat, 0).to_a,
                  h.group_by_category(cat).sum(axis: 0).to_a)
@@ -856,7 +856,7 @@ class TestCategoricalReduceAxis < Test::Unit::TestCase
   # group no fiber falls in.
   def test_band_only_agrees_with_the_same_codes_broadcast
     n = Float::NAN
-    h = CA_DOUBLE([[1, n, 3, 4], [5, 6, n, 8], [9, 10, 11, n]])   # [3, 4], reduce axis 0
+    h = CA_FLOAT64([[1, n, 3, 4], [5, 6, n, 8], [9, 10, 11, n]])   # [3, 4], reduce axis 0
     h[1, 0] = UNDEF
     h[nil, 3] = UNDEF                                             # fiber 3 masked throughout
     codes = CA_UINT8([0, 2, 0, 2])                                # group 1 is empty
@@ -877,7 +877,7 @@ class TestCategoricalReduceAxis < Test::Unit::TestCase
   end
 
   def test_case_a_at_rank_two_still_matches_the_reference
-    h   = CA_DOUBLE([[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12]])
+    h   = CA_FLOAT64([[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12]])
     cat = CA_INT32([0, 0, 1, 1]).categorize                            # [4]
     assert_equal(CategoricalReduceAxisRef.sum_ref(h, cat, 0).to_a,
                  h.group_by_category(cat).sum(axis: 0).to_a)

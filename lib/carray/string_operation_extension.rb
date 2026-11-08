@@ -22,9 +22,24 @@ class CArray
   # Output by return category (Option alpha):
   #   String result   -> CAString (mutable object-backed String array).  Chain
   #                      #to_const_string / #to_fixlen_string to re-compact.
-  #   Integer result  -> :int CArray
+  #   Integer result  -> :int32 CArray
   #   Boolean result  -> :boolean CArray
   module StringOperationMixin
+
+    # A Ruby Array is not an operand of a string array: it would be read as
+    # one value, and no cell equals it.  Compare with a CArray of Strings
+    # (CArray.string(ary)) instead.
+    CArray.send(:define_named_methods, self, [:eq, :ne],
+                :refuse_array_operand, super_block: true)
+
+    private def refuse_array_operand (op, args, kw)
+      if args[0].is_a?(Array)
+        raise TypeError,
+              "#{op}: a Ruby Array is not an operand of a string array; " \
+              "make it a CArray first, e.g. CArray.string(ary)"
+      end
+      yield(*args, **kw)
+    end
 
     # Per-cell map through the Face's scalar fetch.  A nil `data_type` returns a
     # CAString (string results); an explicit one returns a plain typed array
@@ -134,31 +149,31 @@ class CArray
     # @return [CArray] boolean, shape and mask of `self` preserved.
     def match? (re)      ; string_map(:boolean) { |s| s.match?(re) } ; end
 
-    # ---- length / position (Integer result -> :int) ----------------------
+    # ---- length / position (Integer result -> :int32) ----------------------
     # `str_len` keeps the prefix because bare #length / #size mean element
     # count on a CArray; `str_index` because bare #index is an array method.
     # `bytesize` / `rindex` have no array-level collision, so they stay bare.
 
     # Per-cell `String#length`.
-    # @return [CArray] `:int`, shape and mask of `self` preserved.
-    def str_len ()     ; string_map(:int) { |s| s.length } ; end
+    # @return [CArray] `:int32`, shape and mask of `self` preserved.
+    def str_len ()     ; string_map(:int32) { |s| s.length } ; end
     # Per-cell `String#bytesize`.
-    # @return [CArray] `:int`, shape and mask of `self` preserved.
-    def bytesize ()    ; string_map(:int) { |s| s.bytesize } ; end
+    # @return [CArray] `:int32`, shape and mask of `self` preserved.
+    def bytesize ()    ; string_map(:int32) { |s| s.bytesize } ; end
     # Per-cell `String#index`.
-    # @return [CArray] `:int`, shape and mask of `self` preserved; UNDEF
+    # @return [CArray] `:int32`, shape and mask of `self` preserved; UNDEF
     #   where the cell does not hold the substring.
-    def str_index (*a) ; string_map(:int) { |s| s.index(*a) } ; end
+    def str_index (*a) ; string_map(:int32) { |s| s.index(*a) } ; end
     # Per-cell `String#rindex`.
-    # @return [CArray] `:int`, shape and mask of `self` preserved; UNDEF
+    # @return [CArray] `:int32`, shape and mask of `self` preserved; UNDEF
     #   where the cell does not hold the substring.
-    def rindex (*a)    ; string_map(:int) { |s| s.rindex(*a) } ; end
+    def rindex (*a)    ; string_map(:int32) { |s| s.rindex(*a) } ; end
 
     # ---- numeric parse (Integer / Float result) --------------------------
 
     # Per-cell `String#to_i`.
-    # @return [CArray] `:int`, shape and mask of `self` preserved.
-    def to_i ()        ; string_map(:int)     { |s| s.to_i } ; end
+    # @return [CArray] `:int32`, shape and mask of `self` preserved.
+    def to_i ()        ; string_map(:int32)     { |s| s.to_i } ; end
     # Per-cell `String#to_f`.
     # @return [CArray] `float64`, shape and mask of `self` preserved.
     def to_f ()        ; string_map(:float64) { |s| s.to_f } ; end
