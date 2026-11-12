@@ -231,6 +231,31 @@ class TestCACategoricalFace < Test::Unit::TestCase
     assert_false(given.frozen?)
   end
 
+  # A cell reads as its label, and every cell of one code reads as the same
+  # label: a label that could be changed in place would change them all, and
+  # the labels themselves, through an array that is read-only.
+  def test_a_label_cannot_be_changed_through_an_element
+    given = [+"a", +"b"]
+    cat = CACategorical.from_codes(CA_UINT8([0, 1, 0]), given)
+    assert_raise(FrozenError) { cat[0] << "!" }
+    assert_raise(FrozenError) { cat.labels[0] << "!" }
+    assert_raise(FrozenError) { cat.to_a[2] << "!" }
+    assert_equal %w[a b a], cat.to_a
+    # the caller's own Strings are neither frozen nor shared
+    assert_false(given[0].frozen?)
+    given[0] << "!"
+    assert_equal %w[a b a], cat.to_a
+
+    src = CA_OBJECT([+"x", +"y", +"x"])
+    c2  = src.categorize
+    assert_raise(FrozenError) { c2[0] << "!" }
+    src[0] << "!"
+    assert_equal %w[x y x], c2.to_a
+    assert_equal %w[x y],   c2.labels
+    # a view carries the same labels
+    assert_raise(FrozenError) { c2[1..2][0] << "!" }
+  end
+
   # ---- existing CArray methods work on the codes parent -------------------
 
   def test_codes_level_operations
@@ -451,7 +476,7 @@ class TestCACategoricalFace < Test::Unit::TestCase
   def test_reduceat_index_offsets
     cat = CA_INT32([2, 0, 1, 2, 0, 0, 1, 2]).categorize(labels: [0, 1, 2])
     assert_equal([3, 2, 3], cat.category_sizes.to_a)              # block lengths
-    assert_equal([0, 3, 5], cat.reduceat_index.to_a)        # block starts
+    assert_equal([0, 3, 5], cat.send(:reduceat_index).to_a)        # block starts
   end
 
   def test_group_addr_groups_codes_contiguously
@@ -477,7 +502,7 @@ class TestCACategoricalFace < Test::Unit::TestCase
     val  = CA_FLOAT64([10, 20, 30, 40, 50, 60, 70, 80])
 
     grouped = val[cat.group_addr]
-    idx = cat.reduceat_index
+    idx = cat.send(:reduceat_index)
     cnt = cat.category_sizes
     got = (0...cat.labels.size).map { |c| grouped[idx[c]...(idx[c] + cnt[c])].sum }
 
@@ -503,7 +528,7 @@ class TestCACategoricalFace < Test::Unit::TestCase
     val  = CArray.float64(2, 4) { |i, j| (i * 4 + j) * 1.0 }
 
     grouped = val.reshape(8)[cat.group_addr]                 # flat addrs into raveled storage
-    idx = cat.reduceat_index
+    idx = cat.send(:reduceat_index)
     cnt = cat.category_sizes
     got = (0...cat.labels.size).map { |c| grouped[idx[c]...(idx[c] + cnt[c])].sum }
 
@@ -520,7 +545,7 @@ class TestCACategoricalFace < Test::Unit::TestCase
     val  = CA_FLOAT64([5, 100, 9, 10, 1, 40, 30, 7])
 
     grouped = val[cat.group_addr]
-    idx = cat.reduceat_index
+    idx = cat.send(:reduceat_index)
     cnt = cat.category_sizes
     med = (0...cat.labels.size).map { |c| grouped[idx[c]...(idx[c] + cnt[c])].median }
 
@@ -535,7 +560,7 @@ class TestCACategoricalFace < Test::Unit::TestCase
     # a category with no cells yields a zero-width block (start repeats).
     cat = CA_INT32([0, 0, 2, 2]).categorize(labels: [0, 1, 2])  # label 1 empty
     assert_equal([2, 0, 2], cat.category_sizes.to_a)
-    assert_equal([0, 2, 2], cat.reduceat_index.to_a)          # block 1 is [2,2) = empty
+    assert_equal([0, 2, 2], cat.send(:reduceat_index).to_a)          # block 1 is [2,2) = empty
   end
 
   # ---- value-hash discovery family (label space, not code space) --------
@@ -597,7 +622,7 @@ class TestCACategoricalFace < Test::Unit::TestCase
   def test_grouping_plan_arrays_are_frozen
     cat = CA_OBJECT(%w[a b a c b a]).categorize
     [:category_sizes, :reduceat_index, :group_addr].each do |m|
-      assert_raise(FrozenError, m.to_s) { cat.public_send(m)[0] = 1 }
+      assert_raise(FrozenError, m.to_s) { cat.send(m)[0] = 1 }
     end
     assert_equal [3, 2, 1], cat.category_sizes.to_a
     assert_equal [0, 2, 5, 1, 4, 3], cat.group_addr.to_a

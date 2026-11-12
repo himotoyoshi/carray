@@ -576,7 +576,6 @@ Init_ca_obj_moncmp (void)
                                      &camoncmp_data_type,
                                      rb_cCArrayMask,
                                      &carray_mask_data_type, &ca_moncmp_func, sizeof(ca_moncmp_func));
-  rb_define_const(rb_cObject, "CA_OBJ_MONCMP", INT2NUM(CA_OBJ_MONCMP));
 
   rb_define_const(rb_cCAMonCmp, "OP_IS_NAN",     INT2NUM(CA_MONCMP_IS_NAN));
   rb_define_const(rb_cCAMonCmp, "OP_IS_INF",     INT2NUM(CA_MONCMP_IS_INF));

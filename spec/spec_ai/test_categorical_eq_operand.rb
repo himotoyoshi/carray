@@ -29,7 +29,7 @@ class TestCategoricalEqOperand < Test::Unit::TestCase
     assert_not_equal cat.labels, other.labels
     assert_equal [true, false, false, true], cat.eq(other).to_a
     assert_equal [false, true, true, false], cat.ne(other).to_a
-    assert_equal [true, false, false, true], cat.eq(cat.reverse).to_a
+    assert_equal [true, false, false, true], cat.eq(cat.flip).to_a
   end
 
   def test_against_an_object_array

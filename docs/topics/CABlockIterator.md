@@ -52,7 +52,7 @@ a.blocks([b0, b1, ...])    # ... or one Array of sizes
 
 Give one size per axis, as an Integer; a Float or a Range is refused. The tiles are read through a `block_view`
 with twice the source's rank, so `blocks` takes arrays up to rank 8 (half of
-`CA_RANK_MAX`, 16); a higher rank raises `ArgumentError` when `blocks` is
+`CArray::RANK_MAX`, 16); a higher rank raises `ArgumentError` when `blocks` is
 called.
 
 To start the tiles somewhere other than index 0, slice first:
@@ -153,7 +153,7 @@ a.blocks(2, 2).reduce { |tile| tile.max - tile.min }   # a tile-grid result
 ```
 
 `reduce { |tile| ... }` folds each tile to one value; `reduce(init) { |acc, x| ... }`
-is the element-wise fold. Each yielded tile is a uniform `b0×b1×…` CArray with
+is the element-wise fold over the present cells, from a copy of `init` for each tile. Each yielded tile is a uniform `b0×b1×…` CArray with
 out-of-bounds cells masked.
 
 ### `lag`
@@ -168,7 +168,7 @@ a = CArray.int32(3, 5).seq
 a.blocks(2, 2).lag[nil, 4]   # => [UNDEF, 4, UNDEF]   (the edge tiles 2x1 and 1x1)
 ```
 
-`strip_mask(method: :ffill)` / `:bfill` fill the masked cells from the tile's
+`strip_mask(method: :forward)` / `:backward` fill the masked cells from the tile's
 cells, counted row-major; a cell with nothing to carry in its tile stays
 masked.
 

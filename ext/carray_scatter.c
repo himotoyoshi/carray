@@ -311,6 +311,13 @@ ca_scatter_is_scalar (VALUE v)
     rb_raise(rb_eCADataTypeError, \
       name " requires a real array (complex values have no order)"); \
   } \
+  /* The values meet the receiver as add! meets its operand: one whose \
+     type the receiver's does not hold (a Float beside an integer array) \
+     is refused rather than cut. */ \
+  if ( RTEST(rb_obj_is_kind_of(rvals, rb_cNumeric)) || rb_obj_is_carray(rvals) ) { \
+    volatile VALUE self_ = self, vals_ = rvals; \
+    rb_ca_cast_other(&self_, &vals_); \
+  } \
   AT_SETUP_BODY(name) \
   if ( vals_undef ) return self;
 

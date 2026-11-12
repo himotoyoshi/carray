@@ -90,11 +90,11 @@ class TestForeignOperand < Test::Unit::TestCase
     assert_equal [2, 3], (CA_INT64([1, 2]) + true).to_a
   end
 
-  def test_a_store_still_reads_text
+  def test_a_store_refuses_text_as_the_operators_do
     g = CA_FLOAT64([1.0, 2.0])
-    g[0] = "3"
-    assert_equal [3.0, 2.0], g.to_a
-    assert_equal [3.0, 3.0], g.fill("3").to_a
+    assert_raise(TypeError) { g[0] = "3" }
+    assert_raise(TypeError) { g.fill("3") }
+    assert_equal [1.0, 2.0], g.to_a
   end
 
   def test_object_and_string_arrays_take_the_value

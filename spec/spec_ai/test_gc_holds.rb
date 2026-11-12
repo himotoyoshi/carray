@@ -37,13 +37,15 @@ class TestGCHolds < Test::Unit::TestCase
     3.times { assert_equal(twice.to_a, under_stress { a.map_slab(axis: [0, 2]) { |s| s * 2 } }.to_a) }
   end
 
-  # An element's to_s can change the Array being read.
+  # An element's to_s can change the Array being read.  CArray.const_string
+  # takes only Strings, so the builder is called directly: it still turns
+  # another value into its text.
   def test_const_string_from_an_array_a_to_s_empties
     vals = nil
     o = Object.new
     o.define_singleton_method(:to_s) { vals.clear; GC.start; "x" }
     vals = [o] + Array.new(200) { |i| "s#{i}" }
-    c = CArray.const_string(vals)
+    c = CAConstString.send(:__build__, vals, Encoding::UTF_8)
     assert_equal(["x", "s0", "s1"], c.to_a.first(3))
     assert_equal(201, c.elements)
   end

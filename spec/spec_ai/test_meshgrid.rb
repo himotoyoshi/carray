@@ -46,7 +46,7 @@ class TestMeshgrid < Test::Unit::TestCase
   end
 
   def test_indexing_ij_with_coerced_axes
-    xx, yy = CArray.meshgrid(CA_INT32([1, 2, 3]), CA_INT32([10, 20]), indexing: "ij")
+    xx, yy = CArray.meshgrid(CA_INT32([1, 2, 3]), CA_INT32([10, 20]), indexing: :ij)
     assert_equal [3, 2], xx.shape
     assert_equal [[1, 1], [2, 2], [3, 3]], xx.to_a
     assert_equal [[10, 20], [10, 20], [10, 20]], yy.to_a
@@ -103,4 +103,13 @@ class TestMeshgrid < Test::Unit::TestCase
     assert_equal [[11, 12, 13], [21, 22, 23]], sum.to_a
   end
 
+
+  # indexing: names one of two Symbols, as other choice keywords do.
+  def test_indexing_is_a_symbol
+    x, y = CA_INT32([1, 2, 3]), CA_INT32([10, 20])
+    assert_equal [2, 3], CArray.meshgrid(x, y, indexing: :xy)[0].shape
+    assert_equal [3, 2], CArray.meshgrid(x, y, indexing: :ij)[0].shape
+    assert_raise(TypeError) { CArray.meshgrid(x, y, indexing: "ij") }
+    assert_raise(ArgumentError) { CArray.meshgrid(x, y, indexing: :ji) }
+  end
 end

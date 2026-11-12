@@ -625,7 +625,7 @@ parse_axes_items (const VALUE *items, int count, CArray *ca,
   }
   if ( count > CA_RANK_MAX ) {   /* rank-check: a list of axes, no longer than the rank */
     rb_raise(rb_eArgError,
-             "%s: too many axes (%d > CA_RANK_MAX=%d)",
+             "%s: too many axes (%d > CArray::RANK_MAX=%d)",
              CA_CTX_NAME(ctx), count, CA_RANK_MAX);
   }
   if ( count > ca->ndim ) {
@@ -2680,7 +2680,7 @@ ca_window_guard_free (void *p)
 }
 
 static const rb_data_type_t ca_window_guard_data_type = {
-  .wrap_struct_name = "CArrayWindowGuard",
+  .wrap_struct_name = "CArray::WindowGuard",
   .function = {
     .dmark = ca_window_guard_mark,
     .dfree = ca_window_guard_free,
@@ -3867,6 +3867,8 @@ Init_carray_core (void)
   rb_undef_alloc_func(rb_cCAWindowGuard);
   rb_undef_method(CLASS_OF(rb_cCAWindowGuard), "new");
   rb_define_method(rb_cCAWindowGuard, "call", ca_window_guard_call, 1);
+  rb_funcall(rb_cCArray, rb_intern("private_constant"), 1,
+             ID2SYM(rb_intern("WindowGuard")));
 
 #ifdef CARRAY_DEV_BUILD
   rb_define_singleton_method(rb_cCArray, "attach", rb_ca_s_attach, -1);

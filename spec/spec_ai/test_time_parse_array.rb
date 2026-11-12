@@ -10,7 +10,7 @@ class TestTimeParseArray < Test::Unit::TestCase
     x.flatten.to_a.map do |s|
       next "UNDEF" if s.nil? || UNDEF.equal?(s)
       begin
-        CA_INT64([CATimeLiteral.tick_index(s, res, format)]).time(unit: res)[0].to_s
+        CA_INT64([CATime::Literal.tick_index(s, res, format)]).time(unit: res)[0].to_s
       rescue ArgumentError, TypeError
         "UNDEF"
       end

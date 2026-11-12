@@ -43,6 +43,7 @@ class CAFrame
   # @!visibility private
   DEFAULT_AXIS_NAME = "row"
   Ractor.make_shareable(DEFAULT_AXIS_NAME)
+  private_constant :DEFAULT_AXIS_NAME
 
   # Build a frame from a Hash of +name => column+. Columns may be CArrays or
   # anything that answers +to_ca+ (Ruby Array, lazy view). All columns must
@@ -383,7 +384,7 @@ class CAFrame
   # column arriving from outside the frame has its axis-0 length checked
   # (§12-A); the conversions in verbs.rb rebind +@columns+ directly and rely on
   # being length-preserving instead.  It is a replacement rather than an edit,
-  # which is what sets it apart from the rest: +fill+ / +mask_eq+ /
+  # which is what sets it apart from the rest: +unmask+ / +mask+ /
   # +df[rows] = UNDEF+ write to the shared column and are therefore visible
   # wherever it is held, while this binds the name to a different column and
   # leaves the old one alone (the same rule +cast+ follows, for the physical
@@ -451,8 +452,7 @@ class CAFrame
   #   :timedelta    CATimedelta
   #   :categorical  CACategorical
   # or a data type as cast names it (:float64, :int32, :boolean, ...), which
-  # picks the columns of that type that are not a Face. :float, :integer and
-  # :complex are the kinds, not the C type names cast reads them as.
+  # picks the columns of that type that are not a Face.
   private def columns_of_kind(kind, verb)
     matches =
       case kind
@@ -498,7 +498,7 @@ class CAFrame
   # Column projection (memo §13.2): a view-frame holding the named columns as
   # aliases (zero-copy, sharing storage with the parent frame). Distinct from
   # +df[...]+, which escapes columns to raw CArrays, and from +filter+, which
-  # selects rows. +select+ takes no block — row conditions go through +filter+
+  # selects rows. +select+ takes no block (it raises) — row conditions go through +filter+
   # (old carray-dataframe fused the two into +select(cols) { cond }+; here they
   # are orthogonal and compose by chaining: +df.select(...).filter { ... }+).
   # Each argument is a name, a Range of names (the columns from one to the
@@ -507,7 +507,8 @@ class CAFrame
   #
   #   df.select("station", "tmax".."rain")
   #   df.select(/^t/)
-  def select(*names)
+  def select(*names, &block)
+    refuse_column_verb_block("select") if block
     raise ArgumentError, "select requires at least one column name" if names.empty?
     cols = {}
     names_selected(names, "select").each do |key|
@@ -515,6 +516,14 @@ class CAFrame
       cols[key] = @columns[key]
     end
     rebuild(cols)
+  end
+
+  # select and drop name columns; a block (the Enumerable reading, rows for
+  # which it is true) is refused rather than dropped.
+  private def refuse_column_verb_block(verb)
+    raise ArgumentError,
+          "#{verb} takes column names, not a block; to pick rows by a " \
+          "condition, use filter { |f| ... }"
   end
 
   # Keep the rows where a boolean selector is true. The selector is given
@@ -1248,10 +1257,10 @@ class CAFrame
 
     info = CArray.scan_index([@nrow], [selector])
     case info.type
-    when CA_REG_POINT
+    when :point
       i = info.index[0]
       [i, i + 1]
-    when CA_REG_BLOCK
+    when :block
       start, count, step = info.index[0]
       unless step == 1
         raise ArgumentError,

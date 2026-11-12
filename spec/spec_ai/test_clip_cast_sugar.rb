@@ -34,43 +34,43 @@ class TestClipCastSugar < Test::Unit::TestCase
 
   def test_clip_int8_byte_parity
     a = CA_FLOAT64([-1000.0, -128.0, -1.0, 0.0, 1.0, 127.0, 1000.0])
-    assert_equal a.clip(INT8_MIN, INT8_MAX).as_int8.to_a, a.clip_int8.to_a
+    assert_equal a.clip(INT8_MIN, INT8_MAX).as_int8.to_a, a.send(:clip_int8).to_a
   end
 
   def test_clip_int16_byte_parity
     a = CA_FLOAT64([-1e6, -32_768.0, -1.0, 0.0, 32_767.0, 1e6])
-    assert_equal a.clip(INT16_MIN, INT16_MAX).as_int16.to_a, a.clip_int16.to_a
+    assert_equal a.clip(INT16_MIN, INT16_MAX).as_int16.to_a, a.send(:clip_int16).to_a
   end
 
   def test_clip_int32_byte_parity
     a = CA_FLOAT64([-1e15, INT32_MIN.to_f, -1.0, 0.0, INT32_MAX.to_f, 1e15])
-    assert_equal a.clip(INT32_MIN, INT32_MAX).as_int32.to_a, a.clip_int32.to_a
+    assert_equal a.clip(INT32_MIN, INT32_MAX).as_int32.to_a, a.send(:clip_int32).to_a
   end
 
   def test_clip_int64_byte_parity
     # INT64 range is at the edge of f64 precision; use safe values.
     a = CA_FLOAT64([-1e18, -1.0, 0.0, 1.0, 1e18])
-    assert_equal a.clip(INT64_MIN, INT64_MAX).as_int64.to_a, a.clip_int64.to_a
+    assert_equal a.clip(INT64_MIN, INT64_MAX).as_int64.to_a, a.send(:clip_int64).to_a
   end
 
   def test_clip_uint8_byte_parity
     a = CA_FLOAT64([-1000.0, -1.0, 0.0, 100.0, 255.0, 1000.0])
-    assert_equal a.clip(0, UINT8_MAX).as_uint8.to_a, a.clip_uint8.to_a
+    assert_equal a.clip(0, UINT8_MAX).as_uint8.to_a, a.send(:clip_uint8).to_a
   end
 
   def test_clip_uint16_byte_parity
     a = CA_FLOAT64([-1e5, -1.0, 0.0, 65_535.0, 1e5])
-    assert_equal a.clip(0, UINT16_MAX).as_uint16.to_a, a.clip_uint16.to_a
+    assert_equal a.clip(0, UINT16_MAX).as_uint16.to_a, a.send(:clip_uint16).to_a
   end
 
   def test_clip_uint32_byte_parity
     a = CA_FLOAT64([-1e15, -2_147_418_368.0, -1.0, 0.0, UINT32_MAX.to_f, 1e15])
-    assert_equal a.clip(0, UINT32_MAX).as_uint32.to_a, a.clip_uint32.to_a
+    assert_equal a.clip(0, UINT32_MAX).as_uint32.to_a, a.send(:clip_uint32).to_a
   end
 
   def test_clip_uint64_byte_parity
     a = CA_FLOAT64([-1e18, -1.0, 0.0, 1.0, 1e18])
-    assert_equal a.clip(0, UINT64_MAX).as_uint64.to_a, a.clip_uint64.to_a
+    assert_equal a.clip(0, UINT64_MAX).as_uint64.to_a, a.send(:clip_uint64).to_a
   end
 
   # --- AC2: cross-platform consistent values for canonical cases ---
@@ -79,37 +79,37 @@ class TestClipCastSugar < Test::Unit::TestCase
 
   def test_negative_input_clamps_to_zero_for_unsigned
     a = CA_FLOAT64([-1.0])
-    assert_equal [0],          a.clip_uint8.to_a
-    assert_equal [0],          a.clip_uint16.to_a
-    assert_equal [0],          a.clip_uint32.to_a
-    assert_equal [0],          a.clip_uint64.to_a
+    assert_equal [0],          a.send(:clip_uint8).to_a
+    assert_equal [0],          a.send(:clip_uint16).to_a
+    assert_equal [0],          a.send(:clip_uint32).to_a
+    assert_equal [0],          a.send(:clip_uint64).to_a
   end
 
   def test_negative_overflow_clamps_to_min_for_signed
     a = CA_FLOAT64([-1e20])
-    assert_equal [INT8_MIN],   a.clip_int8.to_a
-    assert_equal [INT16_MIN],  a.clip_int16.to_a
-    assert_equal [INT32_MIN],  a.clip_int32.to_a
+    assert_equal [INT8_MIN],   a.send(:clip_int8).to_a
+    assert_equal [INT16_MIN],  a.send(:clip_int16).to_a
+    assert_equal [INT32_MIN],  a.send(:clip_int32).to_a
     # int64 left out: -1e20 is near edge of int64 range and clip rounding can vary.
   end
 
   def test_positive_overflow_clamps_to_max
     a = CA_FLOAT64([1e20])
-    assert_equal [UINT8_MAX],  a.clip_uint8.to_a
-    assert_equal [UINT16_MAX], a.clip_uint16.to_a
-    assert_equal [UINT32_MAX], a.clip_uint32.to_a
-    assert_equal [UINT64_MAX], a.clip_uint64.to_a
-    assert_equal [INT8_MAX],   a.clip_int8.to_a
-    assert_equal [INT16_MAX],  a.clip_int16.to_a
-    assert_equal [INT32_MAX],  a.clip_int32.to_a
+    assert_equal [UINT8_MAX],  a.send(:clip_uint8).to_a
+    assert_equal [UINT16_MAX], a.send(:clip_uint16).to_a
+    assert_equal [UINT32_MAX], a.send(:clip_uint32).to_a
+    assert_equal [UINT64_MAX], a.send(:clip_uint64).to_a
+    assert_equal [INT8_MAX],   a.send(:clip_int8).to_a
+    assert_equal [INT16_MAX],  a.send(:clip_int16).to_a
+    assert_equal [INT32_MAX],  a.send(:clip_int32).to_a
   end
 
   def test_in_range_values_passthrough
     a = CA_FLOAT64([0.0, 1.0, 100.0])
-    assert_equal [0, 1, 100], a.clip_uint8.to_a
-    assert_equal [0, 1, 100], a.clip_int8.to_a
-    assert_equal [0, 1, 100], a.clip_uint32.to_a
-    assert_equal [0, 1, 100], a.clip_int32.to_a
+    assert_equal [0, 1, 100], a.send(:clip_uint8).to_a
+    assert_equal [0, 1, 100], a.send(:clip_int8).to_a
+    assert_equal [0, 1, 100], a.send(:clip_uint32).to_a
+    assert_equal [0, 1, 100], a.send(:clip_int32).to_a
   end
 
   def test_gnuplot_argb_pattern
@@ -121,7 +121,7 @@ class TestClipCastSugar < Test::Unit::TestCase
     # which is at least cross-platform consistent (= explicit, predictable).
     a = CA_FLOAT64([-2_147_418_368.0])
     # clip_uint32 of negative double -> 0 (explicit, by design)
-    assert_equal [0], a.clip_uint32.to_a
+    assert_equal [0], a.send(:clip_uint32).to_a
   end
 
   # --- AC3: a NaN has no integer: refused unless it is masked ---
@@ -162,7 +162,7 @@ class TestClipCastSugar < Test::Unit::TestCase
 
   def test_input_array_not_mutated
     a = CA_FLOAT64([-1.0, 100.0, 1e20])
-    _ = a.clip_uint8
+    _ = a.send(:clip_uint8)
     assert_equal [-1.0, 100.0, 1e20], a.to_a
   end
 
@@ -171,7 +171,7 @@ class TestClipCastSugar < Test::Unit::TestCase
   def test_mask_carries_through_clip_uint8
     a = CA_FLOAT64([-1.0, 100.0, 1e20, 50.0])
     a.mask = [false, true, false, false]
-    out = a.clip_uint8
+    out = a.send(:clip_uint8)
     # Masked cell at index 1 stays masked.
     assert_equal [true], [out.mask[1]]
     # Other cells produce clipped values (= no spurious masking).
@@ -184,7 +184,7 @@ class TestClipCastSugar < Test::Unit::TestCase
 
   def test_shape_preserved_for_ndim_2
     a = CArray.float64(2, 3) { |i, j| (i * 3 + j) * 100.0 - 200.0 }
-    out = a.clip_uint8
+    out = a.send(:clip_uint8)
     assert_equal [2, 3], out.shape.to_a
     assert_equal CA_UINT8, out.data_type
   end
@@ -193,14 +193,14 @@ class TestClipCastSugar < Test::Unit::TestCase
 
   def test_all_eight_methods_return_correct_dtype
     a = CA_FLOAT64([1.0])
-    assert_equal CA_INT8,   a.clip_int8.data_type
-    assert_equal CA_INT16,  a.clip_int16.data_type
-    assert_equal CA_INT32,  a.clip_int32.data_type
-    assert_equal CA_INT64,  a.clip_int64.data_type
-    assert_equal CA_UINT8,  a.clip_uint8.data_type
-    assert_equal CA_UINT16, a.clip_uint16.data_type
-    assert_equal CA_UINT32, a.clip_uint32.data_type
-    assert_equal CA_UINT64, a.clip_uint64.data_type
+    assert_equal CA_INT8,   a.send(:clip_int8).data_type
+    assert_equal CA_INT16,  a.send(:clip_int16).data_type
+    assert_equal CA_INT32,  a.send(:clip_int32).data_type
+    assert_equal CA_INT64,  a.send(:clip_int64).data_type
+    assert_equal CA_UINT8,  a.send(:clip_uint8).data_type
+    assert_equal CA_UINT16, a.send(:clip_uint16).data_type
+    assert_equal CA_UINT32, a.send(:clip_uint32).data_type
+    assert_equal CA_UINT64, a.send(:clip_uint64).data_type
   end
 
   # --- integer input (well-defined integer-to-integer cast) ---
@@ -209,7 +209,7 @@ class TestClipCastSugar < Test::Unit::TestCase
     # When source is integer, clip + as_uint32 should preserve integer-wrap
     # semantic for in-range, clip for out-of-range.
     a = CA_INT64([-1, 0, 1, UINT32_MAX, UINT32_MAX + 100])
-    out = a.clip_uint32
+    out = a.send(:clip_uint32)
     # negative -> 0 (clipped), in-range -> passthrough, overflow -> UINT32_MAX
     assert_equal [0, 0, 1, UINT32_MAX, UINT32_MAX], out.to_a
   end

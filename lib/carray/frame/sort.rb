@@ -37,6 +37,7 @@ class CAFrame
   #   df.sort_by_key("temp", masked_position: :first)     # masked rows first
   #   df.sort_by_key("time")                              # by the index
   def sort_by_key(*specs, descending: false, masked_position: :last)
+    descending = CArray.send(:bool_arg, descending, "descending", "sort_by_key")
     raise ArgumentError, "sort_by_key requires at least one key" if specs.empty?
     order = descending ? :desc : :asc
     named = specs.map do |spec|
@@ -133,6 +134,7 @@ class CAFrame
   #   df.sort_by { |f| (f["temp"] - target).abs }   # nearest-to-target first
   #   df.sort_by(descending: true) { |f| f["name"].length }
   def sort_by(descending: false, masked_position: :last)
+    descending = CArray.send(:bool_arg, descending, "descending", "sort_by")
     raise ArgumentError, "sort_by requires a block" unless block_given?
     keys = yield(self)
     keys = [keys] unless keys.is_a?(Array)

@@ -99,7 +99,7 @@ class TestLazyArenaP31 < Test::Unit::TestCase
     out = (a.lazy / b).to_ca  # MUST NOT crash
     expected = a / b
     assert_equal expected.to_a, out.to_a
-    assert_kind_of UndefClass, out[0]
+    assert_kind_of CArray::UndefClass, out[0]
   end
 
   # ----------------------- universal entry — affine wraps lazy --

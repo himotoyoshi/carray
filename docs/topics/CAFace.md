@@ -71,7 +71,8 @@ See §3 for the worked example.
 
 `parent` hands the storage out as a **read-only view**: a write through it
 would change a Face's values without the Face's conversion (a tick count
-into a time, bytes into a record). A Face that lets its storage be written
+into a time, bytes into a record). This holds for every Face, whether it is
+written in C or in Ruby (§5). A Face that lets its storage be written
 names a method for it (`CATime#ticks`); inside a Face class the storage is
 `face_storage`.
 
@@ -88,7 +89,10 @@ static inline int ca_is_face(const CArray *ca) {
 }
 ```
 
-The Ruby-side equivalent is `ca.face?`, which reads the same bit.
+The Ruby-side equivalent is `ca.face?`, which reads the same bit. Test a
+Face with `face?`, not with `is_a?(CAFace)`: a Face built in Ruby, such as
+CACategorical (a subclass of CAObject), is a Face without being a subclass of
+`CAFace`.
 
 The `CAFace` class exists for two unrelated reasons:
 
@@ -642,25 +646,68 @@ lift mechanism depends on.
 #### Recovering permitted operations
 
 Numeric ops that *are* meaningful (e.g. comparison, sort) come back
-via Ruby overrides that route through `parent`:
+via Ruby overrides that route through `face_storage`:
 
 ```ruby
 class MyTagArray < CAObject
   # ... super(...) above ...
 
   def sort(*a, **o)
-    parent.sort(*a, **o).then { |sorted| self.class.new(sorted) }
+    self.class.new(face_storage.sort(*a, **o))
   end
 
-  def <(other);  parent < other.parent;  end
-  def ==(other); parent == other.parent; end
+  def <(other);  face_storage < other.parent;  end
+  def ==(other); face_storage == other.parent; end
 end
 ```
 
-The `parent` accessor is the escape hatch into the storage int64 (or
-whatever the parent's data_type is); the FIXLEN surface only blocks
-the *unconditional* numeric-kernel dispatch, not Ruby-level
-delegation.
+`face_storage` (a private method) is the storage int64 (or whatever the
+parent's data_type is); the FIXLEN surface only blocks the
+*unconditional* numeric-kernel dispatch, not Ruby-level delegation.
+`parent` reads the same cells but is a read-only view, so a Face built
+on a view of it (`self.class.new(parent.sort)`) is read-only too; build
+on `face_storage` when writes through the result should reach the
+storage, as they do through the views of a Face. `other.parent` is
+enough where the other array is only read.
+
+### 5.5 State that must agree — `face_state_compatible?` and `face_state_portable?`
+
+Two arrays of the same Face class can still disagree about what their storage means. Two `CACircular` arrays hold float64 storage, but one holds radians and the other degrees. CArray asks the Face about this through two Ruby methods. A Face that holds state in ivars defines them; a Face without state needs neither.
+
+`face_state_compatible?(other)` is an instance method. CArray calls it with another array of the same Face class, and it returns true when the two arrays' storage has the same meaning. The default returns true, so only the class is compared.
+
+```ruby
+class CACircular < CAObject
+  # ... initialize, range, copy_state as in §5.2 ...
+
+  def face_state_compatible?(other)
+    other.range == @range
+  end
+end
+```
+
+CArray calls it in these places:
+
+| operation | when it returns false |
+|---|---|
+| `CArray.stack`, `CArray.meld`, `CArray.concatenate` and the other operations that combine several arrays into one | the operation raises `ArgumentError` ("Face state mismatch") |
+| `a[] = b`, with `b` of the same Face class | `b` is not stored as its storage; its values are stored one by one, as for any other source |
+| `a == b` | the storages are not compared directly; the values are compared |
+| `a.eql?(b)` | returns false |
+
+`CACategorical` is an example in this repository: two categorical arrays are compatible only when they have the same labels in the same code order.
+
+`face_state_portable?` is a class method. It returns false when the state of each array refers to storage of its own, so that the state of one array cannot describe the values of another. CArray then refuses to combine two or more arrays of the class into one; an operation on a single array is not affected. The default returns true. Define it as false only in that case:
+
+```ruby
+def MyPooledFace.face_state_portable?
+  false
+end
+```
+
+`CAConstString` is such a Face: each array keeps its strings in a byte pool of its own, and its cells are positions in that pool.
+
+A Face written in C registers the same two answers from its `Init_` function with `ca_face_register_state_compatible(obj_type, fn)` and `ca_face_register_state_portable(obj_type, portable)` (`ext/ca_obj_face.h`). A registered answer is used before the Ruby methods.
 
 ---
 
@@ -773,13 +820,13 @@ ca_face_register_storage_to_element(CA_OBJ_TIME,
                                 rb_ca_time_storage_to_element);
 ```
 
-The Ruby class still defines `storage_to_element` (via `rb_define_method`
-on the C function), so Ruby callers can use
-`dt.storage_to_element(raw)` directly — the Ruby method is a thin
-ergonomic wrapper around the same C function. The "C-as-core,
-Ruby-as-thin-surface" direction is intentional: external-gem Faces
-that omit `ca_face_register_storage_to_element` still work via the
-`rb_funcall` fallback by defining `def storage_to_element` in Ruby.
+The Ruby class also binds `storage_to_element` to the same C
+function, as a private method: the hooks of a Face (`storage_to_element`,
+`element_to_storage`, `to_comparable`, `copy_state` and the rest) are
+called by CArray, not by users, so the built-in Faces define them
+private. External-gem Faces that omit `ca_face_register_storage_to_element`
+still work via the `rb_funcall` fallback by defining `storage_to_element`
+in Ruby; the fallback finds it whether it is public or private.
 
 A Ruby `storage_to_element` receives the cell's **storage value**: an
 Integer for an int64 storage, a Float for float64, `true` / `false` for
@@ -891,6 +938,12 @@ then the Ruby fallback. The contract of the hook:
   hook never sees its own output a second time;
 - an unconvertible value (e.g. a cross-unit-group instant) → raise,
   never a silent mis-store.
+
+The hook sees every value a Ruby Array or a plain object array brings, one
+cell at a time, so `face[] = values` and `face[] = CA_OBJECT(values)` store
+what writing each cell by itself stores; in particular the values
+`to_type(:object)` gives are written back. A plain numeric array is the
+storage instead, and does not go through the hook.
 
 A read-only Face needs the hook too: its cells are never stored into, but a
 fill value (`shift` / `window` / `project`) is written into the storage of

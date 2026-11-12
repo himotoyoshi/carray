@@ -82,7 +82,7 @@ By default a writer emits the host's native byte order and never swaps
 on write.  Pass `:endian` to force the output order:
 
 ```ruby
-CArray.save(a, "big_endian.ca", endian: CA_BIG_ENDIAN)
+CArray.save(a, "big_endian.ca", endian: :big)
 ```
 
 `load` reads the file's order from the header and swaps into the host

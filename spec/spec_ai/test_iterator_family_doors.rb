@@ -187,13 +187,13 @@ class TestIteratorFamilyDoors < Test::Unit::TestCase
   # A Face source gives a mapped result of the same Face.
   def test_block_map_over_faces
     t = days(1, 2, 3, 4)
-    r = t.blocks(2).map { |x| x.reverse }
+    r = t.blocks(2).map { |x| x.flip }
     assert_kind_of(CATime, r)
     assert_equal(days(2, 1, 4, 3).to_a, r.to_a)
-    f = CArray.fixlen_string(%w[a b c d], bytes: 3).blocks(2).map { |x| x.reverse }
+    f = CArray.fixlen_string(%w[a b c d], bytes: 3).blocks(2).map { |x| x.flip }
     assert_kind_of(CAFixlenString, f)
     assert_equal(%w[b a d c], f.to_a)
-    c = CArray.const_string(%w[a b c d]).blocks(2).map { |x| x.reverse }
+    c = CArray.const_string(%w[a b c d]).blocks(2).map { |x| x.flip }
     assert_equal(%w[b a d c], c.to_a)
   end
 end

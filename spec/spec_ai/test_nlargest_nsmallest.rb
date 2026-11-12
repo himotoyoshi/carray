@@ -50,7 +50,7 @@ class TestNlargestNsmallest < Test::Unit::TestCase
 
   def test_n_equals_elements_returns_full_sort
     a = CA_FLOAT64([3, 1, 4, 1, 5, 9, 2, 6])
-    assert_equal a.sort.reverse.to_a, a.nlargest(a.elements).to_a
+    assert_equal a.sort.flip.to_a, a.nlargest(a.elements).to_a
     assert_equal a.sort.to_a,         a.nsmallest(a.elements).to_a
   end
 

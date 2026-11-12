@@ -15,7 +15,7 @@ class TestSearchQueryType < Test::Unit::TestCase
     assert_equal 1, i.search_nearest(2.6)
     assert_equal 1, i.search_nearest(2.4)     # 1.4 vs 0.6 -> 3
     assert_equal 0, i.search_nearest(1.9)
-    assert_equal 1, i.search(2.9, 0.5)        # a Float query is a float comparison
+    assert_equal 1, i.search(2.9, tol: 0.5)        # a Float query is a float comparison
   end
 
   def test_wider_carray_query
@@ -55,7 +55,7 @@ class TestSearchQueryType < Test::Unit::TestCase
     a = CA_FLOAT64([1.0, inf])
     assert_equal 1, a.search(inf)
     assert_nil a.search(-inf)
-    assert_equal 1, a.search(inf, 0.0)
+    assert_equal 1, a.search(inf, tol: 0.0)
     assert_equal 1, a.search_nearest(inf)
     assert_equal 1, CA_OBJECT([1.0, inf]).search_nearest(inf)
     assert_equal 1, CA_FLOAT64([Float::NAN, 2.0]).search_nearest(1.0)

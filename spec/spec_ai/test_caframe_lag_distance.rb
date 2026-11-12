@@ -4,7 +4,7 @@ require "test/unit"
 require "carray"
 
 # lag(before: / after:) gives each row the value of the row whose key is an
-# exact distance away, within each group for GroupedFrame#lag.
+# exact distance away, within each group for CAGroupedFrame#lag.
 class TestCAFrameLagDistance < Test::Unit::TestCase
   # Two stations stacked one after another, each in time order.
   def stations
@@ -124,7 +124,7 @@ class TestCAFrameLagDistance < Test::Unit::TestCase
     df = CAFrame.new("temp" => CA_FLOAT64([1, 2, 3, 4]))
     df["prev"] = df.lag("temp", n: 1)
     df["temp"][1] = UNDEF
-    df.fill("prev", -9.0)
+    df.unmask("prev", -9.0)
     assert_equal [1.0, UNDEF, 3.0, 4.0], df["temp"].to_a
     assert_equal [-9.0, 1.0, 2.0, 3.0], df["prev"].to_a
   end

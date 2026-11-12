@@ -23,7 +23,7 @@ end
 
 # Mask companion of {CAWindow}.
 # @private
-class CAWindowMask < CAWindow
+class CAWindow::Mask < CAWindow
 end
 
 class CArray
@@ -38,7 +38,7 @@ class CArray
   # through `unmask` too.
   #
   # A range wider than its axis is how an array is **padded**: `a.window(-1..
-  # a.dim0, -1..a.dim1)` puts a one-cell border all round, which is NumPy's
+  # a.shape[0], -1..a.shape[1])` puts a one-cell border all round, which is NumPy's
   # `pad` with no allocation (`fill_value:` is its `constant`, `bounds:
   # :nearest` its `edge`).  {#windows} is the different, plural thing: one
   # such window anchored on every cell, folded.
@@ -46,28 +46,28 @@ class CArray
   # Only unit-step ranges are accepted, and each range must run forward, so
   # the `0..-1` end-relative notation cannot be used here.
   #
-  # @overload window(*ranges, fill_value: 0, bounds: "fill")
+  # @overload window(*ranges, fill_value: 0, bounds: :fill)
   #   @param ranges [Array<Range, Integer>] one range per axis; the count
   #     must equal `self.ndim`.
   #   @param fill_value [Object] value given to out-of-range cells, written
   #     as a store writes it (a Time for a time array; a CAString's default
   #     is `""`); `UNDEF` masks them instead.
-  #   @param bounds [String, Symbol] what an out-of-range index means; a
-  #     Symbol says the same as the String, matching {#windows}: `"fill"`
-  #     (default) uses `fill_value`, `"nearest"` clamps to the edge cell,
-  #     `"ruby"` reads negative indices from the far end, `"strict"` raises.
+  #   @param bounds [Symbol] what an out-of-range index means: `:fill`
+  #     (default) uses `fill_value`, `:nearest` clamps to the edge cell,
+  #     `:ruby` reads negative indices from the far end, `:strict` raises.
   #     To mask the cells outside, pass `fill_value: UNDEF`.
   #   @return [CAWindow]
   #   @raise [ArgumentError] when the number of ranges does not equal `ndim`,
   #     when a range has a step other than 1 or runs backwards, or when a
   #     block is passed.
   #   @raise [ArgumentError] when `fill_value:` is given with a `bounds`
-  #     other than `"fill"`, or when `bounds` is not a recognised value.
+  #     other than `:fill`, or when `bounds` is not a recognised value.
+  #   @raise [TypeError] when `bounds` is not a Symbol.
   #   @raise [IndexError] when `bounds` is `"strict"` and a range reaches
   #     outside `self`, or `"ruby"` and a range reaches past the end or
   #     before the first cell counted from the end, or `"nearest"` and a
   #     range takes cells of an axis of length 0.
-  def window(*ranges, fill_value: 0, bounds: "fill"); end
+  def window(*ranges, fill_value: 0, bounds: :fill); end
 
   # @!endgroup
 end

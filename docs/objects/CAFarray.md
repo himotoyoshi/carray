@@ -94,7 +94,7 @@ imported.to_a == fa.to_a    # => true
 ## Class and hierarchy
 
 - Ruby class `CAFarray < CAStride < CAView < CArray`; mask class
-  `CAFarrayMask < CAFarray`.
+  `CAFarray::Mask < CAFarray`.
 - `obj_type` is `CA_OBJ_FARRAY`, installed at runtime.
 - Implemented as a pure `CAStride` typedef — it carries no state beyond the
   strides and base offset, so its full behavior (slicing, masking, the

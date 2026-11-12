@@ -16,7 +16,7 @@ Where one library has no direct counterpart, the row gives the nearest way to do
 | `np.zeros((3, 4))` | `CArray.zeros(3, 4)` | float64. For another type: `CArray.zeros(3, 4, data_type: :int32)`, or `CArray.int32(3, 4)`, which is zero-filled |
 | `np.ones((3, 4))` | `CArray.ones(3, 4)` | float64, as above |
 | `np.empty((3, 4))` | `CArray.empty(3, 4)` | |
-| `np.full((2, 2), 7)` | `CArray.full([2, 2], 7)` | The type comes from the value: an Integer gives int64 |
+| `np.full((2, 2), 7)` | `CArray.full(2, 2, fill_value: 7)` | The type comes from the value: an Integer gives int64 |
 | `np.zeros_like(a)` | `a.template` | Same shape and type |
 | `np.full_like(a, 7)` | `a.template { 7 }` | |
 | `np.eye(3)`, `np.identity(3)` | `CArray.eye(3)` | float64 |
@@ -52,6 +52,8 @@ Where one library has no direct counterpart, the row gives the nearest way to do
 | `a.size` | `a.elements` | |
 | `a.dtype` | `a.data_type` | A Symbol such as `:int32`, accepted wherever a type is given (`to_type`, `CArray.new`). `a.data_type_name` gives the String `"int32"` |
 | `a.itemsize` | `a.bytes` | |
+| `np.iinfo(np.int32).max`, `.min` | `CArray::Limits::INT32_MAX`, `INT32_MIN` | One pair for each integer type, `INT8_MIN` to `UINT64_MAX` |
+| `np.finfo(np.float64).max`, `.min`, `.tiny`, `.eps` | `CArray::Limits::FLOAT64_MAX`, `FLOAT64_MIN`, `FLOAT64_TINY`, `FLOAT64_EPSILON` | Also `FLOAT32_*`. A complex type uses the limits of its component |
 
 ## Copying and converting
 
@@ -93,7 +95,7 @@ Where one library has no direct counterpart, the row gives the nearest way to do
 | `np.unravel_index(5, a.shape)` | `a.addr2index(5)` | |
 | `np.ravel_multi_index((1, 1), a.shape)` | `a.index2addr(1, 1)` | |
 | `np.choose(c, [x, y])` | `c.choose([x, y])` | |
-| `np.take(a, idx, mode="clip")` | `a.project(idx, lo, hi)` | An index below or above the range takes the value `lo` or `hi` instead of being clipped |
+| `np.take(a, idx, mode="clip")` | `a.project(idx, lfill: lo, ufill: hi)` | An index below or above the range takes the value `lo` or `hi` instead of being clipped |
 
 
 ## Reshaping and axes
@@ -119,7 +121,7 @@ Where one library has no direct counterpart, the row gives the nearest way to do
 | `np.flip(a, 0)` | `a.flip(0)` | **View** |
 | `np.roll(a, 1, axis=0)` | `a.roll(1, 0)` | One shift per axis. A **view** (NumPy copies). Without `axis`, NumPy rolls the flattened array; CArray always shifts per axis |
 | `np.concatenate([[0], a[:-1]])` (1-D `a`) | `a.shift(1)` | One amount per axis: for the 2-D `a`, `a.shift(1, 0)` moves the rows down. The cells left behind take `fill_value:` (0 by default). A **view** |
-| `a[::-1, ::-1]` (every axis) | `a.reverse` | **View** |
+| `a[::-1, ::-1]` (every axis) | `a.flip` | **View** |
 
 
 ## Joining, splitting and repeating
@@ -178,7 +180,7 @@ Where one library has no direct counterpart, the row gives the nearest way to do
 | `np.modf(a)[0]` | `a.frac` | Keeps the sign of `a` (`-1.5` gives `-0.5`), like `modf` |
 | `np.degrees`, `np.radians` | `a.deg` | Also `rad` |
 | `np.signbit(a)` | `a.signbit` | *same* |
-| `np.sign(a - v)` | `a.cmp(v)` | -1, 0 or 1 per cell |
+| `np.sign(a - v)` | `a <=> v` | -1, 0 or 1 per cell |
 
 
 ## Comparison and tests
@@ -219,10 +221,10 @@ Where one library has no direct counterpart, the row gives the nearest way to do
 
 | NumPy | CArray | Notes |
 |---|---|---|
-| `a.sum()` | `a.sum` | Integer input gives a Float. `a.accumulate` sums in the input type |
+| `a.sum()` | `a.sum` | Integer input gives int64 (uint64 for unsigned), float64 if the total does not fit. `a.accumulate` sums in the input type |
 | `a.sum(axis=0)` | `a.sum(axis: 0)` | |
 | `a.sum(axis=1, keepdims=True)` | `a.sum(axis: 1, keep_axis: true)` | |
-| `a.prod()` | `a.prod` | Float, like `sum` |
+| `a.prod()` | `a.prod` | Same type rule as `sum` |
 | `a.mean()` | `a.mean` | An empty array gives `UNDEF`; `sum` gives 0 |
 | `a.min()` | `a.min` | An empty array gives `UNDEF`. NaN loses every comparison, so it is never the result; NumPy returns NaN |
 | `a.max()` | `a.max` | An empty array gives `UNDEF`. NaN is never the result, as for `min` |
@@ -254,7 +256,7 @@ Where one library has no direct counterpart, the row gives the nearest way to do
 
 | NumPy | CArray | Notes |
 |---|---|---|
-| `np.cumsum(a, axis=1)` | `a.cumsum(axis: 1)` | Without `axis:`, over the flattened array. Integer input gives float64 (NumPy keeps an integer type). Also `cumprod`, `cummax`, `cummin`; in `cummax` / `cummin` NaN never wins |
+| `np.cumsum(a, axis=1)` | `a.cumsum(axis: 1)` | Without `axis:`, over the flattened array. Integer input gives int64 (uint64 for an unsigned type), as `sum` does, and float64 when a running value is out of that range. Also `cumprod`, `cummax`, `cummin`; in `cummax` / `cummin` NaN never wins |
 | `np.diff(a)` | `a[nil, 1..-1] - a[nil, 0..-2]` | Along the last axis of the 2-D `a`. For 1-D `a`, `a[1..-1] - a[0..-2]` |
 | `np.cumsum(~m.mask)` | `m.cumcount` | The running count of cells that are not masked |
 
@@ -314,7 +316,7 @@ Where one library has no direct counterpart, the row gives the nearest way to do
 | `np.histogram2d(x, y, bins=[ex, ey])` | `CArray.stack([x, y], axis: 1).histogram2d(edges: [ex, ey], include_max: true)` | The samples are the rows of an `[N, 2]` array. `include_max:` as for `histogram1d` |
 | `np.histogramdd(sample, bins=[e1, e2, e3])` | `sample.histogram(edges: [e1, e2, e3], include_max: true)` | `sample` of shape `[N, D]`, as in NumPy. `include_max:` as for `histogram1d` |
 | — (one histogram per row) | `d.histogram1d(edges: e)` | For `d` of shape `[k, n]`, `counts` has one histogram per row (`[k, bins]`). The leading axes of the input stay as axes of the result; NumPy needs a loop |
-| `np.bincount(np.ravel_multi_index(labels.T, (2, 2)), minlength=4).reshape(2, 2)` | `labels.bincount_nd(lengths: [2, 2])` | Counts of integer labels in N dimensions, `labels` of shape `[N, D]`. Read `.counts`. Labels at or above the length are left out of `counts` and read with `overflow(axis: k)` |
+| `np.bincount(np.ravel_multi_index(labels.T, (2, 2)), minlength=4).reshape(2, 2)` | `labels.bincount_nd(lengths: [2, 2])` | Counts of integer labels in N dimensions, `labels` of shape `[N, D]`. Read `.counts`. Labels at or above the length are left out of `counts` and read with `over(axis: k)` |
 
 ## Binning, grids and interpolation
 
@@ -340,7 +342,7 @@ Where one library has no direct counterpart, the row gives the nearest way to do
 | `~np.ma.getmaskarray(m)` | `m.is_not_masked` | |
 | `np.ma.is_masked(m)` | `m.any_masked?` | `m.has_mask?` says whether a mask exists at all |
 | `np.ma.count_masked(m)` | `m.count_masked` | `m.count_not_masked` counts the rest |
-| `m.mask = ~m.mask` | `m.invert_mask` | In place |
+| `m.mask = ~m.mask` | `m.mask = m.is_not_masked` | In place |
 | `~np.isfinite(a)` | `a.is_invalid` | Masked cells stay masked |
 
 

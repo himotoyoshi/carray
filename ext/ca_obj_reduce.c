@@ -22,7 +22,7 @@ const rb_data_type_t careduce_data_type = {
 
 const rb_data_type_t careduce_mask_data_type = {
     .parent = &careduce_data_type,
-    .wrap_struct_name = "CAReduceMask",
+    .wrap_struct_name = "CAReduce::Mask",
     .function = {
         .dmark = NULL,
         .dfree = ca_free_nop,
@@ -343,13 +343,12 @@ void
 Init_ca_obj_reduce (void)
 {
   rb_cCAReduce = rb_define_class("CAReduce", rb_cCAView);
-  rb_cCAReduceMask = rb_define_class("CAReduceMask", rb_cCAReduce);
+  rb_cCAReduceMask = rb_define_class_under(rb_cCAReduce, "Mask", rb_cCAReduce);
 
   CA_OBJ_REDUCE = ca_install_obj_type(rb_cCAReduce, 
                                       &careduce_data_type, 
 				      rb_cCAReduceMask,
 				      &careduce_mask_data_type, &ca_reduce_func, sizeof(ca_reduce_func));
-  rb_define_const(rb_cObject, "CA_OBJ_REDUCE", INT2NUM(CA_OBJ_REDUCE));
 
   rb_define_alloc_func(rb_cCAReduce, rb_ca_reduce_s_allocate);
   rb_define_method(rb_cCAReduce, "initialize_copy",

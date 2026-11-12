@@ -49,21 +49,23 @@ CArray.boolean(3).data_type    #  => :boolean
 
 ### Skipping the zero fill
 
-Zeroing an array costs something, and when every element is going to be written before anything reads it, that work is thrown away. `CArray.empty` allocates without the fill:
+Zeroing an array costs something, and when every element is going to be written before anything reads it, that work is thrown away. Any constructor leaves out the fill when you pass `raw: true`:
 
 ```ruby
-a = CArray.empty(:float64, [3])
+a = CArray.float64(3, raw: true)
 a[] = CA_FLOAT64([1.0, 2.0, 3.0])
 #  => [ 1.0, 2.0, 3.0 ]
 ```
 
-It takes the data type and the shape, the shape as an Array. `CArray.new(:float64, [3])` is the same spelling with the zeros put back, so the two read the same arguments; the width of a `:fixlen` element goes in `bytes:` for both.
+`CArray.empty` is the same, read the way `CArray.zeros` is read: the shape first, and the data type as a keyword (float64 if you leave it out). The width of a `:fixlen` element goes in `bytes:`.
 
 ```ruby
-CArray.empty(:fixlen, [3], bytes: 8)
+CArray.empty(2, 3)                          # float64
+CArray.empty(3, data_type: :int32)
+CArray.empty(3, data_type: :fixlen, bytes: 8)
 ```
 
-What is in such an array before you write to it is not defined, and nothing promises it is the same twice. Reading a cell before writing it is a bug — if the zeros are what you wanted, ask for `CArray.new`. Arrays of `:object` are the exception: their cells are set to zero whatever you ask, because the garbage collector walks them.
+What is in such an array before you write to it is not defined, and nothing promises it is the same twice. Reading a cell before writing it is a bug — if the zeros are what you wanted, leave out `raw: true`, or use `CArray.zeros`. Arrays of `:object` are the exception: their cells are set to zero whatever you ask, because the garbage collector walks them.
 
 ### Filling the whole array
 
@@ -293,6 +295,17 @@ So `CArray.float64(1000).random` reads as "a new array of 1000 uniform samples" 
 
 All four take an `rng:` keyword: pass a `Random` instance to draw from that instead of Ruby's global source, and a seeded one — `random!(rng: Random.new(42))` — makes the fill reproducible. The same keyword works on `shuffle` and `shuffle!`, which put an array's own elements into a random order.
 
+`rng:` also takes a `CArray::Rng`, a generator of CArray's own (xoshiro256++). A seed given to it repeats the same values in every version of CArray and on every machine, for `random!` and `shuffle!`; one generator carries on from fill to fill:
+
+```ruby
+r = CArray::Rng.new(seed: 42)
+a = CArray.float64(1000).random!(rng: r)
+b = CArray.int32(10).random!(1..6, rng: r)   #  continues after a
+r.reset                                       #  back to the start of the seed
+```
+
+The cells are filled in row-major order, the real part of a complex cell before its imaginary part. `randomn!` takes two draws per value, so it leaves the generator in the same place everywhere, but its values go through `log` and `cos` and can differ between machines in the last digit.
+
 ### The other way: a block
 
 A random array can also be built with a block — but only if the block takes an index. Without a parameter it is a constant fill, by the rule earlier in this chapter: `rand` is called once, and that one number goes everywhere.
@@ -392,7 +405,7 @@ a = CArray.int64(4).seq!(2**30, 2**30)
 a.max <= CArray::Limits::INT32_MAX   #  => false, so a.int32 would wrap
 ```
 
-Storing a value is checked instead. A number that an integer cell cannot hold raises `RangeError` -- in `CA_INT8([300])`, `a[0] = 300`, `a[] = [-1]` on an unsigned array, `fill`, and a record's member -- just as `a + 300` does on an `int8` array. A Float is truncated first, so `1.9` stores as `1` and `1000.0` into `int8` raises. Only a cast between arrays, as above, keeps the wrap.
+Storing a value is checked instead. A number that an integer cell cannot hold raises `RangeError` -- in `CA_INT8([300])`, `a[0] = 300`, `a[] = [-1]` on an unsigned array, `fill`, and a record's member. Arithmetic does not: `a + 300` on an `int8` array wraps, as the array's own arithmetic does, and gives `45` for a cell holding `1`. A Float is truncated first, so `1.9` stores as `1` and `1000.0` into `int8` raises. Only a cast between arrays, as above, keeps the wrap.
 
 ## Data type casting
 
@@ -495,10 +508,11 @@ CA_INT32("1 2; 3 4")
 #       [ 3, 4 ] ]
 ```
 
-And `nil` gives an empty array of that type:
+An empty Array gives an empty array of that type. `nil` is not data and is refused with `TypeError`:
 
 ```ruby
-CA_INT32(nil)                #  => [  ]
+CA_INT32([])               #  => [  ]
+CA_INT32(nil)              #  TypeError
 ```
 
 ### What each type looks like

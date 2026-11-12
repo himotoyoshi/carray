@@ -23,7 +23,7 @@ class TestW3Wmean < Test::Unit::TestCase
 
   def test_weighted_mean_int
     a = CArray.int32(10).seq!(1)             # [1..10]
-    w = a.reverse                            # [10..1]
+    w = a.flip                            # [10..1]
     # Σ(v*w) = 1*10 + 2*9 + ... + 10*1 = 220, Σw = 55, mean = 220/55 = 4
     assert_in_delta(4.0, a.wmean(w), 1e-12)
   end
@@ -81,7 +81,7 @@ class TestW3Wmean < Test::Unit::TestCase
   def test_combined_mask_legacy_parity
     # legacy feature_stat_spec.rb wmean case: 200.0 / 44
     a = CArray.int32(10).seq!(1)
-    w = a.reverse                            # [10..1]
+    w = a.flip                            # [10..1]
     a[0] = UNDEF                             # mask cell 0
     w[9] = UNDEF                             # mask cell 9 (= original index)
     # effective mask = {0, 9}
@@ -185,17 +185,28 @@ class TestW3Wmean < Test::Unit::TestCase
     assert_in_delta(3.5, a.wmean(w), 1e-12)
   end
 
-  # A masked weight given as one value (UNDEF, or a CScalar that is masked)
-  # leaves every cell without a weight: no cell contributes, so the mean is
-  # UNDEF as for a fully masked weight array, and the sum is 0.
+  # A masked weight given as one value (a CScalar that is masked) leaves
+  # every cell without a weight: no cell contributes, so the mean is UNDEF as
+  # for a fully masked weight array, and the sum is 0.
   def test_a_masked_single_weight
     x = CArray.float64(4, 3).seq!(1)
     one = CScalar.float64
     one[0] = UNDEF
     assert_equal [UNDEF] * 4, x.wmean(one, axis: 1).to_a
-    assert_equal [UNDEF] * 4, x.wmean(UNDEF, axis: 1).to_a
     assert_equal [UNDEF] * 4, x.to_type(:object).wmean(one, axis: 1).to_a
-    assert_same UNDEF, x.wmean(UNDEF)
-    assert_equal [0.0] * 4, x.wsum(UNDEF, axis: 1).to_a
+    assert_same UNDEF, x.wmean(one)
+    assert_equal [0.0] * 4, x.wsum(one, axis: 1).to_a
+  end
+
+  # UNDEF itself is no weight: it is refused as nil is.
+  def test_undef_is_no_weight
+    x = CArray.float64(4, 3).seq!(1)
+    [x, x.to_type(:object), CArray.int32(4, 3)].each do |a|
+      %i[wsum wmean].each do |op|
+        assert_raise(TypeError, "#{a.data_type_name} #{op}") { a.public_send(op, UNDEF) }
+        assert_raise(TypeError, "#{a.data_type_name} #{op}") { a.public_send(op, UNDEF, axis: 1) }
+        assert_raise(TypeError, "#{a.data_type_name} #{op} nil") { a.public_send(op, nil) }
+      end
+    end
   end
 end

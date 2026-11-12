@@ -24,7 +24,7 @@ class TestSortIndexKi < Test::Unit::TestCase
   def test_1d_basic
     a = CArray.float64(4)
     [3.0, 1.0, 4.0, 1.5].each_with_index { |v, i| a[i] = v }
-    assert_equal([1, 3, 0, 2], a.sort_index_ki(0).to_a)
+    assert_equal([1, 3, 0, 2], a.send(:sort_index_ki, 0).to_a)
   end
 
   def test_2d_axis0
@@ -33,7 +33,7 @@ class TestSortIndexKi < Test::Unit::TestCase
       row.each_with_index { |v, j| a[i, j] = v }
     end
     # Per column: col 0 = [3,6] -> [0,1], col 1 = [1,5] -> [0,1], col 2 = [2,4] -> [0,1]
-    assert_equal([[0, 0, 0], [1, 1, 1]], a.sort_index_ki(0).to_a)
+    assert_equal([[0, 0, 0], [1, 1, 1]], a.send(:sort_index_ki, 0).to_a)
   end
 
   def test_2d_axis1
@@ -42,7 +42,7 @@ class TestSortIndexKi < Test::Unit::TestCase
       row.each_with_index { |v, j| a[i, j] = v }
     end
     # Per row: row 0 = [3,1,2] -> [1,2,0], row 1 = [6,5,4] -> [2,1,0]
-    assert_equal([[1, 2, 0], [2, 1, 0]], a.sort_index_ki(1).to_a)
+    assert_equal([[1, 2, 0], [2, 1, 0]], a.send(:sort_index_ki, 1).to_a)
   end
 
   def test_2d_axis_negative
@@ -50,15 +50,15 @@ class TestSortIndexKi < Test::Unit::TestCase
     [[3, 1, 2], [6, 5, 4]].each_with_index do |row, i|
       row.each_with_index { |v, j| a[i, j] = v }
     end
-    assert_equal(a.sort_index_ki(1).to_a, a.sort_index_ki(-1).to_a)
-    assert_equal(a.sort_index_ki(0).to_a, a.sort_index_ki(-2).to_a)
+    assert_equal(a.send(:sort_index_ki, 1).to_a, a.send(:sort_index_ki, -1).to_a)
+    assert_equal(a.send(:sort_index_ki, 0).to_a, a.send(:sort_index_ki, -2).to_a)
   end
 
   def test_3d_axis_middle
     a = CArray.int32(2, 3, 2).seq
     # Each (i, *, k) fiber along axis 1 has consecutive values; sorting
     # ascending preserves [0,1,2].
-    σ = a.sort_index_ki(1)
+    σ = a.send(:sort_index_ki, 1)
     assert_equal([2, 3, 2], σ.shape.to_a)
     a.shape[0].times do |i|
       a.shape[2].times do |k|
@@ -78,14 +78,14 @@ class TestSortIndexKi < Test::Unit::TestCase
     [2, 1, 2, 1, 2, 1].each_with_index { |v, i| a[i] = v }
     # 1s appear at indices 1, 3, 5 (stable: in that order)
     # 2s appear at indices 0, 2, 4 (stable: in that order)
-    assert_equal([1, 3, 5, 0, 2, 4], a.sort_index_ki(0).to_a)
+    assert_equal([1, 3, 5, 0, 2, 4], a.send(:sort_index_ki, 0).to_a)
   end
 
   def test_stable_all_equal
     a = CArray.int32(5)
     5.times { |i| a[i] = 7 }
     # All equal: stable sort preserves original order
-    assert_equal([0, 1, 2, 3, 4], a.sort_index_ki(0).to_a)
+    assert_equal([0, 1, 2, 3, 4], a.send(:sort_index_ki, 0).to_a)
   end
 
   # ---- NaN policy :end ---------------------------------------------------
@@ -93,7 +93,7 @@ class TestSortIndexKi < Test::Unit::TestCase
   def test_nan_end_f64
     a = CArray.float64(5)
     [3.0, Float::NAN, 1.0, 2.0, Float::NAN].each_with_index { |v, i| a[i] = v }
-    σ = a.sort_index_ki(0).to_a
+    σ = a.send(:sort_index_ki, 0).to_a
     # Non-NaN cells sorted first: indices 2 (1.0), 3 (2.0), 0 (3.0)
     assert_equal([2, 3, 0], σ[0..2])
     # NaN cells at end (stable order: indices 1, 4)
@@ -103,7 +103,7 @@ class TestSortIndexKi < Test::Unit::TestCase
   def test_nan_end_f32
     a = CArray.float32(4)
     [Float::NAN, 1.0, Float::NAN, 0.5].each_with_index { |v, i| a[i] = v }
-    σ = a.sort_index_ki(0).to_a
+    σ = a.send(:sort_index_ki, 0).to_a
     # Non-NaN: 0.5 (idx 3), 1.0 (idx 1).  NaN: stable [0, 2]
     assert_equal([3, 1, 0, 2], σ)
   end
@@ -116,7 +116,7 @@ class TestSortIndexKi < Test::Unit::TestCase
     %i[int8 uint8 int16 uint16 int32 uint32 int64 uint64].each do |dt|
       a = CArray.send(dt, src.size)
       src.each_with_index { |v, i| a[i] = v }
-      assert_equal(expected_σ, a.sort_index_ki(0).to_a,
+      assert_equal(expected_σ, a.send(:sort_index_ki, 0).to_a,
                    "data_type #{dt}: σ mismatch")
     end
   end
@@ -127,7 +127,7 @@ class TestSortIndexKi < Test::Unit::TestCase
     %i[float32 float64].each do |dt|
       a = CArray.send(dt, src.size)
       src.each_with_index { |v, i| a[i] = v }
-      assert_equal(expected_σ, a.sort_index_ki(0).to_a,
+      assert_equal(expected_σ, a.send(:sort_index_ki, 0).to_a,
                    "data_type #{dt}: σ mismatch")
     end
   end
@@ -136,13 +136,13 @@ class TestSortIndexKi < Test::Unit::TestCase
 
   def test_output_shape_equals_input
     a = CArray.int32(4, 5, 3).seq
-    σ = a.sort_index_ki(1)
+    σ = a.send(:sort_index_ki, 1)
     assert_equal(a.dim.to_a, σ.dim.to_a)
   end
 
   def test_output_data_type_is_ca_size
     a = CArray.float64(10).seq
-    σ = a.sort_index_ki(0)
+    σ = a.send(:sort_index_ki, 0)
     # CA_SIZE = CA_INT64 on 64-bit (the typical 3.0 target)
     assert_equal(CA_INT64, σ.data_type,
                  "expected CA_SIZE (= CA_INT64 on 64-bit), got #{σ.data_type}")
@@ -152,8 +152,8 @@ class TestSortIndexKi < Test::Unit::TestCase
 
   def test_axis_out_of_range
     a = CArray.int32(3, 4).seq
-    assert_raise(ArgumentError) { a.sort_index_ki(2) }
-    assert_raise(ArgumentError) { a.sort_index_ki(-3) }
+    assert_raise(ArgumentError) { a.send(:sort_index_ki, 2) }
+    assert_raise(ArgumentError) { a.send(:sort_index_ki, -3) }
   end
 
   # ---- masked_position ----------------------------------------------------
@@ -161,7 +161,7 @@ class TestSortIndexKi < Test::Unit::TestCase
   def test_masked_input_sorts_to_masked_position
     a = CArray.float64(5).seq
     a[2] = UNDEF
-    assert_equal([0, 1, 3, 4, 2], a.sort_index_ki(0).to_a)
+    assert_equal([0, 1, 3, 4, 2], a.send(:sort_index_ki, 0).to_a)
     assert_equal([0, 1, 3, 4, 2], a.sort_index(axis: 0).to_a)
     assert_equal([2, 0, 1, 3, 4], a.sort_index(axis: 0, masked_position: :first).to_a)
   end
@@ -171,7 +171,7 @@ class TestSortIndexKi < Test::Unit::TestCase
   def test_view_chain_transpose
     a = CArray.int32(3, 4).seq
     tv = a.transpose                  # shape (4, 3)
-    σ = tv.sort_index_ki(0)           # sort each column of transposed view
+    σ = tv.send(:sort_index_ki, 0)           # sort each column of transposed view
     assert_equal([4, 3], σ.shape.to_a)
     σ.shape[1].times do |j|
       fiber = (0...σ.shape[0]).map { |i| tv[i, j] }
@@ -185,7 +185,7 @@ class TestSortIndexKi < Test::Unit::TestCase
   def test_view_chain_block
     a = CArray.int32(10, 10).seq
     bv = a[2..6, 3..7]                # shape (5, 5)
-    σ = bv.sort_index_ki(1)
+    σ = bv.send(:sort_index_ki, 1)
     assert_equal([5, 5], σ.shape.to_a)
     bv.shape[0].times do |i|
       fiber = (0...bv.shape[1]).map { |j| bv[i, j] }

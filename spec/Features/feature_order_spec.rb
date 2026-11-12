@@ -11,37 +11,36 @@ describe "TestCArrayOrder " do
     is_asserted_by { a[c] == c.where.int32 }
   end
 
-  example "index" do
-    # index(axis:) returns the open coordinate ramp: size on that axis,
+  example "coordinate" do
+    # coordinate(axis:) returns the open coordinate ramp: size on that axis,
     # 1 elsewhere.
     a = CArray.float32(3,3).seq!
-    is_asserted_by { CA_INT32([[0,1,2],
+    is_asserted_by { CA_INT64([[0,1,2],
                                [3,4,5],
                                [6,7,8]]) == a.address }
-    is_asserted_by { CA_INT32([[0],[1],[2]]) == a.index(axis: 0) }   # (3,1)
-    is_asserted_by { CA_INT32([[0,1,2]])     == a.index(axis: 1) }   # (1,3)
+    is_asserted_by { CA_INT64([[0],[1],[2]]) == a.coordinate(axis: 0) }   # (3,1)
+    is_asserted_by { CA_INT64([[0,1,2]])     == a.coordinate(axis: 1) }   # (1,3)
   end
 
-  example "indices" do
-    # indices yields one open ramp per axis.
+  example "coordinates" do
+    # coordinates yields one open ramp per axis.
     a = CArray.float32(3,3).seq!
-    a.indices {|x, y|
-      is_asserted_by { CA_INT32([[0],[1],[2]]) == x }   # (3,1)
-      is_asserted_by { CA_INT32([[0,1,2]])     == y }   # (1,3)
+    a.coordinates {|x, y|
+      is_asserted_by { CA_INT64([[0],[1],[2]]) == x }   # (3,1)
+      is_asserted_by { CA_INT64([[0,1,2]])     == y }   # (1,3)
     }
   end
 
-  example "reverse" do
+  example "flip" do
     a = CArray.int32(3,3).seq!
     b = CArray.int32(3,3).seq!(8,-1)
 
     # ---
-    is_asserted_by { b == a.reverse }
-    is_asserted_by { b == a.reverse }
+    is_asserted_by { b == a.flip }
 
-    # 3.0: reverse! removed, use `ca[] = ca.reverse` idiom.
+    # in place: `ca[] = ca.flip`
     c = a.to_ca
-    c[] = c.reverse
+    c[] = c.flip
     is_asserted_by { b == c }
   end
 
@@ -89,16 +88,12 @@ describe "TestCArrayOrder " do
                   [0,1,2],
                   [8,7,6]])
     # ---
-    is_asserted_by { CA_SIZE([[3,4,5],
-                              [2,1,0],
-                              [8,7,6]]) == a.sort_addr }
+    is_asserted_by { CA_SIZE([3,4,5,2,1,0,8,7,6]) == a.sort_addr }
     is_asserted_by { CA_SIZE([[5,4,3],
                               [0,1,2],
                               [8,7,6]]) == a.rank_index }
     # ---
-    is_asserted_by { CA_SIZE([[6,7,8],
-                              [0,1,2],
-                              [5,4,3]]) == a.sort_addr.reverse }
+    is_asserted_by { CA_SIZE([6,7,8,0,1,2,5,4,3]) == a.sort_addr.flip }
     is_asserted_by { CA_SIZE([[3,4,5],
                               [8,7,6],
                               [0,1,2]]) == a.rank_index(descending: true) }
@@ -140,11 +135,11 @@ describe "TestCArrayOrder " do
     is_asserted_by { nil == a.search_addr(50.0001) }
     # ---
     a = CArray.float32(9,9).span!(0..80)    
-    is_asserted_by { 50 == a.search(50.0001, 0.0001) }
-    is_asserted_by { [5, 5] == a.addr2index(a.search_addr(50.0001, 0.0001)) }
+    is_asserted_by { 50 == a.search(50.0001, tol: 0.0001) }
+    is_asserted_by { [5, 5] == a.addr2index(a.search_addr(50.0001, tol: 0.0001)) }
 
-    is_asserted_by { nil == a.search(50.0001, 1.0e-05) }
-    is_asserted_by { nil == a.search_addr(50.0001, 1.0e-05) }
+    is_asserted_by { nil == a.search(50.0001, tol: 1.0e-05) }
+    is_asserted_by { nil == a.search_addr(50.0001, tol: 1.0e-05) }
   end
   
   example "search_nearest   " do

@@ -612,8 +612,9 @@ module MkKernel
       # against an int source must not be truncated to the source type.
       # :match_source (legacy) reads the weight at the source type -- kept only
       # for forward-compat in the DSL grammar (no production kernel uses it).
-      raise "#{name}: array_arg: data_type must be :promote or :match_source" \
-        unless [:promote, :match_source].include?(array_arg[:data_type])
+      # :int64 reads the weight as an int64 (the integer fold behind wsum).
+      raise "#{name}: array_arg: data_type must be :promote, :int64 or :match_source" \
+        unless [:promote, :int64, :match_source].include?(array_arg[:data_type])
       # PROPOSAL_REDUCTION_PER_FIBER_AUX_OPERAND rev1: shape acceptance expanded
       # to W-A1 (scalar) / W-A4 (shape of the reduced axes) / W-A3 (self.shape).
       # :match_source = legacy W-A3 only (kept for forward-compat in DSL).
@@ -756,12 +757,22 @@ module MkKernel
   #                    the reduction contract (empty max / min = UNDEF, no
   #                    identity) and the axis-group scan family.
   # private:
-  #   false (default) -> bound as the public `<name>_ki`
+  #   false (default) -> bound as the private `<name>_ki`, or not at all when
+  #                      axis_default: :flatten binds the public `<name>`
   #   true            -> bound only as the private method `<name>`, a part
   #                      that lib reaches with `send` (not user surface)
+  # integer_total:
+  #   nil             -> an integer array scans in this kernel's output type
+  #   :<kernel>       -> an integer array goes to ca_integer_scan, which runs
+  #                      that kernel (the running value in int64 / uint64,
+  #                      wrapping) and, where a running value may be out of
+  #                      range, this kernel's own float64 scan, and answers
+  #                      with the integer scan unless it wrapped -- the rule
+  #                      sum and prod follow (carray_integer_total.c).
+  #                      The kind (sum or prod) is read from the name.
   def self.scan(name, source:, output:, init:, step:, fallback: :raise,
                 acc_type: nil, axis_default: nil, empty: nil, face_gate: nil,
-                private: false)
+                private: false, integer_total: nil)
     raise "duplicate kernel #{name}" if KERNELS.any? { |k| k[:name] == name }
     source.each do |s|
       raise "unknown source data_type #{s}" unless DTYPES.key?(s)
@@ -804,6 +815,7 @@ module MkKernel
       empty:        empty,
       face_gate:    face_gate,
       private:      private,
+      integer_total: integer_total,
     }
   end
 
@@ -1746,7 +1758,7 @@ module MkKernel
     # variants)
     sum: :aggregate, prod: :aggregate, mean: :aggregate,
     sum_wrapping: :aggregate, sum_parts: :aggregate, prod_wrapping: :aggregate,
-    wsum: :aggregate, wmean: :aggregate,
+    wsum: :aggregate, wsum_wrapping: :aggregate, wmean: :aggregate,
     # extreme: order-based (min / max, argmin / argmax, minmax)
     min: :extreme, max: :extreme, minmax: :extreme,
     argmin: :extreme, argmax: :extreme,
@@ -2204,7 +2216,7 @@ module MkKernel
         # T_PLUS_EX); other kinds fall back to legacy ARRAY_T_EX.
         suffix = MkKernel.reduce_macro_suffix(k, src)
         suffix = "" unless suffix == "_PLUS"   # only PLUS landed for array_arg
-        wc = (k[:array_arg][:data_type] == :promote) ? "double" : si[:c]
+        wc = { promote: "double", int64: "int64_t" }.fetch(k[:array_arg][:data_type], si[:c])
         io.puts "      CA_SLAB_REDUCE_ARRAY_T#{suffix}_EX(#{si[:c]}, #{wc}, st, p, m, st_w, p_w, #{acc_var}, #{acc_init}, #{reduce_stmt}, masked_cnt);"
       else
         suffix = MkKernel.reduce_macro_suffix(k, src)
@@ -2253,7 +2265,7 @@ module MkKernel
       io.puts "      }"
     else
       if k[:array_arg]
-        wc = (k[:array_arg][:data_type] == :promote) ? "double" : si[:c]
+        wc = { promote: "double", int64: "int64_t" }.fetch(k[:array_arg][:data_type], si[:c])
         io.puts "      ca_size_t __sra_throwaway_mc = 0;"
         io.puts "      CA_SLAB_REDUCE_ARRAY_T_EX(#{si[:c]}, #{wc}, st, p, m, st_w, p_w, #{acc_var}, #{acc_init}, #{reduce_stmt}, __sra_throwaway_mc);"
         io.puts "      (void) __sra_throwaway_mc;"
@@ -2492,8 +2504,8 @@ module MkKernel
       sum_c    = "VALUE"
       sum_init = "INT2FIX(0)"
       p1_body  = 'sum = rb_funcall(sum, rb_intern("+"), 1, v)'
-      # mean = sum / n_valid  (Ruby /)
-      mean_setup = 'VALUE mean = rb_funcall(sum, rb_intern("/"), 1, LONG2NUM(n_valid));'
+      # mean = sum / n_valid, exact for Integer (ca_object_quo)
+      mean_setup = 'VALUE mean = ca_object_quo(sum, LONG2NUM(n_valid));'
       # d = v - mean; M2 += d * d;  all VALUE arithmetic.
       p2_body = <<~C.chomp
         VALUE __d = rb_funcall(v, rb_intern("-"), 1, mean);
@@ -2504,7 +2516,7 @@ module MkKernel
       # variance = M2 / divisor
       # divisor is int (n_valid or n_valid - 1)
       var_expr = ->(divisor_expr) {
-        %Q[rb_funcall(M2, rb_intern("/"), 1, LONG2NUM(#{divisor_expr}))]
+        %Q[ca_object_quo(M2, LONG2NUM(#{divisor_expr}))]
       }
       out_zero = "INT2FIX(0)"
     elsif src == :bool
@@ -3787,9 +3799,17 @@ module MkKernel
       io.puts "  volatile VALUE raxis = Qnil, rkeep_axis = Qnil;"
       io.puts "  rb_scan_options(ropt, \"axis,keep_axis\", &raxis, &rkeep_axis);"
     end
-    io.puts "  int keep_axis = RTEST(rkeep_axis);"
+    io.puts "  int keep_axis = ca_bool_arg(rkeep_axis, \"keep_axis\");"
     io.puts "  int8_t slab_axes[CA_RANK_MAX];"
     io.puts "  int8_t naxes = rb_ca_parse_reduce_axes_kw(raxis, src, slab_axes);"
+    if has_aarg
+      # UNDEF is no weight: it marks a missing cell where a value is
+      # written, and a weight is not written.  A masked weight is a masked
+      # array (a one-element array included).
+      io.puts "  if ( argc >= 1 && argv[0] == CA_UNDEF ) {"
+      io.puts %Q[    rb_raise(rb_eTypeError, "%s: UNDEF can't be coerced into Float", ca_calling_method_name());]
+      io.puts "  }"
+    end
     if k[:object_escape]
       io.puts "  if ( src->data_type == CA_OBJECT ) {"
       if min_count
@@ -3809,7 +3829,7 @@ module MkKernel
       # legacy source-type storage.  waca is the CA_* constant the three
       # materialization sites (W-A1 / W-A4 / W-A3) allocate/wrap against, and
       # must agree with the T_W the reduce macro reads (double for :promote).
-      waca = (k[:array_arg][:data_type] == :promote) ? "CA_FLOAT64" : "src->data_type"
+      waca = { promote: "CA_FLOAT64", int64: "CA_INT64" }.fetch(k[:array_arg][:data_type], "src->data_type")
       # PROPOSAL_REDUCTION_PER_FIBER_AUX_OPERAND rev1: weights acceptance
       # expanded to 3 forms (W-A1 scalar / W-A4 shape of the reduced axes / W-A3
       # full per-element).  W-A1 / W-A4 are materialized to W-A3 form
@@ -3985,11 +4005,10 @@ module MkKernel
 
     use_result_var = min_count || has_aarg
 
-    # Clean-break enforcement: after consuming weights / value, no positional
-    # axis is allowed.  Variadic `a.sum(0, 1)` raises here with a migration
-    # hint pointing at the kwarg form.
+    # After the weights / value, no positional argument is taken: the axis
+    # is a keyword.  `a.sum(0, 1)` raises here, naming the keyword form.
     io.puts "  if ( argc > 0 ) {"
-    io.puts %Q[    rb_raise(rb_eArgError, "%s: positional axis arguments are no longer accepted (got %d); use the axis: keyword, e.g. a.%s(axis: 0) or a.%s(axis: [0, 1])", ca_calling_method_name(), argc, ca_calling_method_name(), ca_calling_method_name());]
+    io.puts %Q[    rb_raise(rb_eArgError, "%s: takes no positional arguments (given %d); give the axis as a keyword, e.g. a.%s(axis: 0) or a.%s(axis: [0, 1])", ca_calling_method_name(), argc, ca_calling_method_name(), ca_calling_method_name());]
     io.puts "  }"
 
     if weights_io
@@ -4245,6 +4264,28 @@ module MkKernel
       io.puts
       io.puts "static VALUE"
       io.puts "rb_ca_#{name}_ki_storage (int argc, VALUE *argv, VALUE self)"
+    elsif k[:integer_total]
+      # An integer array scans in int64 / uint64 by ca_integer_scan, which
+      # falls back to the float64 scan below (_general) where it wrapped.
+      general = "rb_ca_#{name}_ki_general"
+      kind = name.to_s.include?("prod") ? "CA_INTEGER_TOTAL_PROD" : "CA_INTEGER_TOTAL_SUM"
+      io.puts "static VALUE rb_ca_#{k[:integer_total]}_ki (int argc, VALUE *argv, VALUE self);"
+      io.puts "static VALUE #{general} (int argc, VALUE *argv, VALUE self);"
+      io.puts
+      io.puts "static VALUE"
+      io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, VALUE self)"
+      io.puts "{"
+      io.puts "  CArray *src;"
+      io.puts "  GetCArray(self, src);"
+      io.puts "  if ( ca_is_integer_type(src) && ! ca_is_face(src) ) {"
+      io.puts "    return ca_integer_scan(argc, argv, self, #{general},"
+      io.puts "                           rb_ca_#{k[:integer_total]}_ki, #{kind});"
+      io.puts "  }"
+      io.puts "  return #{general}(argc, argv, self);"
+      io.puts "}"
+      io.puts
+      io.puts "static VALUE"
+      io.puts "#{general} (int argc, VALUE *argv, VALUE self)"
     else
       io.puts "static VALUE"
       io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, VALUE self)"
@@ -4257,7 +4298,7 @@ module MkKernel
     io.puts "  volatile VALUE raxis = Qnil;"
     io.puts "  rb_scan_options(ropt, \"axis\", &raxis);"
     io.puts "  if ( argc > 0 ) {"
-    io.puts %Q[    rb_raise(rb_eArgError, "%s: positional axis is no longer accepted (got %d); use axis: kwarg, e.g. a.#{name}(axis: 0)", ca_calling_method_name(), argc);]
+    io.puts %Q[    rb_raise(rb_eArgError, "%s: takes no positional arguments (given %d); give the axis as a keyword, e.g. a.#{name}(axis: 0)", ca_calling_method_name(), argc);]
     io.puts "  }"
     if k[:axis_default] == :flatten
       # Legacy compat: nil/omitted axis: flatten source and scan axis 0.
@@ -5272,7 +5313,7 @@ module MkKernel
         # sort_index(axis: nil, kind: :quick, masked_position: :last) --
         # no positional, kwargs only.
         io.puts "  if ( argc != 0 ) {"
-        io.puts %Q[    rb_raise(rb_eArgError, "#{legacy_name}: positional args no longer accepted (given %d args); use axis:/kind: kwargs", argc);]
+        io.puts %Q[    rb_raise(rb_eArgError, "#{legacy_name}: takes no positional arguments (given %d); give the axis and the other options as keywords, e.g. a.#{legacy_name}(axis: 0)", argc);]
         io.puts "  }"
         # kind: dispatch (:quick default, :stable optional).
         io.puts "  int do_stable = NIL_P(rkind) ? 0 : ca_symbol_choice(rkind, \"kind\", \"quick\", \"stable\", NULL);"
@@ -5975,7 +6016,7 @@ module MkKernel
       io.puts "  if ( ! NIL_P(reps) ) {"
       io.puts "    double eps_given = NUM2DBL(reps);"
       io.puts "    if ( ! ( eps_given >= 0.0 ) ) {"
-      io.puts %Q[      rb_raise(rb_eArgError, "%s: eps must be zero or positive (got %"PRIsVALUE")", ca_calling_method_name(), rb_inspect(reps));]
+      io.puts %Q[      rb_raise(rb_eArgError, "%s: tol: must be zero or positive (got %"PRIsVALUE")", ca_calling_method_name(), rb_inspect(reps));]
       io.puts "    }"
       io.puts "  }"
     end
@@ -6891,7 +6932,7 @@ module MkKernel
       io.print <<~C
         VALUE rb_ca_#{name} (VALUE self, VALUE other, VALUE tol_val)
         {
-          double tol = fabs(NUM2DBL(tol_val));
+          double tol = ca_tolerance_arg(tol_val, "#{name}");
           if ( ! rb_ca_test_castable(other) ) {
             return rb_funcall(other, rb_intern("#{op_intern}"), 2, self, tol_val);
           }
@@ -7123,13 +7164,21 @@ module MkKernel
   # One kernel's registration line, shared by the single-stream and split
   # forms.  `next` inside a method returns nil, which is the same skip the
   # KERNELS.each loop used to express.
+  # A kernel named `<x>_i` is an internal part (the type-keeping magnitude
+  # behind `.real`, the lazy `arg`, the object-only `quo`, the kernel behind
+  # `&` `|` `^`): its own name and its bang are bound privately.  The
+  # operator a binop is bound to (`&` for bit_and_i) stays public.
+  def self.define_fn (name)
+    name.to_s.match?(/_i!?\z/) ? "rb_define_private_method" : "rb_define_method"
+  end
+
   def self.emit_init_line(io, k)
       # P.5b.1: monop kernels register as `<op>` / `<op>!` (= mkmath
       # surface) + optional CAMath module function, NOT as `<name>_ki`.
       if k[:kind] == :monop
-        io.puts %Q[  rb_define_method(rb_cCArray, "#{k[:op]}", rb_ca_#{k[:name]}, 0);] if k[:bind]
-        io.puts %Q[  rb_define_method(rb_cCArray, "#{k[:name]}!", rb_ca_#{k[:name]}_bang, 0);] if k[:bang]
-        io.puts %Q[  rb_define_module_function(rb_mCAMath, "#{k[:name]}", rb_cmath_#{k[:name]}, 1);] if k[:cmath]
+        io.puts %Q[  #{define_fn(k[:op])}(rb_cCArray, "#{k[:op]}", rb_ca_#{k[:name]}, 0);] if k[:bind]
+        io.puts %Q[  #{define_fn("#{k[:name]}!")}(rb_cCArray, "#{k[:name]}!", rb_ca_#{k[:name]}_bang, 0);] if k[:bang]
+        io.puts %Q[  rb_define_module_function(rb_mCAMath, "#{k[:name]}", rb_cmath_#{k[:name]}, 1);] if k[:cmath] && define_fn(k[:name]) == "rb_define_method"
         return
       end
       # P.5b.2: monop alias = rb_define_alias to an existing monop method
@@ -7142,15 +7191,15 @@ module MkKernel
       end
       # P.5b.3: binop kernel = `<op>` + `<name>!` (= mkmath surface).
       if k[:kind] == :binop
-        io.puts %Q[  rb_define_method(rb_cCArray, "#{k[:op]}", rb_ca_#{k[:name]}, 1);] if k[:op] && k[:bind]
-        io.puts %Q[  rb_define_method(rb_cCArray, "#{k[:name]}!", rb_ca_#{k[:name]}_bang, 1);] if k[:bind]
+        io.puts %Q[  #{define_fn(k[:op])}(rb_cCArray, "#{k[:op]}", rb_ca_#{k[:name]}, 1);] if k[:op] && k[:bind]
+        io.puts %Q[  #{define_fn("#{k[:name]}!")}(rb_cCArray, "#{k[:name]}!", rb_ca_#{k[:name]}_bang, 1);] if k[:bind]
         return
       end
       # triop kernel = `<op>` (arity 2) + `<name>!` (arity 2).  Self is
       # the implicit receiver; the two extra operands are explicit.
       if k[:kind] == :triop
         io.puts %Q[  rb_define_method(rb_cCArray, "#{k[:op]}", rb_ca_#{k[:name]}, 2);] if k[:op] && k[:bind]
-        io.puts %Q[  rb_define_method(rb_cCArray, "#{k[:name]}!", rb_ca_#{k[:name]}_bang, 2);] if k[:bang] != false
+        io.puts %Q[  #{define_fn("#{k[:name]}!")}(rb_cCArray, "#{k[:name]}!", rb_ca_#{k[:name]}_bang, 2);] if k[:bang] != false
         return
       end
       # P.5b.3: binop alias = rb_define_alias (e.g. "add" alias of "+").
@@ -7214,8 +7263,15 @@ module MkKernel
       # Smoke kernels (e.g. count_equal) expose their _ki binding only
       # in dev builds, gated by CARRAY_DEV_BUILD.  See
       # devel/PROPOSAL_SMOKE_DEV_BUILD_GATE.md.
+      # `<name>_ki` is the kernel's own name, not a public method.  When a
+      # public name below reaches the same function (a scan with
+      # axis_default: :flatten, or public_method: outside sort), the `_ki`
+      # name is not bound at all; otherwise it is bound privately, for the
+      # lib wrappers and the C callers that reach it by name.
+      bind = false if (k[:kind] == :scan && k[:axis_default] == :flatten && ! k[:private]) ||
+                      (k[:public_method] && k[:kind] != :sort)
       io.puts "#ifdef CARRAY_DEV_BUILD" if bind && k[:smoke]
-      io.puts %Q[  rb_define_method(rb_cCArray, "#{k[:name]}_ki", rb_ca_#{k[:name]}_ki, #{arity});] if bind
+      io.puts %Q[  rb_define_private_method(rb_cCArray, "#{k[:name]}_ki", rb_ca_#{k[:name]}_ki, #{arity});] if bind
       io.puts "#endif /* CARRAY_DEV_BUILD */" if bind && k[:smoke]
       # Scan kernels with axis_default: :flatten also bind the public
       # name (= same kernel name without the _ki suffix) so the pre-3.0
@@ -7424,6 +7480,21 @@ MkKernel.header_block <<~C
 C
 
 MkKernel.header_block <<~C
+  /* An object mean or variance divides by a count with quo where the
+     value has it, so an Integer total gives an exact Rational (3/2, not
+     the floor 1) and a Float or a BigDecimal one stays in its kind; a
+     value without quo divides with /. */
+  #ifndef CARRAY_OBJECT_QUO_DEFINED
+  #define CARRAY_OBJECT_QUO_DEFINED
+  static inline VALUE ca_object_quo (VALUE a, VALUE b)
+  {
+    ID id_quo = rb_intern("quo");
+    return rb_funcall(a, rb_respond_to(a, id_quo) ? id_quo : rb_intern("/"), 1, b);
+  }
+  #endif
+C
+
+MkKernel.header_block <<~C
   /* BOOL2VAL: bool -> Ruby (Qtrue/Qfalse).  Used as ruby_scalar wrapper
      for the all/any flat-reduction Ruby surface so `a.all` / `a.any`
      return real true/false, not Integer 0/1.  (BOOL2OBJ already exists
@@ -7502,7 +7573,7 @@ MkKernel.reduce :mean,
   finish:          { numeric: "cnt ? acc / (T_OUT) cnt : 0",
                      complex: "cnt ? acc / (T_OUT) cnt : 0",
                      bool:    "cnt ? acc / (T_OUT) cnt : 0",
-                     object:  'cnt ? rb_funcall(acc, rb_intern("/"), 1, LONG2NUM(cnt)) : Qnil' },
+                     object:  'cnt ? ca_object_quo(acc, LONG2NUM(cnt)) : Qnil' },
   source:          MkKernel::ALL_NUMERIC + MkKernel::CMPLX_DTYPES + [:bool, :object],
   output:          { numeric: :f64, complex: :cmplx128, bool: :f64, object: :object },
   ruby_scalar:     :auto,
@@ -7907,8 +7978,26 @@ MkKernel.reduce :wsum,
   mask_policy:     :min_count,
   identity_on_empty: true,       # ERI.2: empty / all-masked -> 0.0 (weighted sum identity)
   object_escape:   :wsum_object,   # CA_OBJECT -> (w*self).sum (runtime.rb)
+  integer_total:   :wsum_wrapping, # integer values and weights: the exact total, float64 past the range
   bind_ruby:       true,
   public_method: true
+
+# wsum_wrapping: the weighted sum of an integer array with integer weights,
+# in int64 / uint64, wrapping at 2**64.  Each product is taken modulo 2**64
+# too, so the total is exact modulo 2**64.  The weights are read as int64,
+# which keeps the bits of a uint64 weight.  ca_integer_total reads it.
+MkKernel.reduce :wsum_wrapping,
+  init:            "0",
+  reduce:          "acc += (uint64_t) v * (uint64_t) w",
+  reduction_kind:  :plus,
+  source:          MkKernel::INT_DTYPES,
+  output:          { sint: :i64, uint: :u64 },
+  ruby_scalar:     :auto,
+  fallback:        :raise,
+  array_arg:       { name: :weights, data_type: :int64,
+                     shape: :rev5_strict, mask: :overlay },
+  mask_policy:     :min_count,
+  identity_on_empty: true
 
 # wmean -- W.3 production migration of legacy rb_ca_wmean.  Same array_arg
 # framework as wsum, but uses state+finish form (= sum + den) for the
@@ -7964,7 +8053,20 @@ MkKernel.scan :cumsum,
                   bool:    "acc += v; r = acc",
                   object:  'acc = rb_funcall(acc, rb_intern("+"), 1, v); r = acc' },
   fallback:     :raise,
-  axis_default: :flatten
+  axis_default: :flatten,
+  integer_total: :cumsum_wrapping
+
+# The running sum of an integer array in int64 / uint64, wrapping: the
+# integer half of cumsum (ca_integer_scan checks it against the float64
+# scan where it may have wrapped).
+MkKernel.scan :cumsum_wrapping,
+  source:       MkKernel::INT_DTYPES,
+  output:       { sint: :i64, uint: :u64 },
+  init:         "0",
+  step:         "acc += v; r = acc",
+  fallback:     :raise,
+  axis_default: :flatten,
+  private:      true
 
 # The running sum in the source's own integer type, added without a range
 # check (int64 wraps, as accumulate does).  CATimedelta#cumsum reads it
@@ -7987,7 +8089,19 @@ MkKernel.scan :cumprod,
                   bool:    "acc *= v; r = acc",
                   object:  'acc = rb_funcall(acc, rb_intern("*"), 1, v); r = acc' },
   fallback:     :raise,
-  axis_default: :flatten
+  axis_default: :flatten,
+  integer_total: :cumprod_wrapping
+
+# The running product of an integer array in int64 / uint64, wrapping: the
+# integer half of cumprod.
+MkKernel.scan :cumprod_wrapping,
+  source:       MkKernel::INT_DTYPES,
+  output:       { sint: :i64, uint: :u64 },
+  init:         "1",
+  step:         "acc *= v; r = acc",
+  fallback:     :raise,
+  axis_default: :flatten,
+  private:      true
 
 # cummax / cummin: running extremum with no identity.  Until a fiber's
 # first present (unmasked) cell, the running extremum is undefined, so the
@@ -9028,6 +9142,14 @@ MkKernel.monop :imag_i,
     numeric: "(#2) = 0;",
     object:  '(#2) = rb_funcall((#1), rb_intern("imaginary"), 0);',
   }.merge(MkKernel.cmplx_widths("(#2) = cimag<f>(#1);"))
+
+# real_i: each cell's `real`, for an object array (a numeric or complex
+# array's real part is a view of it, which CArray#real returns instead).
+MkKernel.monop :real_i,
+  source: [:object],
+  expr:   {
+    object:  '(#2) = rb_funcall((#1), rb_intern("real"), 0);',
+  }
 
 # arg_i: data_type-preserving kernel that writes the complex argument
 # (phase angle) into the slot.  For complex input, cassignment from a

@@ -44,7 +44,7 @@ class TestSharedRefusalsNameTheMethod < Test::Unit::TestCase
 
   def test_an_index_or_a_value_that_cannot_be_read
     assert_named("[]", IndexError) { A[1.5] }
-    assert_named("fill")           { A.copy.fill("x") }
+    assert_named("fill", TypeError) { A.copy.fill("x") }
     assert_named("load_binary")    { A.copy.load_binary("ab") }
   end
 

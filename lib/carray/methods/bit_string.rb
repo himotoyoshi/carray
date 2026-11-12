@@ -12,40 +12,28 @@ class CArray
     hex = CArray.uint8(((nb*elements)/8.0).ceil)
     hex.bitarray[nil].paste([0], self.bitarray[false, (nb-1)..0].flatten)
     hex.bitarray[] = hex.bitarray[nil, -1..0]
-    return hex.to_s
+    return hex.dump_binary
   end
 
-  # @overload from_bit_string(bstr, nb)
-  #   Sets `self` by unpacking `bstr` as a packed-bit byte string
-  #   with `nb` bits per element.
+  # @overload from_bit_string(bstr, nb, data_type: :int32, shape: nil)
+  #   Returns a new CArray built by unpacking `bstr` as a packed-bit
+  #   byte string with `nb` bits per element, the inverse of
+  #   {#to_bit_string}.
   #   @param bstr [String] packed byte string.
   #   @param nb [Integer] bits per element.
-  #   @return [self]
-  def from_bit_string (bstr, nb)
-    hex = CArray.uint8(bstr.length).load_binary(bstr)
+  #   @param data_type [Symbol] result `data_type`.
+  #   @param shape [Array<Integer>, nil] result shape. When `nil` the
+  #     result is 1-D with `floor(bstr.bytesize * 8 / nb)` elements, so the
+  #     padding bits of the last byte also become elements; pass `shape:`
+  #     to get back exactly the elements that were packed.
+  #   @return [CArray]
+  def self.from_bit_string (bstr, nb, data_type: :int32, shape: nil)
+    shape ||= [((bstr.bytesize*8)/nb.to_f).floor]
+    obj = CArray.new(data_type, shape)
+    hex = CArray.uint8(bstr.bytesize).load_binary(bstr)
     hex.bitarray[] = hex.bitarray[nil, -1..0]
     bits = hex.bitarray.flatten
-    self.bitarray[false, (nb-1)..0][nil].paste([0], bits)
-    return self
-  end
-
-  # @overload from_bit_string(bstr, nb, data_type = CA_INT32, dim = nil)
-  #   Returns a new CArray built by unpacking `bstr` as a packed-bit
-  #   byte string with `nb` bits per element.
-  #   @param bstr [String] packed byte string.
-  #   @param nb [Integer] bits per element.
-  #   @param data_type [Symbol, Integer] result `data_type`.
-  #   @param dim [Array<Integer>, nil] result shape; when `nil` the
-  #     length is `floor(bstr.length * 8 / nb)`.
-  #   @return [CArray]
-  def self.from_bit_string (bstr, nb, data_type=CA_INT32, dim=nil)
-    if dim
-      obj = CArray.new(data_type, dim)
-    else
-      dim0 = ((bstr.length*8)/nb.to_f).floor
-      obj = CArray.new(data_type, [dim0])
-    end
-    obj.from_bit_string(bstr, nb)
+    obj.bitarray[false, (nb-1)..0][nil].paste([0], bits)
     return obj
   end
 

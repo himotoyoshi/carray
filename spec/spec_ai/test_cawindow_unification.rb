@@ -94,7 +94,7 @@ class TestCAWindowUnification < Test::Unit::TestCase
     a = CArray.float64(7).seq
     n = 2
     v_shift  = a.shift(n)                                       # = [0,0, 0,1,2,3,4]
-    v_window = a.window(-n..(a.shape[0] - n - 1), bounds: "fill") # = same
+    v_window = a.window(-n..(a.shape[0] - n - 1), bounds: :fill) # = same
     assert_equal v_shift.to_a, v_window.to_a
   end
 
@@ -110,7 +110,7 @@ class TestCAWindowUnification < Test::Unit::TestCase
     # Equivalent CAWindow: per-axis start = -s, count = full
     v_window = a.window(-s0..(a.shape[0] - s0 - 1),
                         -s1..(a.shape[1] - s1 - 1),
-                        bounds: "fill")
+                        bounds: :fill)
     assert_equal v_shift.to_a, v_window.to_a
   end
 
@@ -152,7 +152,7 @@ class TestCAWindowUnification < Test::Unit::TestCase
 
   def test_cawindow_fill_unchanged
     a = CArray.int32(5).seq
-    v = a.window(-1..3, bounds: "fill")
+    v = a.window(-1..3, bounds: :fill)
     assert_equal [0, 0, 1, 2, 3], v.to_a
   end
 
@@ -171,7 +171,7 @@ class TestCAWindowUnification < Test::Unit::TestCase
     # / NEAREST also valid and retained per bounds zoo §6 (NEAREST is
     # eager-only future, currently the enum branch lives).
     a = CArray.int32(5).seq
-    v_f = a.window(-1..3, bounds: "fill")
+    v_f = a.window(-1..3, bounds: :fill)
     assert_equal :fill, v_f.bounds
   end
 

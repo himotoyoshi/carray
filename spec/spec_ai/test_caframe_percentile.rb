@@ -3,7 +3,7 @@
 require "test/unit"
 require "carray"
 
-# percentile(p, *names) on the frame, a GroupedFrame and windows: the
+# percentile(p, *names) on the frame, a CAGroupedFrame and windows: the
 # percentage first, then the names, as median gives the 50th.
 class TestCAFramePercentile < Test::Unit::TestCase
   def frame

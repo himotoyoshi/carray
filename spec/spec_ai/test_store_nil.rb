@@ -45,9 +45,9 @@ class TestStoreNil < Test::Unit::TestCase
     e = assert_raise(TypeError) { a.scatter_replace!(CA_INT64([0]), nil) }
     assert_match(/\Ascatter_replace!: nil is not a value of an integer cell/, e.message)
     assert_raise(TypeError) { a.scatter_mul!(CA_INT64([0]), nil) }
-    assert_raise(ArgumentError) { a.scatter_replace!(CA_INT64([0]), "x") }
+    assert_raise(TypeError) { a.scatter_replace!(CA_INT64([0]), "x") }
+    assert_raise(TypeError) { a.scatter_replace!(CA_INT64([0]), "12") }
     assert_equal [5, 6, 7], a.to_a
-    assert_equal [12, 6, 7], a.scatter_replace!(CA_INT64([0]), "12").to_a
     o = CArray.object(2)
     o[] = 1
     assert_equal [nil, 1], o.scatter_replace!(CA_INT64([0]), nil).to_a

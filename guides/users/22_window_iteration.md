@@ -84,14 +84,16 @@ Under the default `:skip`, `count` with no argument is `count_not_masked`.
 
 ## The boundary policy (`bounds:`)
 
-At the edges a window reaches outside the array. `bounds:` chooses what fills that margin. There are three policies, plus a constant-fill escape:
+At the edges a window reaches outside the array. `bounds:` chooses what fills that margin. There are four policies:
 
 | `bounds:` | margin | output shape |
 |---|---|---|
 | `:skip` (**default**) | masked (`UNDEF`) — an edge window folds only its in-bounds cells | source shape |
 | `:nearest` | the nearest edge cell replicated outward | source shape |
 | `:truncate` | none — only fully in-bounds anchors are produced | shrinks to `Nᵢ − wᵢ + 1` per axis |
-| `fill_value: v` | a constant `v` in the margin | source shape |
+| `:fill` | the value `fill_value: v` gives; `fill_value:` alone selects `:fill` | source shape |
+
+`fill_value:` is the same as `bounds: :fill, fill_value: v`. Given together with `:skip`, `:nearest` or `:truncate`, it is refused with `ArgumentError`, because those margins take no fill value.
 
 Take the same array and the same width-3 window through each:
 

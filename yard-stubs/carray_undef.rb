@@ -1,15 +1,15 @@
 # DOCUMENTATION ONLY — DO NOT REQUIRE.
-# Stubs for the UNDEF sentinel and UndefClass defined in
+# Stubs for the UNDEF sentinel and CArray::UndefClass defined in
 # ext/carray_undef.c. See yard-stubs/README.md and yard-stubs/STYLE.md.
 
 # Singleton class of the {UNDEF} sentinel value.  Not instantiable
-# (`UndefClass.new` is undef'd after the single instance is created
+# (`CArray::UndefClass.new` is undef'd after the single instance is created
 # in `Init_carray_undef`).
 #
 # The class is private API in practice: read and write the sentinel
 # through the top-level `UNDEF` constant rather than touching the
 # class directly.
-class UndefClass
+class CArray::UndefClass
   # @overload inspect
   #   Returns the literal string `"UNDEF"`.
   #   @return [String]
@@ -45,6 +45,20 @@ class UndefClass
   #   @param other [Object]
   #   @return [Boolean]
   def ==(other); end
+
+  # @overload dup
+  #   Returns `UNDEF` itself, as `nil.dup` returns `nil`: there is one
+  #   `UNDEF`, and a copy of it would not be taken for a masked cell.
+  #   `Marshal.load(Marshal.dump(UNDEF))` gives `UNDEF` itself as well,
+  #   also inside an Array or a Hash. A YAML document cannot bring the
+  #   object back, so `YAML.dump` of `UNDEF` raises `TypeError`.
+  #   @return [CArray::UndefClass] `UNDEF`.
+  def dup; end
+
+  # @overload clone(freeze: nil)
+  #   Returns `UNDEF` itself, as {#dup} does.
+  #   @return [CArray::UndefClass] `UNDEF`.
+  def clone(freeze: nil); end
 end
 
 # Top-level sentinel used by mask-bearing CArray APIs to mean
@@ -57,8 +71,8 @@ end
 #
 # @example mask a cell during construction
 #   a = CArray.int32(3) { |i| (i == 1) ? UNDEF : i * 10 }
-#   a.to_a  # => [0, nil, 20]    # UNDEF surfaces as nil after to_a
+#   a.to_a  # => [0, UNDEF, 20]
 #
 # @example check whether an element is masked
 #   a[1] == UNDEF  # => true
-UNDEF = UndefClass.new
+UNDEF = CArray::UndefClass.new

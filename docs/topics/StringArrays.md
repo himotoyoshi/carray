@@ -185,7 +185,7 @@ CArray.string(["12", "x", "34"]).to_i   # => [12, 0, 34]     (also to_f)
 - **In place** (`upcase!`, `strip!`, `gsub!`, …) exist on the **mutable** Faces
   (`CAString`, `CAFixlenString`) only — `CAConstString` is read-only.
 - **`CAConstString` runs the byte-level ones natively** (`eq`, `count`,
-  `start_with?`, `end_with?`, `include?`, `byte_length`) — comparing record
+  `start_with?`, `end_with?`, `include?`, `bytesize`) — comparing record
   bytes directly, no per-cell Ruby `String`.  They override the generic path
   transparently; you call the same method.
 

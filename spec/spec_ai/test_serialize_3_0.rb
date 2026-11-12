@@ -17,7 +17,7 @@ class TestSerialize30 < Test::Unit::TestCase
   MARKER = 0x01020304
 
   # host-endian unpack suffix for peeking into a dumped buffer
-  E = (CArray.endian == CA_LITTLE_ENDIAN) ? "<" : ">"
+  E = (CArray.endian == :little) ? "<" : ">"
 
   # ---- header ----
 
@@ -150,7 +150,7 @@ class TestSerialize30 < Test::Unit::TestCase
   def test_flags_snapshot_parses_back_and_is_inert
     a = CArray.float64(2, 3).seq
     src_flags = a.flags
-    h = CArray::Serializer.unpack_header(CArray.dump(a), CArray.endian)
+    h = CArray.const_get(:Serializer).unpack_header(CArray.dump(a), CArray.endian)
     assert_equal src_flags, h[:flags]
     # flags is provenance only: it must not influence the loaded array.
     b = CArray.load(CArray.dump(a))
@@ -231,7 +231,7 @@ class TestSerialize30 < Test::Unit::TestCase
     rc = CARecord.new(tmp, 2)
     rc["v"][] = [1, 2]
     rc["w"][] = [3, 4]
-    [CA_LITTLE_ENDIAN, CA_BIG_ENDIAN].each do |e|
+    [:little, :big].each do |e|
       rc2 = CArray.load(CArray.dump(rc, :endian => e))
       assert_equal :big, rc2.data_class.field_info("v").endian
       assert_equal [1, 2], rc2["v"].to_a
@@ -246,7 +246,7 @@ class TestSerialize30 < Test::Unit::TestCase
     tmp = CArray.struct { int32 :v, endian: :big; int32 :w; int16 :u, endian: :little }
     rc = CARecord.new(tmp, 1)
     rc["v"][0] = 1; rc["w"][0] = 2; rc["u"][0] = 5
-    data = [CA_LITTLE_ENDIAN, CA_BIG_ENDIAN].map { |e|
+    data = [:little, :big].map { |e|
       CArray.dump(rc, :endian => e).byteslice(HDR, 10).bytes
     }
     little, big = data
@@ -262,7 +262,7 @@ class TestSerialize30 < Test::Unit::TestCase
 
   def test_endian_override_round_trip
     a = CArray.int32(4).seq
-    be = CArray.dump(a, :endian => CA_BIG_ENDIAN)
+    be = CArray.dump(a, :endian => :big)
     assert_equal 0x01, be[8].ord                      # marker leading byte = BE
     assert_equal MARKER, be[8, 4].unpack1("L>")       # marker in file endian
     assert_equal a, CArray.load(be)
@@ -304,5 +304,21 @@ class TestSerialize30 < Test::Unit::TestCase
   def test_truncated_header_raises
     io = StringIO.new("_CARRAY3\x00\x00".b)
     assert_raises(ArgumentError) { CArray.load(io) }
+  end
+  # A save that is refused leaves the existing file as it was: the checks
+  # run before the file is opened for writing (which empties it).
+  def test_refused_save_keeps_existing_file
+    require "tmpdir"
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "a.ca")
+      CArray.save(CA_FLOAT64([1, 2, 3]), path)
+      before = File.binread(path)
+      [-> { CArray.save(CA_FLOAT64([4]), path, bogus: 1) },
+       -> { CArray.save(CA_FLOAT64([4]), path, endian: :swap) },
+       -> { CArray.save(CA_OBJECT([4]), path) }].each do |save|
+        assert_raises(ArgumentError) { save.call }
+        assert_equal before, File.binread(path)
+      end
+    end
   end
 end

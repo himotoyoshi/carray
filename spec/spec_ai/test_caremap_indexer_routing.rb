@@ -143,11 +143,12 @@ class TestCARemapIndexerRouting < Test::Unit::TestCase
 
 
   # An integer array that is not 1-D on a 1-D array reads its values as
-  # flat addresses; the region type is named for that.
+  # flat addresses; the region type is named for that.  The region types
+  # are Symbols, with no CA_REG_ constants beside them.
   def test_address_array_region_type
-    assert_equal CA_REG_ADDRESS_ARRAY,
+    assert_equal :address_array,
                  CArray.scan_index([2, 3], [CA_INT64([0, 5])]).type
-    refute Object.const_defined?(:CA_REG_MAPPING)
+    assert_empty Object.constants.grep(/\ACA_REG_/)
   end
 
 end

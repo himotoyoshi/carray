@@ -44,8 +44,8 @@ class TestFaceOrderGateGaps < Test::Unit::TestCase
 
   def test_const_string_comparison_against_a_const_string
     s = strings
-    assert_equal [true, false, true, false], (s < s.reverse).to_a
-    assert_equal [true, false, true, false], s.lt(s.reverse).to_a
+    assert_equal [true, false, true, false], (s < s.flip).to_a
+    assert_equal [true, false, true, false], s.lt(s.flip).to_a
     assert_equal [false, false, false, false], (s < s.to_string).to_a
   end
 

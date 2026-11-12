@@ -2,7 +2,7 @@
 #
 # A verb that changes which columns the frame has, their names or their
 # types returns a new frame and leaves this one as it is; a verb that edits
-# cells (fill, mask_eq) edits them in place and returns self. The new frame
+# cells (unmask, mask) edits them in place and returns self. The new frame
 # shares the columns it did not replace, so a write to a cell through it
 # reaches this frame too: only the table (names, index, column types) is its
 # own.
@@ -53,7 +53,10 @@ class CAFrame
   # Remove one or more columns, returning a new frame (column set changes,
   # memo §3.8). Column data is untouched and shared with the original. Each
   # argument is a name, a Range of names or a Regexp, as +select+ takes them.
-  def drop(*names)
+  # At least one is given, and no block: rows are dropped by +filter+.
+  def drop(*names, &block)
+    refuse_column_verb_block("drop") if block
+    raise ArgumentError, "drop requires at least one column name" if names.empty?
     cols = @columns.dup
     names_selected(names, "drop").each do |key|
       refuse_missing_column(key) unless cols.key?(key)
@@ -230,6 +233,7 @@ class CAFrame
   #   names a different number of columns or one twice, or a new name is
   #   already a column; and as CACategorical#contrast raises.
   def contrast_columns(name, scheme = :dummy, base: nil, full: false, into: nil)
+    full = CArray.send(:bool_arg, full, "full", "contrast_columns")
     key = column_key(name, "contrast_columns")
     col = @columns.fetch(key) { refuse_missing_column(key) }
     unless col.ndim == 1
@@ -456,9 +460,9 @@ class CAFrame
   # In-place on the column (write-through, §4.3): numeric/object columns
   # mask in place; a categorical column's codes are read-only (§13.4) so this
   # raises — recode by rebuilding and rebinding instead.
-  def mask_eq(name, value)
+  def mask(name, value)
     refuse_if_frozen
-    self[column_key(name, "mask_eq")][:eq, value] = UNDEF
+    self[column_key(name, "mask")][:eq, value] = UNDEF
     self
   end
 
@@ -647,7 +651,7 @@ class CAFrame
   # Whether a cell is an integer a float64 would round. Fewer than 16 digits
   # cannot be, which leaves a const string column's other cells unread.
   private def integer_text_past_float?(col)
-    long = col.is_a?(CAConstString) ? col[col.byte_length.ge(16).strip_mask(false)].to_a : time_text_of(col).to_a
+    long = col.is_a?(CAConstString) ? col[col.bytesize.ge(16).strip_mask(false)].to_a : time_text_of(col).to_a
     long.any? do |text|
       next text.abs > 2**53 if text.is_a?(Integer)   # an object cell read as its text
       text.is_a?(String) && text.match?(/\A\s*[-+]?\d{16,}\s*\z/) && Integer(text.strip, 10).abs > 2**53
@@ -763,53 +767,52 @@ class CAFrame
   # should carry, so it raises CAFrame::UnreadableColumn rather than
   # silently truncate. Make it the index with +set_index+ afterward.
   #
-  # A +CATime::Grid+ carries the same (unit, origin) pair as one value, so a
-  # netCDF +units+ attribute goes straight in. It also carries a phase the
+  # A +CATime::Grid+ given as +unit:+ carries the same (unit, origin) pair as
+  # one value, so a netCDF +units+ attribute goes straight in; +origin:+ is
+  # then refused, since the grid has its own. It also carries a phase the
   # keyword form cannot: the keyword +origin+ is read on the +unit+ grid, so
   # an origin off that grid ("days since 1980-01-01 12:00") loses its
   # time-of-day, while a grid resolves the finer storage that holds it.
   #
   #   df.to_time("time", unit: :h, origin: "1990-01-01").set_index("time")
-  #   df.to_time("time", CATime::Grid.parse("hours since 1990-01-01"))
-  #   df.to_time("time", CATime::Grid.parse("days since 1980-01-01 12:00"))
+  #   df.to_time("time", unit: CATime::Grid.parse("hours since 1990-01-01"))
+  #   df.to_time("time", unit: CATime::Grid.parse("days since 1980-01-01 12:00"))
   def to_time(...)
     return dup.__send__(:to_time_in_place, ...)
   end
 
-  private def to_time_in_place(name, grid = nil, unit: :s, origin: nil)
+  private def to_time_in_place(name, unit: :s, origin: nil)
     refuse_if_frozen
     key = column_key(name, "to_time")
     col = @columns.fetch(key) { refuse_missing_column(key) }
     raw = integer_serial_column(col, key)
-    grid = unit if unit.is_a?(CATime::Grid)
-    if grid.is_a?(CATime::Grid)
-      @columns[key] = col.__send__(:carry_attrs, grid.at(raw))
+    if unit.is_a?(CATime::Grid)
+      CATime::Grid.resolve(unit, origin, "to_time")
+      @columns[key] = col.__send__(:carry_attrs, unit.at(raw))
       return self
-    end
-    unless grid.nil?
-      raise ArgumentError,
-            "the positional argument must be a CATime::Grid (got #{grid.class})"
     end
     if origin
       # An Integer origin is an instant in Unix seconds, whatever the unit.
-      raw = raw + CATimeLiteral.to_time_array(origin, CATime::Resolution.parse(unit), nil, :raise).ticks[0]
+      raw = raw + CATime::Literal.to_time_array(origin, CATime::Resolution.parse(unit), nil, :raise).ticks[0]
     end
     @columns[key] = col.__send__(:carry_attrs, raw.time(unit: unit))
     self
   end
 
-  # Fill masked cells of a column (memo §6, §11.8).  A Symbol selects a
+  # Fill the masked cells of a column, in place (the frame's +unmask+, as
+  # +CArray#unmask+ is the array's; +strip_mask+ is the form that returns a
+  # new frame).  A Symbol selects a
   # scan method; anything else is a constant fill value.  The fill is
   # write-through: it edits the live shared column rather than rebinding a
   # filled copy (memo §3.8).  Returns self so calls chain.
   #
-  #   fill("temp", :ffill)   # forward hold  (carry last valid value)
-  #   fill("temp", :bfill)   # backward hold (carry next valid value)
-  #   fill("temp", :linear)  # linear interpolation; x = this frame's index
+  #   unmask("temp", :forward)   # forward hold  (carry last valid value)
+  #   unmask("temp", :backward)   # backward hold (carry next valid value)
+  #   unmask("temp", :linear)  # linear interpolation; x = this frame's index
   #                          # coordinate when present, else the cell position
-  #   fill("temp", 0.0)      # constant fill
+  #   unmask("temp", 0.0)      # constant fill
   #
-  # :ffill / :bfill work for any writable column data_type (numeric, time,
+  # :forward / :backward work for any writable column data_type (numeric, time,
   # object, fixlen, …); :linear needs a numeric or time (CATime /
   # CATimedelta) column.  A categorical column's codes are read-only
   # (memo §13.4), so any fill on it raises — rebind a filled copy instead:
@@ -821,32 +824,32 @@ class CAFrame
   # fills several columns, each its own way. Every column is checked before
   # any is filled:
   #
-  #   fill("temp", "wind", :ffill)
-  #   fill(:numeric, 0)
-  #   fill(:ffill)                          # every column with a masked cell
-  #   fill("temp" => :linear, "wind" => 0.0)
-  def fill(*args)
+  #   unmask("temp", "wind", :forward)
+  #   unmask(:numeric, 0)
+  #   unmask(:forward)                          # every column with a masked cell
+  #   unmask("temp" => :linear, "wind" => 0.0)
+  def unmask(*args)
     plan = fill_arguments(args)
     return self if plan.nil?
     if plan.is_a?(Hash)
-      return fill_by_map(plan, "fill") { |frame, key, how| frame.fill(key, how) }
+      return fill_by_map(plan, "unmask") { |frame, key, how| frame.unmask(key, how) }
     end
     name, method_or_value = plan
     refuse_if_frozen
-    key = column_key(name, "fill")
+    key = column_key(name, "unmask")
     refuse_missing_column(key) unless @columns.key?(key)
     col = @columns[key]
     # An N-D column is filled down the rows: each position on its trailing
     # axes is a series of its own.
     along = col.ndim > 1 ? { axis: 0 } : {}
     case method_or_value
-    when :ffill  then col.unmask(method: :forward, **along)
-    when :bfill  then col.unmask(method: :backward, **along)
+    when :forward  then col.unmask(method: :forward, **along)
+    when :backward then col.unmask(method: :backward, **along)
     when :linear then fill_linear_column(key, col)
     when Symbol
       raise ArgumentError,
-            "fill: unknown method #{method_or_value.inspect} " \
-            "(:ffill | :bfill | :linear, or a constant fill value)"
+            "unmask: unknown method #{method_or_value.inspect} " \
+            "(:forward | :backward | :linear, or a constant fill value)"
     else
       fill_constant(key, col, method_or_value)
     end
@@ -857,16 +860,16 @@ class CAFrame
   # into it, as strip_mask names it.
   private def fill_constant (key, col, value)
     if col.read_only?
-      raise "fill: column #{key.inspect} (#{CArray::Inspector.type_label(col)}) can not modify read-only array"
+      raise "unmask: column #{key.inspect} (#{CArray::Inspector.type_label(col)}) can not modify read-only array"
     end
     col.unmask(value)
   rescue ArgumentError, TypeError, RangeError, FloatDomainError => e
-    raise e.exception("fill: column #{key.inspect} (#{CArray::Inspector.type_label(col)}) " \
+    raise e.exception("unmask: column #{key.inspect} (#{CArray::Inspector.type_label(col)}) " \
                       "cannot take #{value.inspect}: #{e.message}")
   end
 
   # A frame with the masked cells filled, this frame left as it is: the
-  # sibling of +fill+ that returns a new frame, as CArray#strip_mask is of
+  # sibling of +unmask+ that returns a new frame, as CArray#strip_mask is of
   # CArray#unmask. The value or the method is given as CArray#strip_mask
   # takes it, for every column or, with a Hash, column by column:
   #
@@ -877,8 +880,8 @@ class CAFrame
   #
   # A positional Symbol is a value, as in CArray#strip_mask. The methods are
   # :forward and :backward (carry the last or the next present value down the
-  # rows; :ffill and :bfill are the same) and :linear, which interpolates
-  # against this frame's index when it has one, as +fill+ does, and against
+  # rows; :forward and :backward are the same) and :linear, which interpolates
+  # against this frame's index when it has one, as +unmask+ does, and against
   # the row position when it has none. An N-D column is filled down the rows.
   # A cell a method cannot reach (before the first present value, say) stays
   # masked.
@@ -940,7 +943,7 @@ class CAFrame
   Ractor.make_shareable(STRIP_MASK_UNSET)
   private_constant :STRIP_MASK_UNSET
 
-  STRIP_MASK_METHODS = %i[forward backward ffill bfill linear].freeze
+  STRIP_MASK_METHODS = %i[forward backward linear].freeze
   private_constant :STRIP_MASK_METHODS
 
   private def strip_mask_by_value (key, col, value)
@@ -964,7 +967,7 @@ class CAFrame
   end
 
   private def linear_call (verb, key)
-    return "fill(#{key.inspect}, :linear)" if verb == "fill"
+    return "unmask(#{key.inspect}, :linear)" if verb == "unmask"
     return "strip_mask(method: :linear) of column #{key.inspect}"
   end
 
@@ -982,29 +985,29 @@ class CAFrame
     return args.first if args.size == 1 && args.first.is_a?(Hash)
     if args.empty? || args.first.is_a?(Hash)
       raise ArgumentError,
-            "fill: give the columns and a method or value, a method or value alone, " \
+            "unmask: give the columns and a method or value, a method or value alone, " \
             "or one Hash of them"
     end
     *names, how = args
     if names.empty?
       if how.is_a?(String)
         raise ArgumentError,
-              "fill: give a method or value after the column #{how.inspect}; " \
+              "unmask: give a method or value after the column #{how.inspect}; " \
               "a String alone is a column name"
       end
-      refuse_unknown_fill_method(how, "fill")
+      refuse_unknown_fill_method(how, "unmask")
       map = @columns.select { |key, col| !key_names.include?(key) && col.any_masked? }
                     .keys.to_h { |key| [key, how] }
       return map.empty? ? nil : map
     end
     return [names.first, how] if names.size == 1 && names.first.is_a?(String)
-    return names_selected(names, "fill").to_h { |key| [key, how] }
+    return names_selected(names, "unmask").to_h { |key| [key, how] }
   end
 
   private def refuse_unknown_fill_method (how, verb)
-    return unless how.is_a?(Symbol) && !%i[ffill bfill linear].include?(how)
+    return unless how.is_a?(Symbol) && !%i[forward backward linear].include?(how)
     raise ArgumentError,
-          "#{verb}: unknown method #{how.inspect} (:ffill | :bfill | :linear, or a constant fill value)"
+          "#{verb}: unknown method #{how.inspect} (:forward | :backward | :linear, or a constant fill value)"
   end
 
   private def fill_by_map (map, verb)
@@ -1033,7 +1036,7 @@ class CAFrame
     col[target] = filled[target] if target.any
   end
 
-  private def fill_linear_column(key, col, verb = "fill")
+  private def fill_linear_column(key, col, verb = "unmask")
     # A Face column interpolates through its own linear_fetch (a time
     # column's keeps the Face and its unit), as the core gap fill does.
     unless col.__send__(:interpolable?)
@@ -1052,7 +1055,7 @@ class CAFrame
             "#{linear_call(verb, key)}: the index #{@axis_name.inspect} is " \
             "#{@index.data_type_name}, not numeric or time, so it cannot be the x of " \
             "the interpolation; to interpolate by row position, use " \
-            "df[#{key.inspect}].#{verb == "fill" ? "unmask" : "strip_mask"}(method: :linear#{along})"
+            "df[#{key.inspect}].#{verb}(method: :linear#{along})"
     end
     # With the index as x, an N-D column is filled one trailing position at a
     # time; each position is a 1-D view, so the fill writes through to it.
@@ -1213,13 +1216,13 @@ class CAFrame
             "fixed-length ones (#{distinct.map(&:to_s).join(', ')}); " \
             "they have no common unit"
     end
-    unit = distinct.reduce { |a, b| CATimeUnitAlgebra.finer(a, b) } || CATime::Resolution.new(1, :s)
+    unit = distinct.reduce { |a, b| CATime::UnitAlgebra.finer(a, b) } || CATime::Resolution.new(1, :s)
     ticks = CArray.int64(cells.elements)
     ticks[nil] = UNDEF
     distinct.each do |u|
       addrs = units.each_index.select { |i| units[i] == u }
       begin
-        scaled = CATimeUnitAlgebra.convert_scale!(CA_INT64(addrs.map { |i| values[i] }), u, unit)
+        scaled = CATime::UnitAlgebra.convert_scale!(CA_INT64(addrs.map { |i| values[i] }), u, unit)
       rescue RangeError
         raise RangeError, "cast: column #{key.inspect} holds durations too long for their finest unit, #{unit}"
       end
@@ -1239,10 +1242,10 @@ class CAFrame
     case format
     when nil    then read_time_text(key, col, unit, on_error)
     when String
-      parse_time_by_format(key, col, format, unit || CATimeLiteral.format_unit(format), on_error)
+      parse_time_by_format(key, col, format, unit || CATime::Literal.format_unit(format), on_error)
     when :infer then parse_time_inferred(key, col, unit)
     when :mixed
-      unit ||= CATimeLiteral.unit_shown(time_text_of(col), nil)
+      unit ||= CATime::Literal.unit_shown(time_text_of(col), nil)
       parse_time_by_format(key, col, nil, unit, on_error)
     else
       raise ArgumentError,
@@ -1273,10 +1276,10 @@ class CAFrame
                digits > 6 ? :ns : digits > 3 ? :us : :ms
              end
     res = CATime::Resolution.parse(unit)
-    unless CATimeLiteral.tick_kind(res)
+    unless CATime::Literal.tick_kind(res)
       return parse_time_by_format(key, col, f.format, unit, :raise)
     end
-    CATimeLiteral.ticks_from_fields(fields, col, res, f.format, :raise).time(unit: res)
+    CATime::Literal.ticks_from_fields(fields, col, res, f.format, :raise).time(unit: res)
   end
 
   # [format, fields, address of the first cell not in it] for :infer, or nil
@@ -1297,7 +1300,7 @@ class CAFrame
       return nil                   # year first, only too far out for its unit
     end
     return nil if unreadable.empty?
-    CATimeLiteral.infer_time_format(text, first)
+    CATime::Literal.infer_time_format(text, first)
   end
 
   # The column as an object array of its text. A CAString already holds one,
@@ -1341,10 +1344,10 @@ class CAFrame
   private def parse_time_by_format(key, col, format, unit, on_error)
     res = CATime::Resolution.parse(unit)
     text = time_text_of(col)
-    fields = format && CATimeLiteral.tick_kind(res) &&
+    fields = format && CATime::Literal.tick_kind(res) &&
              text.__strptime_fields__(format, false)
     if fields
-      parsed = CATimeLiteral.ticks_from_fields(fields, text, res, format, :mask)
+      parsed = CATime::Literal.ticks_from_fields(fields, text, res, format, :mask)
                             .time(unit: res)
       return parsed if on_error == :mask
       cells = text.flatten.to_a
@@ -1439,7 +1442,8 @@ class CAFrame
       promoted = CArray.promote_list(cols)
     rescue ArgumentError, TypeError, CArray::DataTypeError => e
       raise ArgumentError,
-            "#{e.message} -- promote(:object) brings every column to its " \
+            "promote: #{e.message.delete_prefix("promote_list: ")} -- " \
+            "promote(:object) brings every column to its " \
             "surface values, which any column set can share; a numeric target " \
             "works too when every Face column declares #to_numeric"
     end

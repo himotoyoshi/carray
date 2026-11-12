@@ -229,8 +229,8 @@ class TestIteratorScanSurface < Test::Unit::TestCase
   def test_slab_scan_dtypes
     m = CArray.int32(3, 4) { |i, j| i + j }
     it = m[nil, :>]
-    assert_equal "float64", it.cumsum.data_type_name
-    assert_equal "float64", it.cumprod.data_type_name
+    assert_equal "int64",   it.cumsum.data_type_name
+    assert_equal "int64",   it.cumprod.data_type_name
     assert_equal "int32",   it.cummax.data_type_name
     assert_equal "int32",   it.cummin.data_type_name
     assert_equal "int64",   it.cumcount.data_type_name
@@ -315,8 +315,8 @@ class TestIteratorScanSurface < Test::Unit::TestCase
 
   def test_block_scan_dtypes
     it = CArray.int32(6) { |i| i + 1 }.blocks(3)
-    assert_equal "float64", it.cumsum.data_type_name
-    assert_equal "float64", it.cumprod.data_type_name
+    assert_equal "int64",   it.cumsum.data_type_name
+    assert_equal "int64",   it.cumprod.data_type_name
     assert_equal "int32",   it.cummax.data_type_name
     assert_equal "int32",   it.cummin.data_type_name
     assert_equal "int64",   it.cumcount.data_type_name
@@ -361,8 +361,8 @@ class TestIteratorScanSurface < Test::Unit::TestCase
     v   = CArray.int32(6) { |i| i + 1 }
     cat = (CArray.int32(6) { |i| i % 2 }).categorize
     it  = v.group_by_category(cat)
-    assert_equal "float64", it.cumsum.data_type_name
-    assert_equal "float64", it.cumprod.data_type_name
+    assert_equal "int64",   it.cumsum.data_type_name
+    assert_equal "int64",   it.cumprod.data_type_name
     assert_equal "int32",   it.cummax.data_type_name
     assert_equal "int32",   it.cummin.data_type_name
     assert_equal "int64",   it.cumcount.data_type_name

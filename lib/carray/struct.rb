@@ -13,7 +13,7 @@
 # CAStruct and CAUnion are examples of such data class.
 #
 # option = {
-#   :pack => 1,   # nil for alignment, int for pack(n)
+#   :pack => 1,   # nil aligns each member, 1 packs them
 #   :size => 1024 # user defined size (with padding)
 # }
 # 
@@ -24,15 +24,11 @@
 #   int8   :a, :b, :c
 # 
 #   float32   :f1, :f2
-#   float     :f5, :f6
-# 
 #   float64   :d1, :d2
-#   double    :d5, :d6
 # 
 #   # fixed length or string
 # 
 #   fixlen :str1, :str2, :bytes => 3
-#   char_p :str3, :str4, :bytes => 3
 # 
 #   # array type
 #   array  :ary1, :ary2, :type => CArray.int32(3)
@@ -57,7 +53,7 @@
 #   member :uint8, nil            ### anonymous
 #   member CArray.int32(3), :ary3
 #   member struct{ int8 :a, :b, :c }, :st5, :st6
-#   member union{ int8 :a; int16 :b; float :c }, :st5, :st6
+#   member union{ int8 :a; int16 :b; float32 :c }, :st5, :st6
 #
 # }
 
@@ -489,7 +485,7 @@ class CAStruct
     keys = self.class.order_by
     return nil unless keys && other.class.equal?(self.class)
     keys.each do |key|
-      c = CAStruct.compare_key(self[key], other[key])
+      c = CAStruct.send(:compare_key, self[key], other[key])
       return c unless c == 0
     end
     0
@@ -515,7 +511,7 @@ class CAStruct
 
   # One member of {#<=>}: the order a sort puts the member's values in
   # (NaN after every number).
-  def self.compare_key (a, b)
+  private_class_method def self.compare_key (a, b)
     CArray.send(:object_order_cmp, a, b)
   end
 
@@ -604,6 +600,8 @@ class CArray
   #   `partition_copy` and their index forms.  A struct without it has no
   #   order, and those raise.  NaN sorts after every number, as in a
   #   numeric array.
+  #   `pack: 1` places each member right after the previous one; without
+  #   it each member is aligned to its type. No other value is accepted.
   #   @param opt [Hash] `pack:`, `size:`, `order_by:`.
   #   @yield DSL calls in {CAStruct::Builder}.
   #   @return [Class] anonymous {CAStruct} subclass.

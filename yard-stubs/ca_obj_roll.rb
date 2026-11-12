@@ -15,7 +15,7 @@ end
 
 # Mask companion of {CARoll}.
 # @private
-class CARollMask < CARoll
+class CARoll::Mask < CARoll
 end
 
 class CArray

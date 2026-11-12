@@ -66,12 +66,11 @@ describe "TestCArrayCARefer " do
     is_asserted_by { b == a.flatten }
 
     # ---
-    # 3.0: a.reverse returns a view, so we snapshot with .copy
-    # before mutating a through the flattened view.
-    # 3.0: reverse! removed, use `ca[] = ca.reverse` idiom.
-    c = a.reverse.copy
+    # a.flip returns a view, so snapshot it with .copy before
+    # mutating a through the flattened view.
+    c = a.flip.copy
     flat = a.flatten
-    flat[] = flat.reverse
+    flat[] = flat.flip
     is_asserted_by { c == a }
   end
 

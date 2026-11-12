@@ -76,7 +76,7 @@ class TestCAStructCIFYPhase1 < Test::Unit::TestCase
     # When the requested endian matches the host, no swap is needed
     # and Builder folds the member into FAST_KIND_PRIMITIVE.
     host_endian = CArray.endian
-    matching_endian = host_endian == CA_LITTLE_ENDIAN ? :little : :big
+    matching_endian = host_endian
     s = CArray.struct(pack: 1) {
       uint32 :v, endian: matching_endian
     }
@@ -86,7 +86,7 @@ class TestCAStructCIFYPhase1 < Test::Unit::TestCase
 
   def test_fast_primitives_endian_differing_from_host_is_endian_kind
     host_endian = CArray.endian
-    other_endian = host_endian == CA_LITTLE_ENDIAN ? :big : :little
+    other_endian = (host_endian == :little) ? :big : :little
     s = CArray.struct(pack: 1) {
       uint32 :v, endian: other_endian
     }
@@ -302,7 +302,7 @@ class TestCAStructCIFYPhase1 < Test::Unit::TestCase
     DISPATCH_TABLE  =
       CAStruct::Builder.build_dispatch_table(MEMBER_TABLE, DATA_SIZE).freeze
     FAST_PRIMITIVES =
-      CAStruct::Builder.build_fast_primitives(MEMBER_TABLE).freeze
+      CAStruct::Builder.send(:build_fast_primitives, MEMBER_TABLE).freeze
 
     def twice
       self["x"] * 2

@@ -43,7 +43,7 @@
 #    closed, right-open).  See `include_max:` for the upper-edge variant.
 #  * **bin** — half-open interval between two consecutive edges.  Bin index
 #    k in 0..N-1.
-#  * **N** (= n_list[k]) — number of bins along dimension k (= edges.size - 1).
+#  * **N** — number of bins along dimension k (= edges.size - 1).
 #  * **midpoints** — bin center points: `(edges[0..-2] + edges[1..-1]) / 2`,
 #    shape (N,).  Returned per-dim (single CArray for M=1, Array of M for M>=2).
 #
@@ -144,7 +144,8 @@ class CArray
     #     (non-sample, non-channel) axes.
     #   @param include_max [Boolean, Array<Boolean>] whether values
     #     equal to the last edge fold into the last bin; a scalar
-    #     broadcasts across dimensions.
+    #     broadcasts across dimensions.  Off by default: the edges are bin
+    #     bounds, each bin half-open.
     #   @param weights_data_type [Symbol, nil] `data_type` of the
     #     accumulator when weighted; `nil` for a count-only
     #     accumulator (int64 counts).
@@ -162,9 +163,9 @@ class CArray
       @include_max = case include_max
                      when Array
                        raise ArgumentError, "include_max length mismatch" unless include_max.size == @m
-                       include_max.map { |v| !!v }
+                       include_max.map { |v| CArray.send(:bool_arg, v, "include_max", "histogram") }
                      else
-                       [!!include_max] * @m
+                       [CArray.send(:bool_arg, include_max, "include_max", "histogram")] * @m
                      end
       @weighted = !weights_data_type.nil?
       @counts_data_type = @weighted ? weights_data_type : :int64
@@ -176,7 +177,12 @@ class CArray
     end
     private_class_method :new
 
-    attr_reader :edges_list, :fiber_shape, :include_max, :n_list, :full_counts, :m
+    attr_reader :edges_list, :fiber_shape, :include_max, :full_counts
+
+    # Read by #+ from the other accumulator.  The number of bins on each
+    # dimension is counts.shape after fiber_shape.
+    attr_reader :m
+    protected :m
 
     # @overload edges
     #   Returns the bin edges: a single CArray when the accumulator
@@ -229,6 +235,17 @@ class CArray
     def midpoints
       arr = @edges_list.map { |e| (e[0..-2] + e[1..-1]) / 2.0 }
       @m == 1 ? arr[0] : arr
+    end
+
+    # @overload inspect
+    #   Returns the class, the data type and shape of {#counts}, and
+    #   either {#fiber_shape} or, with no fiber axes, the sample {#total}.
+    #   The counts themselves are not shown.
+    #   @return [String]
+    def inspect
+      c = counts
+      tail = @fiber_shape.empty? ? "total=#{total}" : "fiber_shape=#{@fiber_shape}"
+      "#<#{self.class} counts=#{c.data_type_name}#{c.shape} #{tail}>"
     end
 
     # @overload total
@@ -445,10 +462,11 @@ class CArray
   #   @param edges [CArray, Array<Numeric>] 1-D ascending bin edges.
   #   @param axis [Integer] sample axis.
   #   @param include_max [Boolean] fold last-edge equality into the
-  #     last bin.
+  #     last bin.  Off by default: each bin is half-open.
   #   @param weights [CArray, nil] optional per-sample weights.
   #   @return [Histogram] 1-D accumulator (`m == 1`).
   def histogram1d (edges:, axis: -1, include_max: false, weights: nil)
+    include_max = CArray.send(:bool_arg, include_max, "include_max", "histogram1d")
     ax = normalize_axis(axis.nil? ? -1 : axis, "histogram1d")
 
     new_shape = shape + [1]

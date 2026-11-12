@@ -7,7 +7,7 @@ describe "TestCArrayAttribute " do
   example "attribute_basic_features" do
     a = CArray.new(CA_INT32, [4, 3, 2, 1])
     is_asserted_by {  a.class == CArray }
-    is_asserted_by {  CA_OBJ_ARRAY == a.obj_type }
+    is_asserted_by {  a.entity? }
     is_asserted_by {  CA_INT32 == a.data_type }
     is_asserted_by {  4 == a.ndim }
     is_asserted_by {  CArray.sizeof(CA_INT32) == a.bytes }

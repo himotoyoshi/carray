@@ -24,13 +24,15 @@ class CArray
   # @overload refer
   #   @return [CARefer] a same-shape same-width alias of `self`.
   # @overload refer(data_type, dim = nil, bytes: nil, offset: 0)
-  #   @param data_type [Integer, Symbol, Class] target data type or
+  #   @param data_type [Symbol, String, Class] target data type or
   #     a data_class.
   #   @param dim [Array<Integer>, nil] target shape; `nil` reuses
   #     `self.shape` (only valid when the byte width is unchanged).
-  #   @param bytes [Integer, nil] target byte width per element;
-  #     defaults to `self.bytes`.
-  #   @param offset [Integer] offset in parent elements.
+  #   @param bytes [Integer, nil] width of a `:fixlen` element;
+  #     defaults to `self.bytes`.  Another type refuses a width other
+  #     than its own.
+  #   @param offset [Integer] offset in parent elements (not bytes;
+  #     {#field}'s first argument is a byte offset within one record).
   #   @return [CARefer, CARecord]
   #   @raise [ArgumentError] when the byte widths do not divide
   #     evenly, when `offset` is negative, or when the requested
@@ -57,7 +59,7 @@ class CArray
   #     `-1` or `:~` marks the auto-infer placeholder (at most one).
   #   @return [CArray] the reshape view.
   #   @raise [ArgumentError] when the number of dims exceeds
-  #     `CA_RANK_MAX`.
+  #     `CArray::RANK_MAX`.
   #   @raise [ArgumentError] when the product does not equal
   #     `self.elements` (with no placeholder), when the placeholder
   #     cannot be inferred, when more than one placeholder is

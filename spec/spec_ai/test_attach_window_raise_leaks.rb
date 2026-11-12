@@ -188,7 +188,7 @@ class TestAttachWindowRaiseLeaks < Test::Unit::TestCase
     [[s, t], -> { s.map! { break } }]
   end
 
-  releases("map_bang_block_returns_an_unstorable_value", ArgumentError) do
+  releases("map_bang_block_returns_an_unstorable_value", TypeError) do
     s, t = int_select
     [[s, t], -> { s.map! { "x" } }]
   end
@@ -198,7 +198,7 @@ class TestAttachWindowRaiseLeaks < Test::Unit::TestCase
     [[s, t], -> { s.convert { raise "block" } }]
   end
 
-  releases("store_all_from_an_unconvertible_array", ArgumentError) do
+  releases("store_all_from_an_unconvertible_array", TypeError) do
     s, t = int_select
     [[s, t], -> { s[] = ["x"] * s.elements }]
   end
@@ -277,7 +277,7 @@ class TestAttachWindowRaiseLeaks < Test::Unit::TestCase
   def test_map_slab_block_result_does_not_convert
     a   = CArray.int32(4, 6).seq
     res = nil
-    assert_raise(ArgumentError) do
+    assert_raise(TypeError) do
       a.map_slab(axis: 1) { res = CArray.object(2, 6) { "x" }[1, nil] }
     end
     assert_equal false, res.attached?
@@ -553,7 +553,7 @@ class TestAttachWindowRaiseLeaks < Test::Unit::TestCase
 
   # ca_attach_n takes all of its arrays or none: the values fail to
   # convert after the array and the addresses were attached.
-  releases("scatter_add_bang_values_do_not_convert", ArgumentError) do
+  releases("scatter_add_bang_values_do_not_convert", CArray::DataTypeError) do
     s, t = int_select
     [[s, t], -> { s.scatter_add!([0, 1, 2], CArray.object(3) { "x" }) }]
   end

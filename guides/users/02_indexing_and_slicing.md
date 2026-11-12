@@ -56,6 +56,16 @@ a[-1, -1] = 0
 #       [  8,  9, 10, 0 ] ]
 ```
 
+One integer on its own, with nothing for the other axis, is read as an address rather than as an index. It names one element, not a row:
+
+```ruby
+a[6]         #  => 6    address 6, the same element as a[1, 2]
+a[1]         #  => 1    address 1, not row 1
+a[-1]        #  => 0    the last address
+```
+
+To take a whole row, give `nil` for the other axis, as the next section shows.
+
 ## A whole axis with `nil`
 
 `nil` in an axis position means "every index along this axis". This is how you take a row or a column.

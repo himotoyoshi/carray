@@ -224,7 +224,7 @@ class CArray
       end
       obj.paste(idx, item)
     end
-    obj = obj.face_lift(face_parent) if face_parent
+    obj = obj.send(:face_lift, face_parent) if face_parent
     obj.set_attrs(shared_attrs) unless shared_attrs.empty?
     obj
   end

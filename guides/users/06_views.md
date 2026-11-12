@@ -87,7 +87,7 @@ Transposes are pure views — even multi-axis ones — so they cost nothing to c
 
 ## Operations that return views, even when you might not expect it
 
-Reshape and transpose are obviously about rearranging without copying. But a number of operations that *look* like they should produce a brand-new, modified array also return views and **leave the original untouched**: `sort`, `reverse`, `flip`, `shift`, `roll`, and others.
+Reshape and transpose are obviously about rearranging without copying. But a number of operations that *look* like they should produce a brand-new, modified array also return views and **leave the original untouched**: `sort`, `flip`, `shift`, `roll`, and others.
 
 The general rule is worth holding onto: in CArray, an operation that only **rearranges or selects existing elements** gives you a view. An actual copy happens only when you ask for one with `copy`, or when an operation has to compute new values (like arithmetic). So rather than memorising which methods copy, assume you have a view and remember that writing through it reaches the source.
 
@@ -95,7 +95,7 @@ The general rule is worth holding onto: in CArray, an operation that only **rear
 a = CA_INT32([3, 1, 2, 5, 4])
 
 a.sort               #  => [ 1, 2, 3, 4, 5 ]    a sorted view
-a.reverse            #  => [ 4, 5, 2, 1, 3 ]    a reversed view
+a.flip               #  => [ 4, 5, 2, 1, 3 ]    a reversed view
 a                    #  => [ 3, 1, 2, 5, 4 ]    the original is unchanged
 ```
 
@@ -103,7 +103,7 @@ They really are views — you can see it from their class:
 
 ```ruby
 a.sort.class         #  => CARemap
-a.reverse.class      #  => CAStride
+a.flip.class         #  => CAStride
 a.flip(0).class      #  => CAStride
 a.shift(1).class     #  => CAShift
 a.roll(1).class      #  => CARoll
@@ -200,7 +200,7 @@ The same pattern handles every "give me a rearranged version" view:
 
 ```ruby
 a = CA_INT32([3, 1, 2, 5, 4])
-a[] = a.reverse
+a[] = a.flip
 a                    #  => [ 4, 5, 2, 1, 3 ]
 
 b = CA_INT32([1, 2, 3, 4, 5])
@@ -363,7 +363,7 @@ a.reshape(3, 2).transpose[nil, 0]
 #  => [ 0, 1 ]          a view through three steps
 ```
 
-Materialising into real memory happens only when you ask for it (with `to_ca`), or when an operation needs a concrete array.
+Materialising into real memory happens only when you ask for it (with `copy`), or when an operation needs a concrete array.
 
 CArray offers a wide range of view-producing methods beyond reshape and transpose. The ones in this document are the basics; the others build on the same idea — refer to the data, copy only when asked.
 
@@ -376,7 +376,7 @@ All of these are subclasses of `CAView` (and `CAView` itself is a subclass of `C
 | Class             | Produced by                                                                 | Example                                                  |
 |-------------------|-----------------------------------------------------------------------------|----------------------------------------------------------|
 | `CABlock`         | Integer / `nil` / `Range` slicing of one or more axes                       | `a[0, nil]`, `a[1..2, nil]`, `a[nil, 0..1]`              |
-| `CAStride`        | `reshape`, `insert_axis` (and `:_`), `reverse`, `flip`                      | `a.reshape(3, 2)`, `a[:_, nil]`, `a.reverse`             |
+| `CAStride`        | `reshape`, `insert_axis` (and `:_`), `flip`                                 | `a.reshape(3, 2)`, `a[:_, nil]`, `a.flip`                |
 | `CATranspose`     | `transpose`                                                                 | `a.transpose`                                            |
 | `CARefer`         | Flattening with a single `nil`; indexing by a multi-dimensional index array  | `a[nil]`, `a[CA_INT32([[0, 1], [2, 3]])]`                  |
 | `CARemap`         | `sort` (a view onto the source in sorted order)                             | `a.sort`, `a.sort(axis: 1)`                              |
@@ -396,7 +396,7 @@ a[1..2, nil].class        #  => CABlock
 a.reshape(9).class        #  => CAStride
 a.insert_axis(0).class    #  => CAStride
 a[:_, nil, nil].class     #  => CAStride
-a.reverse.class           #  => CAStride
+a.flip.class              #  => CAStride
 a.flip(0).class           #  => CAStride
 a.transpose.class         #  => CATranspose
 a.sort.class              #  => CARemap

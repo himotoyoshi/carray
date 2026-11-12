@@ -271,7 +271,7 @@ class TestIndexerKeysContract < Test::Unit::TestCase
     a = CArray.int32(4).seq
     assert_raise(ArgumentError) { a[2...2] = [1, 2, 3] }
     assert_raise(ArgumentError) { a[2...2] = CA_INT32([1, 2, 3]) }
-    assert_raise(ArgumentError) { a[2...2] = "x" }
+    assert_raise(TypeError) { a[2...2] = "x" }
     assert_raise(ArgumentError) { a[a.gt(10)] = [1, 2, 3] }
     a[2...2] = []
     a[2...2] = 5

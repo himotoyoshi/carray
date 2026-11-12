@@ -735,21 +735,21 @@ ca_const_string_memmem (const char *hay, long hlen, const char *need, long nlen)
 }
 
 static VALUE
-ca_const_string_byte_length_body (ca_const_string_scan_t *scan, void *arg)
+ca_const_string_bytesize_body (ca_const_string_scan_t *scan, void *arg)
 {
   ca_const_string_scan_t s0 = *scan, *s = &s0;   /* a local copy: the writes below cannot alias it */
   volatile VALUE vout;
   CArray *co;
-  int64_t *op;
+  int32_t *op;
   const char *p;
   int64_t len;
   ca_size_t i;
 
-  vout = rb_carray_new(CA_INT64, s->ca->ndim, s->ca->dim, 0, NULL);
+  vout = rb_carray_new(CA_INT32, s->ca->ndim, s->ca->dim, 0, NULL);
   TypedData_Get_Struct(vout, CArray, &carray_data_type, co);
-  op = (int64_t *) co->ptr;
+  op = (int32_t *) co->ptr;
   for ( i = 0; i < s->n; i++ ) {
-    op[i] = ca_const_string_record(s, i, &p, &len) ? (int64_t) len : 0;
+    op[i] = ca_const_string_record(s, i, &p, &len) ? (int32_t) len : 0;
   }
   if ( s->m ) {
     boolean8_t *nm;
@@ -764,11 +764,11 @@ ca_const_string_byte_length_body (ca_const_string_scan_t *scan, void *arg)
 
 /* CAConstString#byte_length → int64 CArray of per-element byte lengths. */
 static VALUE
-rb_ca_const_string_byte_length (VALUE self)
+rb_ca_const_string_bytesize (VALUE self)
 {
   ca_const_string_scan_t s;
   return ca_const_string_scan_run(self, &s,
-                                  ca_const_string_byte_length_body, NULL);
+                                  ca_const_string_bytesize_body, NULL);
 }
 
 /* op codes for the shared predicate scan. */
@@ -1372,7 +1372,6 @@ Init_ca_obj_const_string (void)
                                     rb_cCArrayMask,
                                     &carray_mask_data_type,
                                     &ca_const_string_func, sizeof(ca_const_string_func));
-  rb_define_const(rb_cObject, "CA_OBJ_CONST_STRING", INT2NUM(CA_OBJ_CONST_STRING));
 
   rb_define_alloc_func(rb_cCAConstString, rb_ca_const_string_s_allocate);
   rb_define_method(rb_cCAConstString, "initialize_copy",
@@ -1382,7 +1381,7 @@ Init_ca_obj_const_string (void)
   rb_define_singleton_method(rb_cCAConstString, "__build__", rb_ca_const_string_build, 2);
   rb_define_method(rb_cCAConstString, "encoding", rb_ca_const_string_encoding, 0);
   rb_define_method(rb_cCAConstString, "buffer",   rb_ca_const_string_buffer, 0);
-  rb_define_method(rb_cCAConstString, "storage_to_element",
+  rb_define_private_method(rb_cCAConstString, "storage_to_element",
                                rb_ca_const_string_storage_to_element, 1);
 
   /* copy = compacting deep copy; to_ca is the same descent point. */
@@ -1391,7 +1390,7 @@ Init_ca_obj_const_string (void)
   rb_define_method(rb_cCAConstString, "to_ca", rb_ca_const_string_to_ca, -1);
 
   /* native byte ops (§3.7) */
-  rb_define_method(rb_cCAConstString, "byte_length", rb_ca_const_string_byte_length, 0);
+  rb_define_method(rb_cCAConstString, "bytesize",    rb_ca_const_string_bytesize, 0);
   rb_define_method(rb_cCAConstString, "eq",          rb_ca_const_string_eq, 1);
   rb_define_method(rb_cCAConstString, "count",       rb_ca_const_string_count, -1);
   rb_define_method(rb_cCAConstString, "start_with?", rb_ca_const_string_start_with, -1);

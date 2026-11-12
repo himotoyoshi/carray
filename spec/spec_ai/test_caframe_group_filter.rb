@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# GroupedFrame#filter keeps the rows of the groups its block chooses, one
+# CAGroupedFrame#filter keeps the rows of the groups its block chooses, one
 # boolean per group, and leaves the rest of the selection to CAFrame#filter:
 # the result is a sub-frame sharing the frame's columns, and an undetermined
 # row is not kept.

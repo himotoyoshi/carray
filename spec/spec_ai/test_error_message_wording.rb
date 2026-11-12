@@ -33,7 +33,7 @@ class TestErrorMessageWording < Test::Unit::TestCase
     assert_match(/\Atake_along_axis: index 5/,
                  message_of { CArray.int32(2, 2).take_along_axis(CArray.int64(2, 2) { 5 }, axis: 1) })
     assert_no_match(/W-A3/, message_of { CArray.float64(2, 3).wsum(CArray.float64(3, 2), axis: 0) })
-    assert_match(/data_type id 999\b/, message_of { CArray.int32(2).to_type(999) })
+    assert_match(/data_type 999 is a number\b/, message_of { CArray.int32(2).to_type(999) })
   end
 
 end

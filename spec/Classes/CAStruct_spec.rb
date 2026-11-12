@@ -5,7 +5,7 @@ require "rspec-power_assert"
 describe "TestCArrayStruct " do
 
   example "struct" do
-    st = CArray.struct(:pack=>1) { uint16 :mem_i; char_p :mem_f, :bytes => 3 }
+    st = CArray.struct(:pack=>1) { uint16 :mem_i; fixlen :mem_f, :bytes => 3 }
     a = CARecord.new(st, 3)
     b = CArray.new(:fixlen, [3], :bytes=>3)
     is_asserted_by {  true == a.has_data_class? }
@@ -20,7 +20,7 @@ describe "TestCArrayStruct " do
   end
 
   example "struct_to_type" do
-    st = CArray.struct(:pack=>1) { uint16 :mem_i; char_p :mem_f, :bytes => 3 }
+    st = CArray.struct(:pack=>1) { uint16 :mem_i; fixlen :mem_f, :bytes => 3 }
     is_asserted_by {  5 == st.size }
     a = CArray.new(:fixlen, [3], :bytes=>5)
     b = a.to_type(st)
@@ -30,7 +30,7 @@ describe "TestCArrayStruct " do
   end
 
   example "struct_refer" do
-    st = CArray.struct(:pack=>1) { uint16 :mem_i; char_p :mem_f, :bytes => 3 }
+    st = CArray.struct(:pack=>1) { uint16 :mem_i; fixlen :mem_f, :bytes => 3 }
     a = CArray.new(:fixlen, [3], :bytes=>5)
     b = a.refer(st, a.shape)
     is_asserted_by {  false == a.has_data_class? }
@@ -41,10 +41,10 @@ describe "TestCArrayStruct " do
   example "swap_bytes" do
     st = CArray.struct(:pack=>1) {
       uint16 :mem_i
-      char_p :mem_f, :bytes => 3
+      fixlen :mem_f, :bytes => 3
       struct(:mem_s) {
         uint16 :mem_i
-        char_p :mem_f, :bytes => 3
+        fixlen :mem_f, :bytes => 3
       }
     }
     a = CARecord.new(st, 3)

@@ -1,18 +1,18 @@
 require "test/unit"
 require "carray"
 
-# A string stored into a numeric array is read as a decimal number, not as
-# a Ruby literal: "010" is ten and "0x10" / "1_000" are not numbers. Complex
-# reads a real that way and anything else through Complex(). A string that
-# is not a number raises in every data type; float and complex used to read
-# it as 0.  Filling masked cells with UNDEF leaves
-# them undefined, as storing UNDEF does; it used to fill 0.
+# A string read as a number (an object array taken to a numeric type by
+# as_type or to_type, or the text form of CA_FLOAT64("...")) is read as a
+# decimal number, not as a Ruby literal: "010" is ten and "0x10" / "1_000"
+# are not numbers. Complex reads a real that way and anything else through
+# Complex(). A string that is not a number raises in every data type.  A
+# string stored straight into a number cell is refused: a number cell takes
+# a Numeric.  Filling masked cells with UNDEF leaves them undefined, as
+# storing UNDEF does; it used to fill 0.
 class TestStoreStringAndUndefFill < Test::Unit::TestCase
 
   def store (type, value)
-    a = CArray.new(type, [1])
-    a[0] = value
-    a[0]
+    CA_OBJECT([value]).as_type(type)[0]
   end
 
   def test_float_reads_a_string_as_float_does
@@ -56,11 +56,13 @@ class TestStoreStringAndUndefFill < Test::Unit::TestCase
     assert_raise(RangeError) { store(:int8, 300) }
   end
 
-  def test_every_store_path_agrees
-    assert_raise(ArgumentError) { CArray.float64(1).fill("x") }
-    assert_raise(ArgumentError) { CA_FLOAT64(["x"]) }
-    assert_raise(ArgumentError) { CArray.float64(2).tap { |a| a[] = ["x", "1"] } }
-    assert_equal [2.5, 1000.0], CA_FLOAT64(["2.5", "1e3"]).to_a
+  def test_every_store_path_refuses_a_string
+    assert_raise(TypeError) { CArray.float64(1).fill("2.5") }
+    assert_raise(TypeError) { CArray.float64(1).tap { |a| a[0] = "2.5" } }
+    assert_raise(TypeError) { CA_FLOAT64(["2.5"]) }
+    assert_raise(TypeError) { CArray.float64(2).tap { |a| a[] = ["2.5", 1] } }
+    assert_equal [2.5, 1000.0], CA_FLOAT64("2.5 1e3").to_a
+    assert_equal [2.5, 1000.0], CA_OBJECT(["2.5", "1e3"]).to_type(:float64).to_a
   end
 
   def test_undef_fill_leaves_the_cells_undefined

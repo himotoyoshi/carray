@@ -12,8 +12,8 @@ class TestProjectKeywords < Test::Unit::TestCase
 
   def test_fills_still_work
     a = CA_INT32([1, 2])
-    assert_equal [1, -1], a.project(CA_INT64([0, 5]), -1).to_a
-    assert_equal [-1, 9], a.project(CA_INT64([-1, 5]), -1, 9).to_a
+    assert_equal [1, -1], a.project(CA_INT64([0, 5]), fill_value: -1).to_a
+    assert_equal [-1, 9], a.project(CA_INT64([-1, 5]), lfill: -1, ufill: 9).to_a
   end
 
 end

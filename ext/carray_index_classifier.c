@@ -932,10 +932,35 @@ rb_ca_scan_index_v2 (int ca_ndim, ca_size_t *ca_dim, ca_size_t ca_elements,
   }
 }
 
+/* The kind of index scan_index found, as the Symbol IndexInfo#type holds:
+   the region type name in lower case (CA_REG_BLOCK is :block). */
+VALUE
+ca_region_type_symbol (int type)
+{
+  switch ( type ) {
+  case CA_REG_NONE: return ID2SYM(rb_intern("none"));
+  case CA_REG_ALL: return ID2SYM(rb_intern("all"));
+  case CA_REG_ADDRESS: return ID2SYM(rb_intern("address"));
+  case CA_REG_FLATTEN: return ID2SYM(rb_intern("flatten"));
+  case CA_REG_ADDRESS_COMPLEX: return ID2SYM(rb_intern("address_complex"));
+  case CA_REG_POINT: return ID2SYM(rb_intern("point"));
+  case CA_REG_BLOCK: return ID2SYM(rb_intern("block"));
+  case CA_REG_SELECT: return ID2SYM(rb_intern("select"));
+  case CA_REG_ITERATOR: return ID2SYM(rb_intern("iterator"));
+  case CA_REG_REPEAT: return ID2SYM(rb_intern("repeat"));
+  case CA_REG_GRID: return ID2SYM(rb_intern("grid"));
+  case CA_REG_ADDRESS_ARRAY: return ID2SYM(rb_intern("address_array"));
+  case CA_REG_METHOD_CALL: return ID2SYM(rb_intern("method_call"));
+  case CA_REG_MEMBER: return ID2SYM(rb_intern("member"));
+  case CA_REG_ATTRIBUTE: return ID2SYM(rb_intern("attribute"));
+  }
+  rb_bug("unknown index region type %d", type);
+}
+
 #ifdef CARRAY_DEV_BUILD
 /* -------------------------------------------------------------------- */
 /* Debug / test surface: CArray._scan_index_v2(dim_array, idx_array)
-   returns a plain [type_int, index_array] pair rather than the
+   returns a plain [type, index_array] pair rather than the
    full CAIndexInfo struct.  Kept for spec regression checks and
    downstream introspection. */
 
@@ -1058,7 +1083,7 @@ rb_ca_s_scan_index_v2 (VALUE self, VALUE rdim, volatile VALUE ridx)
       rb_raise(rb_eArgError, "unknown index specification");
   }
 
-  return rb_ary_new3(2, INT2NUM(info.type), rindex);
+  return rb_ary_new3(2, ca_region_type_symbol(info.type), rindex);
 }
 #endif
 

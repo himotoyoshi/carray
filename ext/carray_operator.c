@@ -2554,15 +2554,15 @@ ca_bincmp_mixed_sign (VALUE self, VALUE other, ca_bincmp_func_t func[],
   int answer = ca_bincmp_answer_when_negative(op_id, signed_side);
 
   l = rb_funcall(self,  rb_intern("to_type"), 1,
-                 INT2NUM(( signed_side == 1 ) ? CA_INT64 : CA_UINT64));
+                 rb_ca_data_type_to_sym(( signed_side == 1 ) ? CA_INT64 : CA_UINT64));
   r = rb_funcall(other, rb_intern("to_type"), 1,
-                 INT2NUM(( signed_side == 2 ) ? CA_INT64 : CA_UINT64));
+                 rb_ca_data_type_to_sym(( signed_side == 2 ) ? CA_INT64 : CA_UINT64));
   ca_broadcast_pair(&l, &r);
 
   /* A fresh uint64 entity holding the signed operand modulo 2**64; read
      as int64 it still says which cells are negative. */
   su = rb_funcall(( signed_side == 1 ) ? l : r, rb_intern("to_type"), 1,
-                  INT2NUM(CA_UINT64));
+                  ID2SYM(ca_data_type_sym[CA_UINT64]));
   out = ( signed_side == 1 ) ? rb_ca_call_bincmp(su, r, func, 0.0)
                              : rb_ca_call_bincmp(l, su, func, 0.0);
 

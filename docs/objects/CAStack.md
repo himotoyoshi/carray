@@ -250,7 +250,7 @@ reduction family behave the same way, along the K axis or any other.
 ## 8. Mask
 
 Masking a `CAStack` is self-similar — the mask of a `CAStack` is itself a
-`CAStack` over the parents' masks (class `CAStackMask`).  The stack has a
+`CAStack` over the parents' masks (class `CAStack::Mask`).  The stack has a
 mask as soon as any parent has one.  A parent without a mask is read as
 all-unmasked and is left alone: asking the stack about its mask, copying
 it or reducing it does not give that parent a mask.  A parent that gains a
@@ -302,7 +302,7 @@ buf.dump_binary(io)                          # now safe for I/O / export
 
 ## 10. Where CAStack sits
 
-- Class: `CAStack < CAView < CArray`; mask class `CAStackMask`.
+- Class: `CAStack < CAView < CArray`; mask class `CAStack::Mask`.
 - `obj_type`: `CA_OBJ_STACK`; multi-parent (`CA_FLAG_MULTI_PARENTS`).
 - Implementation: `ext/ca_obj_stack.c`; Ruby surface in
   `lib/carray/stack.rb`.

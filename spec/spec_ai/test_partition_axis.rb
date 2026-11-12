@@ -24,14 +24,14 @@ class TestPartitionAxis < Test::Unit::TestCase
     [[4,2,3,1], [8,6,7,5], [12,10,11,9]].each_with_index do |row, i|
       row.each_with_index { |v, j| a[i, j] = v }
     end
-    assert_equal(a.sort_index_ki(0).to_a, a.sort_index(axis: 0).to_a)
-    assert_equal(a.sort_index_ki(1).to_a, a.sort_index(axis: 1).to_a)
+    assert_equal(a.send(:sort_index_ki, 0).to_a, a.sort_index(axis: 0).to_a)
+    assert_equal(a.send(:sort_index_ki, 1).to_a, a.sort_index(axis: 1).to_a)
   end
 
   # No axis means the whole array, as for sort.
   def test_sort_index_default_is_the_whole_array
     a = CArray.int32(3, 4) { |i, j| (j * 3 + i) % 7 }
-    assert_equal(a.flatten.sort_index_ki(0).to_a, a.sort_index.to_a)
+    assert_equal(a.flatten.send(:sort_index_ki, 0).to_a, a.sort_index.to_a)
     assert_equal(a.sort_index.to_a, a.sort_index(axis: nil).to_a)
     assert_equal(a.sort.to_a, a.flatten[a.sort_index].to_a)
   end

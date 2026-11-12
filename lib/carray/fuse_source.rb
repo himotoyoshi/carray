@@ -256,7 +256,7 @@ class CArray
       Prism.parse(source).value.accept(visitor)
       out = source.dup
       visitor.spots.sort_by { |start, _| -start }.each do |start, stop|
-        out[start...stop] = "::CArray::FuseSource.shadow(#{source[start...stop]})"
+        out[start...stop] = "::CArray.const_get(:FuseSource).shadow(#{source[start...stop]})"
       end
       out
     end
@@ -266,5 +266,5 @@ end
 # A scope with no locals and no refinements in it, for compiling a block's
 # expression where it can neither see nor hold on to the frame of the call
 # that happens to compile it.  Both are true only of the top of a file.
-CArray::FuseSource::EMPTY_SCOPE = -> { binding }
-CArray::FuseSource.private_constant :EMPTY_SCOPE
+CArray.const_get(:FuseSource)::EMPTY_SCOPE = -> { binding }
+CArray.const_get(:FuseSource).private_constant :EMPTY_SCOPE

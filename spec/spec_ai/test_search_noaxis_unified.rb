@@ -94,7 +94,7 @@ class TestSearchNoaxisUnified < Test::Unit::TestCase
 
   def test_search_eps_scalar
     a = CArray.float64(4) { |i| [1.0, 2.0, 3.0, 4.0][i] }
-    assert_equal 1, a.search(2.4, 0.5)   # within eps of 2.0
+    assert_equal 1, a.search(2.4, tol: 0.5)   # within eps of 2.0
     assert_nil      a.search(2.4)        # exact: no match
   end
 

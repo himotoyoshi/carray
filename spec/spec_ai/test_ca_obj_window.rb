@@ -68,9 +68,9 @@ class TestCAWindow < Test::Unit::TestCase
   #  already took.  One policy, not two ways of writing it per method.
   def test_bounds_accepts_a_symbol
     a = CA_INT32([[1, 2], [3, 4]])
-    assert_equal a.window(-1..2, -1..2, bounds: "nearest").to_a,
+    assert_equal a.window(-1..2, -1..2, bounds: :nearest).to_a,
                  a.window(-1..2, -1..2, bounds: :nearest).to_a
-    assert_equal a.window(-1..2, -1..2, bounds: "fill").to_a,
+    assert_equal a.window(-1..2, -1..2, bounds: :fill).to_a,
                  a.window(-1..2, -1..2, bounds: :fill).to_a
   end
 
@@ -135,8 +135,23 @@ class TestCAWindow < Test::Unit::TestCase
       assert_match(/window: unknown bounds: '#{name}'/, e.message)
       assert_match(/:fill, :nearest, :ruby or :strict/, e.message)
       assert_match(/fill_value: UNDEF/, e.message)
-      assert_raise(ArgumentError) { a.window(-1..1, bounds: name) }
     end
+  end
+
+  # bounds: is a Symbol, as windows takes it; a String is refused.
+  def test_bounds_is_a_symbol
+    a = CArray.int32(5).seq
+    assert_raise(TypeError) { a.window(-1..1, bounds: "fill") }
+    assert_equal a.window(-1..1).to_a, a.window(-1..1, bounds: :fill).to_a
+  end
+
+  # windows takes the same name for a margin filled with fill_value:, and
+  # refuses it without the value.
+  def test_windows_fill_needs_a_value
+    a = CA_FLOAT64([1, 2, 3])
+    assert_equal [12.0, 6.0, 14.0], a.windows(-1..1, bounds: :fill, fill_value: 9).sum.to_a
+    assert_raise(ArgumentError) { a.windows(-1..1, bounds: :fill) }
+    assert_raise(ArgumentError) { a.windows(-1..1, bounds: :constant, fill_value: 0) }
   end
 
 

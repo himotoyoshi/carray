@@ -38,9 +38,9 @@ class TestBincountND < Test::Unit::TestCase
     h = d.bincount_nd(lengths: [4, 3])
     assert_equal 3, h.total
     assert_equal 1, h.counts.sum
-    assert_equal 1, h.overflow(axis: 0)
-    assert_equal 1, h.overflow(axis: 1)
-    assert_equal 2, h.overflow_total
+    assert_equal 1, h.over(axis: 0)
+    assert_equal 1, h.over(axis: 1)
+    assert_equal 2, h.outlier_total
   end
 
   def test_negative_label_raises

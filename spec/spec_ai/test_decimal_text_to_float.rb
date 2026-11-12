@@ -69,9 +69,7 @@ class TestDecimalTextToFloat < Test::Unit::TestCase
   end
 
   def test_a_string_stored_into_a_float_array
-    a = CArray.float64(2)
-    a[0] = "1e23"
-    a[1] = "2.2250738585072011e-308"
+    a = CA_OBJECT(["1e23", "2.2250738585072011e-308"]).as_type(:float64).copy
     assert_equal [[1e23].pack("G"), [Float("2.2250738585072011e-308")].pack("G")],
                  a.to_a.map { |x| [x].pack("G") }
   end

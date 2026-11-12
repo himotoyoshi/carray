@@ -21,7 +21,7 @@ class TestCAFrameShapeAndGroups < Test::Unit::TestCase
   end
 
   def test_size
-    out = frame.group_by("k").size
+    out = frame.group_by("k").group_sizes
     assert_equal ["size"], out.column_names
     assert_equal %w[a b], out.index.to_a
     assert_equal [2, 2], out["size"].to_a           # the row with a masked key is in no group
@@ -29,17 +29,17 @@ class TestCAFrameShapeAndGroups < Test::Unit::TestCase
 
   def test_size_with_several_keys
     df = frame.append("j", CA_INT32([0, 0, 1, 0, 0]))
-    out = df.group_by("k", "j").size
+    out = df.group_by("k", "j").group_sizes
     assert_equal %w[k j size], out.column_names
     assert_equal [1, 2, 1], out["size"].to_a
   end
 
   def test_size_named
     df = CAFrame.new("size" => CA_OBJECT(%w[a b a]), "d" => CA_INT32([1, 1, 2]))
-    e = assert_raise(ArgumentError) { df.group_by("size", "d").size }
-    assert_match(/size\(name:/, e.message)
-    assert_equal %w[size d n], df.group_by("size", "d").size(name: "n").column_names
-    assert_equal %w[n], df.group_by("size").size(name: "n").column_names
+    e = assert_raise(ArgumentError) { df.group_by("size", "d").group_sizes }
+    assert_match(/group_sizes\(name:/, e.message)
+    assert_equal %w[size d n], df.group_by("size", "d").group_sizes(name: "n").column_names
+    assert_equal %w[n], df.group_by("size").group_sizes(name: "n").column_names
   end
 
   def test_each
@@ -55,5 +55,13 @@ class TestCAFrameShapeAndGroups < Test::Unit::TestCase
     df = frame
     df.group_by("k").each { |_, rows| rows["v"][0] = 0.0 }
     assert_equal [0.0, 0.0, 3.0, 4.0, 5.0], df["v"].to_a
+  end
+
+  # The rows in each group are group_sizes; a grouped frame has no size,
+  # which in Ruby is a count of elements.
+  def test_grouped_frame_has_no_size
+    df = CAFrame.new("k" => CA_OBJECT(%w[a b a]))
+    refute df.group_by("k").respond_to?(:size)
+    assert_equal [2, 1], df.group_by("k").group_sizes["size"].to_a
   end
 end

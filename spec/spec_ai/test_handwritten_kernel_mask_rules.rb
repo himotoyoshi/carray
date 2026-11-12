@@ -12,15 +12,15 @@ class TestProjectFillUndef < Test::Unit::TestCase
   def test_undef_fill_masks
     a = CA_INT32([10, 20, 30])
     idx = CA_INT64([0, -1, 9])
-    assert_equal [10, UNDEF, UNDEF], a.project(idx, UNDEF).to_a
-    assert_equal a.project(idx).to_a, a.project(idx, UNDEF).to_a
+    assert_equal [10, UNDEF, UNDEF], a.project(idx, fill_value: UNDEF).to_a
+    assert_equal a.project(idx).to_a, a.project(idx, fill_value: UNDEF).to_a
   end
 
   def test_undef_on_one_side_only
     a = CA_INT32([10, 20, 30])
     idx = CA_INT64([0, -1, 9])
-    assert_equal [10, UNDEF, 7], a.project(idx, UNDEF, 7).to_a
-    assert_equal [10, 5, UNDEF], a.project(idx, 5, UNDEF).to_a
+    assert_equal [10, UNDEF, 7], a.project(idx, lfill: UNDEF, ufill: 7).to_a
+    assert_equal [10, 5, UNDEF], a.project(idx, lfill: 5, ufill: UNDEF).to_a
   end
 
 end

@@ -11,7 +11,7 @@ end
 
 # Mask companion of {CATranspose}.
 # @private
-class CATransposeMask < CATranspose
+class CATranspose::Mask < CATranspose
 end
 
 class CArray

@@ -16,7 +16,7 @@ The Ruby return shape is:
 
 ```ruby
 info = CArray.scan_index(dim, idx)
-info.type     # one of the CA_REG_* constants (see §1)
+info.type     # a Symbol naming the region type (see §1)
 info.index    # payload — shape depends on info.type (see §4)
 ```
 
@@ -28,15 +28,32 @@ info.index    # payload — shape depends on info.type (see §4)
 - `argc` — number of arguments passed (`idx.size`).
 - `arg`, `argv[i]` — the i-th index argument.
 - `cs` — when `argv[i]` is itself a CArray, its contents.
-- `info.type` — one of:
-  `CA_REG_ALL`, `_ADDRESS`, `_FLATTEN`, `_ADDRESS_COMPLEX`,
-  `_POINT`, `_BLOCK`, `_SELECT`, `_ITERATOR`, `_REPEAT`,
-  `_GRID`, `_ADDRESS_ARRAY`, `_METHOD_CALL`, `_MEMBER`.
+- `info.type` — the region type, one of the Symbols
+  `:all`, `:address`, `:flatten`, `:address_complex`,
+  `:point`, `:block`, `:select`, `:iterator`, `:repeat`,
+  `:grid`, `:address_array`, `:method_call`, `:member`.
+  The rest of this page writes a region type in upper case (`BLOCK`),
+  as the C classifier names it (`CA_REG_BLOCK`).
 - `info.index_type[i]` — when populated, one of `CA_IDX_SCALAR`,
   `_ALL`, `_BLOCK`, `_SYMBOL`, `_REPEAT`.
 - `CA_IDX_REPEAT` is not produced by the classifier directly: when
   `:%` is detected, `info.type` is set to `REPEAT` and per-axis
   classification is skipped, so `index_type[]` is left unpopulated.
+
+### 1.1 Symbols in an index
+
+A one-character Symbol is an index marker. These four have a meaning:
+
+| Symbol | Meaning |
+|---|---|
+| `:_` | a new axis of size 1 (`a[:_, nil, nil]`) |
+| `:%` | alone, the array flattened (`a[:%]`); among other keys, the place of the array's own axes in a repeat (`b[:%, 3]`) |
+| `:~` | all the remaining axes (`a[0, :~]`) |
+| `:>` | an axis the slab iterator walks (`a[:>, nil]`) |
+
+Every other one-character Symbol, letter or not, has no meaning and raises `IndexError` (`symbol :* has no meaning as an index (an index takes :_, :%, :~ and :>)`). These Symbols are kept free for index forms that may come later, so no program can depend on one of them.
+
+A Symbol of two characters or more names a predicate, not a marker: `a[:m, x]` is `a[a.m(x)]`, and the answer must be a boolean array of the shape of `a` (§2.2). A name `a` does not have raises `NoMethodError`.
 
 ---
 
@@ -45,7 +62,7 @@ info.index    # payload — shape depends on info.type (see §4)
 The classifier first inspects `argc` and returns early for several
 shapes.
 
-### 2.1 `argc == 0` → `CA_REG_ALL`
+### 2.1 `argc == 0` → `ALL`
 
 ```ruby
 ca[]   # info.type = ALL, info.index = []
@@ -75,11 +92,15 @@ public method is called, as `a.m(x)` written out would reach one, so
 length test is the whole gate, so a single-character symbol never reaches
 it.  The arguments after the symbol are the method's, whatever they are:
 `:_`, `:>` and the other index markers among them are passed to the
-method, not read as markers.  The method must return a boolean array of
-the array's shape, which selects the cells it marks true; any other answer
-(a Ruby Array, an integer CArray, a boolean array of another shape) raises.
-`a[:m, x] = v` computes the selector the same way and stores through it,
-writing only the cells it picks.
+method, not read as markers; keywords go to the method as keywords.  The
+method names a predicate: its answer must be a boolean CArray of the
+receiver's shape, and is read as a selection.  Any other answer raises,
+before it is read as an index: an object that is not a CArray, or a
+CArray of another data type, raises `TypeError` (`[]: :sum returned an
+object of class Float; ...`), and a boolean CArray of another shape
+raises `ArgumentError`.  `a[:m, x] = v` computes the index the same way and
+stores through it, writing only the cells it picks (Ruby allows no
+keywords in an index assignment).
 
 ### 2.3 `argc == 1`, `ndim > 1`
 
@@ -149,7 +170,7 @@ Each `argv[i]` is classified, populating `info.index_type[i]` and
 | Ruby `Array` (any length)                       | raises `TypeError`  | —                                           | a run of cells is a `Range`, with `%` for a step (`(start..) % step`); a list of positions is an integer CArray (§3.6) |
 | `:>`                                            | `SYMBOL`            | `{id = :>, spec = nil}`                     | slab-axis (iterator) marker (SI.2)           |
 | `:_`                                            | raises `IndexError` | —                                           | newaxis — handled at `[]` / `[]=`, not here  |
-| any other `Symbol`                              | raises `IndexError` | —                                           | (use `:>` instead)                           |
+| any other `Symbol`                              | raises `IndexError` | —                                           | (§1.1)                                       |
 | boolean / integer CArray                        | sets `is_grid = 1`, breaks the loop | —                           | — (see §3.6)                                 |
 | CArray of any other data_type                   | raises `IndexError` | —                                           | —                                            |
 | anything else                                   | raises `IndexError` | —                                           | —                                            |
@@ -175,8 +196,8 @@ key(v): the one rule for a key that names a position, a scalar key
         - an Integer past int64 is past every axis: out of range
           (IndexError) as an endpoint or a scalar key, and a step larger
           than any axis (one cell) as a step
-        - a Float with no fraction and |v| <= 2**53 is that integer (a
-          count from `sum` is a Float); past 2**53 a Float cannot tell
+        - a Float with no fraction and |v| <= 2**53 is that integer
+          (`a[1.0, 2.0]` is `a[1, 2]`); past 2**53 a Float cannot tell
           neighbouring integers apart, so it raises IndexError as an
           invalid key, as a Float with a fraction, NaN or Inf does
         - anything else raises IndexError
@@ -235,7 +256,7 @@ rewritten in place as `CA_IDX_BLOCK {start = k, count = 1, step = 1}`:
 
 ```ruby
 CArray.scan_index([3, 3], [0, :>])
-# => CA_REG_ITERATOR, index = [[0, 1, 1], [:>, nil]]
+# => type :iterator, index = [[0, 1, 1], [:>, nil]]
 #                              ^^^^^^^^^ SCALAR 0 has been expanded
 ```
 

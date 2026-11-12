@@ -46,6 +46,7 @@ class CArray
   #     temp.bin(0, 1, bins: 100)             # 100 equal-width bins over [0, 1]
   #     temp.bin(0, 9, 1, lfill: 0, ufill: 8) # clamp OOB to end bins
   def bin(vmin, vmax, step = nil, bins: nil, lfill: nil, ufill: nil, include_max: true)
+    include_max = CArray.send(:bool_arg, include_max, "include_max", "bin")
     if step.nil? == bins.nil?
       raise ArgumentError, "bin: give exactly one of `step` or `bins:`"
     end
@@ -98,7 +99,9 @@ class CArray
   #   @param ufill [Integer, nil] fill for above-range cells; `nil`
   #     masks them.
   #   @param include_max [Boolean] fold values equal to `edges[-1]`
-  #     into the last bin instead of treating them as above-range.
+  #     into the last bin instead of treating them as above-range.  Off by
+  #     default: the edges are bin bounds, each bin half-open (`bin`, which
+  #     takes a range `[vmin, vmax]`, includes `vmax` by default).
   #   @return [CArray] `CA_INT64` array with the same shape as `self`
   #     holding bin indices in `[0, N-1]` (or the fill values / mask
   #     for out-of-range and masked cells).
@@ -115,6 +118,7 @@ class CArray
   #     v.bin_to(e, lfill: 0, ufill: 2)
   #                                  # => [0, 1, 2, 0, 2]
   def bin_to(edges, lfill: nil, ufill: nil, include_max: false)
+    include_max = CArray.send(:bool_arg, include_max, "include_max", "bin_to")
     e = CArray.wrap_readonly(edges, :float64)
     raise ArgumentError, "bin_to: edges must be 1-D" unless e.ndim == 1
     raise ArgumentError, "bin_to: edges needs at least 2 values" if e.elements < 2

@@ -246,7 +246,7 @@ class CASegmentIterator < CAIterator
   #   @param axis [Integer, nil] as for {#percentile}.
   #   @return [Array<CArray>]
   def quantile (*args, axis: nil)
-    CAIterator.refuse_quantile_arguments(args)
+    CAIterator.send(:refuse_quantile_arguments, args)
     return CArray.__name_errors_after_method__(:quantile) { [0, 25, 50, 75, 100].map { |p| percentile(p, axis: axis) } } if axis
     unless kernel_reads?
       return CArray.__name_errors_after_method__(:quantile) { [0, 25, 50, 75, 100].map { |p| percentile(p) } }
@@ -313,26 +313,42 @@ class CASegmentIterator < CAIterator
     out
   end
 
-  # @overload all
+  # @overload all(skip_masked: true)
   #   Returns the per-segment `all` as boolean (matching `CArray#all`): true
   #   iff every present value is truthy (empty segment -> true, vacuously).
-  #   The value data type must be boolean, as for `CArray#all`.
+  #   The value data type must be boolean, as for `CArray#all`. With
+  #   `skip_masked: false` the fold is three-valued, as `CArray#all` folds
+  #   it: a segment is `UNDEF` when a masked cell could change it.
+  #   @param skip_masked [Boolean]
   #   @return [CArray]
-  def all (axis: nil)
-    return axis_by_core(axis, :all) if axis
-    aa = all_any
-    aa ? aa[:all] : per_segment(CA_BOOLEAN) { |s| s.all }
+  def all (axis: nil, skip_masked: true)
+    fold_all_any(:all, axis, skip_masked)
   end
 
-  # @overload any
+  # @overload any(skip_masked: true)
   #   Returns the per-segment `any` as boolean (matching `CArray#any`): true
   #   iff some present value is truthy (empty segment -> false). The value
-  #   data type must be boolean, as for `CArray#any`.
+  #   data type must be boolean, as for `CArray#any`. With
+  #   `skip_masked: false` the fold is three-valued, as for {#all}.
+  #   @param skip_masked [Boolean]
   #   @return [CArray]
-  def any (axis: nil)
-    return axis_by_core(axis, :any) if axis
+  def any (axis: nil, skip_masked: true)
+    fold_all_any(:any, axis, skip_masked)
+  end
+
+  private def fold_all_any (op, axis, skip_masked)
+    skip_masked = CArray.send(:bool_arg, skip_masked, "skip_masked", op.to_s)
+    if axis
+      unless skip_masked
+        raise NotImplementedError,
+              "#{self.class}##{op}(axis:, skip_masked: false) is not implemented " \
+              "-- call it without axis:."
+      end
+      return axis_by_core(axis, op)
+    end
     aa = all_any
-    aa ? aa[:any] : per_segment(CA_BOOLEAN) { |s| s.any }
+    r = aa ? aa[op] : per_segment(CA_BOOLEAN) { |s| s.public_send(op) }
+    skip_masked ? r : kleene_settle(op, r, count_masked)
   end
 
   # @overload first
@@ -478,28 +494,38 @@ class CASegmentIterator < CAIterator
   #   Unlike {#min_index} / {#max_index} (positions within a segment), this
   #   indexes back into the original array; only the source-address form is
   #   offered, mirroring {#min_addr}.
+  #   With `masked_position: :first` the masked cells come first instead.
+  #   @param masked_position [Symbol] `:last` (default) or `:first`.
   #   @return [CArray] length-nvalid int64
-  def sort_addr
+  def sort_addr (masked_position: :last)
     out = CArray.int64(grouped.elements)
     @k.times do |c|
       lo, hi = @bounds[c], @bounds[c + 1]
       next unless hi > lo
       # View-local sort order of the segment (0..size-1), lifted to grouped
       # slots, then mapped back to source addresses via perm.
-      out[lo...hi] = perm[grouped[lo...hi].sort_addr + lo]
+      out[lo...hi] = perm[grouped[lo...hi].sort_addr(masked_position: masked_position) + lo]
     end
     out
   end
 
   # @overload wsum(weights)
-  #   Per-segment weighted sum as float64, matching `CArray#wsum`. `weights` is
+  #   Per-segment weighted sum, matching `CArray#wsum`: an integer value with
+  #   integer weights gives an integer total, others float64. `weights` is
   #   a per-cell weight CArray in the source order (same elements as the value).
-  #   Empty / all-masked segment -> 0.0 (the additive identity). A cell is
+  #   Empty / all-masked segment -> 0 (the additive identity). A cell is
   #   skipped iff its value OR its weight is masked (core's contract).
   #   @param weights [CArray]
   #   @return [CArray]
   def wsum (weights, axis: nil)
     return axis_wsum_wmean(weights, axis, :wsum)[0] if axis
+    if integer_payload? && weights.is_a?(CArray)
+      products, unsigned = @source.send(:integer_weighted_products, weights)
+      if products
+        total = scatter_weights(products, false).segments(offsets: @bounds).sum
+        return CArray.send(:integer_weighted_total, total, unsigned)
+      end
+    end
     kernel = kernel_reads?
     wg = scatter_weights(weights, kernel)
     return kernel_weighted(wg)[0] if kernel
@@ -526,11 +552,15 @@ class CASegmentIterator < CAIterator
   #   @yieldparam members [CArray]
   #   @return [CArray] length-k
   # @overload reduce(init) { |acc, elem| ... }
-  #   Per-segment fold: each segment's members are folded element by
-  #   element starting from `init`.
+  #   Per-segment fold: each segment's present members are folded element
+  #   by element from a copy of `init` (`init.dup`). A masked member is not
+  #   passed; a segment with none present answers `init`.
   #   @param init [Object] initial accumulator.
   #   @return [CArray] length-k
   def reduce (*args, data_type: nil, &blk)
+    if args.size > 1
+      raise ArgumentError, "reduce: wrong number of arguments (given #{args.size}, expected 0..1)"
+    end
     raise LocalJumpError, "no block given (yield)" unless blk
     dt = data_type || CA_OBJECT
     if args.empty?
@@ -538,8 +568,8 @@ class CASegmentIterator < CAIterator
     else
       init = args[0]
       per_segment(dt) { |s|
-        acc = init
-        s.each { |e| acc = blk.call(acc, e) }
+        acc = init.dup
+        s.each { |e| acc = blk.call(acc, e) unless UNDEF.equal?(e) }
         acc
       }
     end
@@ -645,15 +675,15 @@ class CASegmentIterator < CAIterator
 
   # @overload strip_mask(method:)
   #   Returns the values with each masked cell filled from its segment, as
-  #   `CArray#strip_mask(method:)` fills a 1-D array: `:forward` (`:ffill`)
+  #   `CArray#strip_mask(method:)` fills a 1-D array: `:forward`
   #   carries the segment's last present value forward, `:backward`
-  #   (`:bfill`) its next one back. A fill never reaches across into another
+  #   (`:backward`) its next one back. A fill never reaches across into another
   #   segment, so a masked cell with nothing to carry in its segment stays
   #   masked; a cell in no segment is UNDEF. The value is not modified.
-  #   @param method [Symbol] `:forward`, `:ffill`, `:backward` or `:bfill`.
+  #   @param method [Symbol] `:forward` or `:backward`.
   #   @return [CArray] source-shaped
   def strip_mask (method:, axis: nil)
-    backward = CAIterator.hold_backward?(method)
+    backward = CAIterator.send(:hold_backward?, method)
     return axis_hold(method, axis) if axis
     if @source.face? && ! face_output?
       return scatter_segments(->(shape) { blank_like(@source, shape) }) { |s| s.strip_mask(method: method) }
@@ -669,7 +699,7 @@ class CASegmentIterator < CAIterator
     slot[grouped.is_masked] = backward ? m : -1 if grouped.has_mask?
     seg = CArray.segment_index(offsets: @bounds)
     if backward
-      source = slot.reverse.cummin.reverse
+      source = slot.flip.cummin.flip
       found  = source.lt(@bounds[seg + 1])
     else
       source = slot.cummax
@@ -689,6 +719,7 @@ class CASegmentIterator < CAIterator
   #   segment, is UNDEF.
   #   @return [CArray]
   def rank_index (axis: nil, descending: false, method: :ordinal, kind: :quick)
+    descending = CArray.send(:bool_arg, descending, "descending", "rank_index")
     return axis_rank_index(axis, descending: descending, method: method, kind: kind) if axis
     out = CArray.int64(*@src_shape)
     out[] = UNDEF
@@ -758,20 +789,22 @@ class CASegmentIterator < CAIterator
       return op == :cumcount ? CArray.int64(*@src_shape) : blank_output(@src_shape)
     end
     answer = core_scan_answer(op)
-    unless kernel_scans?(op, answer)
-      return scatter_segments(->(shape) { blank_like(answer, shape) }) { |s| s.public_send(op) }
-    end
+    by_core = -> { scatter_segments(->(shape) { blank_like(answer, shape) }, widen: true) { |s| s.public_send(op) } }
+    integer = CArray.__fast_paths_enabled__(:segment_scan_kernel) &&
+              CAIterator.send(:integer_running?, op, @source, answer)
+    return by_core.call unless integer || kernel_scans?(op, answer)
     bundle = @k > 0 ? [codes, @k, [0]]
                     : [CArray.int64(@source.elements).fill(-1), 1, [0]]
-    scan_source.reshape(@source.elements)
-               .__scan_by_axis_groups__([0], [bundle], op)
-               .reshape(*@src_shape)
+    out = scan_source.reshape(@source.elements)
+                     .__scan_by_axis_groups__([0], [bundle], op)
+                     .reshape(*@src_shape)
+    integer ? CAIterator.send(:integer_running, out, answer, &by_core) : out
   end
 
   # The core's scan of one cell of the value: the scan answers in its data
   # type and Face. A scan the core refuses raises here, in the core's words.
   def core_scan_answer (op)
-    (@core_scan_answer ||= {})[op] ||= CAIterator.core_probe(@source).public_send(op)
+    (@core_scan_answer ||= {})[op] ||= CAIterator.send(:core_probe, @source).public_send(op)
   end
 
   # Whether the axis-group scan kernel gives the core's answer. It reads
@@ -795,15 +828,21 @@ class CASegmentIterator < CAIterator
   # Applies the block to each segment's members in grouped order and scatters
   # the answers back to the source cells; a cell in no segment is UNDEF.
   # +blank+ builds an empty array of a given shape that can hold the answers.
-  def scatter_segments (blank)
+  # +widen+ is for the scans: an integer running total out of range answers
+  # in float64, and the result follows it. A map keeps the type it was given.
+  def scatter_segments (blank, widen: false)
     out = blank.call(@src_shape)
     out[] = UNDEF
     return out if grouped.elements.zero?
     transformed = blank.call([grouped.elements])
     @k.times do |c|
       lo, hi = @bounds[c], @bounds[c + 1]
-      transformed[lo...hi] = surface_for(transformed, yield(grouped[lo...hi])) if hi > lo
+      next unless hi > lo
+      answer = yield(grouped[lo...hi])
+      transformed = CAIterator.send(:widen_for_running, transformed, answer) if widen
+      transformed[lo...hi] = surface_for(transformed, answer)
     end
+    out = CAIterator.send(:widen_for_running, out, transformed) if widen
     out.reshape(@source.elements)[perm] = transformed
     out
   end
@@ -958,7 +997,7 @@ class CASegmentIterator < CAIterator
     end
     lo, hi = @bounds[0...-1], @bounds[1..-1]
     if op == :first
-      nearest = slot.reverse.cummin.reverse
+      nearest = slot.flip.cummin.flip
       at = nearest[lo.pmin(n - 1)]
     else
       nearest = slot.cummax
@@ -1062,7 +1101,7 @@ class CASegmentIterator < CAIterator
   def core_reduce_kind (op, *args)
     memo = (@core_reduce_kind ||= {})
     return memo[[op, args]] if memo.key?([op, args])
-    probe = CAIterator.core_probe(@source)
+    probe = CAIterator.send(:core_probe, @source)
     memo[[op, args]] = probe && probe.public_send(op, *args, axis: 1)
   end
 
@@ -1240,7 +1279,7 @@ class CASegmentIterator < CAIterator
     # member is made of is the block (super).
     private def reduce_counted (op, args, kw, &block)
       if op == :percentile
-        return CAIterator.percentile_in_form(args) { |p|
+        return CAIterator.send(:percentile_in_form, args) { |p|
           reduce_counted_one(op, [p], kw.dup, &block)
         }
       end

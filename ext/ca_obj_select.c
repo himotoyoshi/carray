@@ -67,7 +67,7 @@ const rb_data_type_t caselect_data_type = {
 
 const rb_data_type_t caselect_mask_data_type = {
     .parent = &caselect_data_type,
-    .wrap_struct_name = "CASelectMask",
+    .wrap_struct_name = "CASelect::Mask",
     .function = {
         .dmark = NULL,
         .dfree = ca_free_nop,
@@ -675,7 +675,6 @@ Init_ca_obj_select (void)
   ca_register_cell_moving_view(CA_OBJ_SELECT);
   /* rb_cCASelect and CA_OBJ_SELECT are defined in ruby_carray.c;
      this file only registers the constant + allocator. */
-  rb_define_const(rb_cObject, "CA_OBJ_SELECT", INT2NUM(CA_OBJ_SELECT));
 
   rb_define_alloc_func(rb_cCASelect, rb_cm_s_allocate);
   rb_define_method(rb_cCASelect, "initialize_copy", rb_cm_initialize_copy, 1);

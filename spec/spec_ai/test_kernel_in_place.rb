@@ -16,7 +16,7 @@ class TestKernelInPlace < Test::Unit::TestCase
     [1, 3, 4, 5, 7, 8, 9, 16, 33].each do |n|
       a = cmplx(n)
       assert_equal a.imag.to_a, a.lazy.imag.to_a, "n=#{n}"
-      assert_equal a.imag.to_a, a.lazy.imag_i.to_a.map(&:real), "n=#{n}"
+      assert_equal a.imag.to_a, a.lazy.send(:imag_i).to_a.map(&:real), "n=#{n}"
     end
     b = CArray.cmplx64(9) { |i| Complex(i, 10 + i) }
     assert_equal b.imag.to_a, b.lazy.imag.to_a

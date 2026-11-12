@@ -610,7 +610,7 @@ ca_bincmp_cast_operand (VALUE v, int8_t dt)
   TypedData_Get_Struct(v, CArray, &carray_data_type, ca);
   if ( ca->data_type == dt ) return v;
   if ( rb_obj_is_cscalar(v) ) {
-    return rb_funcall(v, rb_intern("to_type"), 1, INT2NUM(dt));
+    return rb_funcall(v, rb_intern("to_type"), 1, ID2SYM(ca_data_type_sym[dt]));
   }
   return rb_funcall(rb_const_get(rb_cObject, rb_intern("CAMonOp")),
                     rb_intern("__build__"), 2,
@@ -744,7 +744,10 @@ rb_ca_bincmp_s_build (int argc, VALUE *argv, VALUE klass)
   rb_scan_args(argc, argv, "31", &l_cary, &r_cary, &op_id_val, &eps_val);
   /* fits: an operation number from the library's own table */
   op_id = (uint16_t) NUM2UINT(op_id_val);
-  if ( argc >= 4 ) eps = NUM2DBL(eps_val);
+  if ( argc >= 4 ) {
+    eps = ca_tolerance_arg(eps_val,
+                           op_id == CA_BINCMP_IS_EQUIV ? "is_equiv" : "is_close");
+  }
   return rb_ca_bincmp_build(l_cary, r_cary, op_id, eps);
 }
 
@@ -855,7 +858,6 @@ Init_ca_obj_bincmp (void)
                                      &cabincmp_data_type,
                                      rb_cCArrayMask,
                                      &carray_mask_data_type, &ca_bincmp_func, sizeof(ca_bincmp_func));
-  rb_define_const(rb_cObject, "CA_OBJ_BINCMP", INT2NUM(CA_OBJ_BINCMP));
 
   /* op_id constants shared with lib/carray/lazy.rb. */
   rb_define_const(rb_cCABinCmp, "OP_LT",       INT2NUM(CA_BINCMP_LT));

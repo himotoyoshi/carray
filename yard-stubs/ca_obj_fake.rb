@@ -21,7 +21,8 @@ class CArray
   #   hide. Use {CArray#to_type} for the values, or `face.parent.fake` to
   #   reinterpret the storage on purpose. A Numeric Face, whose surface *is*
   #   its storage, is unaffected.
-  #   @param data_type [Symbol, Integer, Class, String]
+  #   @param data_type [Symbol, Class, String] a data class (from `CArray.struct`) reads fixlen cells of its size as records (a
+  #     {CARecord}) and refuses other cells.
   #   @param bytes [Integer] element byte size for `:fixlen` (1 or more).
   #   @return [CAFake]
   #   @raise [TypeError] when `self` is a Face and the request would read its

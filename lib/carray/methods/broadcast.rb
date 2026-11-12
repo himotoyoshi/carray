@@ -25,6 +25,7 @@ class CArray
   #   @raise [ArgumentError] when CArray arguments differ in `ndim`.
   #   @raise [TypeError] when an argument is a Ruby Array.
   def CArray.broadcast (*argv, expand_scalar: false, &block)
+    expand_scalar = CArray.send(:bool_arg, expand_scalar, "expand_scalar", "broadcast")
 
     sel = argv.select { |arg| arg.is_a?(CArray) && !arg.is_a?(CScalar) }
     return argv if sel.empty?

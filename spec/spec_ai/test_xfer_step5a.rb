@@ -1,7 +1,7 @@
 require 'carray'
 require 'test/unit'
 
-# PROPOSAL_XFER_PROTOCOL step 5a (CAObject 再実装): CAObject / CAObjectMask gain
+# PROPOSAL_XFER_PROTOCOL step 5a (CAObject 再実装): CAObject / CAObject::Mask gain
 # xfer_index / xfer_addrs / xfer_stride / xfer_all (per-element Ruby callback
 # bridge), severing their dependency on the legacy fetch_*/store_*/copy_data/
 # sync_data slots so step 5b is a pure deletion.  These pin the new code paths:

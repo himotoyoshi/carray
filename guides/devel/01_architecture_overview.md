@@ -134,8 +134,8 @@ CArray (entity)
     └── … (CAStack and friends, Faces)
 ```
 
-Each mask sibling sits under its array class: `CABlockMask < CABlock`,
-`CARepeatMask < CARepeat`, and so on.
+Each mask sibling sits under its array class: `CABlock::Mask < CABlock`,
+`CARepeat::Mask < CARepeat`, and so on.
 
 `CASource` is the odd one: an abstract class with no behaviour at all, sitting
 next to CAWrap rather than under CAView. An array that produces its own elements

@@ -402,7 +402,7 @@ grp = values.group_by_category(cat)
 
 grp.labels     #  => ["b", "a", "c"]
 grp.elements   #  => [ 3, 2, 1 ]                       cells per category
-grp.sum        #  => [ 100.0, 70.0, 40.0 ]             float64, as CArray#sum
+grp.sum        #  => [ 100, 70, 40 ]                   int64, as CArray#sum
 grp.accumulate #  => [ 100, 70, 40 ]                   int32, the fold kept in type
 grp.mean       #  => [ 33.333…, 35.0, 40.0 ]           float64
 grp.median     #  => [ 30.0, 35.0, 40.0 ]
@@ -550,8 +550,6 @@ it.cumsum     #  => [ 3.0, 4.0, 8.0, 1.0, 6.0, 15.0, 17.0, 23.0 ]
 ## Axis-group — grouping a grid by its coordinates
 
 The second grouping path is for a **grid**. Here the categories run along an *axis*: a `[time, lat, lon]` field grouped by season along the time axis, a map grouped by region along its spatial axes, values grouped by which longitude band they sit in. The other axes stay, and each group folds to one value.
-
-This is a newer, 3.x-era surface. The support-class names (`AxisGroup`, `CAGroupIterator`, `GroupLabels`) are still provisional and may be renamed; the surface described here — build a categorical, position it, reduce with `:group`, read labels — is the stable part.
 
 The full reference is AxisGroup.md and CAGroupIterator.md.
 
@@ -733,7 +731,7 @@ g.labels(0, 0, 0)   #  => ["DJF", 0, 0]
 g.labels(2, 1, 0)   #  => ["JJA", 1, 0]
 ```
 
-For the whole result, `g.labels` (or `value[g].labels`) returns a `GroupLabels` view whose shape matches the reduction cell for cell:
+For the whole result, `g.labels` (or `value[g].labels`) returns a `CArray::GroupLabels` view whose shape matches the reduction cell for cell:
 
 ```ruby
 mon = CArray.object(6) { |i| %w[jan jan feb feb mar mar][i] }.categorize
@@ -755,7 +753,7 @@ lab.axis(1)     #  => ["E", "W"]              the lon axis labels
 lab.coords      #  => [["jan", "feb", "mar"], ["E", "W"]]   all headings
 ```
 
-`GroupLabels` builds block tuples on demand from these small vectors, one for each axis — it never materializes the full tuple table, so it stores one vector per output axis regardless of how many blocks there are.
+`CArray::GroupLabels` builds block tuples on demand from these small vectors, one for each axis — it never materializes the full tuple table, so it stores one vector per output axis regardless of how many blocks there are.
 
 ### Custom work on each group
 
@@ -832,9 +830,9 @@ Every reduction returns a length-`k` `CArray` aligned to `cat.labels` unless not
 | `count_not_masked` | int64 | present cells — the reductions' denominator |
 | `count_masked` | int64 | masked cells; `count(UNDEF)` is the same |
 | `count(v)` | int64 | cells whose value equals `v` |
-| `sum` | as `CArray#sum` | float64 for an integer value; empty / all-masked = `0` (identity) |
+| `sum` | as `CArray#sum` | int64 / uint64 for an integer value, float64 where a sum is out of that range; empty / all-masked = `0` (identity) |
 | `accumulate` | value data type | the same fold kept in the value's own type, wrapping at its width |
-| `prod` | as `CArray#prod` | float64 for an integer value; empty / all-masked = `1` (identity) |
+| `prod` | as `CArray#prod` | as `sum`; empty / all-masked = `1` (identity) |
 | `min` / `max` | as `CArray#min` / `#max` | the value's own type (a boolean widens to uint64); empty / all-masked = `UNDEF` |
 | `minmax` | `[min, max]` | pair of length-`k` arrays |
 | `mean` | as `CArray#mean` | float64 for an integer value, exact for an object one; empty / all-masked = `UNDEF` |
@@ -843,13 +841,13 @@ Every reduction returns a length-`k` `CArray` aligned to `cat.labels` unless not
 | `median` | as `CArray#median` | = `percentile(50)` |
 | `percentile(p)` | as `CArray#percentile` | `p` in `0..100` |
 | `quantile` | `Array<CArray>` | five-number summary `[min, Q1, median, Q3, max]` |
-| `wsum(w)` / `wmean(w)` | float64 | weighted; `w` has one weight for each cell, in source order |
+| `wsum(w)` / `wmean(w)` | as `CArray#wsum` / float64 | weighted; `w` has one weight for each cell, in source order |
 | `all` / `any` | boolean | boolean value data type only |
 | `first` / `last` | as `CArray#first` / `#last` | first / last present member, in source order; none = `UNDEF` |
 | `nunique` | int64 | distinct present members; none = `0` |
 | `lag(n)` | source-shaped | the value `n` steps earlier among the category's members; none = `UNDEF` |
 | `rank_index` | source-shaped int64 | each cell's rank among the category's members, as `CArray#rank_index` |
-| `strip_mask(method: :ffill)` / `:bfill` | source-shaped | each masked cell filled from the category's members; nothing to carry = `UNDEF` |
+| `strip_mask(method: :forward)` / `:backward` | source-shaped | each masked cell filled from the category's members; nothing to carry = `UNDEF` |
 | `min_index` / `max_index` | int64 | group-local position of the min / max |
 | `min_addr` / `max_addr` | int64 | flat source address of the min / max |
 | `sort_addr` | int64 | length-`nvalid`, source addresses that sort each group, group-major |
@@ -874,7 +872,7 @@ The named reductions take `axis: :group` to engage grouping; `each` / `map` / `r
 | `axis: :group` | required, engages grouping |
 | `axis: [:group, n]` | also folds band slot `n` into the statistic (not for order statistics) |
 | `each` / `map` / `reduce` | custom work on each group; always group, no `axis:` |
-| `g.labels` | `GroupLabels` — coordinate labels in the result's index space |
+| `g.labels` | `CArray::GroupLabels` — coordinate labels in the result's index space |
 | `g.labels(i, j, …)` | the label tuple for one output block |
 | `g.labels.axis(k)` / `.coords` | label vector of each axis (table headings) |
 

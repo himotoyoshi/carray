@@ -15,7 +15,7 @@ class TestShiftReductionPaths < Test::Unit::TestCase
     {
       "shift"        => a.shift(*sh),
       "shift UNDEF"  => a.shift(*sh, fill_value: UNDEF),
-      "win nearest"  => a.window(*ranges, bounds: "nearest"),
+      "win nearest"  => a.window(*ranges, bounds: :nearest),
       "win fill 9"   => a.window(*ranges, fill_value: 9),
     }
   end

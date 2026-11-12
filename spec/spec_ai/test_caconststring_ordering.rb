@@ -56,7 +56,7 @@ class TestCAConstStringOrdering < Test::Unit::TestCase
   end
 
   def test_addresses_and_indices
-    assert_equal [[1, 2], [3, 0]], @cs.sort_addr.to_a
+    assert_equal [1, 2, 3, 0], @cs.sort_addr.to_a
     assert_equal [1, 2, 3, 0], @cs.sort_index.to_a
     assert_equal [[3, 0], [1, 2]], @cs.rank_index.to_a
     assert_equal [[1, 0], [0, 1]], @cs.sort_index(axis: 0).to_a

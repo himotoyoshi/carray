@@ -520,7 +520,6 @@ Init_ca_obj_time (void)
                                           rb_cCArrayMask,
                                           &carray_mask_data_type,
                                           &ca_time_func, sizeof(ca_time_func));
-  rb_define_const(rb_cObject, "CA_OBJ_TIME", INT2NUM(CA_OBJ_TIME));
 
   rb_define_alloc_func(rb_cCATime, rb_ca_time_s_allocate);
   rb_define_method(rb_cCATime, "initialize_copy",
@@ -529,7 +528,7 @@ Init_ca_obj_time (void)
   rb_define_private_method(rb_singleton_class(rb_cCATime), "wrap_storage",
                            rb_ca_time_wrap_method, 2);
   rb_define_method(rb_cCATime, "unit", rb_ca_time_unit, 0);
-  rb_define_method(rb_cCATime, "storage_to_element",
+  rb_define_private_method(rb_cCATime, "storage_to_element",
                                      rb_ca_time_storage_to_element, 1);
   /* Registers the C-level fast path so CA_FACE_STORAGE_TO_ELEMENT_IF_FACE can
      skip rb_funcall on the hot path. */

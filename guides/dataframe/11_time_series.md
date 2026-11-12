@@ -135,15 +135,15 @@ orders["time"].floor(unit: :h).to_a.map(&:to_s).first(3)
 ```ruby
 p orders.resample("time", "1 hour")["qty"].sum.to_a   # sold per hour
 p orders.drop("item").resample("time", "1 hour").sum
-# [3.0, 1.0, 5.0, 3.0, 1.0]
-# #<CAFrame nrow=5 columns=[qty:float64] index="time">
+# [3, 1, 5, 3, 1]
+# #<CAFrame nrow=5 columns=[qty:int64] index="time">
 # time                  qty
 # --------------------  ---
-# 2024-03-04T08:00:00Z  3.0
-# 2024-03-04T09:00:00Z  1.0
-# 2024-03-04T11:00:00Z  5.0
-# 2024-03-04T14:00:00Z  3.0
-# 2024-03-04T16:00:00Z  1.0
+# 2024-03-04T08:00:00Z    3
+# 2024-03-04T09:00:00Z    1
+# 2024-03-04T11:00:00Z    5
+# 2024-03-04T14:00:00Z    3
+# 2024-03-04T16:00:00Z    1
 ```
 
 The result's index is each period's start, as a time column, and its rows are in time order. The time column itself becomes the index rather than a summarised column. With a time index, give the index's name as the time column.
@@ -180,24 +180,24 @@ p weekly.pivot(index: "week", columns: "shop", values: "revenue", aggregate: :su
 # 2024-03-11  3008.01   2261.26    1525.1
 ```
 
-### Empty periods — `fill: true`
+### Empty periods — `keep_empty: true`
 
-A period with no rows does not appear. The till above recorded nothing between 10:00 and 11:00, so that hour is missing from the table. `fill: true` gives every period from the first to the last a row. An empty period is summarised as an empty set is: `0` for `sum` and `count`, `UNDEF` for `mean`, `max` and the like — so "nothing sold" and "no data" stay distinguishable:
+A period with no rows does not appear. The till above recorded nothing between 10:00 and 11:00, so that hour is missing from the table. `keep_empty: true` gives every period from the first to the last a row. An empty period is summarised as an empty set is: `0` for `sum` and `count`, `UNDEF` for `mean`, `max` and the like — so "nothing sold" and "no data" stay distinguishable:
 
 ```ruby
-p orders.drop("item").resample("time", "1 hour", fill: true).sum
-# #<CAFrame nrow=9 columns=[qty:float64] index="time">
+p orders.drop("item").resample("time", "1 hour", keep_empty: true).sum
+# #<CAFrame nrow=9 columns=[qty:int64] index="time">
 # time                  qty
 # --------------------  ---
-# 2024-03-04T08:00:00Z  3.0
-# 2024-03-04T09:00:00Z  1.0
-# 2024-03-04T10:00:00Z  0.0
-# 2024-03-04T11:00:00Z  5.0
-# 2024-03-04T12:00:00Z  0.0
-# 2024-03-04T13:00:00Z  0.0
-# 2024-03-04T14:00:00Z  3.0
-# 2024-03-04T15:00:00Z  0.0
-# 2024-03-04T16:00:00Z  1.0
+# 2024-03-04T08:00:00Z    3
+# 2024-03-04T09:00:00Z    1
+# 2024-03-04T10:00:00Z    0
+# 2024-03-04T11:00:00Z    5
+# 2024-03-04T12:00:00Z    0
+# 2024-03-04T13:00:00Z    0
+# 2024-03-04T14:00:00Z    3
+# 2024-03-04T15:00:00Z    0
+# 2024-03-04T16:00:00Z    1
 ```
 
 ### Which end names a period — `label:`
@@ -221,7 +221,7 @@ A rolling figure looks at the rows within a span of time around each row: the la
 
 ```ruby
 w = orders.windows(on: "time", before: "1 hour")
-w.sum("qty").to_a        # => [2.0, 3.0, 4.0, 3.0, 5.0, 2.0, 3.0, 1.0]
+w.sum("qty").to_a        # => [2, 3, 4, 3, 5, 2, 3, 1]
 w.elements.to_a          # => [1, 2, 3, 1, 2, 1, 2, 1]
 ```
 
@@ -283,7 +283,7 @@ p full
 `CArray.time_range` makes every day from the first to the last; `"1 hour"` or `"15 minutes"` make other grids. Once the gaps are rows, they can be filled. With the dates as the index, `:linear` interpolates in time:
 
 ```ruby
-full = full.set_index("date").cast("revenue" => :float64).fill("revenue", :linear)
+full = full.set_index("date").cast("revenue" => :float64).unmask("revenue", :linear)
 full.at("2024-03-07")["revenue"].round(2)   # => 2804.26
 ```
 
@@ -313,7 +313,7 @@ The coffee at 11:58 is at the old price, the one at 14:41 at the new.
 - `on:` is the time (or other ordered) column, present in both frames under the same name.
 - `by:` names columns that must match exactly before the nearest time is chosen.
 - `direction:` is `:floor` (the latest at or before, the default), `:ceil` (the first at or after) or `:round` (the nearest).
-- `tolerance:` refuses a match farther away than a duration, `"10 minutes"`, so a stale entry is not used: such a row gets `UNDEF`.
+- `tol:` refuses a match farther away than a duration, `"10 minutes"`, so a stale entry is not used: such a row gets `UNDEF`.
 
 Neither frame needs to be sorted.
 

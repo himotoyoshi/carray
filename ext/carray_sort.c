@@ -395,7 +395,9 @@ rb_ca_s_sort_addr_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
   }
   modes[argc] = '\0';
 
-  out = rb_ca_template_with_type(argv[0], INT2NUM(CA_SIZE), INT2NUM(0));
+  /* Flat, as sort_index answers: the addresses of the whole array in sorted
+     order have no row or column to sit in. */
+  out = rb_carray_new(CA_SIZE, 1, &elements, 0, NULL);
   TypedData_Get_Struct(out, CArray, &carray_data_type, co);
   q = (ca_size_t *) co->ptr;
 
@@ -662,7 +664,7 @@ rb_ca_axis2addr_c (VALUE self, volatile VALUE vindices, VALUE vaxis)
   CArray         *idx_cast = idx_ca;
   if ( idx_ca->data_type != CA_SIZE ) {
     vidx_cast = rb_funcall(vindices, rb_intern("to_type"), 1,
-                           INT2NUM(CA_SIZE));
+                           ID2SYM(ca_data_type_sym[CA_SIZE]));
     TypedData_Get_Struct(vidx_cast, CArray, &carray_data_type, idx_cast);
   }
 

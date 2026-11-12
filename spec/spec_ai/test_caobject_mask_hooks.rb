@@ -71,7 +71,7 @@ class TestCAObjectMaskHooks < Test::Unit::TestCase
     "o.mask[] = bits"          => [->(o) { o.mask[] = CA_BOOLEAN([0, 1, 1, 0]) }, [0, 1, 1, 0]],
     "o.mask=(bits)"            => [->(o) { o.mask = CA_BOOLEAN([0, 1, 1, 0]) },   [0, 1, 1, 0]],
     "o.mask.fill(1)"           => [->(o) { o.mask.fill(1) },                   [1, 1, 1, 1]],
-    "o.unmask"                 => [->(o) { o.unmask },                         [0, 0, 0, 0]],
+    "o.mask = false"               => [->(o) { o.mask = false },                         [0, 0, 0, 0]],
     "o.mask[addrs] = 1"        => [->(o) { o.mask[CA_SIZE([0, 2])] = 1 },      [1, 0, 1, 1]],
   }
 

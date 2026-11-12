@@ -22,13 +22,13 @@ class CArray
   # Primitive numeric parents get a `CAMonOp` view; `CA_FIXLEN`
   # parents (with or without a data_class) get a {CAByteSwap} view.
   #
-  # For eager copy semantics use `arr.swap_bytes.to_ca`.  The
+  # For eager copy semantics use `arr.swap_bytes.copy`.  The
   # in-place idiom is `ca[] = ca.swap_bytes`; there is no
   # `swap_bytes!`.
   #
   # @overload swap_bytes
   #   @return [CArray] byte-swapped view of `self`.
-  #   @raise [CADataTypeError] when `self.data_type` is `CA_OBJECT`
+  #   @raise [CArray::DataTypeError] when `self.data_type` is `CA_OBJECT`
   #     (object arrays cannot be byte-swapped).
   def swap_bytes; end
 

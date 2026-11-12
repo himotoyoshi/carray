@@ -71,7 +71,7 @@ const rb_data_type_t castride_data_type = {
 
 const rb_data_type_t castride_mask_data_type = {
     .parent = &castride_data_type,
-    .wrap_struct_name = "CAStrideMask",
+    .wrap_struct_name = "CAStride::Mask",
     .function = {
         .dmark = NULL,
         .dfree = ca_free_nop,
@@ -2974,7 +2974,6 @@ Init_ca_obj_stride (void)
                                       rb_cCAStrideMask,
                                       &castride_mask_data_type,
                                       &ca_stride_func, sizeof(ca_stride_func));
-  rb_define_const(rb_cObject, "CA_OBJ_STRIDE", INT2NUM(CA_OBJ_STRIDE));
 
   rb_define_alloc_func(rb_cCAStride, rb_cs_s_allocate);
   rb_define_method(rb_cCAStride, "initialize_copy", rb_cs_initialize_copy, 1);
@@ -2989,8 +2988,5 @@ Init_ca_obj_stride (void)
   rb_define_method(rb_cCArray,   "block_view",  rb_ca_block_view, -1);
   rb_define_method(rb_cCArray,   "dim_view",    rb_ca_dim_view, -1);
   rb_define_method(rb_cCArray,   "flip",   rb_ca_flip, -1);
-  /* `reverse` = `flip` no-arg form (= all-axis reversed view).  Direct CAStride
-     construction with negative strides, no indexer / attach detour. */
-  rb_define_alias(rb_cCArray,    "reverse", "flip");
   rb_define_method(rb_cCArray,   "diagonal", rb_ca_diagonal, -1);
 }

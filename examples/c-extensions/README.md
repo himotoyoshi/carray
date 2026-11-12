@@ -89,7 +89,7 @@ measured over 4M cells, 4.0 ms chunked against 9.2 ms per-cell, with a
 32KB scratch instead of a 32MB converted copy.
 
 `example.rb` also prints which INPUT kinds actually take the gather path,
-and what that costs.  It is not a uniform win — a `reverse` view is
+and what that costs.  It is not a uniform win — a `flip` view is
 cheaper to move in one `ca_xfer_all` than in 977 `ca_xfer_stride` calls,
 so it runs slower chunked, while a gather view runs three times faster
 chunked (the scratch stays hot).  Chunking buys a bounded memory peak; it

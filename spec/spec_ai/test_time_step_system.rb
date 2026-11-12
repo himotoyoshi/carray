@@ -632,7 +632,7 @@ class TestDatetimeStepSystem < Test::Unit::TestCase
     assert_equal CATime::Grid.new("3 hours"), dt.grid
     assert_nil dt.grid.origin
     # which is what the `unit:` default of #timesteps has always meant
-    assert_equal dt.timesteps.to_a, dt.timesteps(dt.grid).to_a
+    assert_equal dt.timesteps.to_a, dt.timesteps(unit: dt.grid).to_a
   end
 
   # -- snap ----------------------------------------------------------------
@@ -641,16 +641,16 @@ class TestDatetimeStepSystem < Test::Unit::TestCase
     t0 = "2024-03-10T00:00:00Z"
     dt = CArray.time_series(t0, count: 6, unit: :h)
     g  = CATime::Grid.new("3 hours", t0)
-    assert_equal dt.floor(g).ticks.to_a, dt.snap(g, direction: :floor).ticks.to_a
-    assert_equal dt.ceil(g).ticks.to_a,  dt.snap(g, direction: :ceil).ticks.to_a
-    assert_equal dt.round(g).ticks.to_a, dt.snap(g, direction: :round).ticks.to_a
-    assert_equal dt.snap(g).ticks.to_a,  dt.snap(g, direction: :round).ticks.to_a  # default
+    assert_equal dt.floor(unit: g).ticks.to_a, dt.snap(unit: g, direction: :floor).ticks.to_a
+    assert_equal dt.ceil(unit: g).ticks.to_a,  dt.snap(unit: g, direction: :ceil).ticks.to_a
+    assert_equal dt.round(unit: g).ticks.to_a, dt.snap(unit: g, direction: :round).ticks.to_a
+    assert_equal dt.snap(unit: g).ticks.to_a,  dt.snap(unit: g, direction: :round).ticks.to_a  # default
     assert_equal ["00:00", "00:00", "00:00", "03:00", "03:00", "03:00"],
-                 dt.snap(g, direction: :floor).strftime("%H:%M").to_a
+                 dt.snap(unit: g, direction: :floor).strftime("%H:%M").to_a
     assert_equal ["00:00", "03:00", "03:00", "03:00", "06:00", "06:00"],
-                 dt.snap(g, direction: :ceil).strftime("%H:%M").to_a
+                 dt.snap(unit: g, direction: :ceil).strftime("%H:%M").to_a
     assert_equal ["00:00", "00:00", "03:00", "03:00", "03:00", "06:00"],
-                 dt.snap(g, direction: :round).strftime("%H:%M").to_a
+                 dt.snap(unit: g, direction: :round).strftime("%H:%M").to_a
   end
 
   def test_snap_rejects_an_unknown_direction
@@ -662,9 +662,9 @@ class TestDatetimeStepSystem < Test::Unit::TestCase
     dt = CArray.time(CA_OBJECT(%w[2024-01-20 2024-02-05 2024-03-20]), unit: :D)
     g  = CATime::Grid.parse("months since 2024-01-01")
     assert_equal ["2024-01-01", "2024-02-01", "2024-03-01"],
-                 dt.snap(g, direction: :floor).strftime("%Y-%m-%d").to_a
+                 dt.snap(unit: g, direction: :floor).strftime("%Y-%m-%d").to_a
     assert_equal ["2024-02-01", "2024-03-01", "2024-04-01"],
-                 dt.snap(g, direction: :ceil).strftime("%Y-%m-%d").to_a
+                 dt.snap(unit: g, direction: :ceil).strftime("%Y-%m-%d").to_a
   end
 
   # -- the grid reaches every timestep method ------------------------------
@@ -673,19 +673,58 @@ class TestDatetimeStepSystem < Test::Unit::TestCase
     t0 = "2024-03-10T00:00:00Z"
     dt = CArray.time_series(t0, count: 6, unit: :h)
     g  = CATime::Grid.new("3 hours", t0)
-    assert_equal dt.timesteps(unit: "3 hours", origin: t0).to_a, dt.timesteps(g).to_a
-    assert_equal dt.is_righttime(unit: "3 hours", origin: t0).to_a, dt.is_righttime(g).to_a
-    assert_equal dt.floor(unit: "3 hours", origin: t0).ticks.to_a, dt.floor(g).ticks.to_a
+    assert_equal dt.timesteps(unit: "3 hours", origin: t0).to_a, dt.timesteps(unit: g).to_a
+    assert_equal dt.is_righttime(unit: "3 hours", origin: t0).to_a, dt.is_righttime(unit: g).to_a
+    assert_equal dt.floor(unit: "3 hours", origin: t0).ticks.to_a, dt.floor(unit: g).ticks.to_a
     assert_equal CATime.from_timesteps(CA_INT64([0, 1]), unit: "3 hours", origin: t0).ticks.to_a,
-                 CATime.from_timesteps(CA_INT64([0, 1]), g).ticks.to_a
-    # `unit:` takes a grid too, for a call site that already spells the keyword
-    assert_equal dt.floor(g).ticks.to_a, dt.floor(unit: g).ticks.to_a
+                 CATime.from_timesteps(CA_INT64([0, 1]), unit: g).ticks.to_a
   end
 
-  def test_a_positional_argument_that_is_not_a_grid_raises
+  # A week grid with no origin is the keyword pair (unit: "1 week") with no
+  # origin: weeks from the ISO Monday, both ways.
+  def test_week_grid_without_origin_counts_from_the_iso_monday
+    t = CArray.time(%w[2024-03-06 2024-03-12], unit: :D)
+    %w[1\ week 2\ weeks].each do |u|
+      g = CATime::Grid.new(u)
+      k = t.timesteps(unit: g)
+      assert_equal t.timesteps(unit: u).to_a, k.to_a, u
+      assert_equal CATime.from_timesteps(k, unit: u).to_a.map(&:to_s),
+                   g.at(k).to_a.map(&:to_s), u
+      assert_equal t.floor(unit: u).to_a.map(&:to_s), g.at(k).to_a.map(&:to_s), u
+    end
+    g = CATime::Grid.new("1 week")
+    assert_equal %w[2024-03-04 2024-03-11], g.series("2024-03-04", count: 2).to_a.map(&:to_s)
+    assert_equal %w[2024-03-04 2024-03-11], g.range("2024-03-04", "2024-03-11").to_a.map(&:to_s)
+  end
+
+  # An array stored on week ticks counts from the epoch Thursday; its own
+  # grid says so, and round-trips its ticks.
+  def test_week_stored_array_grid_is_anchored_at_the_epoch
+    w = CArray.time(%w[2024-02-29 2024-03-07], unit: :W)
+    assert_equal w.timesteps.to_a, w.timesteps(unit: w.grid).to_a
+    assert_equal w.to_a.map(&:to_s), w.grid.at(w.timesteps).to_a.map(&:to_s)
+  end
+
+  # The grid goes in unit: only; there is no positional form.
+  def test_a_positional_grid_is_refused
     dt = CArray.time_series("2024-03-10T00:00:00Z", count: 2, unit: :h)
-    assert_raise(ArgumentError) { dt.floor("3 hours") }
-    assert_raise(ArgumentError) { dt.timesteps("3 hours") }
+    g = CATime::Grid.parse("3 hours")
+    %i[floor ceil round snap end_of timesteps is_righttime].each do |m|
+      assert_raise(ArgumentError, m.to_s) { dt.send(m, g) }
+    end
+    assert_raise(ArgumentError) { CATime.from_timesteps(0, g) }
+  end
+
+  # A grid carries its own origin, so origin: beside it is refused rather
+  # than dropped.
+  def test_origin_beside_a_grid_is_refused
+    dt = CArray.time_series("2024-03-10T00:00:00Z", count: 2, unit: :h)
+    g = CATime::Grid.parse("3 hours since 2024-03-10 01:00")
+    %i[floor ceil round snap end_of timesteps is_righttime].each do |m|
+      e = assert_raise(ArgumentError, m.to_s) { dt.send(m, unit: g, origin: "2024-03-10") }
+      assert_match(/\A#{m}: origin:/, e.message)
+    end
+    assert_raise(ArgumentError) { CATime.from_timesteps(0, unit: g, origin: "2024-03-10") }
   end
 
   # -- crown jewel: obs / forecast integer matching ------------------------

@@ -15,7 +15,7 @@ class TestFixlenWidth < Test::Unit::TestCase
     "CArray.fixlen(3, bytes: 0)"          => -> { CArray.fixlen(3, bytes: 0) },
     "CArray.fixlen(3)"                    => -> { CArray.fixlen(3) },
     "CArray.new(:fixlen, [3])"            => -> { CArray.new(:fixlen, [3]) },
-    "CArray.empty(:fixlen, [3])"          => -> { CArray.empty(:fixlen, [3]) },
+    "CArray.empty(3, data_type: :fixlen)"  => -> { CArray.empty(3, data_type: :fixlen) },
     "CScalar.new(:fixlen)"                => -> { CScalar.new(:fixlen) },
     "template(:fixlen)"                   => -> { CArray.int32(3).template(:fixlen) },
     "fake(:fixlen, bytes: 0)"             => -> { CArray.int32(3).fake(:fixlen, bytes: 0) },
@@ -47,7 +47,6 @@ class TestFixlenWidth < Test::Unit::TestCase
     assert_equal 1, CA_FIXLEN(["", ""]).bytes
     assert_equal 1, CA_FIXLEN("").bytes
     assert_equal [1, [0]], CA_FIXLEN([]).then { |x| [x.bytes, x.shape] }
-    assert_equal [1, [0]], CA_FIXLEN(nil).then { |x| [x.bytes, x.shape] }
   end
 
   # Iterators build empty and scratch arrays of their payload's type; for a

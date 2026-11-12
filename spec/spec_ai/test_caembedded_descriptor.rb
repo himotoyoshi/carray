@@ -24,13 +24,13 @@ end
 class TestCAEmbeddedDescriptor < Test::Unit::TestCase
 
   # ------------------------------------------------------------------
-  # 1D — CAWindow via a.window(range, bounds: "fill", fill_value: 0)
+  # 1D — CAWindow via a.window(range, bounds: :fill, fill_value: 0)
   # ------------------------------------------------------------------
 
   def test_1d_interior_only
     # parent 10, window [2..7] = start=2, count=6 — fully inside parent
     a = CArray.int32(10).seq
-    v = a.window(2..7, bounds: "fill", fill_value: 0)
+    v = a.window(2..7, bounds: :fill, fill_value: 0)
     d = v._embed_descriptor
     assert_equal [2], d[:parent_start]
     assert_equal [6], d[:count]
@@ -42,7 +42,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   def test_1d_extends_high
     # parent 10, window [5..12] = start=5, count=8 — last 3 cells OOB
     a = CArray.int32(10).seq
-    v = a.window(5..12, bounds: "fill", fill_value: 0)
+    v = a.window(5..12, bounds: :fill, fill_value: 0)
     d = v._embed_descriptor
     assert_equal [5], d[:parent_start]
     assert_equal [5], d[:count]        # parent cells 5..9
@@ -112,7 +112,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
 
   def test_2d_interior_both_axes
     a = CArray.int32(5, 6).seq
-    v = a.window(1..3, 2..4, bounds: "fill", fill_value: 0)
+    v = a.window(1..3, 2..4, bounds: :fill, fill_value: 0)
     d = v._embed_descriptor
     assert_equal [1, 2], d[:parent_start]
     assert_equal [3, 3], d[:count]
@@ -202,7 +202,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
 
   def test_eligible_fill_bounds
     a = CArray.int32(10).seq
-    v = a.window(0..9, bounds: "fill", fill_value: 0)
+    v = a.window(0..9, bounds: :fill, fill_value: 0)
     assert_equal true, v._embed_descriptor[:eligible]
   end
 
@@ -267,7 +267,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
 
   def test_embed_path_interior_only
     a = CArray.int32(10).seq
-    v = a.window(2..7, bounds: "fill", fill_value: 99)  # covers_all path
+    v = a.window(2..7, bounds: :fill, fill_value: 99)  # covers_all path
     assert_equal [2, 3, 4, 5, 6, 7], v.to_a
   end
 
@@ -300,7 +300,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   def test_sync_writes_alias_region_to_parent
     # 1D shift: writing to in-range cells of the view propagates to parent.
     a = CArray.int32(5).seq                   # [0,1,2,3,4]
-    v = a.window(1..3, bounds: "fill", fill_value: 0)
+    v = a.window(1..3, bounds: :fill, fill_value: 0)
     v[] = CArray.int32(3).tap { |__a| __a[] = [100, 200, 300] }
     assert_equal [0, 100, 200, 300, 4], a.to_a
   end
@@ -361,7 +361,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
     # should inherit embed_eligible (= 1) since its bounds are FILL.
     a = CArray.int32(5).seq
     v = a.shift(2, fill_value: UNDEF)
-    m = v.mask                              # CAShiftMask < CAWindow
+    m = v.mask                              # CAShift::Mask < CAWindow
     assert_kind_of CAWindow, m
     d = m._embed_descriptor
     assert_equal true, d[:eligible]
@@ -391,7 +391,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
     # a -> w (interior) -> s (CABlock slice).  Read via s should return
     # parent values without window materialise.
     a = CArray.int32(5, 5).seq
-    w = a.window(1..3, 1..3, bounds: "fill", fill_value: 0)
+    w = a.window(1..3, 1..3, bounds: :fill, fill_value: 0)
     s = w[0..1, 0..1]
     # s should reflect a[1..2, 1..2]
     assert_equal [[6, 7], [11, 12]], s.to_a
@@ -400,7 +400,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   def test_phase15_compose_fold_write_2d_interior
     # Write through s; with (B) compose-fold, writes go directly to a.
     a = CArray.int32(5, 5).seq
-    w = a.window(1..3, 1..3, bounds: "fill", fill_value: 0)
+    w = a.window(1..3, 1..3, bounds: :fill, fill_value: 0)
     s = w[0..1, 0..1]
     s[] = CArray.int32(2, 2) { 999 }
     # a should observe writes at [1..2, 1..2]
@@ -417,7 +417,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   def test_phase15_compose_fold_1d_chain
     # 1D: a -> w (1D interior) -> s (slice).  Should also fold through.
     a = CArray.int32(10).seq
-    w = a.window(2..7, bounds: "fill", fill_value: 0)  # interior 6 elements
+    w = a.window(2..7, bounds: :fill, fill_value: 0)  # interior 6 elements
     s = w[1..3]                                         # 3 elements
     assert_equal [3, 4, 5], s.to_a    # = a[3..5]
     s[] = CArray.int32(3) { 999 }
@@ -428,7 +428,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
     # s takes the full extent of an interior-only w.  No alias even
     # though leaf is "full" of w, because w is not contig in a.
     a = CArray.int32(5, 5).seq
-    w = a.window(1..3, 1..3, bounds: "fill", fill_value: 0)
+    w = a.window(1..3, 1..3, bounds: :fill, fill_value: 0)
     s = w[nil, nil]                                     # full of w
     expected = [[6, 7, 8], [11, 12, 13], [16, 17, 18]]
     assert_equal expected, s.to_a
@@ -438,7 +438,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
     # Axis-0 only window (inner axes fully match parent).  Leaf becomes
     # contig in entity's space → alias path.
     a = CArray.int32(5, 4).seq
-    w = a.window(1..3, nil, bounds: "fill", fill_value: 0)
+    w = a.window(1..3, nil, bounds: :fill, fill_value: 0)
     s = w[nil, nil]                                     # = a[1..3, nil]
     assert_equal a[1..3, nil].to_a, s.to_a
   end
@@ -464,20 +464,20 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
 
   def test_phase15_alias_eligible_1d_interior
     a = CArray.int32(10).seq
-    w = a.window(2..7, bounds: "fill", fill_value: 0)
+    w = a.window(2..7, bounds: :fill, fill_value: 0)
     assert_equal true, w._embed_descriptor[:alias_eligible]
   end
 
   def test_phase15_alias_eligible_2d_axis0_only_inner_full
     a = CArray.int32(10, 5).seq
-    w = a.window(2..7, nil, bounds: "fill", fill_value: 0)
+    w = a.window(2..7, nil, bounds: :fill, fill_value: 0)
     # axis-0: interior, axis-1: full → alias eligible
     assert_equal true, w._embed_descriptor[:alias_eligible]
   end
 
   def test_phase15_alias_not_eligible_2d_inner_partial
     a = CArray.int32(10, 5).seq
-    w = a.window(2..7, 1..3, bounds: "fill", fill_value: 0)
+    w = a.window(2..7, 1..3, bounds: :fill, fill_value: 0)
     # inner axis partial → not alias eligible (region not contig in parent)
     assert_equal false, w._embed_descriptor[:alias_eligible]
   end
@@ -494,14 +494,14 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   def test_phase15_alias_attach_read_byte_parity
     # Direct attach of interior window, read via to_a, byte parity.
     a = CArray.int32(10).seq
-    w = a.window(2..7, bounds: "fill", fill_value: 0)
+    w = a.window(2..7, bounds: :fill, fill_value: 0)
     assert_equal [2, 3, 4, 5, 6, 7], w.to_a
   end
 
   def test_phase15_alias_attach_write_through
     # attach! block: writes through alias should land directly in parent.
     a = CArray.int32(10).seq
-    w = a.window(2..7, bounds: "fill", fill_value: 0)
+    w = a.window(2..7, bounds: :fill, fill_value: 0)
     w.attach! do |inner|
       inner[] = inner * 10
     end
@@ -511,7 +511,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
 
   def test_phase15_alias_attach_write_through_2d
     a = CArray.int32(5, 4).seq
-    w = a.window(1..3, nil, bounds: "fill", fill_value: 0)   # axis-1 full
+    w = a.window(1..3, nil, bounds: :fill, fill_value: 0)   # axis-1 full
     assert_equal true, w._embed_descriptor[:alias_eligible]
     w.attach! do |inner|
       inner[] = CArray.int32(3, 4) { 99 }
@@ -531,7 +531,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
     # 3-level chain: a -> w (interior) -> b (CAStride refer of w) -> s
     # Confirms compose-fold walks through all levels.
     a = CArray.int32(6, 6).seq
-    w = a.window(1..4, 1..4, bounds: "fill", fill_value: 0)   # 4x4 interior
+    w = a.window(1..4, 1..4, bounds: :fill, fill_value: 0)   # 4x4 interior
     b = w[nil, nil]                                            # CABlock of w
     s = b[0..1, 0..1]                                          # 2x2 corner of b
     assert_equal [[7, 8], [13, 14]], s.to_a   # = a[1..2, 1..2]

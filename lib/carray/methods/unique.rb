@@ -31,7 +31,8 @@ class CArray
   #   and every NaN as one NaN.
   #
   #   @param sort [Boolean] when true, return the distinct values
-  #     sorted ascending instead of in first-appearance order. A complex
+  #     sorted ascending instead of in first-appearance order (`nil` reads
+  #     as false; any other value raises ArgumentError). A complex
   #     array has no order and raises {CArray::DataTypeError}.
   #   A time array (`CATime` / `CATimedelta`) answers with its own type on
   #   its own unit: the distinct values are values, so the array comes back
@@ -67,6 +68,7 @@ class CArray
   #   @return [CArray] the distinct sub-arrays, same shape as `self`
   #     except along `along`.
   def unique (sort: false, along: nil)
+    sort = sort_flag(sort, "unique")
     if along
       if sort
         raise ArgumentError,

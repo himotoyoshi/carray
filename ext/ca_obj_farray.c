@@ -116,14 +116,13 @@ void
 Init_ca_obj_farray (void)
 {
   rb_cCAFarray = rb_define_class("CAFarray", rb_cCAStride);
-  rb_cCAFarrayMask = rb_define_class("CAFarrayMask", rb_cCAFarray);
+  rb_cCAFarrayMask = rb_define_class_under(rb_cCAFarray, "Mask", rb_cCAFarray);
 
   CA_OBJ_FARRAY = ca_install_obj_type(rb_cCAFarray,
                                       &castride_data_type,
                                       rb_cCAFarrayMask,
                                       &castride_mask_data_type,
                                       &ca_stride_func, sizeof(ca_stride_func));
-  rb_define_const(rb_cObject, "CA_OBJ_FARRAY", INT2NUM(CA_OBJ_FARRAY));
 
   rb_define_method(rb_cCArray, "farray", rb_ca_farray, 0);
 

@@ -106,7 +106,7 @@ class CACategoricalIterator < CASegmentIterator
       # plan, so the counting sort is not repeated here.
       @elements = cat.category_sizes.int64
       nvalid    = counts.sum
-      @offsets  = cat.reduceat_index                # cached segment STARTS (int64[k])
+      @offsets  = cat.send(:reduceat_index)                # cached segment STARTS (int64[k])
       @bounds   = CArray.segment_offsets(lengths: @elements)  # every boundary (int64[k+1])
       # The group-major source indices (#perm) are taken from the cached
       # group_addr when first asked for.
@@ -587,14 +587,18 @@ class CACategoricalIterator < CASegmentIterator
     axis = checked_axis(axis, op)
     classified_along!(op, axis)
     answer = core_scan_answer(op)
-    if kernel_scans?(op, answer)
-      bundle = @k > 0 ? [@cat.codes, @k, [axis]]
-                      : [CArray.int64(h.shape[axis]).fill(-1), 1, [axis]]
-      return h.__scan_by_axis_groups__([axis], [bundle], op)
+    by_core = lambda do
+      each_group_along(axis, ->(shape) { blank_like(answer, shape) }) do |g|
+        g.public_send(op, axis: axis)
+      end
     end
-    each_group_along(axis, ->(shape) { blank_like(answer, shape) }) do |g|
-      g.public_send(op, axis: axis)
-    end
+    integer = CArray.__fast_paths_enabled__(:segment_scan_kernel) &&
+              CAIterator.send(:integer_running?, op, h, answer)
+    return by_core.call unless integer || kernel_scans?(op, answer)
+    bundle = @k > 0 ? [@cat.codes, @k, [axis]]
+                    : [CArray.int64(h.shape[axis]).fill(-1), 1, [axis]]
+    out = h.__scan_by_axis_groups__([axis], [bundle], op)
+    integer ? CAIterator.send(:integer_running, out, answer, &by_core) : out
   end
 
   # #lag along an axis (case A): each group's positions along the axis, every
@@ -647,7 +651,9 @@ class CACategoricalIterator < CASegmentIterator
       next if sel.count(true).zero?
       idx = [nil] * h.ndim
       idx[axis] = sel.where
-      out[*idx] = surface_for(out, yield(h[*idx]))
+      answer = yield(h[*idx])
+      out = CAIterator.send(:widen_for_running, out, answer)
+      out[*idx] = surface_for(out, answer)
     end
     out
   end
@@ -686,6 +692,11 @@ class CACategoricalIterator < CASegmentIterator
     wm_out        = CArray.float64(*([@k] + band))
     h.__send__(:__fiber_scatter_wsum_wmean__, codes_h_shape, weights_f64,
                axis, @k, ws_out, wm_out)
+    products, unsigned = h.send(:integer_weighted_products, weights) if op == :wsum
+    if products
+      ws_out = CArray.send(:integer_weighted_total,
+                           products.group_by_category(@cat).sum(axis: axis), unsigned)
+    end
     [ws_out, wm_out]
   end
 

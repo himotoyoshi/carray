@@ -4,21 +4,18 @@ require "rspec-power_assert"
 
 describe "TestCArrayClass " do
 
-  # CA_BIG_ENDIAN : 1
-  # CA_LITTLE_ENDIAN : 0
-
   example "endian" do
     if [1].pack("s") == [1].pack("n")
-      endian = CA_BIG_ENDIAN
+      endian = :big
     else
-      endian = CA_LITTLE_ENDIAN
+      endian = :little
     end
     is_asserted_by {  CArray.endian == endian }
     case endian
-    when CA_BIG_ENDIAN
+    when :big
       is_asserted_by {  CArray.big_endian? == true }
       is_asserted_by {  CArray.little_endian? == false }
-    when CA_LITTLE_ENDIAN
+    when :little
       is_asserted_by {  CArray.big_endian? == false }
       is_asserted_by {  CArray.little_endian? == true }
     end

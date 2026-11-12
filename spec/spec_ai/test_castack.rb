@@ -116,7 +116,7 @@ class TestCAStack < Test::Unit::TestCase
     assert_false b.has_mask?
     assert_false c.has_mask?
     assert_true s.has_mask?
-    assert_kind_of CAStackMask, s.mask
+    assert_kind_of CAStack::Mask, s.mask
     s[1, 2] = UNDEF
     assert_true b.has_mask?
     assert_equal [10.0, 11.0, UNDEF], b.to_a
@@ -659,7 +659,7 @@ class TestCAStack < Test::Unit::TestCase
     refute s.value_array?                               # stack is not "the .value of" anything
     refute s.mask_array?
     s[0, 0, 0] = UNDEF
-    assert_kind_of CAStackMask, s.mask
+    assert_kind_of CAStack::Mask, s.mask
     assert s.mask.mask_array?                           # the mask itself is flagged directly
   end
 

@@ -12,7 +12,7 @@ sales = CAFrame.read_csv("sales.csv", missing: ["-1", "n/a"])
 The methods fall into two groups, and which group a method is in decides how you call it:
 
 - **The table changes** — which columns it has, their names, their types, or which one is the index: `append`, `drop`, `rename`, `split_column`, `contrast_columns`, `cast`, `promote`, `parse_time`, `to_time`, `set_index`, `reset_index`. These give a **new frame**. The frame you called it on is unchanged, so keep the result: `df = df.cast(...)`.
-- **Cells change** — `fill` and `mask_eq` write into the column itself, change the frame, and return it.
+- **Cells change** — `unmask` and `mask` write into the column itself, change the frame, and return it.
 
 ```ruby
 df = sales.copy

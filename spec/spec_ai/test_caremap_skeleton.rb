@@ -80,10 +80,10 @@ class TestCARemapSkeleton < Test::Unit::TestCase
   def test_caremap_class_is_exposed
     assert Object.const_defined?(:CARemap),
            "CARemap must be defined as a Ruby class"
-    assert Object.const_defined?(:CARemapMask),
-           "CARemapMask must be defined as a Ruby class"
+    assert CARemap.const_defined?(:Mask, false),
+           "CARemap::Mask must be defined as a Ruby class"
     assert_equal CAView, CARemap.superclass
-    assert_equal CARemap, CARemapMask.superclass
+    assert_equal CARemap, CARemap::Mask.superclass
   end
 
   def test_ca_obj_remap_constant_not_exposed

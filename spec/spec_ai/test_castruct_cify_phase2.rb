@@ -25,7 +25,7 @@ require "carray"
 
 class TestCAStructCIFYPhase2 < Test::Unit::TestCase
 
-  HOST_LE = (CArray.endian == CA_LITTLE_ENDIAN)
+  HOST_LE = (CArray.endian == :little)
 
   # ===== Bit-field reads / writes ====================================
 

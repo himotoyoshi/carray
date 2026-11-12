@@ -162,13 +162,13 @@ class TestCAFrameCSVMalformed < Test::Unit::TestCase
   end
 
   def with_chunk_bytes(n)
-    old = CAFrame::CSVReader::CHUNK_BYTES
-    CAFrame::CSVReader.send(:remove_const, :CHUNK_BYTES)
-    CAFrame::CSVReader.const_set(:CHUNK_BYTES, n)
+    old = CAFrame.const_get(:CSVReader)::CHUNK_BYTES
+    CAFrame.const_get(:CSVReader).send(:remove_const, :CHUNK_BYTES)
+    CAFrame.const_get(:CSVReader).const_set(:CHUNK_BYTES, n)
     yield
   ensure
-    CAFrame::CSVReader.send(:remove_const, :CHUNK_BYTES)
-    CAFrame::CSVReader.const_set(:CHUNK_BYTES, old)
+    CAFrame.const_get(:CSVReader).send(:remove_const, :CHUNK_BYTES)
+    CAFrame.const_get(:CSVReader).const_set(:CHUNK_BYTES, old)
   end
 
   # A field of many lines used to be re-counted at every line.

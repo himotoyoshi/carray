@@ -25,11 +25,11 @@ class TestCumulativeMigration < Test::Unit::TestCase
     assert_equal([1.0, 2.0, 6.0, 24.0, 120.0], a.cumprod.to_a)
   end
 
-  def test_cumprod_flat_int_widens_to_float
+  def test_cumprod_flat_int_answers_in_int64
     a = CArray.int32(4).seq + 1   # [1,2,3,4]
     r = a.cumprod
-    assert_equal(:float64, r.data_type_name.to_sym)
-    assert_equal([1.0, 2.0, 6.0, 24.0], r.to_a)
+    assert_equal(:int64, r.data_type_name.to_sym)
+    assert_equal([1, 2, 6, 24], r.to_a)
   end
 
   # ---- cumprod per-axis (NEW capability) ----

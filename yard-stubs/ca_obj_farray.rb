@@ -11,7 +11,7 @@ end
 
 # Mask companion of {CAFarray}.
 # @private
-class CAFarrayMask < CAFarray
+class CAFarray::Mask < CAFarray
 end
 
 class CArray

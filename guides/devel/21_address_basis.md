@@ -204,7 +204,7 @@ once the same call is handed a gather view.
 ## Masks
 
 A mask is a CArray of the same shape as its parent and, for a view, the same
-*kind* of view — a `CABlock`'s mask is a `CABlockMask` — so it is opened by
+*kind* of view — a `CABlock`'s mask is a `CABlock::Mask` — so it is opened by
 exactly the same tier logic as the data, in a slot of its own.
 
 One refusal is specific to masks. A view that reinterprets the element size

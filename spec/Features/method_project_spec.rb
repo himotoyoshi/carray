@@ -179,10 +179,10 @@ describe "CArray#project" do
     is_asserted_by { a.project(CA_SIZE([])) == CA_FLOAT64([]) }
     is_asserted_by { a.project(CA_SIZE([9])) == CA_FLOAT64([_]) }
     is_asserted_by { a.project(CA_SIZE([-1])) == CA_FLOAT64([_]) }
-    is_asserted_by { a.project(CA_SIZE([-1]), 999) == CA_FLOAT64([999]) }
-    is_asserted_by { a.project(CA_SIZE([9]), 999) == CA_FLOAT64([999]) }
-    is_asserted_by { a.project(CA_SIZE([-1]), -999) == CA_FLOAT64([-999]) }
-    is_asserted_by { a.project(CA_SIZE([9]), -999, 999) == CA_FLOAT64([999]) }
+    is_asserted_by { a.project(CA_SIZE([-1]), fill_value: 999) == CA_FLOAT64([999]) }
+    is_asserted_by { a.project(CA_SIZE([9]), fill_value: 999) == CA_FLOAT64([999]) }
+    is_asserted_by { a.project(CA_SIZE([-1]), fill_value: -999) == CA_FLOAT64([-999]) }
+    is_asserted_by { a.project(CA_SIZE([9]), lfill: -999, ufill: 999) == CA_FLOAT64([999]) }
     
   end
   

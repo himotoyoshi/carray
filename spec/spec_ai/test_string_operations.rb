@@ -149,4 +149,15 @@ class TestStringOperations < Test::Unit::TestCase
     assert_equal [true, true, false, true], c.in?("x", "y").to_a
   end
 
+  # An argument that is not a String is refused, as start_with? refuses it;
+  # it used to match nothing.  A set held in an Array goes to is_in.
+  def test_in_refuses_a_non_string
+    [CArray.string(%w[x y]), CArray.fixlen_string(%w[x y], bytes: 1),
+     CArray.const_string(%w[x y])].each do |c|
+      assert_raise(TypeError) { c.in?(["x"]) }
+      assert_raise(TypeError) { c.in?(1) }
+      assert_equal [true, false], c.is_in(["x"]).to_a
+    end
+  end
+
 end

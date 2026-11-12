@@ -204,18 +204,18 @@ class TestCAStackFaceLift < Test::Unit::TestCase
     a = CA_OBJECT(["a", "b"]).categorize
     same = CA_OBJECT(["a", "b", "a"]).categorize
     other = CA_OBJECT(["x", "y"]).categorize
-    assert_equal true,  a.face_state_compatible?(same)
-    assert_equal false, a.face_state_compatible?(other)
+    assert_equal true,  a.send(:face_state_compatible?, same)
+    assert_equal false, a.send(:face_state_compatible?, other)
   end
 
   # ---------------- Class method visibility ----------------
 
   def test_face_state_portable_class_method_reflects_registration
-    assert_equal true,  CATime.face_state_portable?
-    assert_equal true,  CATimedelta.face_state_portable?
-    assert_equal false, CAConstString.face_state_portable?
+    assert_equal true,  CATime.send(:face_state_portable?)
+    assert_equal true,  CATimedelta.send(:face_state_portable?)
+    assert_equal false, CAConstString.send(:face_state_portable?)
     # Plain CArray default = true (= not actually a Face, but the
     # class method exists on rb_cCArray's singleton).
-    assert_equal true, CArray.face_state_portable?
+    assert_equal true, CArray.send(:face_state_portable?)
   end
 end

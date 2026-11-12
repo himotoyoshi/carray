@@ -52,31 +52,25 @@ class CArray
   # framework's read-only chain does not replace the CAField mutable view).
   # ---------------------------------------------------------------------------
 
-  # Whether a view kept by {#real} / {#imag} was made for this array.
-  # `dup` and `clone` copy instance variables, so a copy arrives holding the
-  # original's view, whose parent is the original; the copy makes its own.
-  def part_of_self? (view)
-    view && view.parent.equal?(self)
-  end
-  private :part_of_self?
-
   # @overload real
-  #   Returns the real part of `self` as a zero-copy view. For a
-  #   complex array the view is a mutable {CAField} into the
-  #   real-part slot; for a real numeric array it is a {CARefer}
-  #   over `self`. Writing to the view updates `self` in place.
+  #   Returns the real part of `self`. For a complex array it is a
+  #   mutable {CAField} view of the real-part slot; for a real numeric
+  #   array a {CARefer} view of `self`. Writing to either view updates
+  #   `self` in place. Each call returns a new view, so freezing one or
+  #   giving it attributes does not reach `self` or later calls. For an
+  #   object array it is a new array of each cell's `real`, as {#imag} gives
+  #   each cell's `imaginary`. Masked cells stay masked.
   #   @return [CArray]
   def real
-    return @__real__ if part_of_self?(@__real__)
-    view = if complex?
-             case data_type
-             when CA_CMPLX64  then field(0, CA_FLOAT32)
-             when CA_CMPLX128 then field(0, CA_FLOAT64)
-             end
-           else
-             scalar? ? self : self[]
-           end
-    frozen? ? view : (@__real__ = view)
+    return send(:real_i) if object?
+    if complex?
+      case data_type
+      when CA_CMPLX64  then field(0, CA_FLOAT32)
+      when CA_CMPLX128 then field(0, CA_FLOAT64)
+      end
+    else
+      scalar? ? self : self[]
+    end
   end
 
   # @overload real=(val)
@@ -89,8 +83,8 @@ class CArray
 
   # @overload imag
   #   Returns the imaginary part of `self`. For a complex array the
-  #   result is a mutable {CAField} view of the imaginary slot;
-  #   writing to it updates `self` in place. For an object array each
+  #   result is a new mutable {CAField} view of the imaginary slot on
+  #   each call; writing to it updates `self` in place. For an object array each
   #   cell's `imaginary`; for a real array a fresh independent CArray
   #   filled with 0. Masked cells stay masked.
   #   @return [CArray]
@@ -103,12 +97,10 @@ class CArray
       zero.inherit_mask(self) if has_mask?
       return zero
     end
-    return @__imag__ if part_of_self?(@__imag__)
-    view = case data_type
-           when CA_CMPLX64  then field(4, CA_FLOAT32)
-           when CA_CMPLX128 then field(8, CA_FLOAT64)
-           end
-    frozen? ? view : (@__imag__ = view)
+    case data_type
+    when CA_CMPLX64  then field(4, CA_FLOAT32)
+    when CA_CMPLX128 then field(8, CA_FLOAT64)
+    end
   end
 
   # @overload imag=(val)
@@ -127,31 +119,40 @@ class CArray
   # @overload real?
   #   Returns whether every element of `self` is real (imaginary
   #   part is zero for complex arrays; always `true` for real
-  #   numeric arrays; `nil` for non-numeric arrays).
-  #   @return [Boolean, nil]
+  #   numeric arrays).
+  #   @return [Boolean]
+  #   @raise [CArray::DataTypeError] when `self` is not a numeric array.
   def real?
     if complex?
       imag.eq(0).all
-    elsif numeric?
+    elsif numeric? && ! face?
       true
     else
-      nil
+      refuse_non_numeric_realness("real?")
     end
   end
 
   # @overload is_real
   #   Returns an element-wise boolean CArray marking cells whose
-  #   imaginary part is zero (all-true for real numeric arrays,
-  #   `nil` for non-numeric arrays).
-  #   @return [CArray, nil]
+  #   imaginary part is zero (all-true for real numeric arrays).
+  #   @return [CArray]
+  #   @raise [CArray::DataTypeError] when `self` is not a numeric array.
   def is_real
     if complex?
       imag.eq(0)
-    elsif numeric?
+    elsif numeric? && ! face?
       self.true
     else
-      nil
+      refuse_non_numeric_realness("is_real")
     end
+  end
+
+  # An array whose cells are not numbers (object, fixlen, boolean, a Face)
+  # has no real / imaginary parts to answer about.
+  private def refuse_non_numeric_realness (verb)
+    what = CArray::Inspector.type_label(self)
+    what = "data_type #{what}" unless face?
+    raise CArray::DataTypeError, "#{verb}: not defined for #{what}"
   end
 
 end

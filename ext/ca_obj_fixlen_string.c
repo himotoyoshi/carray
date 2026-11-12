@@ -328,7 +328,6 @@ Init_ca_obj_fixlen_string (void)
                                              rb_cCArrayMask,
                                              &carray_mask_data_type,
                                              &ca_fixlen_string_func, sizeof(ca_fixlen_string_func));
-  rb_define_const(rb_cObject, "CA_OBJ_FIXLEN_STRING", INT2NUM(CA_OBJ_FIXLEN_STRING));
 
   rb_define_alloc_func(rb_cCAFixlenString, rb_ca_fixlen_string_s_allocate);
   rb_define_method(rb_cCAFixlenString, "initialize_copy",
@@ -337,7 +336,7 @@ Init_ca_obj_fixlen_string (void)
                                        rb_ca_fixlen_string_wrap_method, -1);
   rb_define_method(rb_cCAFixlenString, "encoding",
                                        rb_ca_fixlen_string_encoding, 0);
-  rb_define_method(rb_cCAFixlenString, "storage_to_element",
+  rb_define_private_method(rb_cCAFixlenString, "storage_to_element",
                                        rb_ca_fixlen_string_storage_to_element, 1);
   ca_face_register_storage_to_element(CA_OBJ_FIXLEN_STRING,
                                      rb_ca_fixlen_string_storage_to_element);

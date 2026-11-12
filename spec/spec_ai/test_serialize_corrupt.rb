@@ -7,7 +7,7 @@ require "carray"
 # refused on save.
 class TestSerializeCorrupt < Test::Unit::TestCase
 
-  SER = CArray::Serializer
+  SER = CArray.const_get(:Serializer)
   KEYS = %i[has_mask has_trailer data_type_code ndim shape element_bytes
             flags elements data_offset data_bytes mask_offset mask_bytes
             trailer_offset trailer_bytes]

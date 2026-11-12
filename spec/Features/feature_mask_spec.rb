@@ -127,7 +127,7 @@ describe "Feature: Masking" do
     is_asserted_by { false == a.any_masked? }
     a[1] = UNDEF
     is_asserted_by { true == a.any_masked? }
-    a.unmask
+    a.mask = false
     is_asserted_by { false == a.any_masked? }
   end
 
@@ -216,7 +216,7 @@ describe "Feature: Masking" do
     a = x.copy
     b = x.copy
 
-    a.unmask()
+    a.mask = false
     is_asserted_by { true == a.has_mask? }   ### never mask eliminated from array
     is_asserted_by { CA_INT32([[0,1,2],
                            [3,4,5],
@@ -562,9 +562,9 @@ describe "Feature: Masking" do
     # ---
     a = CArray.int32(10).seq!(1)
     a[2] = UNDEF
-    is_asserted_by { CA_FLOAT64([1, 3, 3, 7, 12, 18, 25, 33, 42, 52]) ==
+    is_asserted_by { CA_INT64([1, 3, 3, 7, 12, 18, 25, 33, 42, 52]) ==
                  a.cumsum() }
-    is_asserted_by { CA_FLOAT64([1, 3, 3, 7, 12, 18, 25, 33, 42, 52]) ==
+    is_asserted_by { CA_INT64([1, 3, 3, 7, 12, 18, 25, 33, 42, 52]) ==
                  a.cumsum(axis: 0) }
   end
 
@@ -573,9 +573,9 @@ describe "Feature: Masking" do
     # ---
     a = CArray.int32(5).seq!(1)
     a[2] = UNDEF
-    is_asserted_by { CA_FLOAT64([1, 2, 2, 8, 40]) ==
+    is_asserted_by { CA_INT64([1, 2, 2, 8, 40]) ==
                  a.cumprod() }
-    is_asserted_by { CA_FLOAT64([1, 2, 2, 8, 40]) ==
+    is_asserted_by { CA_INT64([1, 2, 2, 8, 40]) ==
                  a.cumprod(axis: 0) }
   end
 

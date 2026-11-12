@@ -305,7 +305,6 @@ Init_ca_obj_repeat (void)
 {
   /* rb_cCARepeat, CA_OBJ_REPEAT are defined in ruby_carray.c / carray_core.c */
 
-  rb_define_const(rb_cObject, "CA_OBJ_REPEAT", INT2NUM(CA_OBJ_REPEAT));
 
   rb_define_method(rb_cCARepeat, "initialize_copy",
                                       rb_ca_repeat_initialize_copy, 1);

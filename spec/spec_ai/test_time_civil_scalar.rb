@@ -1,8 +1,8 @@
 # The scalar civil-date kernel must answer exactly what the vectorized one
 # answers.
 #
-# CATimeLiteral parses one literal at a time, and it used to reach the
-# vectorized CATimeCivil.days_from_civil for each of them -- building three
+# CATime::Literal parses one literal at a time, and it used to reach the
+# vectorized CATime::Civil.days_from_civil for each of them -- building three
 # one-cell CArrays and paying a kernel call per literal.  In a bulk column
 # parse that was where nearly all the time went (170k rows: 3.5 s, of which
 # 3.1 s was this), so the single-date path now has its own Integer form.
@@ -16,8 +16,8 @@ require 'carray'
 class TestTimeCivilScalar < Test::Unit::TestCase
 
   def assert_same_as_vectorized (y, m, d)
-    want = CATimeCivil.days_from_civil(CA_INT64([y]), CA_INT64([m]), CA_INT64([d]))[0]
-    got  = CATimeCivil.days_from_civil_1(y, m, d)
+    want = CATime::Civil.days_from_civil(CA_INT64([y]), CA_INT64([m]), CA_INT64([d]))[0]
+    got  = CATime::Civil.days_from_civil_1(y, m, d)
     assert_equal want, got, "days_from_civil_1(#{y}, #{m}, #{d})"
   end
 

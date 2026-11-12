@@ -685,10 +685,9 @@ class TestCAFrameDatetimeVerbs < Test::Unit::TestCase
   def test_to_time_takes_a_grid
     # the same netCDF axis, with the units attribute passed as one value
     df = CAFrame.new("t" => CA_INT64([0, 24, 48]))
-    df = df.to_time("t", CATime::Grid.parse("hours since 1990-01-01"))
+    df = df.to_time("t", unit: CATime::Grid.parse("hours since 1990-01-01"))
     assert_equal ["1990-01-01T00:00:00Z", "1990-01-02T00:00:00Z",
                   "1990-01-03T00:00:00Z"], df["t"].to_a.map(&:to_s)
-    # `unit:` takes a grid too, for a call site that already spells the keyword
     df = CAFrame.new("t" => CA_INT64([0, 1]))
     df = df.to_time("t", unit: CATime::Grid.parse("12 hours since 2017-11-30 09:00"))
     assert_equal ["2017-11-30T09:00:00Z", "2017-11-30T21:00:00Z"],
@@ -698,7 +697,7 @@ class TestCAFrameDatetimeVerbs < Test::Unit::TestCase
   def test_to_time_grid_keeps_an_origin_phase_the_keyword_form_drops
     values = CA_INT64([0, 1, 2])
     grid   = CAFrame.new("t" => values.copy)
-    grid = grid.to_time("t", CATime::Grid.parse("days since 1980-01-01 12:00"))
+    grid = grid.to_time("t", unit: CATime::Grid.parse("days since 1980-01-01 12:00"))
     assert_equal ["1980-01-01 12:00", "1980-01-02 12:00", "1980-01-03 12:00"],
                  grid["t"].strftime("%Y-%m-%d %H:%M").to_a
     # the keyword origin is read on the unit grid, so the time of day is lost
@@ -865,16 +864,16 @@ class TestCAFrameColumnVerbs < Test::Unit::TestCase
     assert_raise(KeyError) { @df.cast(["a", "nope"] => :float64) }
   end
 
-  def test_mask_eq_numeric_in_place
+  def test_mask_numeric_in_place
     df = CAFrame.new("v" => CA_FLOAT64([1, -999, 3]))
-    df.mask_eq("v", -999)
+    df.mask("v", -999)
     assert_equal 1.0, df["v"][0]
     assert_equal UNDEF, df["v"][1]
   end
 
-  def test_mask_eq_categorical_raises
+  def test_mask_categorical_raises
     df = CAFrame.new("s" => CA_OBJECT(["a", "b", "a"]).categorize)
-    assert_raise(RuntimeError) { df.mask_eq("s", df["s"][0]) }
+    assert_raise(RuntimeError) { df.mask("s", df["s"][0]) }
   end
 
   # --- promote : one common data type for the whole frame ---------------
@@ -1156,7 +1155,7 @@ class TestCAFrameJoinAsof < Test::Unit::TestCase
   end
 
   def test_asof_tolerance_masks_far_matches
-    j = @obs.join_asof(@radar, on: "time", direction: :floor, tolerance: 3)
+    j = @obs.join_asof(@radar, on: "time", direction: :floor, tol: 3)
     # 20 -> 12 is distance 8 > 3 -> UNDEF
     assert_equal UNDEF, j["dbz"][1]
   end

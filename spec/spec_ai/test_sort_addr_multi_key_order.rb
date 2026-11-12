@@ -60,7 +60,7 @@ class TestSortAddrMultiKeyOrder < Test::Unit::TestCase
       key = CArray.new(type, [n]) { [-3, 0, 2][rng.rand(3)] }
     end
     key[CArray.boolean(n) { rng.rand < 0.25 }] = UNDEF if rng.rand(2) == 1
-    key = key[CArray.int64(n).seq.reverse] if rng.rand(3) == 0
+    key = key[CArray.int64(n).seq.flip] if rng.rand(3) == 0
     return key
   end
 
@@ -101,11 +101,11 @@ class TestSortAddrMultiKeyOrder < Test::Unit::TestCase
   end
 
   # The rows of a key of more than one axis are its cells in row-major order,
-  # and the answer has the shape of the first key.
+  # and the answer is flat.
   def test_keys_of_two_axes
     a = CA_INT32([[1, 0], [1, 0]])
     b = CA_FLOAT64([[0.5, 0.25], [0.125, 0.75]])
-    assert_equal [[1, 3], [2, 0]], CArray.sort_addr(a, b).to_a
+    assert_equal [1, 3, 2, 0], CArray.sort_addr(a, b).to_a
   end
 
 end

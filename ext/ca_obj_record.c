@@ -428,6 +428,57 @@ ca_check_data_class (VALUE rtype)
   }
 }
 
+/* ca_refuse_data_class: an entry that makes a new array of a data_type
+   from nothing refuses a data class, and says what makes a record array.
+
+   ca_record_view_of: what an entry that takes a data_type answers when it is given a data
+   class: a record array, or a refusal.  The class names a layout, and plain
+   fixlen cells of its size would drop the layout without a word.  A record
+   array of the class is itself; fixlen cells of the class's size are read
+   as records (a view, as `refer` gives); any other array is refused when
+   the call is made rather than when a cell is first read. */
+void
+ca_refuse_data_class (VALUE rtype, const char *method)
+{
+  if ( RTEST(rb_obj_is_data_class(rtype)) ) {
+    rb_raise(rb_eArgError,
+             "%s: a data class (%"PRIsVALUE") is the element of a record "
+             "array, which CARecord.new(%"PRIsVALUE", *shape) makes",
+             method, rtype, rtype);
+  }
+}
+
+VALUE
+ca_record_view_of (VALUE obj, VALUE data_class, const char *method)
+{
+  volatile VALUE base;
+  CArray *ca;
+  ca_size_t size;
+
+  if ( ! rb_obj_is_carray(obj) ) {
+    rb_raise(rb_eTypeError,
+             "%s: a data class (%"PRIsVALUE") reads the cells of a CArray; "
+             "got %"PRIsVALUE, method, data_class, rb_obj_class(obj));
+  }
+  if ( rb_ca_data_class(obj) == data_class ) {
+    return obj;
+  }
+  size = NUM2SIZE(rb_const_get(data_class, rb_intern("DATA_SIZE")));
+  base = rb_ca_strip_face_value(obj);
+  TypedData_Get_Struct(base, CArray, &carray_data_type, ca);
+  if ( ca->data_type != CA_FIXLEN || ca->bytes != size ) {
+    rb_raise(rb_eCADataTypeError,
+             "%s: %"PRIsVALUE" reads fixlen cells of %"PRIsVALUE" bytes, "
+             "and this array has %s cells of %"PRIsVALUE" bytes "
+             "(to_type(%"PRIsVALUE") makes records from an object array of "
+             "%"PRIsVALUE")", method, data_class, SIZE2NUM(size),
+             ca_type_name[ca->data_type], SIZE2NUM(ca->bytes),
+             data_class, data_class);
+  }
+  return rb_funcall(rb_const_get(rb_cObject, rb_intern("CARecord")),
+                    rb_intern("wrap"), 2, base, data_class);
+}
+
 static VALUE
 rb_ca_s_is_data_class (VALUE self, VALUE rklass)
 {
@@ -482,7 +533,6 @@ Init_ca_obj_record (void)
                                        rb_cCArrayMask,
                                        &carray_mask_data_type,
                                        &ca_record_func, sizeof(ca_record_func));
-  rb_define_const(rb_cObject, "CA_OBJ_RECORD", INT2NUM(CA_OBJ_RECORD));
 
   /* Homogeneity gate for promote_list / CAStack.  The Ruby class is
      always CARecord, so the default class-equality check cannot tell

@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# A reduction of a segment or categorical iterator, and of a GroupedFrame
+# A reduction of a segment or categorical iterator, and of a CAGroupedFrame
 # (group_by / resample), takes min_count: and fill_value: as a core
 # reduction does: each group answers what the core reduction answers for
 # the group's values alone.

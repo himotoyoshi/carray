@@ -374,13 +374,14 @@ h = data.bincount_nd(lengths: [3, 3])
 h.full_counts.shape   # => [4, 4]    each axis is L+1 (3 + 1 overflow cell)
 h.total               # => 3
 h.counts.sum          # => 1         only the first sample is fully in range
-h.overflow(axis: 0)   # => 1         samples whose dim-0 label >= 3
-h.overflow(axis: 1)   # => 1
-h.overflow_total      # => 2         samples that overflowed on any axis
+h.over(axis: 0)       # => 1         samples whose dim-0 label >= 3
+h.over(axis: 1)       # => 1
+h.outlier_total       # => 2         samples that overflowed on any axis
 ```
 
-`overflow(axis:)` is the discrete analogue of `over(axis:)`; like the
-histogram marginals it requires `axis:` when `M ≥ 2`. A negative label is
+`over(axis:)` and `outlier_total` read as they do on a histogram; a label
+can only fall out of range above, so there is no `under`.  Like the
+histogram marginals, `over` requires `axis:` when `M ≥ 2`. A negative label is
 treated as an error, not an outlier:
 
 ```ruby
@@ -470,8 +471,7 @@ are the natural and faster tools for the discrete case.
 |---|---|
 | `counts` | in-range bins, shape `fiber + (L_0, …, L_{M-1})` |
 | `full_counts` | extended storage, each bin axis `+1` (upper overflow) |
-| `overflow(axis:)` | upper-overflow marginal on one axis, shape `fiber` |
-| `overflow_total` / `total` | per-fiber totals |
-| `lengths` | the per-dimension extents |
+| `over(axis:)` | upper-overflow marginal on one axis, shape `fiber` |
+| `outlier_total` / `total` | per-fiber totals |
 | `add(chunk, weights:)` | accumulate another chunk |
 | `+` | element-wise combine (structure must match) |

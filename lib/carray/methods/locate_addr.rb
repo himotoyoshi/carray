@@ -54,16 +54,16 @@ class CArray
     # not -- Time, Date or String objects, a string column -- reads them as
     # values of its kind, whichever side they are on.
     if ref.is_a?(CArray) && ref.class == self.class &&
-       respond_to?(:in_common_unit_with) && ref.unit != unit
+       respond_to?(:in_common_unit_with, true) && ref.unit != unit
       a, b = in_common_unit_with(ref)
       return a.locate_addr(b)
     end
     # They meet as a comparison does (comparable_pair).
-    if respond_to?(:comparable_pair) && !ref.respond_to?(:comparable_pair)
+    if respond_to?(:comparable_pair, true) && !ref.respond_to?(:comparable_pair, true)
       key, r = comparable_pair(ref)
       return key.locate_addr(r)
-    elsif ref.respond_to?(:comparable_pair) && !respond_to?(:comparable_pair)
-      r, key = ref.comparable_pair(self)
+    elsif ref.respond_to?(:comparable_pair, true) && !respond_to?(:comparable_pair, true)
+      r, key = ref.send(:comparable_pair, self)
       return key.locate_addr(r)
     end
     unless ref.is_a?(CArray) || ref.respond_to?(:to_ca)
@@ -92,7 +92,7 @@ class CArray
     q.send(:__locate_addr__, r)
   end
 
-  # @overload locate_nearest_addr(ref, direction: :round, tolerance: nil)
+  # @overload locate_nearest_addr(ref, direction: :round, tol: nil)
   #   Returns, for each element of `self`, the flat address into `ref` of
   #   the nearest reference value. Continuous sibling of {#locate_addr}:
   #   each cell is placed among the sorted reference values by comparing
@@ -105,11 +105,11 @@ class CArray
   #   cell before the first value to that first value, and `:round`
   #   matches either to the nearer end.  The other side has no match
   #   (`:floor` before the first value, `:ceil` after the last) and is
-  #   masked.  Use `tolerance:` to refuse matches that are too far away.
+  #   masked.  Use `tol:` to refuse matches that are too far away.
   #
-  #   `tolerance:` (default `nil`) sets a maximum accepted absolute
+  #   `tol:` (default `nil`) sets a maximum accepted absolute
   #   distance between `self[i]` and its matched `ref` value. When
-  #   `|ref[addr] - self[i]| > tolerance`, the result cell is masked. Use
+  #   `|ref[addr] - self[i]| > tol`, the result cell is masked. Use
   #   for accuracy-controlled matching (e.g. "an observation snaps to a
   #   time step only if within N seconds").
   #
@@ -126,19 +126,19 @@ class CArray
   #   @param ref [CArray] 1-D reference grid to match against.
   #   @param direction [Symbol] `:round`, `:floor`, or `:ceil` — rounding
   #     applied to the fractional position.
-  #   @param tolerance [Numeric, String, CATimedelta::Element, nil] maximum
+  #   @param tol [Numeric, String, CATimedelta::Element, nil] maximum
   #     accepted `|self - ref|` distance; cells beyond this are masked.
   #     For a time key it is a duration: a String such as `"10 minutes"` or
   #     a CATimedelta value (a bare number is refused, since its length
   #     would depend on the key's unit). `nil` disables the check.
   #   @return [CArray] `:int64` flat addresses into `ref`, same shape as
-  #     `self`; cells with no match in the direction and beyond-tolerance
+  #     `self`; cells with no match in the direction and beyond-`tol:`
   #     cells are masked.
   #   @raise [ArgumentError] when `direction` is not one of the accepted
-  #     symbols, `tolerance` is not a duration for a time key, or `:round` /
-  #     `tolerance` is asked of an object key whose values have no `-` (a
+  #     symbols, `tol` is not a duration for a time key, or `:round` /
+  #     `tol` is asked of an object key whose values have no `-` (a
   #     String is ordered but has no distance).
-  def locate_nearest_addr (ref, direction: :round, tolerance: nil)
+  def locate_nearest_addr (ref, direction: :round, tol: nil)
     if ref.is_a?(Array)
       CArray.send(:refuse_ruby_array, "locate_nearest_addr", "an array to search")
     end
@@ -148,7 +148,7 @@ class CArray
             ":ceil (got #{direction.inspect})"
     end
     [self, ref].each { |key| nearest_refuse_bytes(key) }
-    limit = tolerance && DistanceLimit.read(tolerance, self, "tolerance:")
+    limit = tol && DistanceLimit.read(tol, self, "tol:")
     return CArray.int64(*shape) if elements == 0
     # A masked reference value matches nothing, as in locate_addr: sorting
     # puts the masked ones last, and only the others are searched.  A NaN
@@ -197,7 +197,7 @@ class CArray
     nil
   end
 
-  # :round and tolerance: measure how far a key is from its neighbours. An
+  # :round and tol: measure how far a key is from its neighbours. An
   # object key whose values have no subtraction (a String) is ordered but
   # has no distance: only :floor and :ceil apply to it.
   private def nearest_refuse_distanceless(key, direction, limit, subject = "locate_nearest_addr")
@@ -205,10 +205,10 @@ class CArray
     return unless direction == :round || limit
     value = key.to_a.find { |v| !v.equal?(UNDEF) && v == v }
     return if value.nil? || value.respond_to?(:-)
-    asked = (direction == :round) ? "direction: :round" : "tolerance:"
+    asked = (direction == :round) ? "direction: :round" : "tol:"
     raise ArgumentError,
           "#{subject}: #{asked} measures a distance, and a key of #{value.class} values " \
-          "has none (#{value.class} has no -); use direction: :floor or :ceil without tolerance:"
+          "has none (#{value.class} has no -); use direction: :floor or :ceil without tol:"
   end
 
   # Whether each pair of keys lies farther apart than +limit+. A time key is
@@ -217,9 +217,9 @@ class CArray
   # nanosecond key spanning more than 292 years).
   private def nearest_beyond(a, b, limit)
     time_key = (a.is_a?(CATime) || a.is_a?(CATimedelta)) && a.class == b.class
-    r = time_key && CATimeUnitAlgebra.ratio(limit.unit, CATimeUnitAlgebra.diff_unit(a.unit, b.unit))
+    r = time_key && CATime::UnitAlgebra.ratio(limit.unit, CATime::UnitAlgebra.diff_unit(a.unit, b.unit))
     return nearest_distance(a, b) > limit unless r
-    a, b = a.in_common_unit_with(b)
+    a, b = a.send(:in_common_unit_with, b)
     threshold = (limit.value * r).floor
     out = nearest_distance(a.ticks, b.ticks) > [threshold, 2**64 - 1].min
     out[] = false if threshold >= 2**64 - 1
@@ -265,7 +265,7 @@ class CArray
   # that holds both.
   private def nearest_keys(rs, q)
     if rs.face? || q.face?
-      rs, q = rs.in_common_unit_with(q) if rs.respond_to?(:to_unit) && q.class == rs.class && q.unit != rs.unit
+      rs, q = rs.send(:in_common_unit_with, q) if rs.respond_to?(:to_unit) && q.class == rs.class && q.unit != rs.unit
       q  = rs.__send__(:reconcile_operand, q, "locate_nearest_addr")
       rs = rs.__send__(:face_storage)
     end

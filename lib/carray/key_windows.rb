@@ -35,7 +35,7 @@ require "carray/distance_limit"
 # reduction, takes no part in the reductions.
 #
 # The windows overlap, so the per-cell operations of the partition members
-# (`map`, the scans, `lag`, `order`, `strip_mask`) are not offered.
+# (`map`, the scans, `lag`, `rank_index`, `strip_mask`) are not offered.
 class CAKeyWindowIterator < CAIterator
 
   EXCLUDE = [nil, :lower, :upper, :both].freeze
@@ -55,10 +55,10 @@ class CAKeyWindowIterator < CAIterator
   def initialize (value, on:, before: nil, after: nil, exclude: :lower,
                   by: nil, interval: nil, at: nil)
     @source = value
-    unless on.is_a?(CArray) && on.ndim == 1 && on.elements == value.dim0
+    unless on.is_a?(CArray) && on.ndim == 1 && on.elements == value.shape[0]
       raise ArgumentError,
             "windows: on: is a CArray of one key per row " \
-            "(#{value.dim0} rows)"
+            "(#{value.shape[0]} rows)"
     end
     unless EXCLUDE.include?(exclude)
       raise ArgumentError,
@@ -79,7 +79,7 @@ class CAKeyWindowIterator < CAIterator
     # Taken as it is now, as the windows are: first_key, last_key and bounds
     # read it later.
     @key      = on.copy
-    @n        = value.dim0
+    @n        = value.shape[0]
     # Taken as they are now, as the windows are: bounds reads them later.
     @points   = at&.copy
     @nout     = at.nil? ? @n : at.elements
@@ -150,7 +150,7 @@ class CAKeyWindowIterator < CAIterator
   # The same windows over another value with one row per key (a CAFrame
   # column): the sorting and the window bounds are not computed again.
   def for_value (value) # :nodoc:
-    unless value.dim0 == @n
+    unless value.shape[0] == @n
       raise ArgumentError,
             "windows: the value has shape #{value.shape.inspect}; " \
             "windows on a key take one row per key (#{@n} rows)"
@@ -251,6 +251,7 @@ class CAKeyWindowIterator < CAIterator
                :min_index, :max_index], :segments_in_rows)
 
   private def segments_in_rows (op, *args, **kw)
+    refuse_axis_form(kw)
     over_columns { |seg| in_rows(seg.public_send(op, *args, **kw)) }
   end
 
@@ -259,7 +260,8 @@ class CAKeyWindowIterator < CAIterator
   #   `CArray#percentile` takes and the answer in the form p was written in.
   #   @return [CArray, Array<CArray>]
   def percentile (*pers, **kw)
-    CAIterator.percentile_in_form(pers) { |p|
+    refuse_axis_form(kw)
+    CAIterator.send(:percentile_in_form, pers) { |p|
       over_columns { |seg| in_rows(seg.percentile(p, **kw)) }
     }
   end
@@ -268,7 +270,8 @@ class CAKeyWindowIterator < CAIterator
   #   Returns each window's five-number summary `[min, Q1, median, Q3, max]`.
   #   @return [Array<CArray>]
   def quantile (*args, **kw)
-    CAIterator.refuse_quantile_arguments(args)
+    refuse_axis_form(kw)
+    CAIterator.send(:refuse_quantile_arguments, args)
     over_columns { |seg| in_rows(seg.quantile(**kw)) }
   end
 
@@ -276,6 +279,7 @@ class CAKeyWindowIterator < CAIterator
   #   Returns `[min, max]` of each window.
   #   @return [Array(CArray, CArray)]
   def minmax (**kw)
+    refuse_axis_form(kw)
     over_columns { |seg| in_rows(seg.minmax(**kw)) }
   end
 
@@ -283,6 +287,7 @@ class CAKeyWindowIterator < CAIterator
   #   Returns each window's weighted sum; `weights` is shaped like the value.
   #   @return [CArray]
   def wsum (weights, **kw)
+    refuse_axis_form(kw)
     over_columns { |seg, j| in_rows(seg.wsum(cells_of(weights, j), **kw)) }
   end
 
@@ -290,6 +295,7 @@ class CAKeyWindowIterator < CAIterator
   #   Returns each window's weighted mean.
   #   @return [CArray]
   def wmean (weights, **kw)
+    refuse_axis_form(kw)
     over_columns { |seg, j| in_rows(seg.wmean(cells_of(weights, j), **kw)) }
   end
 
@@ -297,6 +303,7 @@ class CAKeyWindowIterator < CAIterator
   #   Returns the row of each window's minimum (int64).
   #   @return [CArray]
   def min_addr (fill_value: nil, **kw)
+    refuse_axis_form(kw)
     over_columns { |seg| winner_row(seg.min_addr(**kw), fill_value, :min_addr) }
   end
 
@@ -304,6 +311,7 @@ class CAKeyWindowIterator < CAIterator
   #   Returns the row of each window's maximum (int64).
   #   @return [CArray]
   def max_addr (fill_value: nil, **kw)
+    refuse_axis_form(kw)
     over_columns { |seg| winner_row(seg.max_addr(**kw), fill_value, :max_addr) }
   end
 
@@ -311,6 +319,9 @@ class CAKeyWindowIterator < CAIterator
   #   Folds each window with the block, as {CASegmentIterator#reduce}.
   #   @return [CArray]
   def reduce (*args, **kw, &block)
+    if args.size > 1
+      raise ArgumentError, "reduce: wrong number of arguments (given #{args.size}, expected 0..1)"
+    end
     if @segments.is_a?(Array)
       raise NotImplementedError,
             "reduce: windows over a value of several columns (shape " \
@@ -374,7 +385,7 @@ class CAKeyWindowIterator < CAIterator
   # (column +j+ of them).
   def cells_of (weights, j = nil)
     return weights unless weights.is_a?(CArray)
-    if j && weights.ndim > 1 && weights.dim0 == @n
+    if j && weights.ndim > 1 && weights.shape[0] == @n
       weights = weights.reshape(@n, weights.elements / @n)[nil, j]
     end
     return weights unless weights.elements == @n
@@ -391,6 +402,13 @@ class CAKeyWindowIterator < CAIterator
     Array.new(width) do |j|
       CASegmentIterator.new(flat[nil, j].project(@src_addr), offsets: @offsets)
     end
+  end
+
+  # The windows are fixed by the key, so a reduction takes no axis.  Refused
+  # here so that the refusal names this class, not the segment iterator the
+  # reduction is handed to.
+  def refuse_axis_form (kw)
+    raise NotImplementedError, "#{self.class} has no axis: form" unless kw[:axis].nil?
   end
 
   # A reduction of the windows: as it is for a value with one cell per row;
@@ -458,13 +476,13 @@ class CAKeyWindowIterator < CAIterator
                 "windows: at: holds points of the key's kind, a #{key.class} " \
                 "(got #{CArray::Inspector.type_label(points)})"
         end
-        unless CATimeUnitAlgebra.same_group?(key.unit.base, points.unit.base)
+        unless CATime::UnitAlgebra.same_group?(key.unit.base, points.unit.base)
           raise ArgumentError,
                 "windows: at: holds points in #{points.unit.count} #{points.unit.base}, " \
                 "which cannot be measured on a key in #{key.unit.count} #{key.unit.base} " \
                 "(months and years have no fixed length); convert one with to_unit"
         end
-        unit = CATimeUnitAlgebra.finer(key.unit, points.unit)
+        unit = CATime::UnitAlgebra.finer(key.unit, points.unit)
         key, points = key.to_unit(unit), points.to_unit(unit)
       end
       widths = [before, after, interval].map { |w| w.nil? ? nil : duration_in_ticks(w, key.unit) }
@@ -558,7 +576,7 @@ class CAKeyWindowIterator < CAIterator
     key = @points || @key
     return key.copy if width.nil?
     if key.is_a?(CATime) || key.is_a?(CATimedelta)
-      key = key.to_unit(CATimeUnitAlgebra.finer(key.unit, width.unit))
+      key = key.to_unit(CATime::UnitAlgebra.finer(key.unit, width.unit))
     end
     key.public_send(op, width)
   end
@@ -566,13 +584,13 @@ class CAKeyWindowIterator < CAIterator
   # A duration in ticks of the key's unit, as a Rational.
   def duration_in_ticks (w, unit)
     count, base = w.value * w.unit.count, w.unit.base
-    unless CATimeUnitAlgebra.same_group?(base, unit.base)
+    unless CATime::UnitAlgebra.same_group?(base, unit.base)
       raise ArgumentError,
             "windows: a width of #{count} #{base} cannot be measured on a key in " \
             "#{unit.count} #{unit.base} (months and years have no fixed length)"
     end
-    Rational(count) * CATimeUnitAlgebra.base_ratio(base) /
-      (unit.count * CATimeUnitAlgebra.base_ratio(unit.base))
+    Rational(count) * CATime::UnitAlgebra.base_ratio(base) /
+      (unit.count * CATime::UnitAlgebra.base_ratio(unit.base))
   end
 
   # An integer key as int64 numbers scaled by `scale`: the values

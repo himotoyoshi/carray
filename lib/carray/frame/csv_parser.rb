@@ -825,4 +825,5 @@ class CAFrame
       [names, table]
     end
   end
+  private_constant :CSVReader
 end

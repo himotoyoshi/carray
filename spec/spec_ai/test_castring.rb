@@ -261,17 +261,17 @@ class TestCAString < Test::Unit::TestCase
     [CArray.string(["a", nil]), CArray.string(2) { |i| i == 0 ? "a" : nil },
      CArray.string(CArray.const_string(["a", nil])),
      CArray.string(CArray.fixlen_string(["a", nil]))].each do |s|
-      s.unmask
+      s.mask = false
       assert_equal ["a", ""], s.to_a
       assert_equal [String, String], s.to_a.map(&:class)
     end
     o = CA_OBJECT(["a", 42]); o[1] = UNDEF
     s = CAString.wrap(o)
-    s.unmask
+    s.mask = false
     assert_equal ["a", ""], s.to_a
     o = CA_OBJECT(["a", "b"]); o[1] = UNDEF   # a String under the mask stays
     s = CAString.wrap(o)
-    s.unmask
+    s.mask = false
     assert_equal ["a", "b"], s.to_a
   end
 
@@ -283,7 +283,7 @@ class TestCAString < Test::Unit::TestCase
       o = CA_OBJECT(["a", nil, 5, "d"]); o[1] = UNDEF; o[2] = UNDEF
       s = CAString.wrap(view.(o))
       assert_equal [false, true, true, false], o.is_masked.to_a
-      s.unmask
+      s.mask = false
       assert_equal %w[a d], [s.to_a.flatten.first, s.to_a.flatten.last]
       assert_equal [String] * 4, s.to_a.flatten.map(&:class)
     end

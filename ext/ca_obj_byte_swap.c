@@ -753,7 +753,6 @@ Init_ca_obj_byte_swap (void)
                                           rb_cCArrayMask,
                                           &carray_mask_data_type,
                                           &ca_byte_swap_func, sizeof(ca_byte_swap_func));
-  rb_define_const(rb_cObject, "CA_OBJ_BYTE_SWAP", INT2NUM(CA_OBJ_BYTE_SWAP));
 
   rb_define_method(rb_cCArray, "swap_bytes",  rb_ca_swap_bytes, 0);
   /* `swap_bytes!` intentionally absent; the in-place idiom is

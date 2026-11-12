@@ -10,7 +10,7 @@ class TestIteratorStripMask < Test::Unit::TestCase
 
   L  = 5
   P  = 3
-  METHODS = %i[forward ffill backward bfill].freeze
+  METHODS = %i[forward backward].freeze
 
   def self.iterator_classes
     Object.constants.grep(/Iterator\z/).each { |c| Object.const_get(c) }
@@ -78,7 +78,7 @@ class TestIteratorStripMask < Test::Unit::TestCase
   def test_the_source_is_not_modified
     d = data(:float64)
     before = d.to_a
-    builders.each_value { |build| call(build.(d), :ffill) if build }
+    builders.each_value { |build| call(build.(d), :forward) if build }
     assert_equal before, d.to_a
   end
 
@@ -94,7 +94,7 @@ class TestIteratorStripMask < Test::Unit::TestCase
   end
 
   def test_window_refuses
-    assert_raise(NotImplementedError) { CA_INT32([1, 2, 3]).windows(-1..1).strip_mask(method: :ffill) }
+    assert_raise(NotImplementedError) { CA_INT32([1, 2, 3]).windows(-1..1).strip_mask(method: :forward) }
   end
 
   # A segment iterator finds every cell's source at once; empty segments,
@@ -125,7 +125,7 @@ class TestIteratorStripMask < Test::Unit::TestCase
     o = CA_OBJECT(%w[x y z w])
     o[2] = UNDEF
     it = o.categorize.group_by_category(CA_INT32([0, 1, 0, 1]).categorize)
-    assert_equal %w[x y x w], it.strip_mask(method: :ffill).to_a
+    assert_equal %w[x y x w], it.strip_mask(method: :forward).to_a
   end
 
   def test_categorical_axis_form
@@ -133,7 +133,7 @@ class TestIteratorStripMask < Test::Unit::TestCase
     m[0, 1] = UNDEF
     m[1, 2] = UNDEF
     it = m.group_by_category(CA_INT32([0, 1, 0, 1]).categorize)
-    assert_equal [[0.0, UNDEF, 2.0, 3.0], [4.0, 5.0, 4.0, 7.0]], it.strip_mask(method: :ffill, axis: 1).to_a
+    assert_equal [[0.0, UNDEF, 2.0, 3.0], [4.0, 5.0, 4.0, 7.0]], it.strip_mask(method: :forward, axis: 1).to_a
   end
 
   # A fill and a lag give the source's values held or moved in place, so
@@ -146,7 +146,7 @@ class TestIteratorStripMask < Test::Unit::TestCase
       d.set_attr(:units, "K")
       it = build.(d)
       group = it.is_a?(CAGroupIterator) ? { axis: :group } : {}
-      assert_equal({ "units" => "K" }, call(it, :ffill).attrs, "#{klass} strip_mask")
+      assert_equal({ "units" => "K" }, call(it, :forward).attrs, "#{klass} strip_mask")
       assert_equal({ "units" => "K" }, it.lag(1, **group).attrs, "#{klass} lag")
     end
   end

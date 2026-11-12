@@ -27,7 +27,7 @@ class CArray
   #
   #   Masked cells skip the block; if the block returns
   #   `CArray::UNDEF`, the corresponding output cell is masked.
-  #   @param data_type [Symbol, Integer, Class, String, nil]
+  #   @param data_type [Symbol, String, nil]
   #   @param bytes [Integer, nil] element byte size for `:fixlen`.
   #   @yieldparam elem [Object] one element of `self`.
   #   @yieldreturn [Object] value to store in the result.

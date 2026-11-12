@@ -176,8 +176,8 @@ class TestAxisGroupScan < Test::Unit::TestCase
     check(v, [cat], "1d flat int32")
     assert_equal "int32",   v[cat].cummax(axis: :group).data_type_name
     assert_equal "int32",   v[cat].cummin(axis: :group).data_type_name
-    assert_equal "float64", v[cat].cumsum(axis: :group).data_type_name
-    assert_equal "float64", v[cat].cumprod(axis: :group).data_type_name
+    assert_equal "int64",   v[cat].cumsum(axis: :group).data_type_name
+    assert_equal "int64",   v[cat].cumprod(axis: :group).data_type_name
     assert_equal "int64",   v[cat].cumcount(axis: :group).data_type_name
   end
 
@@ -458,5 +458,17 @@ class TestAxisGroupScan < Test::Unit::TestCase
     o = CA_OBJECT([nan, 3.0, 5, 4, 1, 2]).group_by_category(cat).cummax.to_a
     assert o[0].nan?
     assert_equal [3.0, 5, 5, 1, 2], o[1..]
+  end
+  # Without :group the scan is the value's own scan, keywords included: an
+  # Integer axis: runs along that axis instead of over the flattened value.
+  def test_plain_axis_keyword_reaches_the_value_scan
+    a = CA_INT32([[1, 2], [3, 4]])
+    g = a[CA_OBJECT(["x", "y"]).categorize, nil]
+    %i[cumsum cumprod cummax cummin cumcount].each do |op|
+      [0, 1, -1].each do |ax|
+        assert_equal a.public_send(op, axis: ax).to_a, g.public_send(op, axis: ax).to_a, "#{op} axis #{ax}"
+      end
+    end
+    assert_raise(ArgumentError) { g.cumsum(bogus: 1) }
   end
 end

@@ -192,7 +192,7 @@ That always works, and it is what `fuse` writes for you.
 | category | examples | effect on lazy view |
 |---|---|---|
 | element-wise op | `+ - * / **`, `sqrt sin exp`, `< == is_nan`, `& \| ^`, `fma / fms / clip` | builds new `CAMonOp` / `CABinOp` / `CATriOp` / `CAMonCmp` / `CABinCmp` node; no materialise |
-| positional view | `[]`, `.shift`, `.roll`, `.flip` / `.reverse`, `.transpose` / `.T`, `.reshape`, `.flatten`, `.window`, `.diagonal`, `.tile`, `.refer` | keeps the lazy wrapper on top of the view; no materialise. The rule is the category, not the list: a view method whose shape is fixed when it is built and which only moves positions keeps the chain. The deliberate exceptions are anything that owns its data (`copy`), reorders values (`sort`, `partition`) or changes what the mask means (`value`, `strip_mask`) |
+| positional view | `[]`, `.shift`, `.roll`, `.flip`, `.transpose` / `.T`, `.reshape`, `.flatten`, `.window`, `.diagonal`, `.tile`, `.refer` | keeps the lazy wrapper on top of the view; no materialise. The rule is the category, not the list: a view method whose shape is fixed when it is built and which only moves positions keeps the chain. The deliberate exceptions are anything that owns its data (`copy`), reorders values (`sort`, `partition`) or changes what the mask means (`value`, `strip_mask`) |
 | cast | `.fake(:int32)`, data_type widening | adds cast node to tree; no materialise |
 | reduction | `sum`, `mean`, `min`, `max`, `variance`, `argmin`, ... | materialises and reduces in one pass |
 | Enumerable | `each`, `to_a`, `map`, ... on the lazy view | materialises first, then delegates to entity |
@@ -200,7 +200,22 @@ That always works, and it is what `fuse` writes for you.
 | `[]=` | `lazy_view[i] = v` | **raises** (`CA_FLAG_READ_ONLY`) |
 | per-cell `[]` | `lazy_view[i]` | works (one-cell `xfer_index`); for hot loops, snapshot `.to_ca` first |
 | MV export | passing a lazy view to a `MemoryView` consumer (Arrow, Numo, bulk-memory-view) | **raises** `TypeError` with hint to call `.to_ca` first |
-| `inspect` / `to_s` / `dump_tree` | introspection | summary string only; no materialise |
+| `inspect` / `to_s` / `dump_tree` | introspection | names each operation; other operands are shown by class, data type and shape, not values; no materialise |
+
+`dump_tree` prints the expression tree, one line per node, with the operands of each operation indented under it. Operands that are themselves lazy operations are expanded; arrays and scalars are shown by class, data type and shape:
+
+```ruby
+b = CArray.float64(3).seq.lazy
+puts ((b + 1) * 2 > b.sqrt).dump_tree
+# >
+#   *
+#     +
+#       CArray(float64, [3])
+#       CScalar(float64, [1])
+#     CScalar(float64, [1])
+#   sqrt
+#     CArray(float64, [3])
+```
 
 ---
 

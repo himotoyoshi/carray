@@ -10,7 +10,7 @@ end
 
 # Mask companion of {CATile}.
 # @private
-class CATileMask < CATile
+class CATile::Mask < CATile
 end
 
 class CArray

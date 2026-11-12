@@ -101,6 +101,18 @@ class CAFrame
       end
     end
 
+    # The keywords of first / last / nunique / count / all / any: all and any
+    # take skip_masked:, as CArray#all / #any do, and the others none.
+    # Without **keywords on those verbs Ruby would hand a keyword in as a
+    # column name.
+    def value_reduction_keywords (verb, keywords)
+      allowed = %i[all any].include?(verb) ? [:skip_masked] : []
+      unknown = keywords.keys - allowed
+      return keywords if unknown.empty?
+      raise ArgumentError,
+            "unknown keyword#{unknown.size > 1 ? "s" : ""}: " + unknown.map(&:inspect).join(", ")
+    end
+
     # The arguments of a reduction, asked of the core on a number before any
     # column, so a wrong one is not taken for a column that does not answer.
     # fill_value: is of each column's type, and stays out of this.

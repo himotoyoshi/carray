@@ -73,7 +73,7 @@ class CArray
 
     # Clips the strings in byte order (see {CArray#clip}); a bound that is
     # not a String is refused.
-    def clip (min, max = nil, *rest, **kw)
+    def clip (min, max = nil, **kw)
       refuse_unordered_operands("clip", min, max)
       super
     end
@@ -183,10 +183,19 @@ class CArray
     # @overload in?(*strings)
     #   Returns a boolean CArray marking every cell whose value equals one of
     #   `strings` (set membership).  The string counterpart of `#match?` for
-    #   regexps: both mark all matching cells.
+    #   regexps: both mark all matching cells.  Each argument is a String, as
+    #   `start_with?` takes them; to test against a set held in an Array or a
+    #   CArray, use {#is_in}.
     #   @param strings [Array<String>]
     #   @return [CArray]
+    #   @raise [TypeError] for an argument that is not a String.
     def in? (*strings)
+      strings.each do |x|
+        next if x.is_a?(String)
+        raise TypeError,
+              "in?: #{x.inspect} (#{x.class}) is not a String; give the strings as " \
+              "separate arguments, or use is_in for a set held in an Array"
+      end
       string_map(:boolean) { |s| strings.include?(s) }
     end
 

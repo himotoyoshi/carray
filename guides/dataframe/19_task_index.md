@@ -91,13 +91,13 @@ The chapters are arranged in the order an analysis usually goes. This index is a
 | I want to… | use | chapter |
 |---|---|---|
 | count missing cells | `count_masked`, `describe` | 8 |
-| make a code such as `-1` missing | `mask_eq` | 8 |
+| make a code such as `-1` missing | `mask` | 8 |
 | make cells matching a condition missing | `df["x"][cond] = UNDEF` | 8 |
 | mark whole rows as missing | `df[rows] = UNDEF` | 8 |
-| fill gaps with the previous or next value | `fill(name, :ffill)`, `:bfill` | 8 |
-| fill gaps within each group only | `group_by(...).fill(...)` | 8, 10 |
-| interpolate gaps along dates | `set_index` then `fill(name, :linear)` | 9, 11 |
-| interpolate gaps within each group | `group_by(...).fill(name, :linear)` | 10, 11 |
+| fill gaps with the previous or next value | `unmask(name, :forward)`, `:backward` | 8 |
+| fill gaps within each group only | `group_by(...).unmask(...)` | 8, 10 |
+| interpolate gaps along dates | `set_index` then `unmask(name, :linear)` | 9, 11 |
+| interpolate gaps within each group | `group_by(...).unmask(name, :linear)` | 10, 11 |
 | keep the original and add a filled copy | `strip_mask` | 8 |
 | a filled copy of the whole frame | `df.strip_mask(value)`, `df.strip_mask(method: ...)` | 8 |
 | refuse a summary with too few values | `min_count:` | 8, 10 |
@@ -116,7 +116,7 @@ The chapters are arranged in the order an analysis usually goes. This index is a
 | I want to… | use | chapter |
 |---|---|---|
 | a total or average per group | `group_by(...).sum`, `.mean` | 10 |
-| the number of rows in each group | `group_by(...).size` | 10 |
+| the number of rows in each group | `group_by(...).group_sizes` | 10 |
 | how often each value occurs, as a table | `value_counts("x")` | 4 |
 | different summaries for different columns, with names | `aggregate` | 10 |
 | a result per group that uses several columns | `aggregate { \|g\| ... }` | 10 |
@@ -128,7 +128,7 @@ The chapters are arranged in the order an analysis usually goes. This index is a
 | a rank or running total within each group | `rank_index`, `cumsum` | 10 |
 | totals per hour, day, week or month | `resample` | 11 |
 | totals per period for each shop (or other group) | `resample(..., by:)` | 11 |
-| a row for every period, including empty ones | `resample(..., fill: true)` | 11 |
+| a row for every period, including empty ones | `resample(..., keep_empty: true)` | 11 |
 | a moving average over a span of time | `windows(on:, before:)` | 11 |
 | one column per group, rows per date | `pivot` | 13 |
 

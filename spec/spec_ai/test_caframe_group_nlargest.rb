@@ -3,7 +3,7 @@
 require "test/unit"
 require "carray"
 
-# GroupedFrame#nlargest / #nsmallest give each group's n rows with the
+# CAGroupedFrame#nlargest / #nsmallest give each group's n rows with the
 # largest / smallest keys, the groups in the order of labels.
 class TestCAFrameGroupNLargest < Test::Unit::TestCase
   def frame

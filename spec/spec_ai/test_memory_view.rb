@@ -99,7 +99,7 @@ class TestMemoryView < Test::Unit::TestCase
   def test_repeat_available
     ca = CArray.int32(3).seq
     rp = ca[:%, 4]
-    assert_equal(CA_OBJ_REPEAT, rp.obj_type)
+    assert_instance_of(CARepeat, rp)
     assert_true(CArray.memory_view_available?(rp))
   end
 
@@ -111,7 +111,7 @@ class TestMemoryView < Test::Unit::TestCase
   def test_select_rejected_no_alias_path
     ca = CArray.int32(10).seq
     sel = ca[ca > 3]
-    assert_equal(CA_OBJ_SELECT, sel.obj_type)
+    assert_instance_of(CASelect, sel)
     assert_false(CArray.memory_view_available?(sel),
                  "CASelect is position-based; cannot be wrapped zero-copy")
   end
@@ -119,7 +119,7 @@ class TestMemoryView < Test::Unit::TestCase
   def test_shift_rejected_no_alias_path
     ca = CArray.int32(5).seq
     sh = ca.shift(2)
-    assert_equal(CA_OBJ_SHIFT, sh.obj_type)
+    assert_instance_of(CAShift, sh)
     assert_false(CArray.memory_view_available?(sh),
                  "CAShift has bounds-fill; cannot be wrapped zero-copy")
   end
@@ -127,7 +127,7 @@ class TestMemoryView < Test::Unit::TestCase
   def test_window_rejected_no_alias_path
     ca = CArray.int32(5).seq
     w = ca.window(2..3)
-    assert_equal(CA_OBJ_WINDOW, w.obj_type)
+    assert_instance_of(CAWindow, w)
     assert_false(CArray.memory_view_available?(w),
                  "CAWindow has bounds-fill; cannot be wrapped zero-copy")
   end
@@ -151,7 +151,7 @@ class TestMemoryView < Test::Unit::TestCase
   def test_bitarray_rejected
     ca = CArray.boolean(8)
     ba = ca.bitarray
-    assert_equal(CA_OBJ_BITARRAY, ba.obj_type)
+    assert_instance_of(CABitarray, ba)
     assert_false(CArray.memory_view_available?(ba))
   end
 

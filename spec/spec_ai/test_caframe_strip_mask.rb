@@ -66,7 +66,7 @@ class TestCAFrameStripMask < Test::Unit::TestCase
     out = frame.strip_mask(method: :forward)
     assert_equal([1.0, 1.0, 3.0, 4.0], out["x"].to_a)
     assert_equal(["a", "b", "b", "d"], out["s"].to_a)
-    out = frame.strip_mask(method: :bfill)
+    out = frame.strip_mask(method: :backward)
     assert_equal([1.0, 3.0, 3.0, 4.0], out["x"].to_a)
   end
 

@@ -387,7 +387,7 @@ class TestWindowIterator30OneSidedWindows < Test::Unit::TestCase
     a = CArray.float64(4).seq
     [:bogus, :mask, "skip"].each do |b|
       e = assert_raise(ArgumentError) { a.windows(-1..1, bounds: b) }
-      assert_match(/\Awindows: unknown bounds: .* \(use :skip, :nearest, :constant or :truncate\)/, e.message)
+      assert_match(/\Awindows: unknown bounds: .* \(use :skip, :nearest, :fill or :truncate\)/, e.message)
     end
   end
 end

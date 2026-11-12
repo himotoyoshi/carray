@@ -29,7 +29,7 @@ a[0, 0]      #  => 0
 a[2, 3]      #  => 11
 ```
 
-A Float that holds an integer is read as that integer (`a[1.0, 2.0]` is `a[1, 2]`; a count from `sum` is a Float), up to 2**53, where a Float stops telling neighbouring integers apart. A Float with a fraction, NaN, Inf or past 2**53 raises `IndexError`.
+A Float that holds an integer is read as that integer (`a[1.0, 2.0]` is `a[1, 2]`), up to 2**53, where a Float stops telling neighbouring integers apart. A Float with a fraction, NaN, Inf or past 2**53 raises `IndexError`.
 
 Negative integers count from the end.
 
@@ -284,7 +284,7 @@ A symbol in the first argument position is sugar for asking the array a question
 a[:method, arg]   # is  a[a.method(arg)]
 ```
 
-One difference: when the method returns a Ruby Array, the Array is read as one key per axis, so `a[:m]` with `m` returning `[1, 2]` is `a[1, 2]`. A method can return a key for every axis this way.
+The method must answer with a boolean array of the same shape as `a`, as a condition does. Any other answer raises: `a[:sum]` raises `TypeError`, because a number, a list of addresses or an array of ranks would otherwise be read as some other kind of index and pick the wrong cells. Keyword arguments go to the method as keywords (`a[:m, k: 1]` is `a[a.m(k: 1)]`).
 
 So `:eq` turns the indexer into a **condition matcher**, the same as building a boolean mask first and using the form in §3.1.
 
@@ -398,18 +398,18 @@ The result is still a view — it reads, writes back to `v`, and carries the mas
 a = CArray.int32(3, 4).seq!
 
 a[nil, :>].class    #  => CASlabIterator
-a[nil, :>].sum      #  => [ 6.0, 22.0, 38.0 ]            the slabs run along axis 1
-a[:>, nil].sum      #  => [ 12.0, 15.0, 18.0, 21.0 ]     the slabs run along axis 0
+a[nil, :>].sum      #  => [ 6, 22, 38 ]                  the slabs run along axis 1
+a[:>, nil].sum      #  => [ 12, 15, 18, 21 ]             the slabs run along axis 0
 
 b = CArray.int32(2, 3, 4).seq!
-b[:>, nil, :>].sum  #  => [ 60.0, 92.0, 124.0 ]          each slab has axes 0 and 2
+b[:>, nil, :>].sum  #  => [ 60, 92, 124 ]                each slab has axes 0 and 2
 ```
 
 The other positions select which slabs to walk. `nil` selects all of them. A Range or an integer selects part of them, and an integer keeps its axis in the result:
 
 ```ruby
-a[0..1, :>].sum     #  => [ 6.0, 22.0 ]
-a[1, :>].sum        #  => [ 22.0 ]
+a[0..1, :>].sum     #  => [ 6, 22 ]
+a[1, :>].sum        #  => [ 22 ]
 ```
 
 `:_` cannot be used in the same index as `:>`, and assignment through `:>` raises `IndexError`.

@@ -86,7 +86,7 @@ class TestLazyBinopP21 < Test::Unit::TestCase
     v = a.lazy + b
     out = v.to_ca
     assert_true out.has_mask?
-    assert_kind_of UndefClass, out[2]
+    assert_kind_of CArray::UndefClass, out[2]
   end
 
   def test_mask_propagation_from_right
@@ -96,7 +96,7 @@ class TestLazyBinopP21 < Test::Unit::TestCase
     v = a.lazy + b
     out = v.to_ca
     assert_true out.has_mask?
-    assert_kind_of UndefClass, out[3]
+    assert_kind_of CArray::UndefClass, out[3]
   end
 
   def test_mask_propagation_both
@@ -104,8 +104,8 @@ class TestLazyBinopP21 < Test::Unit::TestCase
     b = CArray.float64(8).seq;  b[3] = UNDEF
     v = a.lazy + b
     out = v.to_ca
-    assert_kind_of UndefClass, out[2]
-    assert_kind_of UndefClass, out[3]
+    assert_kind_of CArray::UndefClass, out[2]
+    assert_kind_of CArray::UndefClass, out[3]
   end
 
   # ---------------------------------------- scratch / materialise --

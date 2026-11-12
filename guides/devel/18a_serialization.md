@@ -31,8 +31,8 @@ should export to a mature container (NetCDF, HDF5, Parquet, …).
 | `CArray.dump(ca, **opt)` | serialize | returns a binary String |
 | `CArray.load(input, **opt)` | deserialize | path, in-memory payload String, or IO |
 
-All three delegate to `CArray::Serializer` (`lib/carray/serialize.rb`), a
-`:nodoc:` class wrapping an IO (`StringIO` for the String forms). `load`
+All three delegate to `Serializer` (`lib/carray/serialize.rb`), a private
+constant of `CArray`: a class wrapping an IO (`StringIO` for the String forms). `load`
 distinguishes an in-memory payload from a filename by the magic string: a
 String beginning with `"_CARRAY3"` and at least a header long is decoded in
 place; any other String is treated as a path.
@@ -144,7 +144,7 @@ the leading byte alone decides, and anything else marks the file as corrupt
 (the marker doubles as a header corruption cross-check).
 
 On the write side, the default is the host's native order with **no swap on
-write**. `save(..., endian: CA_BIG_ENDIAN)` forces the output order; when it
+write**. `save(..., endian: :big)` forces the output order; when it
 differs from the host, the implementation writes `ca.swap_bytes` — a
 byte-swap **view** — through `dump_binary`, so the swap streams through the
 raw writer without materialising a swapped copy. On the read side, `load`

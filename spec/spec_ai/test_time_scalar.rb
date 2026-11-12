@@ -222,30 +222,30 @@ class TestDatetimeScalar < Test::Unit::TestCase
   def test_convert_scale_cross_group_raises
     # a duration :M has no fixed ratio to days
     assert_raise(ArgumentError) do
-      CATimeUnitAlgebra.convert_scale!(CA_INT64([1]), :M, :s)
+      CATime::UnitAlgebra.convert_scale!(CA_INT64([1]), :M, :s)
     end
   end
 
   def test_convert_instant_calendar_widens_to_fixed
     # a time :M(650)=2024-03 widens exactly to :s = 2024-03-01 00:00 UTC
-    r = CATimeUnitAlgebra.convert_instant!(CA_INT64([650]), :M, :s)
+    r = CATime::UnitAlgebra.convert_instant!(CA_INT64([650]), :M, :s)
     assert_equal [Time.utc(2024, 3, 1).to_i], r.to_a
     # :Y widens too
-    r2 = CATimeUnitAlgebra.convert_instant!(CA_INT64([54]), :Y, :D)
+    r2 = CATime::UnitAlgebra.convert_instant!(CA_INT64([54]), :Y, :D)
     assert_equal [Date.new(2024, 1, 1).jd - Date.new(1970, 1, 1).jd], r2.to_a
   end
 
   def test_convert_instant_fixed_coarsens_on_boundary_else_raises
     # 2024-03-01 in seconds -> :M exactly = month 650
     onb = Time.utc(2024, 3, 1).to_i
-    assert_equal [650], CATimeUnitAlgebra.convert_instant!(CA_INT64([onb]), :s, :M).to_a
+    assert_equal [650], CATime::UnitAlgebra.convert_instant!(CA_INT64([onb]), :s, :M).to_a
     # mid-month -> raises
     off = Time.utc(2024, 3, 15).to_i
-    assert_raise(ArgumentError) { CATimeUnitAlgebra.convert_instant!(CA_INT64([off]), :s, :M) }
+    assert_raise(ArgumentError) { CATime::UnitAlgebra.convert_instant!(CA_INT64([off]), :s, :M) }
   end
 
   def test_convert_instant_week_cross_calendar_raises
-    assert_raise(ArgumentError) { CATimeUnitAlgebra.convert_instant!(CA_INT64([650]), :M, :W) }
+    assert_raise(ArgumentError) { CATime::UnitAlgebra.convert_instant!(CA_INT64([650]), :M, :W) }
   end
 
   # -- scalar round-trips storage (unchanged) ------------------------------

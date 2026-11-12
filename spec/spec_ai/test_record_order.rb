@@ -113,7 +113,7 @@ class TestRecordOrder < Test::Unit::TestCase
   def test_comparison_operators
     r = records
     assert_equal [false, true, true, false], (r < r[3]).to_a
-    assert_equal [false, false, true, true], (r < r.reverse).to_a
+    assert_equal [false, false, true, true], (r < r.flip).to_a
     assert_equal [1, 0, -1, 1], (r <=> r[1]).to_a
     assert_raise(ArgumentError) { r < records(type: Plain)[0] }
   end

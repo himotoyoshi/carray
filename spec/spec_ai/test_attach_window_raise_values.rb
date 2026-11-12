@@ -33,7 +33,7 @@ class TestAttachWindowRaiseValues < Test::Unit::TestCase
   # entity leaves the same cells written.
   {
     "map_bang"     => [RuntimeError,  ->(x) { x.map! { |e| e == 5 ? raise("block") : e * 10 } }],
-    "store_array"  => [ArgumentError, ->(x) { x[] = [10, 11, 12, "z", 14, 15, 16, 17] }],
+    "store_array"  => [RangeError, ->(x) { x[] = [10, 11, 12, 2**40, 14, 15, 16, 17] }],
     "scatter_add"  => [IndexError,    ->(x) { x.scatter_add!([0, 1, 99], 5) }],
     "map_with_addr" => [RuntimeError, ->(x) { x.map_with_addr! { |e, i| i == 3 ? raise("block") : -e } }],
   }.each do |name, (error, op)|

@@ -79,7 +79,7 @@ class TestCAFrameConstruction < Test::Unit::TestCase
     err = assert_raise(TypeError) { CAFrame.new({ a: CA_INT32([1, 2]) }) }
     assert_equal "CAFrame.new: a column name is a String (got :a)", err.message
     df = CAFrame.new("a" => CA_INT32([1, 2]), "b" => CA_INT32([3, 4]), "s" => CA_OBJECT(["x_y", "z_w"]))
-    { "select" => [:a], "drop" => [:a], "describe" => [:a], "fill" => [:a, 0] }.each do |verb, args|
+    { "select" => [:a], "drop" => [:a], "describe" => [:a], "unmask" => [:a, 0] }.each do |verb, args|
       err = assert_raise(TypeError, verb) { df.public_send(verb, *args) }
       assert_match(/\A#{verb}: a column name is a String \(got :a\); a Symbol names a kind of column/, err.message)
     end
@@ -603,7 +603,7 @@ class TestCAFrameFilterAndGather < Test::Unit::TestCase
 
   def test_every_verb_points_at_the_index_by_its_name
     df = @df.set_index("station")
-    [-> { df.select("station") }, -> { df.drop("station") }, -> { df.fill("station", 0) },
+    [-> { df.select("station") }, -> { df.drop("station") }, -> { df.unmask("station", 0) },
      -> { df.transform("station") { |c| c } }, -> { df.set_index("station") }].each do |call|
       e = assert_raise(KeyError) { call.() }
       assert_match(/it is the index, read it with df\.index/, e.message)
@@ -840,7 +840,7 @@ class TestCAFrameAxisNameRoundTrip < Test::Unit::TestCase
     df = CAFrame.new({ "v" => CA_FLOAT64([1, 2]) },
                      index: CA_INT32([9, 8]), axis_name: "obs")
     df = df.reset_index
-    assert_equal CAFrame::DEFAULT_AXIS_NAME, df.axis_name
+    assert_equal CAFrame.const_get(:DEFAULT_AXIS_NAME), df.axis_name
     assert_equal ["obs", "v"], df.column_names
   end
 

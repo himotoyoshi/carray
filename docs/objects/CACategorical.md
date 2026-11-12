@@ -656,9 +656,12 @@ cat.codes + 1         # OK — you asked for the raw integers
   codes parent (`cat.codes[i] = new_code`) with the invariant that codes
   stay in `[0, k)` or equal the sentinel — but usually you build a fresh
   categorical instead.
-- **Label vocabulary is frozen at construction.** The container is copied
-  and `freeze`d so a caller's array is never frozen as a side effect;
-  the label objects themselves are left as-is (container-level freeze).
+- **Label vocabulary is frozen at construction.** The list is copied and
+  frozen, and so is each label that is not frozen already: a cell reads as
+  its label object, so `cat[i]` and `cat.labels[k]` are frozen
+  (`cat[0] << "x"` raises `FrozenError`). The copies are what is frozen, so a
+  caller's array and its objects are never frozen as a side effect, and a
+  later change to them does not reach the categorical.
 - **`categorize` is O(N) per label** (one vectorized masked write per
   category). For a huge input with a small vocabulary this is close to
   optimal in Ruby-level code; for very large vocabularies, arriving with

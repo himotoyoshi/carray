@@ -20,13 +20,13 @@ class TestObjectToComplexCell < Test::Unit::TestCase
     o
   end
 
-  def test_a_complex_from_to_c_is_stored
+  # A store takes a Numeric; an object with to_c is read only by the
+  # conversion of an object array.
+  def test_a_complex_from_to_c_is_converted_not_stored
     o = object_with_to_c(Complex(1, 2))
     a = CArray.cmplx128(2)
-    a[0] = o
-    assert_equal Complex(1.0, 2.0), a[0]
-    a.fill(o)
-    assert_equal [Complex(1.0, 2.0)] * 2, a.to_a
+    assert_raise(TypeError) { a[0] = o }
+    assert_raise(TypeError) { a.fill(o) }
     assert_equal [Complex(1.0, 2.0)], CA_OBJECT([o]).to_type(:cmplx128).to_a
   end
 

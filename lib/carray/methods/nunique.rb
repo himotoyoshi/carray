@@ -9,7 +9,8 @@ class CArray
   #   and {#value_counts} tabulates, `nunique` just counts.
   #
   #   With `axis: nil` (default) it counts distinct values across the
-  #   whole array and returns an Integer. With `axis: k` it counts per
+  #   whole array and returns an Integer (with `keep_axis: true`, a
+  #   `CA_INT64` CArray with every axis of length 1, as `sum` gives it). With `axis: k` it counts per
   #   fiber along axis `k`, returning a reduced `CA_INT64` CArray
   #   (shape = self.shape with axis `k` removed; `keep_axis: true` keeps
   #   it as a length-1 axis). An Array of axes counts over all of them
@@ -29,10 +30,10 @@ class CArray
   #
   #   @param axis [Integer, Array<Integer>, nil] axis or axes to count
   #     over; `nil` counts over the whole array.
-  #   @param keep_axis [Boolean] when `axis` is given, keep the reduced
-  #     axis as a length-1 axis instead of dropping it.
-  #   @return [Integer, CArray] Integer for `axis: nil` or every axis,
-  #     otherwise a reduced `CA_INT64` CArray.
+  #   @param keep_axis [Boolean] keep the reduced axes as length-1 axes
+  #     instead of dropping them.
+  #   @return [Integer, CArray] Integer for `axis: nil` or every axis
+  #     (without `keep_axis:`), otherwise a reduced `CA_INT64` CArray.
   # @overload nunique(along: k)
   #   Returns how many distinct **sub-arrays** `self` holds, comparing
   #   whole sub-arrays rather than cells: `along: k` names the axis
@@ -60,7 +61,8 @@ class CArray
     if axis.nil?
       # Whole-array distinct count: flatten to 1-D and reduce its only axis,
       # then read the single reduced cell as an Integer.
-      flatten.send(:__nunique__, 0, false)[0]
+      count = flatten.send(:__nunique__, 0, false)[0]
+      keep_axis ? CArray.int64(*([1] * ndim)).fill(count) : count
     else
       axes = Array(axis).map { |a| normalize_axis(a, "nunique") }
       counts = __nunique__(axes, keep_axis)

@@ -7,10 +7,9 @@ class CArray
     # @!group Platform inquiries
 
     # @overload endian
-    #   Returns the host byte order as an Integer: `0`
-    #   (`CA_LITTLE_ENDIAN`) or `1` (`CA_BIG_ENDIAN`). Prefer
-    #   {.big_endian?} / {.little_endian?} for predicate use.
-    #   @return [Integer]
+    #   Returns the host byte order, `:little` or `:big`.
+    #   {.big_endian?} / {.little_endian?} ask the same as a predicate.
+    #   @return [Symbol]
     def endian; end
 
     # @overload big_endian?

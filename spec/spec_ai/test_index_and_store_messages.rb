@@ -80,7 +80,7 @@ class TestIndexAndStoreMessages < Test::Unit::TestCase
                  message { CArray.int32(2)[0] = :x }
     assert_equal [TypeError, "[]=: :x (Symbol) is not a value of a float cell"],
                  message { CArray.float64(2)[0] = :x }
-    assert_equal [ArgumentError, "[]=: \"x\" cannot be read as a complex number"],
+    assert_equal [TypeError, "[]=: \"x\" (String) is not a value of a complex cell"],
                  message { CArray.cmplx128(2)[0] = "x" }
     t = CArray.time(["2020-01-01", "2020-01-02"])
     assert_equal [TypeError, "[]=: nil is not a value of a time cell; assign UNDEF to mask the cell"],

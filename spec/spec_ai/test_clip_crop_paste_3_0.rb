@@ -45,13 +45,13 @@ class TestClipValueClamp < Test::Unit::TestCase
     # no-fill simple-clamp path).  Value 15 stays as 15 (was -1 in the
     # pre-3.0 `>= max` form).
     a = CA_INT32([1, 5, 10, 15, 20])
-    assert_equal [-1, 5, 10, 15, -1], a.clip(5, 15, -1).to_a
+    assert_equal [-1, 5, 10, 15, -1], a.clip(5, 15, fill_value: -1).to_a
   end
 
   def test_clip_with_fill_value_one_sided
     a = CA_INT32([1, 5, 10, 15, 20])
-    assert_equal [-1, 5, 10, 15, 20], a.clip(5, nil, -1).to_a
-    assert_equal [1, 5, 10, 15, -1],  a.clip(nil, 15, -1).to_a
+    assert_equal [-1, 5, 10, 15, 20], a.clip(5, nil, fill_value: -1).to_a
+    assert_equal [1, 5, 10, 15, -1],  a.clip(nil, 15, fill_value: -1).to_a
   end
 
   def test_clip_with_fill_value_undef_inserts_mask
@@ -59,7 +59,7 @@ class TestClipValueClamp < Test::Unit::TestCase
     # cells for out-of-range entries — a CArray-specific workflow not
     # available in NumPy.
     a = CA_INT32([1, 5, 10, 15, 20])
-    r = a.clip(5, 15, UNDEF)
+    r = a.clip(5, 15, fill_value: UNDEF)
     assert_equal [UNDEF, 5, 10, 15, UNDEF], r.to_a
     assert_equal [true, false, false, false, true], r.mask.to_a
   end

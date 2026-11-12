@@ -143,7 +143,9 @@ CArray.time("2024-01-15T10:00:00.5").unit          # => ms
 `CArray.time` is **strict by default**: an unparseable value raises.
 Pass `on_error: :mask` to turn parse failures into UNDEF cells instead
 (a masked / `nil` *input* cell is a missing value, not a parse failure, and
-always becomes UNDEF regardless):
+always becomes UNDEF regardless). A frame's `parse_time` and the reading of a
+file mask by default, since they read a column as another type rather than
+make a time array:
 
 ```ruby
 CArray.time(CA_OBJECT(["2024-01-01", "oops"]), unit: :D)               # raises
@@ -726,7 +728,7 @@ dt[2..5]                # slice
 dt[mask_bool]           # boolean select
 dt.reshape(3, 4)
 dt.transpose
-dt.flip                 # or dt.reverse
+dt.flip
 dt.roll(2)
 dt.sort                 # chronological sort
 dt.copy                 # entity copy
@@ -951,7 +953,7 @@ t.linear_fetch(t.linear_section(query))   # == query
 ```
 
 `CATimedelta#linear_fetch` is symmetric (a duration on its own unit), and
-`CAFrame#fill(col, :linear)` interpolates a time column into a time column on
+`CAFrame#unmask(col, :linear)` interpolates a time column into a time column on
 that column's unit. The upshot is that a regrid can treat every axis alike —
 `axis.linear_fetch(idx)` returns something of the same kind, on the same grid,
 whether the axis is a float coordinate or a time. See
@@ -994,7 +996,9 @@ case-sensitive). To avoid confusion, spell months out: `"1 month"`.
 
 A step spec says how wide a bucket is. Every method below also wants to know
 **where bucket 0 starts** — the `origin:` keyword. `CATime::Grid` is that pair
-given a name, so it can be built once and passed as one value:
+given a name, so it can be built once and passed as one value, in `unit:`.
+The grid already holds its origin, so `origin:` beside it raises
+ArgumentError:
 
 ```ruby
 g = CATime::Grid.parse("12 hours since 2017-11-30 09:00")
@@ -1004,9 +1008,9 @@ g.origin                      # => 2017-11-30T09:00:00Z  (a CATime::Element)
 six = g.range("2017-11-30 09:00", "2017-12-01 21:00")
 # => 11-30 09:00, 11-30 21:00, 12-01 09:00, 12-01 21:00
 
-six.timesteps(g)              # => [0, 1, 2, 3]
+six.timesteps(unit: g)              # => [0, 1, 2, 3]
 #   instead of (unit: "12 hours", origin: "2017-11-30 09:00")
-six.snap(g, direction: :floor)
+six.snap(unit: g, direction: :floor)
 g.at(CA_INT64([0, 1, 2]))     # and back — the from_timesteps direction
 g.on?(six)                    # => true   (every element on a bucket head?)
 ```
@@ -1037,11 +1041,11 @@ the epoch — which is what the `unit:` default of `timesteps` has always meant.
 
 ### 11.2 `timesteps` — the core primitive
 
-`timesteps(grid = nil, unit:, origin: nil)` returns an `int64` CArray: the
+`timesteps(unit:, origin: nil)` returns an `int64` CArray: the
 index `k` of the bucket each element falls in, counted from `origin`
-(default: the epoch). The bucket can be given as a `CATime::Grid` — passed
-positionally or as `unit:` — or as the loose keyword pair, which is what the
-examples here spell out.
+(default: the epoch). The bucket can be given as a `CATime::Grid` in
+`unit:`, or as the loose keyword pair, which is what the examples here
+spell out.
 With no `unit` the bucket is the storage resolution itself, so the result is a
 copy of the raw tick indices since the epoch (the values behind
 `ticks`, §16.2). Everything else in this section is a thin layer on
@@ -1103,9 +1107,9 @@ All three are `snap` with `direction:` fixed — the shape `CArray#snap`
 standing in for the step-and-offset pair:
 
 ```ruby
-dt.snap(g, direction: :floor)     # same as dt.floor(g)
-dt.snap(g)                        # :round is the default, as in CArray#snap
-dt.snap(g, direction: :nearest)   # => ArgumentError
+dt.snap(unit: g, direction: :floor)     # same as dt.floor(unit: g)
+dt.snap(unit: g)                        # :round is the default, as in CArray#snap
+dt.snap(unit: g, direction: :nearest)   # => ArgumentError
 ```
 
 `end_of` takes the same arguments and gives the other end of the bucket: its
@@ -1233,7 +1237,7 @@ calendar-step-on-day-or-finer corner escapes it, via the civil path.
 
 `1970-01-01` is a Thursday, so a naïve week grid from the epoch would be
 Thursday-anchored. Instead, a **week step defaults its origin to the ISO Monday
-`1970-01-05`**, so `floor("1 week")` yields Monday-anchored weeks with no extra
+`1970-01-05`**, so `floor(unit: "1 week")` yields Monday-anchored weeks with no extra
 configuration. Anchor on a different weekday by passing an explicit `origin`.
 
 ```ruby

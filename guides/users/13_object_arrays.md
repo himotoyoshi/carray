@@ -144,7 +144,7 @@ CA_OBJECT([:a, :b, :a, :c]).eq(:a)
 
 Operations that are not meaningful for the element class will raise whatever exception that class would normally raise. There is no silent coercion. If a cell holds an object that does not respond to the operator, the call fails the same way it would in plain Ruby.
 
-Numeric reductions such as `sum`, `mean`, `min`, and `max` (see [Reduction and statistics](04_reduction_and_statistics.md)) work on an object array by folding the cells with the corresponding Ruby operator — `sum` sends `+`, `min` and `max` compare with `<=>`. They succeed when the elements support that operator and raise whatever the element class would raise when they do not (summing strings, for example). Note that the result stays in Ruby arithmetic — `mean` of integer cells uses integer division, for instance. For heavy numeric work, convert to a numeric type first (see [Converting to and from numeric arrays](#converting-to-and-from-numeric-arrays)).
+Numeric reductions such as `sum`, `mean`, `min`, and `max` (see [Reduction and statistics](04_reduction_and_statistics.md)) work on an object array by folding the cells with the corresponding Ruby operator — `sum` sends `+`, `min` and `max` compare with `<=>`. They succeed when the elements support that operator and raise whatever the element class would raise when they do not (summing strings, for example). The result stays in Ruby arithmetic, except that `mean` and `variance` divide by the count with `quo`: the mean of integer cells is an exact Rational, `CA_OBJECT([1, 2]).mean` is `(3/2)`. For heavy numeric work, convert to a numeric type first (see [Converting to and from numeric arrays](#converting-to-and-from-numeric-arrays)).
 
 ## Masks work the same as for numeric arrays
 

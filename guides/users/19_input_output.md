@@ -92,8 +92,8 @@ By default a writer emits the host's native byte order and never swaps on write;
 Pass `endian:` to force a specific order — useful for a fixed on-disk representation that does not depend on the machine that writes it:
 
 ```ruby
-CArray.save(a, "big_endian.ca", endian: CA_BIG_ENDIAN)
-CArray.save(a, "little.ca",     endian: CA_LITTLE_ENDIAN)
+CArray.save(a, "big_endian.ca", endian: :big)
+CArray.save(a, "little.ca",     endian: :little)
 ```
 
 ### Reinterpreting a bare record — `data_type:`
@@ -126,6 +126,10 @@ Marshal.load(File.binread("objs.marshal"))
 ```
 
 `Marshal` also works for every non-object array — a numeric array simply reuses the same portable binary format underneath. So only the portable `.ca` file is object-free; the choice between `.ca` and `Marshal` is really "cross-language handoff or not", not "numeric or not".
+
+A view, a mask, a lazy expression and an array that borrows outside memory (`CArray.wrap_memory_view`, a source from another gem) are marshalled by their values and load as a plain `CArray` that owns them; a `CScalar` loads as a `CScalar`, and a record array keeps its class. Arrays of the other faces (`CATime`, string arrays, categoricals) raise `TypeError`, because the values alone would lose what makes them that face.
+
+A stream written by CArray 3.1 or later loads in any later version. The stream carries the class name of what was dumped, such as `CABlock` for a view, so a class that is later renamed keeps its old name for loading.
 
 ### Choosing a persistence route
 

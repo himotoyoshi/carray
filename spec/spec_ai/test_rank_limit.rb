@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 #
-# An array has at most CA_RANK_MAX axes, and every dim[] in the library is
+# An array has at most CArray::RANK_MAX axes, and every dim[] in the library is
 # that long.  A shape given or a rank computed past it is refused with
-# ArgumentError, "<method>: ndim <n> exceeds CA_RANK_MAX <max>", before a
+# ArgumentError, "<method>: ndim <n> exceeds CArray::RANK_MAX <max>", before a
 # single dim is written.
 #
 # Two entries wrote past it.  A Ruby Array nested one level deeper than
-# CA_RANK_MAX was measured into a dim[] one short, over the stack, and the
-# process aborted.  CArray.stack of arrays already at CA_RANK_MAX built a
-# CAStack of CA_RANK_MAX + 1 axes, which an index or #inspect then read past
+# CArray::RANK_MAX was measured into a dim[] one short, over the stack, and the
+# process aborted.  CArray.stack of arrays already at CArray::RANK_MAX built a
+# CAStack of CArray::RANK_MAX + 1 axes, which an index or #inspect then read past
 # its arrays.  Both run in a child process, so a regression fails this file
 # rather than killing the run.  The other entries refused already, each in
 # its own words.
@@ -19,8 +19,8 @@ require "carray"
 
 class TestRankLimit < Test::Unit::TestCase
 
-  MAX = CA_RANK_MAX
-  MESSAGE = /\A(?<name>[\w.!?#\[\]]+): ndim (?<n>\d+) exceeds CA_RANK_MAX #{MAX}\z/
+  MAX = CArray::RANK_MAX
+  MESSAGE = /\A(?<name>[\w.!?#\[\]]+): ndim (?<n>\d+) exceeds CArray::RANK_MAX #{MAX}\z/
 
   # Run `code` in a child; return its last line of output, or the signal.
   def child (code)

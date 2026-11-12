@@ -62,8 +62,8 @@ class TestProjectFace < Test::Unit::TestCase
   def test_non_face_fill_still_works
     num = CA_FLOAT64([10.0, 20.0, 30.0])
     oob = CA_INT32([-1, 1, 5])                  # lower / valid / upper
-    assert_equal [-1.0, 20.0, 99.0], num.project(oob, -1.0, 99.0).to_a
-    assert_equal [-1.0, 20.0, -1.0], num.project(oob, -1.0).to_a  # uval defaults to lval
+    assert_equal [-1.0, 20.0, 99.0], num.project(oob, lfill: -1.0, ufill: 99.0).to_a
+    assert_equal [-1.0, 20.0, -1.0], num.project(oob, fill_value: -1.0).to_a  # fill_value fills both ends
     assert_equal [UNDEF, 20.0, UNDEF], num.project(oob).to_a      # no fill -> UNDEF
   end
 
@@ -73,7 +73,7 @@ class TestProjectFace < Test::Unit::TestCase
     # uval are converted to storage (self's unit) instead of being rejected.
     dt = CArray.time_series("2024-06-15", count: 4, unit: :h)  # 477336..339
     oob = CA_INT32([-1, 1, 5])                                  # lower / valid / upper
-    r = dt.project(oob, dt[0], dt[3])
+    r = dt.project(oob, lfill: dt[0], ufill: dt[3])
     assert_equal CATime, r.class
     assert_equal dt.unit, r.unit
     assert_equal [dt.parent[0], dt.parent[1], dt.parent[3]], r.parent.to_a
@@ -84,9 +84,9 @@ class TestProjectFace < Test::Unit::TestCase
     # that is not a label is refused.
     cat = CA_OBJECT(["x", "y", "z"]).categorize
     addr = CA_INT64([-1, 0, 2, 5])
-    assert_equal %w[x x z z], cat.project(addr, "x", "z").to_a
+    assert_equal %w[x x z z], cat.project(addr, lfill: "x", ufill: "z").to_a
     assert_equal [UNDEF, "x", "z", UNDEF], cat.project(addr).to_a
-    assert_raise(ArgumentError) { cat.project(addr, "q", "z") }
+    assert_raise(ArgumentError) { cat.project(addr, lfill: "q", ufill: "z") }
   end
 
   def test_datetime_length_preservation_no_miss

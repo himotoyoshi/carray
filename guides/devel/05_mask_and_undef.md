@@ -57,7 +57,7 @@ double-free crash — the single most common mistake when adding a view.
 
 A mask is not a generic CArray; it is a **per-obj_type sibling class**, so that a
 view's mask is the *same kind of view* as the view itself. A `CABlock`'s mask is a
-`CABlockMask`; a `CARepeat`'s mask is a `CARepeatMask`. This is what the
+`CABlock::Mask`; a `CARepeat`'s mask is a `CARepeat::Mask`. This is what the
 `create_mask` slot in the operation table produces:
 
 ```c
@@ -115,7 +115,7 @@ Two implementation points:
   the C global.
 
 A second, unrelated singleton lives in `ext/ruby_carray.c`: `CA_UNSPECIFIED`
-(`CArray::UNSPECIFIED`), which means "the caller did not give this argument". It
+(the private constant `UNSPECIFIED` of `CArray`), which means "the caller did not give this argument". It
 exists because `nil` is itself a legal fill value, so `nil` cannot mark absence —
 see `unmask`, `shift(fill_value:)` and `window(fill_value:)`. It never makes the
 round trip through Ruby, so every comparison reads the same C global and no pin is
@@ -187,12 +187,12 @@ alongside. What it must not do follows from the contract above:
 ## Boolean storage is uint8
 
 The mask is boolean, and boolean recurs throughout the kernels. CArray's boolean
-`data_type` is `CA_BOOLEAN`, stored as `uint8`, but *surfaced* four different ways
-depending on context — numeric in arithmetic and `:plus`-reductions, Ruby
-true/false on scalar access, integer `0`/`1` in bulk conversion, rejected for
-`min`/`max`/`variance`. These four rules are fixed for 3.0; a kernel that touches
-boolean storage picks the rule matching its family. The full table and rationale
-are in [ch. 12](12_mkkernel_dsl.md) (which dispatch a generated kernel emits).
+`data_type` is `CA_BOOLEAN`, stored as `uint8`. Every numeric and order kernel
+takes it as its storage, the numbers 0 and 1, and answers with a number; only
+the logical operations answer with booleans, and a cell read into Ruby is
+`true` / `false`. A kernel that touches boolean storage picks the rule of its
+family from the table below; [ch. 12](12_mkkernel_dsl.md) shows which dispatch
+a generated kernel emits.
 
 ## The mask API surface
 
@@ -228,7 +228,7 @@ void ca_update_mask  (void *ca);              /* re-gather from parent */
 `ArgumentError`); `NULL` clears the mask.
 
 `ca_create_mask` dispatches through `ca_func[ca->obj_type].create_mask`
-— so a CABlock yields a `CABlockMask`, not a generic mask. **Forget to
+— so a CABlock yields a `CABlock::Mask`, not a generic mask. **Forget to
 override `create_mask` on a new view and you get a mask of the wrong
 class** reading the wrong bytes.
 
@@ -333,24 +333,23 @@ and [ch. 3](03_memory_management.md) carry the ownership story.
 
 ## The boolean data_type quadrant
 
-The mask is boolean storage, and CArray's boolean `data_type` is
-**surfaced four different ways** depending on context — this is the
-load-bearing invariant any kernel author has to know:
+The mask is boolean storage, and CArray's boolean `data_type` takes part in
+every numeric and order kernel as the numbers 0 and 1. What a kernel answers
+depends on its family — this is the invariant any kernel author has to know:
 
-| Path | Surface | Discipline |
+| Path | Answer | Example |
 |---|---|---|
-| binop arithmetic | numeric (silent 0/1 coerce) | `(a > 0) * b` works |
-| reduce `:plus` family | numeric (0/1 summed) | `sum` = count, `mean` = proportion |
-| reduce `:min/:max/:variance/:star` | **reject** | use `.all` / `.any` instead |
-| scalar Ruby access | `Qtrue` / `Qfalse` | `if ca[i, j]` is natural |
-| bulk conversion / `cast_table` | Integer 0/1 | `(a > 0).to_a == [1, 0, 1]` |
+| arithmetic (`+ - * / % **`, `-@`) | number; boolean with boolean is int64 | `(a > 0) * b`, `b1 - b2` reaches `-1` |
+| value reduction (`sum` `prod` `min` `max` `minmax`, scans) | uint64 | `(a > 0).sum` is the count of true cells |
+| ratio reduction (`mean` `variance` `stddev` …) | float64 | `(a > 0).mean` is the proportion |
+| position (`sort` `sort_index` `sort_addr` `min_index` …) | the index type | false sorts before true |
+| logical (`all` `any` `none`, `& \| ^ not`, comparisons) | boolean | `(a > 0).all` |
+| a cell read into Ruby (`[]`, `each`, `to_a`, CScalar `value`) | `true` / `false` | `if ca[i, j]` |
+| numeric cast and serialization (`to_type`, Marshal, `_CARRAY3`, MemoryView) | Integer 0 / 1, raw `uint8` | `(a > 0).to_type(:int32).to_a == [1, 0, 1]` |
 
-A new reduce kernel that mentions `:bool` in `source:` is opting into
-either the count semantic (the `:plus` family) or the all/any semantic
-(the boolean-only family) — never the min/max/variance one. The
-mkkernel DSL ([ch. 12](12_mkkernel_dsl.md)) enforces this by excluding
-`:bool` from `ALL_NUMERIC` and requiring an explicit `:bool` in
-`source:` for the cases that accept it.
+A new reduce kernel that takes boolean storage names `:bool` in `source:`
+and gives a `bool:` body: the `:numeric` family alias does not include it.
+The body chooses the answer of its family above.
 
 ## A worked propagation example
 

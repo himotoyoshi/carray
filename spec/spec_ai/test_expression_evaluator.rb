@@ -277,6 +277,19 @@ class TestExpressionEvaluator < Test::Unit::TestCase
     assert_equal want, o.to_a
   end
 
+  # A leaf that is a view of an expression reads the expression's operands.
+  def test_a_destination_that_overlaps_a_leaf_through_an_expression_is_left_to_the_walk
+    x = CArray.float64(BIG + 3) { |i| i.to_f }
+    y = x[0..-4]
+    z = x[3..-1]
+    leaf = (y.lazy + y)[0..-1]
+    want = ((y + y) * 2.0).to_a
+    CArray.expression_evaluator = answering(-1.0)
+    z[] = leaf.lazy * 2.0
+    assert_empty @asked
+    assert_equal want, z.to_a
+  end
+
   def test_the_destination_as_a_leaf_read_in_place_is_asked
     out = @a.copy
     CArray.expression_evaluator = answering(-1.0)

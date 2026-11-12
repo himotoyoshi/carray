@@ -256,7 +256,7 @@ class TestFaceOrderingGate < Test::Unit::TestCase
   def test_bsearch_cross_group_calendar_widens_to_fixed
     # the reverse direction: a :M query widens exactly to a fixed-length axis
     axis = CArray.int64(3) { |i| 672 + i }.time(unit: :M)   # 2026-01,02,03
-    axis_s = axis.to_comparable(axis)                            # keep :M
+    axis_s = axis.send(:to_comparable, axis)                            # keep :M
     q    = axis.value                                            # storage
     # widen a :M query onto an hourly axis
     hourly = CArray.time_series("2026-01-01T00:00:00Z", count: 48, unit: :h)
@@ -269,9 +269,9 @@ class TestFaceOrderingGate < Test::Unit::TestCase
     wk = CArray.int64(1) { |_| 1 }.time(unit: :W)  # 1970-01-08 (not a month start)
     mo = CArray.int64(3) { |i| 672 + i }.time(unit: :M)
     # :M/:Y widening to :W is always impossible (month starts are off the week grid)
-    assert_raise(ArgumentError) { wk.to_comparable(mo) }
+    assert_raise(ArgumentError) { wk.send(:to_comparable, mo) }
     # :W coarsening to :M raises when the week is not on a month boundary
-    assert_raise(ArgumentError) { mo.to_comparable(wk) }
+    assert_raise(ArgumentError) { mo.send(:to_comparable, wk) }
   end
 
   def test_bsearch_calendar_year_to_month_converts
@@ -289,7 +289,7 @@ class TestFaceOrderingGate < Test::Unit::TestCase
   end
 
   def test_to_comparable_rejects_foreign_class
-    assert_raise(TypeError) { dt_ref.to_comparable(td_ref) }
+    assert_raise(TypeError) { dt_ref.send(:to_comparable, td_ref) }
   end
 
   # ----- Face query against plain self rejects -----------------------
@@ -348,7 +348,7 @@ class TestFaceOrderingGate < Test::Unit::TestCase
     # the :s axis unit (2026-07 -> the axis' first instant, T0).
     axis = CArray.int64(24) { |i| T0 + i * 3600 }.time(unit: :s)
     q    = CArray.int64(1) { |_| 678 }.time(unit: :M)  # 2026-07
-    conv = axis.to_comparable(q)
+    conv = axis.send(:to_comparable, q)
     assert_equal :s, conv.unit.base
     assert_equal [Time.utc(2026, 7, 1).to_i], conv.parent.to_a  # UTC instant of 2026-07
   end
@@ -388,9 +388,9 @@ class TestFaceOrderingGate < Test::Unit::TestCase
     # sits exactly on a month boundary, else raises (no silent truncation).
     axis = CArray.int64(3) { |i| 672 + i }.time(unit: :M)
     onb  = CArray.int64(1) { |_| 20454 }.time(unit: :D)  # 2026-01-01
-    assert_equal [672], axis.to_comparable(onb).parent.to_a
+    assert_equal [672], axis.send(:to_comparable, onb).parent.to_a
     off  = CArray.int64(1) { |_| 20460 }.time(unit: :D)  # 2026-01-07
-    assert_raise(ArgumentError) { axis.to_comparable(off) }
+    assert_raise(ArgumentError) { axis.send(:to_comparable, off) }
   end
 
   # ----- SEGV pin: the original reproducer must not crash ------------

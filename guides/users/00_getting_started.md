@@ -149,8 +149,8 @@ You can also reduce along a chosen axis of a higher-dimensional array:
 
 ```ruby
 m = CArray.int32(2, 3).seq!
-m.sum(axis: 0)    #  => [ 3.0, 5.0, 7.0 ]   sum down each column
-m.sum(axis: 1)    #  => [ 3.0, 12.0 ]       sum across each row
+m.sum(axis: 0)    #  => [ 3, 5, 7 ]   sum down each column
+m.sum(axis: 1)    #  => [ 3, 12 ]     sum across each row
 ```
 
 More in [Reduction and statistics](04_reduction_and_statistics.md).

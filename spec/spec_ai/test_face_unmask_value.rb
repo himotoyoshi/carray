@@ -76,7 +76,7 @@ class TestFaceUnmaskValue < Test::Unit::TestCase
 
   def test_frame_fill_constant_time
     df = CAFrame.new("x" => masked_days)
-    df.fill("x", Time.utc(2024, 1, 9))
+    df.unmask("x", Time.utc(2024, 1, 9))
     assert_equal %w[2024-01-01 2024-01-09 2024-01-03], df["x"].to_a.map(&:to_s)
   end
 

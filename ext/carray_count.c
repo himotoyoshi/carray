@@ -282,7 +282,7 @@ rb_ca_count (int argc, VALUE *argv, VALUE self)
     int     keep_axis = 0;
     if ( ! NIL_P(opt_hash) ) {
       axis_val = rb_hash_lookup2(opt_hash, ID2SYM(rb_intern("axis")), Qnil);
-      keep_axis = RTEST(rb_hash_lookup2(opt_hash, ID2SYM(rb_intern("keep_axis")), Qfalse));
+      keep_axis = ca_bool_arg(rb_hash_lookup2(opt_hash, ID2SYM(rb_intern("keep_axis")), Qfalse), "keep_axis");
     }
     naxes = rb_ca_parse_reduce_axes_kw(axis_val, src, slab_axes);
     (void) inner_axes;  /* axes no longer parsed from inner_axes */
@@ -312,7 +312,7 @@ rb_ca_count (int argc, VALUE *argv, VALUE self)
 
     /* Allocate output i64 CArray. */
     volatile VALUE vout = rb_funcall(rb_cCArray, rb_intern("new"), 2,
-                            INT2NUM(CA_INT64),
+                            ID2SYM(ca_data_type_sym[CA_INT64]),
                             rb_ary_new4(out_ndim,
                                         ({ VALUE *tmp = ALLOCA_N(VALUE, out_ndim);
                                            for (int k = 0; k < out_ndim; k++)

@@ -29,21 +29,21 @@ class TestCAFrameResample < Test::Unit::TestCase
   end
 
   def test_fill_lays_every_bin
-    r = @df.resample("time", "1 hour", fill: true).mean
+    r = @df.resample("time", "1 hour", keep_empty: true).mean
     assert_equal ["2024-01-01T00:00:00Z", "2024-01-01T01:00:00Z",
                   "2024-01-01T02:00:00Z", "2024-01-01T03:00:00Z"], labels(r)
     assert_equal [1.5, 3.0, UNDEF, 4.5], r["temp"].to_a
   end
 
   def test_an_empty_bin_counts_and_sums_to_zero
-    r = @df.resample("time", "1 hour", fill: true).aggregate(
+    r = @df.resample("time", "1 hour", keep_empty: true).aggregate(
       "n" => ["temp", :count], "rain" => ["rain", :sum])
     assert_equal [2, 1, 0, 2], r["n"].to_a
     assert_equal [1, 1, 0, 2], r["rain"].to_a
   end
 
   def test_origin_shifts_the_bins
-    r = @df.resample("time", "1 hour", origin: "2024-01-01 00:30", fill: true).mean
+    r = @df.resample("time", "1 hour", origin: "2024-01-01 00:30", keep_empty: true).mean
     assert_equal ["2023-12-31T23:30:00Z", "2024-01-01T00:30:00Z", "2024-01-01T01:30:00Z",
                   "2024-01-01T02:30:00Z", "2024-01-01T03:30:00Z"], labels(r)
     assert_equal [1.0, 2.5, UNDEF, 4.0, 5.0], r["temp"].to_a
@@ -59,7 +59,7 @@ class TestCAFrameResample < Test::Unit::TestCase
   def test_calendar_bins
     t = CArray.time(["2024-01-05", "2024-01-20", "2024-03-02"], unit: :D)
     df = CAFrame.new("time" => t, "v" => CA_FLOAT64([1, 3, 10]))
-    r = df.resample("time", "1 month", fill: true).mean
+    r = df.resample("time", "1 month", keep_empty: true).mean
     assert_equal ["2024-01-01", "2024-02-01", "2024-03-01"], labels(r)
     assert_equal [2.0, UNDEF, 10.0], r["v"].to_a
   end
@@ -96,7 +96,7 @@ class TestCAFrameResample < Test::Unit::TestCase
 
   def test_no_present_time
     @time[] = UNDEF
-    r = @df.resample("time", "1 hour", fill: true).mean
+    r = @df.resample("time", "1 hour", keep_empty: true).mean
     assert_equal 0, r.nrow
   end
 
@@ -144,13 +144,13 @@ class TestCAFrameGroupByIndexType < Test::Unit::TestCase
     assert_equal ["x", "y"], r["b"].to_a
   end
 
-  # Month and year bins keep the time column's unit with fill: true, as
+  # Month and year bins keep the time column's unit with keep_empty: true, as
   # they do without it.
   def test_filled_month_bins_keep_the_unit
     t = CArray.time(%w[2024-01-05 2024-02-10 2024-04-20], unit: :D)
     df = CAFrame.new("time" => t, "v" => CA_FLOAT64([1, 2, 3]))
     plain  = df.resample("time", "1 month").sum
-    filled = df.resample("time", "1 month", fill: true).sum
+    filled = df.resample("time", "1 month", keep_empty: true).sum
     assert_equal "D", filled.index.unit.to_s
     assert_equal plain.index.unit.to_s, filled.index.unit.to_s
     assert_equal %w[2024-01-01 2024-02-01 2024-03-01 2024-04-01], filled.index.to_a.map(&:to_s)
@@ -161,13 +161,13 @@ class TestCAFrameGroupByIndexType < Test::Unit::TestCase
   def test_filled_calendar_bins_keep_the_phase
     t = CArray.time(%w[2023-11-30 2024-04-30 2024-09-02], unit: :D)
     df = CAFrame.new("time" => t, "v" => CA_FLOAT64([1, 2, 4]))
-    r = df.resample("time", "3 months", origin: "2024-02-01", fill: true).sum
+    r = df.resample("time", "3 months", origin: "2024-02-01", keep_empty: true).sum
     assert_equal %w[2023-11-01 2024-02-01 2024-05-01 2024-08-01], r.index.to_a.map(&:to_s)
     assert_equal [1.0, 2.0, 0.0, 4.0], r["v"].to_a
-    r = df.resample("time", "3 months", origin: "2024-02-01", label: :right, fill: true).sum
+    r = df.resample("time", "3 months", origin: "2024-02-01", label: :right, keep_empty: true).sum
     assert_equal %w[2024-02-01 2024-05-01 2024-08-01 2024-11-01], r.index.to_a.map(&:to_s)
     assert_equal [1.0, 2.0, 0.0, 4.0], r["v"].to_a
-    r = df.resample("time", "2 years", origin: "1971-01-01", fill: true).sum
+    r = df.resample("time", "2 years", origin: "1971-01-01", keep_empty: true).sum
     assert_equal %w[2023-01-01], r.index.to_a.map(&:to_s)
     assert_equal [7.0], r["v"].to_a
   end
@@ -194,11 +194,11 @@ class TestCAFrameResampleBy < Test::Unit::TestCase
   end
 
   def test_fill_gives_every_group_every_bin
-    r = frame.resample("time", "1 day", by: "shop", fill: true).sum
+    r = frame.resample("time", "1 day", by: "shop", keep_empty: true).sum
     assert_equal 8, r.nrow
     assert_equal %w[n n n n s s s s], r["shop"].to_a
     assert_equal [1.0, 3.0, 5.0, 6.0, 2.0, 0.0, 4.0, 0.0], r["v"].to_a
-    m = frame.resample("time", "1 day", by: "shop", fill: true).mean
+    m = frame.resample("time", "1 day", by: "shop", keep_empty: true).mean
     assert_equal UNDEF, m["v"][5]
   end
 
@@ -232,10 +232,10 @@ class TestCAFrameResampleBy < Test::Unit::TestCase
 
   def test_fill_steps_a_fixed_unit_finer_than_the_key
     d = CAFrame.new("t" => CArray.time(["2024-01-01", "2024-01-03"], unit: :D), "v" => CA_FLOAT64([1, 2]))
-    r = d.resample("t", "6 hours", fill: true).sum
+    r = d.resample("t", "6 hours", keep_empty: true).sum
     assert_equal %w[2024-01-01 2024-01-02 2024-01-03], r.index.to_a.map(&:to_s)
     assert_equal [1.0, 0.0, 2.0], r["v"].to_a
     h = CAFrame.new("t" => CArray.time(["2024-01-01T05", "2024-01-01T08"], unit: :h), "v" => CA_FLOAT64([1, 2]))
-    assert_equal 4, h.resample("t", "30 minutes", fill: true).sum.nrow
+    assert_equal 4, h.resample("t", "30 minutes", keep_empty: true).sum.nrow
   end
 end

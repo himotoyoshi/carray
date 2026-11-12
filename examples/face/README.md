@@ -155,7 +155,8 @@ face: true)`. Over a numeric storage that gives a NonNumeric Face; pass
 
 - every numeric operation is gated (the `CA_FIXLEN` slot in mkkernel rejects
   it automatically); bring back the ones you want with Ruby overrides that
-  go through `parent.X`
+  go through `face_storage.X` (the storage; `parent` is a read-only view of
+  it, enough for reading)
 - **declare the numeric conversion by defining `to_numeric`.** The gate stops
   *implicit* numeric dispatch, not an *explicit* `to_type(:float64)`. The
   storage — a scaled integer, a code, a serial — is not the answer to that
@@ -195,7 +196,8 @@ Both kinds:
 - put array-level methods (`def distance(...)` and friends) in the subclass
   body; that is where operations on the array live
 - `arr[i]` returns a `MyStruct` instance, via `MyStruct.decode`
-- `arr.parent` exposes the plain `CA_FIXLEN` entity, byte layout unchanged
+- `arr.parent` reads the plain `CA_FIXLEN` storage as a read-only view, byte
+  layout unchanged
 - masks, file I/O and chaining (`arr[range]`, `arr.transpose`) all pass
   through
 

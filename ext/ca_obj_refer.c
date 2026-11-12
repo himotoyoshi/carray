@@ -52,7 +52,7 @@ const rb_data_type_t carefer_data_type = {
 
 const rb_data_type_t carefer_mask_data_type = {
     .parent = &carefer_data_type,
-    .wrap_struct_name = "CAReferMask",
+    .wrap_struct_name = "CARefer::Mask",
     .function = {
         .dmark = NULL,
         .dfree = ca_free_nop,
@@ -627,7 +627,12 @@ rb_ca_refer_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
     volatile VALUE rtype, rdim, rbytes = Qnil, roffset = Qnil;
     rb_scan_args(argc, argv, "11", (VALUE *) &rtype, (VALUE *) &rdim);
     rb_scan_options(ropt, "bytes,offset", &rbytes, &roffset);
-    if (NIL_P(rbytes)) rbytes = rb_ca_bytes(self);
+    ca_refuse_type_number(rtype);
+    /* A :fixlen refer without bytes: is as wide as self. */
+    if ( NIL_P(rbytes) && TYPE(rtype) != T_CLASS &&
+         rb_ca_guess_type(rtype) == CA_FIXLEN ) {
+      rbytes = rb_ca_bytes(self);
+    }
     rb_ca_guess_type_and_bytes(rtype, rbytes, &data_type, &bytes);
     if (NIL_P(rdim)) {
       if (ca->bytes != bytes) {
@@ -706,7 +711,7 @@ rb_ca_refer_new (VALUE self,
   if (data_type == CA_FIXLEN && rb_ca_has_data_class(self)) {
     rb_ary_store(list, 0, rb_ca_data_class(self));
   } else {
-    rb_ary_store(list, 0, INT2NUM(data_type));
+    rb_ary_store(list, 0, ID2SYM(ca_data_type_sym[data_type]));
   }
   rb_ary_store(list, 1, rdim);
   ropt = rb_hash_new();
@@ -1004,7 +1009,6 @@ Init_ca_obj_refer (void)
   ca_refer_func.struct_size = sizeof(CARefer);
   ca_func[CA_OBJ_REFER] = ca_refer_func;
 
-  rb_define_const(rb_cObject, "CA_OBJ_REFER", INT2NUM(CA_OBJ_REFER));
 
   rb_define_method(rb_cCArray, "refer", rb_ca_refer, -1);
   rb_define_method(rb_cCArray, "reshape", rb_ca_reshape, -1);

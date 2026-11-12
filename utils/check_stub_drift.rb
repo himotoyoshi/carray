@@ -27,7 +27,7 @@ TRACKED_CLASSES = %w[
   CATile CARoll CAByteSwap
   CAStack CAMeld CARecord
   CAMonOp CABinOp CATriOp CAMonCmp CABinCmp CALazyMarker
-  UndefClass
+  CArray::UndefClass CArray::Rng
   CAMath
 ]
 

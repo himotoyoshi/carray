@@ -115,8 +115,8 @@ The classes in the table (`CAFrame`, `CACategorical`, …) are loaded by Ruby wh
 | `carray/methods/mode` | `CArray#mode`, `CArray#is_mode` |
 | `carray/methods/snap` | `CArray#snap`, `CArray#snap_to` |
 | `carray/methods/bin` | `CArray#bin`, `CArray#bin_to` |
-| `carray/methods/index` | `CArray#index`, `CArray#indices` |
-| `carray/methods/bit_string` | `CArray#to_bit_string`, `CArray#from_bit_string`, `CArray#pack_bits`, `CArray#validity_bits` |
+| `carray/methods/coordinate` | `CArray#coordinate`, `CArray#coordinates` |
+| `carray/methods/bit_string` | `CArray#to_bit_string`, `CArray.from_bit_string`, `CArray#pack_bits`, `CArray#validity_bits` |
 | `carray/methods/choose` | `CArray#choose` |
 | `carray/methods/join` | `CArray#join` |
 | `carray/methods/locate_addr` | `CArray#locate_addr`, `CArray#locate_nearest_addr` |

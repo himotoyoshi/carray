@@ -131,9 +131,9 @@ class TestObjectSearch < Test::Unit::TestCase
     # arg in axis form).  Even with a wide eps, a non-exact value
     # returns no-match (UNDEF) rather than a fuzzy match.
     a = CA_OBJECT([[1.0, 2.0, 3.0]])
-    r = a.search(2.0, 0.5, axis: 1).to_a
+    r = a.search(2.0, tol: 0.5, axis: 1).to_a
     assert_equal([1], r)
-    r = a.search(2.4, 0.5, axis: 1).to_a
+    r = a.search(2.4, tol: 0.5, axis: 1).to_a
     assert_equal([UNDEF], r)
   end
 end

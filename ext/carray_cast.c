@@ -615,6 +615,56 @@ ca_refuse_nil_value (const char *kind)
            ca_calling_method_name(), kind);
 }
 
+/* A Ruby value given for a number cell (an integer, float or complex one)
+   is a number: a Numeric, or UNDEF.  A String or another object is
+   refused, also one with to_i or to_f (a Time): reading text or other
+   values as numbers is the work of to_type on an object array.  true,
+   false, nil and an Array go on to the cell's reader, which refuses them
+   in its own words. */
+void
+ca_refuse_non_number_value (int8_t data_type, VALUE v)
+{
+  const char *kind;
+  if ( v == CA_UNDEF || v == Qtrue || v == Qfalse || NIL_P(v) ||
+       RB_TYPE_P(v, T_ARRAY) ) {
+    return;
+  }
+  if ( data_type >= CA_INT8 && data_type <= CA_UINT64 ) {
+    kind = "an integer";
+  }
+  else if ( data_type == CA_FLOAT32 || data_type == CA_FLOAT64 ) {
+    kind = "a float";
+  }
+  else if ( data_type == CA_CMPLX64 || data_type == CA_CMPLX128 ) {
+    kind = "a complex";
+  }
+  else {
+    return;
+  }
+  if ( RTEST(rb_obj_is_kind_of(v, rb_cNumeric)) ) {
+    return;
+  }
+  rb_raise(rb_eTypeError, "%s: %"PRIsVALUE" (%"PRIsVALUE") is not a value of %s cell",
+           ca_calling_method_name(), rb_inspect(v), rb_obj_class(v), kind);
+}
+
+/* The elements of a Ruby Array (nested ones included) given for number
+   cells, each held to ca_refuse_non_number_value. */
+void
+ca_refuse_non_number_elements (int8_t data_type, VALUE ary)
+{
+  long i, n = RARRAY_LEN(ary);
+  for (i = 0; i < n; i++) {
+    VALUE e = RARRAY_AREF(ary, i);
+    if ( RB_TYPE_P(e, T_ARRAY) ) {
+      ca_refuse_non_number_elements(data_type, e);
+    }
+    else {
+      ca_refuse_non_number_value(data_type, e);
+    }
+  }
+}
+
 /* A value with no conversion to a number (a Symbol, say) stored into a
    numeric cell.  Without this the store raises the conversion's own
    TypeError, which does not name the method. */
@@ -1575,7 +1625,9 @@ rb_ca_to_type_convert (int argc, VALUE *argv, VALUE self)
   }
 
   if ( rb_ca_is_object_type(self) && rb_obj_is_data_class(rtype) ) {
-    return rb_ca_object_to_data_class(self, rtype, bytes);
+    obj = rb_ca_object_to_data_class(self, rtype, bytes);
+    return rb_funcall(rb_const_get(rb_cObject, rb_intern("CARecord")),
+                      rb_intern("wrap"), 2, obj, rtype);
   }
 
   /* NonNumeric Face (CA_FIXLEN surface = the numeric gate) to anything but
@@ -1638,7 +1690,7 @@ rb_ca_to_fixlen (int argc, VALUE *argv, VALUE self)
 {
   volatile VALUE ropt = rb_pop_options(&argc, &argv);
   VALUE list[2];
-  list[0] = INT2NUM(CA_FIXLEN);
+  list[0] = ID2SYM(ca_data_type_sym[CA_FIXLEN]);
   list[1] = ropt;
   return rb_ca_to_type_internal(2, list, self);
 }
@@ -1859,7 +1911,7 @@ rb_ca_as_fixlen (int argc, VALUE *argv, VALUE self)
   volatile VALUE rtype, ropt = rb_pop_options(&argc, &argv);
   VALUE list[2];
   rb_scan_args(argc, argv, "01", (VALUE *)  &rtype);
-  list[0] = ( NIL_P(rtype) ) ? INT2NUM(CA_FIXLEN) : rtype;
+  list[0] = ( NIL_P(rtype) ) ? ID2SYM(ca_data_type_sym[CA_FIXLEN]) : rtype;
   list[1] = ropt;
   return rb_ca_as_type_internal(2, list, self);
 }
@@ -2032,7 +2084,7 @@ ca_face_element_to_storage (VALUE self, CArray *ca, VALUE obj)
     if ( id_element_to_storage == 0 ) {
       id_element_to_storage = rb_intern("element_to_storage");
     }
-    if ( rb_respond_to(self, id_element_to_storage) ) {
+    if ( rb_obj_respond_to(self, id_element_to_storage, Qtrue) ) {
       return rb_funcall(self, id_element_to_storage, 1, obj);
     }
   }
@@ -2059,6 +2111,9 @@ rb_ca_obj2ptr (VALUE self, VALUE obj, void *ptr)
       obj = ca_face_element_to_storage(self, ca, obj);
       convert_type = ca_storage_type_of(ca);
     }
+    else {
+      ca_refuse_non_number_value(convert_type, obj);
+    }
     if ( convert_type == CA_FIXLEN ) {
       obj = rb_ca_data_class_encode(self, obj);
     }
@@ -2066,6 +2121,17 @@ rb_ca_obj2ptr (VALUE self, VALUE obj, void *ptr)
     ca_cast_func_table[CA_OBJECT][convert_type](1, &dummy, &obj, ca, ptr, NULL);
   }
   return Qnil;
+}
+
+/* nil given where the data of an array is read (CA_INT32(nil),
+   wrap_readonly(nil)): nil is no data.  An empty array is CA_INT32([]). */
+NORETURN(static void ca_refuse_nil_data (void));
+static void
+ca_refuse_nil_data (void)
+{
+  rb_raise(rb_eTypeError,
+           "%s: nil is not data for an array; pass [] for an empty array",
+           ca_calling_method_name());
 }
 
 VALUE
@@ -2091,13 +2157,7 @@ rb_ca_wrap_writable (VALUE arg, VALUE rtype)
     }
   }
   else if ( NIL_P(obj) ) {                          /* obj == nil */
-    if ( NIL_P(rtype) ) {
-      data_type = CA_OBJECT;
-    }
-    else {
-      data_type = rb_ca_guess_type(rtype);
-    }
-    obj = rb_cscalar_new(data_type, 0, NULL);
+    ca_refuse_nil_data();
   }
   else if ( rb_respond_to(obj, rb_intern("to_ca")) ) { /* respond_to obj.to_ca */
     /* `writable: true` is the caller's half of the bargain: it says the
@@ -2163,6 +2223,10 @@ rb_ca_s_wrap_writable (int argc, VALUE *argv, VALUE klass)
 {
   volatile VALUE obj, rtype;
   rb_scan_args(argc, argv, "11", (VALUE *) &obj, (VALUE *) &rtype);
+  ca_refuse_type_number(rtype);
+  if ( RTEST(rb_obj_is_data_class(rtype)) ) {
+    return ca_record_view_of(obj, rtype, "wrap_writable");
+  }
   return rb_ca_wrap_writable(obj, rtype);
 }
 
@@ -2195,6 +2259,9 @@ rb_ca_wrap_readonly (VALUE arg, VALUE rtype)
     obj = rb_cscalar_new_with_value(data_type, 0, obj);
   }
   else if ( TYPE(obj) == T_ARRAY ) {                 /* array */
+    if ( ! NIL_P(rtype) ) {
+      ca_refuse_non_number_elements(rb_ca_guess_type(rtype), obj);
+    }
     obj = rb_funcall(obj, rb_intern("to_ca"), 0);
     TypedData_Get_Struct(obj, CArray, &carray_data_type, ca);
     if ( NIL_P(rtype) ) {
@@ -2223,20 +2290,24 @@ rb_ca_wrap_readonly (VALUE arg, VALUE rtype)
       volatile VALUE ref = obj;
       ca_size_t bytes = ca_sizeof[data_type];
       CA_CHECK_BYTES_GIVEN(data_type, bytes);
-      ca_size_t dim = RSTRING_LEN(ref)/bytes;
+      ca_size_t dim;
+      /* The String is the bytes of the cells; a length that is no whole
+         number of cells would leave bytes unread. */
+      if ( RSTRING_LEN(ref) % bytes != 0 ) {
+        rb_raise(rb_eArgError,
+                 "%s: a String of %ld bytes is not a whole number of "
+                 "%"PRIsVALUE" cells (%ld bytes each)",
+                 ca_calling_method_name(), (long) RSTRING_LEN(ref),
+                 rb_id2str(ca_data_type_sym[data_type]), (long) bytes);
+      }
+      dim = RSTRING_LEN(ref)/bytes;
       obj = rb_carray_new(data_type, 1, &dim, 0, NULL);
       TypedData_Get_Struct(obj, CArray, &carray_data_type, ca_tmp);
       memcpy(ca_tmp->ptr, RSTRING_PTR(ref), dim * ca_sizeof[data_type]);
     }
   }
   else if ( NIL_P(obj) ) {                            /* nil */
-    if ( NIL_P(rtype) ) {
-      data_type = CA_OBJECT;
-    }
-    else {
-      data_type = rb_ca_guess_type(rtype);
-    }
-    obj = rb_cscalar_new(data_type, 0, NULL);
+    ca_refuse_nil_data();
   }
   else if ( rb_respond_to(obj, rb_intern("to_ca")) ) {
     obj = rb_funcall(obj, rb_intern("to_ca"), 0);
@@ -2289,6 +2360,10 @@ rb_ca_s_wrap_readonly (int argc, VALUE *argv, VALUE klass)
 {
   volatile VALUE obj, rtype;
   rb_scan_args(argc, argv, "11", (VALUE *) &obj, (VALUE *) &rtype);
+  ca_refuse_type_number(rtype);
+  if ( RTEST(rb_obj_is_data_class(rtype)) ) {
+    return ca_record_view_of(obj, rtype, "wrap_readonly");
+  }
   return rb_ca_wrap_readonly(obj, rtype);
 }
 
@@ -2365,24 +2440,6 @@ ca_fixlen_scalar_operand (volatile VALUE *scalar, volatile VALUE reference)
                                         len > cr->bytes ? len : cr->bytes,
                                         *scalar);
   }
-  return 1;
-}
-
-/* UNDEF as the scalar side of an operation with an array: a masked
-   scalar of the array's own data_type and width.  UNDEF has no value, so it
-   cannot decide the type of the result; read as a Ruby object it would make
-   an integer, boolean or fixlen operation answer an object array, while a
-   float one kept its type.  An operation the data type does not take
-   (fixlen `+`) is refused as for any other operand. */
-static int
-ca_undef_scalar_operand (volatile VALUE *scalar, volatile VALUE reference)
-{
-  CArray *cr;
-  if ( *scalar != CA_UNDEF || ! rb_obj_is_carray(reference) ) {
-    return 0;
-  }
-  TypedData_Get_Struct(reference, CArray, &carray_data_type, cr);
-  *scalar = rb_cscalar_new_with_value(cr->data_type, cr->bytes, CA_UNDEF);
   return 1;
 }
 
@@ -2818,6 +2875,29 @@ ca_cell_class_name (CArray *ca)
   return "Integer";
 }
 
+/* UNDEF beside an array, in an operator or a pick by order: it marks a
+   missing cell where a value is written, and is asked about by eq / ne /
+   count, but it is no value to compute with, in an array of any data
+   type. */
+static void
+ca_refuse_undef_operand (VALUE v, CArray *ca, VALUE exc, int order)
+{
+  if ( v != CA_UNDEF ) {
+    return;
+  }
+  if ( ca_is_face(ca) || ca->data_type == CA_OBJECT ||
+       ca->data_type == CA_FIXLEN ) {
+    rb_raise(exc, "%s: UNDEF is no value to %s",
+             ca_calling_method_name(), order ? "compare with" : "compute with");
+  }
+  if ( order ) {
+    rb_raise(exc, "%s: comparison of %s with UNDEF failed",
+             ca_calling_method_name(), ca_cell_class_name(ca));
+  }
+  rb_raise(exc, "%s: UNDEF can't be coerced into %s",
+           ca_calling_method_name(), ca_cell_class_name(ca));
+}
+
 void
 ca_refuse_foreign_operand (VALUE v, volatile VALUE array)
 {
@@ -2826,6 +2906,7 @@ ca_refuse_foreign_operand (VALUE v, volatile VALUE array)
     return;
   }
   GetCArray(array, ca);
+  ca_refuse_undef_operand(v, ca, rb_eTypeError, 0);
   if ( ca_value_foreign_to(ca, v) ) {
     rb_raise(rb_eTypeError, "%s: %" PRIsVALUE " can't be coerced into %s",
              ca_calling_method_name(), ca_foreign_value_name(v),
@@ -2841,6 +2922,7 @@ ca_refuse_foreign_order (VALUE v, volatile VALUE array)
     return;
   }
   GetCArray(array, ca);
+  ca_refuse_undef_operand(v, ca, rb_eArgError, 1);
   if ( ca_value_foreign_to(ca, v) ) {
     rb_raise(rb_eArgError, "%s: comparison of %s with %" PRIsVALUE " failed",
              ca_calling_method_name(), ca_cell_class_name(ca),
@@ -2860,6 +2942,22 @@ ca_truth_scalar_operand (volatile VALUE *scalar)
   }
   return 0;
 }
+
+#ifdef HAVE_COMPLEX_H
+/* The type a Complex scalar takes beside `array`: cmplx64 beside a float32
+   array (a Float scalar keeps float32 there, and a Complex keeps the same
+   width), cmplx128 beside anything else. */
+static int8_t
+ca_complex_scalar_type (VALUE array)
+{
+  if ( rb_obj_is_carray(array) ) {
+    CArray *ca;
+    TypedData_Get_Struct(array, CArray, &carray_data_type, ca);
+    if ( ca->data_type == CA_FLOAT32 ) return CA_CMPLX64;
+  }
+  return CA_CMPLX128;
+}
+#endif
 
 void
 rb_ca_cast_self_or_other (volatile VALUE *self, volatile VALUE *other)
@@ -2890,17 +2988,14 @@ rb_ca_cast_self_or_other (volatile VALUE *self, volatile VALUE *other)
       *self = rb_cscalar_new_with_value(CA_OBJECT, 0, *self);
     }
 #ifdef HAVE_COMPLEX_H
-    /* A Complex scalar with a non-object non-complex CArray on the other
-       side must wrap as CA_CMPLX128; falling into the float branch below
-       would NUM2DBL(Complex) and raise.  Downstream promotion lifts the
-       other operand to cmplx128. */
+    /* A Complex scalar wraps as a complex type before the float branch
+       below, which would NUM2DBL(Complex) and raise: cmplx64 beside a
+       float32 array, which keeps its width as beside a Float, and
+       cmplx128 otherwise. */
     else if ( RB_TYPE_P(*self, T_COMPLEX) ) {
-      *self = rb_cscalar_new_with_value(CA_CMPLX128, 0, *self);
+      *self = rb_cscalar_new_with_value(ca_complex_scalar_type(*other), 0, *self);
     }
 #endif
-    else if ( ca_undef_scalar_operand(self, *other) ) {
-      /* the array's own data_type; see the helper above */
-    }
     else if ( ca_fixlen_scalar_operand(self, *other) ) {
       /* width taken from the fixlen reference; see the helper above */
     }
@@ -2931,17 +3026,11 @@ rb_ca_cast_self_or_other (volatile VALUE *self, volatile VALUE *other)
       *other = rb_cscalar_new_with_value(CA_OBJECT, 0, *other);
     }
 #ifdef HAVE_COMPLEX_H
-    /* Symmetric to the self-branch above: Complex scalar wraps as
-       cmplx128 regardless of the CArray operand's numeric width, so
-       float64_array + Complex(0, 1) promotes rather than raising in
-       NUM2DBL(Complex). */
+    /* Symmetric to the self-branch above. */
     else if ( RB_TYPE_P(*other, T_COMPLEX) ) {
-      *other = rb_cscalar_new_with_value(CA_CMPLX128, 0, *other);
+      *other = rb_cscalar_new_with_value(ca_complex_scalar_type(*self), 0, *other);
     }
 #endif
-    else if ( ca_undef_scalar_operand(other, *self) ) {
-      /* the array's own data_type; see the helper above */
-    }
     else if ( ca_fixlen_scalar_operand(other, *self) ) {
       /* width taken from the fixlen reference; see the helper above */
     }
@@ -3002,7 +3091,15 @@ rb_ca_cast_self_or_other (volatile VALUE *self, volatile VALUE *other)
       }
     }
   }
-    
+
+  /* float64 with cmplx64 meets in cmplx128 (see ca_promote_type). */
+  if ( ( ca->data_type == CA_FLOAT64 && cb->data_type == CA_CMPLX64 ) ||
+       ( ca->data_type == CA_CMPLX64 && cb->data_type == CA_FLOAT64 ) ) {
+    *self  = rb_ca_wrap_readonly(*self,  INT2NUM(CA_CMPLX128));
+    *other = rb_ca_wrap_readonly(*other, INT2NUM(CA_CMPLX128));
+    return;
+  }
+
   test = ca_cast_table[cb->data_type][ca->data_type];
 
   if ( test == 0 ) {
@@ -3170,8 +3267,8 @@ ca_value_to_data_type (VALUE obj)
 }
 
 /* Promote two data_type codes according to ca_cast_table.
-   Returns the higher (= the type both can be cast to without loss
-   under the table's policy).  Raises if incompatible.
+   Returns the later type in the table's order, except that float64 with
+   cmplx64 gives cmplx128.  Raises if incompatible.
 
    Externally callable so the lazy view layer (CABinOp constructor)
    can compute its output_data_type using the same single-source
@@ -3185,6 +3282,13 @@ ca_promote_type (int8_t a, int8_t b)
   }
   if ( a == b ) {
     return a;
+  }
+  /* float64 with cmplx64: the table puts cmplx64 after float64, but its
+     parts are float32, so the pair meets in cmplx128, whose parts hold
+     every float64. */
+  if ( ( a == CA_FLOAT64 && b == CA_CMPLX64 ) ||
+       ( a == CA_CMPLX64 && b == CA_FLOAT64 ) ) {
+    return CA_CMPLX128;
   }
   test = ca_cast_table[a][b];
   if ( test == 0 ) {
@@ -3287,7 +3391,7 @@ ca_fixlen_widen_for_query (VALUE self, VALUE query)
   if ( ca->data_type != CA_FIXLEN || RSTRING_LEN(query) <= ca->bytes ) {
     return self;
   }
-  return rb_ca_to_type(self, INT2NUM(CA_FIXLEN), SIZE2NUM(RSTRING_LEN(query)));
+  return rb_ca_to_type(self, ID2SYM(ca_data_type_sym[CA_FIXLEN]), SIZE2NUM(RSTRING_LEN(query)));
 }
 
 /* ca.query_match_type(query) -- ca_query_match_type with self as the
@@ -3331,7 +3435,8 @@ ca_arg_is_scalar (VALUE obj)
 /* The type a scalar `obj` (of type `st`) and an array of type `at` share,
    by the rule the operators apply: a scalar of the same kind takes the
    array's type (0.1 beside float32 is float32, 1 beside int8 is int8); one
-   of another kind promotes (1.5 beside int32 is float64).  An Integer that
+   of another kind promotes (1.5 beside int32 is float64), and a Complex
+   beside float32 takes cmplx64, keeping the width.  An Integer that
    does not fit the array's integer type takes a type that holds it and the
    array's values (int64, or object where no integer type does), where an
    operator would raise RangeError. */
@@ -3350,6 +3455,12 @@ ca_promote_scalar_type (int8_t at, VALUE obj, int8_t st)
        : CA_OBJECT;
     return ca_value_match_type(ca_promote_type(at, vt), at, vt);
   }
+#ifdef HAVE_COMPLEX_H
+  /* A Complex beside float32 keeps the width, as a Float does. */
+  if ( RB_TYPE_P(obj, T_COMPLEX) && at == CA_FLOAT32 ) {
+    return CA_CMPLX64;
+  }
+#endif
   if ( ca_cast_table2[st][at] >= 0 ) {
     return at;
   }
@@ -3518,16 +3629,25 @@ rb_ca_s_promote_list (int argc, VALUE *argv, VALUE klass)
     return out;
   }
 
-  /* All primitive: result_type to determine common data_type, then
-     wrap_readonly each element. */
-  /* The arrays are joined value for value, so a list mixing signed and
-     unsigned integers takes a type that holds both (uint8 with int8 is
-     int16, not uint8, where -1 would read as 255): the rule equality
-     matches such a pair by. */
+  /* All primitive: the common type of the operators, then wrap_readonly
+     each element.  The arrays are joined value for value, so a pair whose
+     common type cannot hold every value of both (uint8 with int8, where -1
+     would read as 255; int32 with float32, which holds integers only up to
+     2**24) is refused: the caller names the type to join them in
+     (data_type:).  The message gives the type that holds both. */
   common = ca_arg_to_data_type(rb_ary_entry(list, 0));
   for ( i = 1; i < n; i++ ) {
     int8_t next = ca_arg_to_data_type(rb_ary_entry(list, i));
-    common = ca_value_match_type(ca_promote_type(common, next), common, next);
+    int8_t t = ca_promote_type(common, next);
+    int8_t holds = ca_value_match_type(t, common, next);
+    if ( holds != t ) {
+      rb_raise(rb_eCADataTypeError,
+               "promote_list: %s and %s meet in %s, which changes some of "
+               "their values; name the type to join them in (%s holds both)",
+               ca_type_name[common], ca_type_name[next],
+               ca_type_name[t], ca_type_name[holds]);
+    }
+    common = t;
   }
   {
     VALUE common_sym = rb_ca_data_type_to_sym(common);
@@ -3566,8 +3686,7 @@ rb_ca_cast_other (VALUE *self, volatile VALUE *other)
     if ( rb_ca_is_object_type(*self) ) {
       *other = rb_cscalar_new_with_value(CA_OBJECT, 0, *other);
     }
-    else if ( ca_undef_scalar_operand(other, *self) ||
-              ca_fixlen_scalar_operand(other, *self) ) {
+    else if ( ca_fixlen_scalar_operand(other, *self) ) {
       return;   /* already the receiver's data_type and width */
     }
     else if ( ca_truth_scalar_operand(other) ) {
@@ -3727,7 +3846,7 @@ CLIP_CAST_FUNC(clip_uint64, CA_UINT64, INT2NUM(0),                     ULL2NUM(1
 
      Array    -> shape-guessed CArray, element-wise store
      CArray   -> copy if same data_type, else #to_type
-     nil      -> empty CArray
+     nil      -> refused (an empty array is CA_INT32([]))
      Range    -> arange; a second argument, if given, is the step
      Numeric  -> CScalar, or #to_ca when the object answers it
      String   -> the whitespace / `,` / `;` / `_`->UNDEF parser, which reads
@@ -3767,9 +3886,9 @@ ca_cast_impl (int8_t data_type, int argc, VALUE *argv)
      nothing reads a third.  The arity is -1 for the step's sake, so the count
      is checked here; without it `CA_INT32(0, 2)`, which looks like the shape
      spelling `CArray.int32(3, 3)`, casts the 0 and drops the 2. */
-  if ( argc > 2 ) {
+  if ( argc < 1 || argc > 2 ) {
     rb_raise(rb_eArgError,
-             "wrong number of arguments (given %d, expected 0..2)", argc);
+             "wrong number of arguments (given %d, expected 1..2)", argc);
   }
   if ( argc == 2 && ! RTEST(rb_obj_is_kind_of(v, rb_cRange)) ) {
     rb_raise(rb_eArgError,
@@ -3794,8 +3913,7 @@ ca_cast_impl (int8_t data_type, int argc, VALUE *argv)
     return ca_cast_to_type1(v, sym);
   }
   else if ( NIL_P(v) ) {
-    ca_size_t dim0 = 0;
-    return rb_carray_new(data_type, 1, &dim0, 0, NULL);
+    ca_refuse_nil_data();
   }
   else if ( RTEST(rb_obj_is_kind_of(v, rb_cRange)) ) {
     /* arange: n = ((end - begin).abs / step).floor + 1, or for an excluded
@@ -3893,7 +4011,7 @@ ca_cast_to_fixlen (VALUE v, VALUE fixlen_sym, VALUE bytes_v)
    Ruby, unlike the numeric casts).
      Array   -> bytes defaults to max top-level element #length; new + store
      CArray  -> copy if already fixlen, else #to_type(:fixlen, bytes:)
-     nil     -> empty fixlen (bytes 0 when omitted, matching the old default)
+     nil     -> refused (an empty array is CA_FIXLEN([]))
      other   -> #to_ca coerce, else CScalar.new(:fixlen, bytes:) { data } */
 static VALUE
 rb_ca_cast_fixlen (int argc, VALUE *argv, VALUE self)
@@ -3938,9 +4056,7 @@ rb_ca_cast_fixlen (int argc, VALUE *argv, VALUE self)
     return obj;
   }
   else if ( NIL_P(v) ) {
-    ca_size_t dim0 = 0;
-    ca_size_t bytes = NIL_P(bytes_v) ? 1 : ca_integer_arg(bytes_v, "bytes", NULL);
-    return rb_carray_new(CA_FIXLEN, 1, &dim0, bytes, NULL);
+    ca_refuse_nil_data();
   }
   else {
     if ( rb_respond_to(v, id_to_ca_cast) ) {
@@ -4302,6 +4418,29 @@ rb_ca_s_const_string_read_text_as_number (VALUE klass, VALUE cs, VALUE rtype, VA
   return out;
 }
 
+/* to_type / as_type as Ruby methods: a data_type from Ruby is named, not
+   numbered.  The C callers above pass the number and are not checked. */
+static VALUE
+rb_ca_to_type_method (int argc, VALUE *argv, VALUE self)
+{
+  if ( argc >= 1 ) {
+    ca_refuse_type_number(argv[0]);
+  }
+  return rb_ca_to_type_internal(argc, argv, self);
+}
+
+static VALUE
+rb_ca_as_type_method (int argc, VALUE *argv, VALUE self)
+{
+  if ( argc >= 1 ) {
+    ca_refuse_type_number(argv[0]);
+    if ( RTEST(rb_obj_is_data_class(argv[0])) ) {
+      return ca_record_view_of(self, argv[0], "as_type");
+    }
+  }
+  return rb_ca_as_type_internal(argc, argv, self);
+}
+
 void
 Init_carray_cast (void)
 {
@@ -4318,7 +4457,7 @@ Init_carray_cast (void)
   rb_define_singleton_method(rb_cCArray, "__const_string_infer_number_type_of_text__", rb_ca_s_const_string_infer_number_type_of_text, 1);
   rb_define_singleton_method(rb_cCArray, "__const_string_read_text_as_number__", rb_ca_s_const_string_read_text_as_number, 3);
 
-  rb_define_method(rb_cCArray, "to_type", rb_ca_to_type_internal, -1);
+  rb_define_method(rb_cCArray, "to_type", rb_ca_to_type_method, -1);
 
   rb_define_method(rb_cCArray, "fixlen", rb_ca_to_fixlen, -1);
   rb_define_method(rb_cCArray, "boolean", rb_ca_to_boolean, 0);
@@ -4336,15 +4475,7 @@ Init_carray_cast (void)
   rb_define_method(rb_cCArray, "cmplx128", rb_ca_to_cmplx128, 0);
   rb_define_method(rb_cCArray, "object", rb_ca_to_VALUE, 0);
 
-  rb_define_alias(rb_cCArray, "byte", "uint8");
-  rb_define_alias(rb_cCArray, "short", "int16");
-  rb_define_alias(rb_cCArray, "int", "int32");
-  rb_define_alias(rb_cCArray, "float", "float32");
-  rb_define_alias(rb_cCArray, "double", "float64");
-  rb_define_alias(rb_cCArray, "complex", "cmplx64");
-  rb_define_alias(rb_cCArray, "dcomplex", "cmplx128");
-
-  rb_define_method(rb_cCArray, "as_type", rb_ca_as_type_internal, -1);
+  rb_define_method(rb_cCArray, "as_type", rb_ca_as_type_method, -1);
 
   rb_define_method(rb_cCArray, "as_fixlen", rb_ca_as_fixlen, -1);
   rb_define_method(rb_cCArray, "as_boolean", rb_ca_as_boolean, 0);
@@ -4361,14 +4492,6 @@ Init_carray_cast (void)
   rb_define_method(rb_cCArray, "as_cmplx64", rb_ca_as_cmplx64, 0);
   rb_define_method(rb_cCArray, "as_cmplx128", rb_ca_as_cmplx128, 0);
   rb_define_method(rb_cCArray, "as_object", rb_ca_as_VALUE, 0);
-
-  rb_define_alias(rb_cCArray, "as_byte", "as_uint8");
-  rb_define_alias(rb_cCArray, "as_short", "as_int16");
-  rb_define_alias(rb_cCArray, "as_int", "as_int32");
-  rb_define_alias(rb_cCArray, "as_float", "as_float32");
-  rb_define_alias(rb_cCArray, "as_double", "as_float64");
-  rb_define_alias(rb_cCArray, "as_complex", "as_cmplx64");
-  rb_define_alias(rb_cCArray, "as_dcomplex", "as_cmplx128");
 
   rb_define_singleton_method(rb_cCArray,
            "wrap_writable", rb_ca_s_wrap_writable, -1);
@@ -4427,26 +4550,18 @@ Init_carray_cast (void)
   rb_define_global_function("CA_CMPLX64",  rb_ca_cast_cmplx64,  -1);
   rb_define_global_function("CA_CMPLX128", rb_ca_cast_cmplx128, -1);
   rb_define_global_function("CA_OBJECT",   rb_ca_cast_object,   -1);
-  /* type-name aliases */
-  rb_define_global_function("CA_BYTE",     rb_ca_cast_uint8,    -1);
-  rb_define_global_function("CA_SHORT",    rb_ca_cast_int16,    -1);
-  rb_define_global_function("CA_INT",      rb_ca_cast_int32,    -1);
-  rb_define_global_function("CA_FLOAT",    rb_ca_cast_float32,  -1);
-  rb_define_global_function("CA_DOUBLE",   rb_ca_cast_float64,  -1);
-  rb_define_global_function("CA_COMPLEX",  rb_ca_cast_cmplx64,  -1);
-  rb_define_global_function("CA_DCOMPLEX", rb_ca_cast_cmplx128, -1);
   rb_define_global_function("CA_SIZE",     rb_ca_cast_size,     -1);
   rb_define_global_function("CA_FIXLEN",   rb_ca_cast_fixlen,   -1);
 
   rb_define_method(rb_cCArray, "cast_with", rb_ca_cast_with, 1);
 
-  rb_define_method(rb_cCArray, "clip_int8",   rb_ca_clip_int8,   0);
-  rb_define_method(rb_cCArray, "clip_int16",  rb_ca_clip_int16,  0);
-  rb_define_method(rb_cCArray, "clip_int32",  rb_ca_clip_int32,  0);
-  rb_define_method(rb_cCArray, "clip_int64",  rb_ca_clip_int64,  0);
-  rb_define_method(rb_cCArray, "clip_uint8",  rb_ca_clip_uint8,  0);
-  rb_define_method(rb_cCArray, "clip_uint16", rb_ca_clip_uint16, 0);
-  rb_define_method(rb_cCArray, "clip_uint32", rb_ca_clip_uint32, 0);
-  rb_define_method(rb_cCArray, "clip_uint64", rb_ca_clip_uint64, 0);
+  rb_define_private_method(rb_cCArray, "clip_int8",   rb_ca_clip_int8,   0);
+  rb_define_private_method(rb_cCArray, "clip_int16",  rb_ca_clip_int16,  0);
+  rb_define_private_method(rb_cCArray, "clip_int32",  rb_ca_clip_int32,  0);
+  rb_define_private_method(rb_cCArray, "clip_int64",  rb_ca_clip_int64,  0);
+  rb_define_private_method(rb_cCArray, "clip_uint8",  rb_ca_clip_uint8,  0);
+  rb_define_private_method(rb_cCArray, "clip_uint16", rb_ca_clip_uint16, 0);
+  rb_define_private_method(rb_cCArray, "clip_uint32", rb_ca_clip_uint32, 0);
+  rb_define_private_method(rb_cCArray, "clip_uint64", rb_ca_clip_uint64, 0);
 }
 

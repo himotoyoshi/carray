@@ -155,8 +155,8 @@ class TestVarianceComplex < Test::Unit::TestCase
   def test_variancep_object_supported
     a = CArray.object(3)
     [1, 2, 3].each_with_index { |v,i| a[i] = v }
-    # [1,2,3]: (14 - 36/3)/3 = 2/3 -> Integer division = 0.
-    assert_equal(0, a.variancep)
+    # [1,2,3]: 2/3, exact (the division takes quo).
+    assert_equal(Rational(2, 3), a.variancep)
   end
 
   # ---- lazy chain ----

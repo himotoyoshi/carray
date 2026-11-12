@@ -34,6 +34,7 @@ class CArray
   #   in 3.0; use the axis form and chain, e.g.
   #   `a.join(",", axis: 1).join("\n")`.
   def join (*argv, axis: nil, keep_axis: false)
+    keep_axis = CArray.send(:bool_arg, keep_axis, "keep_axis", "join")
     if argv.size > 1
       raise ArgumentError,
             "join accepts at most one positional separator " \

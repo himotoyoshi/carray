@@ -37,17 +37,17 @@ class CAIterator
   # The keywords a member passes on to a core reduction over its own axes.
   # The member sets `axis:`, so one from the caller is refused; the rest go
   # to the core, which checks them.
-  # Whether a fill method carries values backward: :forward / :ffill carry
-  # them forward, :backward / :bfill back. A member fills within its own
+  # Whether a fill method carries values backward: :forward carries them
+  # forward, :backward back. A member fills within its own
   # pieces by holding the nearest present value; :linear, which needs a
   # coordinate, is the core's alone.
-  def self.hold_backward? (method) # :nodoc:
+  private_class_method def self.hold_backward? (method) # :nodoc:
     case method
-    when :forward, :ffill   then false
-    when :backward, :bfill  then true
+    when :forward  then false
+    when :backward then true
     else
       raise ArgumentError,
-            "strip_mask: method must be :forward, :ffill, :backward or :bfill " \
+            "strip_mask: method must be :forward or :backward " \
             "within a piece (got #{method.inspect})"
     end
   end
@@ -63,7 +63,7 @@ class CAIterator
   # is asked with the blank cell its resize gives, so a reduction over no
   # groups answers in the same kind as over some; this is nil only when the
   # Face has no blank cell.
-  def self.core_probe (value) # :nodoc:
+  private_class_method def self.core_probe (value) # :nodoc:
     unless value.face?
       return CArray.new(value.data_type, [1, 1], bytes: value.bytes)
     end
@@ -73,6 +73,37 @@ class CAIterator
       flat.resize(1).reshape(1, 1)
     rescue StandardError
       nil
+    end
+  end
+
+  # Below 2**53 every integer is a float64, so a float64 running sum or
+  # product of integers is exact while every running value stays below it.
+  EXACT_RUNNING_IN_FLOAT64 = 2.0 ** 53
+  private_constant :EXACT_RUNNING_IN_FLOAT64
+
+  # Whether +op+ is a running sum or product of an integer value, which the
+  # core answers in int64 / uint64, or float64 where a running value is out
+  # of range (+answer+ is the core's scan of one cell).
+  private_class_method def self.integer_running? (op, value, answer) # :nodoc:
+    (op == :cumsum || op == :cumprod) && value.integer? && !value.face? && answer.integer?
+  end
+
+  # A fused scan kernel's float64 running values +out+ of an integer value,
+  # in the core's type when every one is below 2**53 (so exact); otherwise
+  # the block answers, piece by piece through the core.
+  private_class_method def self.integer_running (out, answer) # :nodoc:
+    # coerce: the core's type for the answer, which the exact float64 values fit
+    out.abs.lt(EXACT_RUNNING_IN_FLOAT64).all ? out.to_type(answer.data_type) : yield
+  end
+
+  # +out+, widened to float64 when +answer+ (a piece's running values from
+  # the core) is float64 and +out+ is an integer array: one running value out
+  # of range makes the whole answer float64, as it does for the core.
+  private_class_method def self.widen_for_running (out, answer) # :nodoc:
+    if answer.is_a?(CArray) && answer.float? && out.integer?
+      out.to_type(CA_FLOAT64)
+    else
+      out
     end
   end
 
@@ -111,20 +142,24 @@ class CAIterator
   # percentile with every form of p CArray#percentile takes: `answer` gives
   # the answer for one p, and the answers come back in the form p was
   # written in, as CArray#percentile returns them.
-  def self.percentile_in_form (pers) # :nodoc:
+  private_class_method def self.percentile_in_form (pers) # :nodoc:
     list, form = CArray.send(:percentile_arguments, pers)
     CArray.send(:percentile_answer, list.map { |p| yield(p) }, form)
   end
 
   # quantile takes no p, as CArray#quantile takes none.
-  def self.refuse_quantile_arguments (args) # :nodoc:
+  private_class_method def self.refuse_quantile_arguments (args, kw = {}) # :nodoc:
+    unless kw.empty?
+      raise ArgumentError,
+            "unknown keyword#{kw.size > 1 ? "s" : ""}: #{kw.keys.map(&:inspect).join(", ")}"
+    end
     return if args.empty?
     raise ArgumentError,
           "quantile: takes no positional arguments (got #{args.size}); " \
           "for the value at p percent, use percentile(p)"
   end
 
-  def self.reduce_keywords (op, kw) # :nodoc:
+  private_class_method def self.reduce_keywords (op, kw) # :nodoc:
     if kw.key?(:axis)
       raise ArgumentError, "#{op}: unknown keyword: :axis (the iterator sets the axes)"
     end
@@ -280,6 +315,23 @@ class CAIterator
   # CArray#count over a view: CABlock / CAWindow shadow #count with a geometry
   # accessor, so it is dispatched explicitly, while a Face keeps a #count of
   # its own (CAConstString reads its cells as Strings).
+  # The three-valued fold of `all` / `any` (skip_masked: false) from the
+  # two-valued answer `r` and the count of masked cells `cm`, piece by
+  # piece, as CArray#all / #any compose it: a masked cell leaves a piece
+  # UNDEF unless a present cell settles it (a false for all, a true for
+  # any).
+  private def kleene_settle (kind, r, cm)
+    unless r.is_a?(CArray)
+      settled = ( kind == :any ) ? r : !r
+      return ( settled || cm == 0 ) ? r : UNDEF
+    end
+    settled = ( kind == :any ) ? r : r.not
+    out = r.copy
+    unsettled = settled.not & cm.gt(0)
+    out[unsettled] = UNDEF if unsettled.any
+    out
+  end
+
   private def count_cells (view, *args, **kw)
     return view.count(*args, **kw) if view.face?
     CArray.instance_method(:count).bind_call(view, *args, **kw)
@@ -347,10 +399,10 @@ class CAIterator
   #     cell has no single position within a piece.
   # @!method strip_mask(method:)
   #   Returns a source-shaped array with each masked cell filled from its own
-  #   piece, as `CArray#strip_mask(method:)` fills: `:forward` (`:ffill`)
-  #   carries the last present value forward, `:backward` (`:bfill`) the next
+  #   piece, as `CArray#strip_mask(method:)` fills: `:forward`
+  #   carries the last present value forward, `:backward` the next
   #   one back, never across into another piece.
-  #   @param method [Symbol] `:forward`, `:ffill`, `:backward` or `:bfill`.
+  #   @param method [Symbol] `:forward` or `:backward`.
   #   @return [CArray] shaped like the source.
   #   @raise [NotImplementedError] for a member whose pieces overlap.
   # @!method rank_index(descending: false, method: :ordinal, kind: :quick)

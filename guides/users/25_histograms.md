@@ -322,12 +322,12 @@ data[2, nil] = CA_INT32([1, 9])   # label 9 >= length 3 -> overflow on dim 1
 h = data.bincount_nd(lengths: [3, 3])
 h.full_counts.shape   # => [4, 4]    each axis is L+1
 h.counts.sum          # => 1         only the first sample is fully in range
-h.overflow(axis: 0)   # => 1
-h.overflow(axis: 1)   # => 1
-h.overflow_total      # => 2
+h.over(axis: 0)       # => 1
+h.over(axis: 1)       # => 1
+h.outlier_total       # => 2
 ```
 
-`overflow(axis:)` is the discrete analogue of `over(axis:)`, and like it, requires `axis:` once `M >= 2`.
+`over(axis:)` and `outlier_total` read as they do on a histogram. A label can only fall out of range above, so there is no `under`. Like the histogram's `over`, it requires `axis:` once `M >= 2`.
 
 ### Which tool to use
 
@@ -369,9 +369,8 @@ Integer data *can* be used with integer edges, but the discrete methods are the 
 |---|---|
 | `counts` | in-range bins, shape `other + (L_0, …, L_{M-1})` |
 | `full_counts` | extended storage, each bin axis `+1` (upper overflow) |
-| `overflow(axis:)` | upper-overflow marginal; `axis:` optional for `M = 1`, required for `M >= 2` |
-| `total` / `overflow_total` | totals per position of the other axes |
-| `lengths` | the label range of each dimension |
+| `over(axis:)` | upper-overflow marginal; `axis:` optional for `M = 1`, required for `M >= 2` |
+| `total` / `outlier_total` | totals per position of the other axes |
 | `add(chunk, weights:)` | accumulate another chunk |
 | `+` | combine two compatible accumulators cell by cell |
 

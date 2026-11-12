@@ -395,7 +395,7 @@ internal; for an extension consuming CArrays through the public API,
 the public predicates in §3.4 are typically enough.
 
 Mask arrays are themselves `CArray` (or a per-kind mask subclass such
-as `CABlockMask`). When `ca->mask` is non-NULL, its `data_type` is
+as `CABlock::Mask`). When `ca->mask` is non-NULL, its `data_type` is
 `CA_BOOLEAN` and its shape matches `ca`'s. See §5 for the mask
 mechanism.
 
@@ -1391,7 +1391,7 @@ void ca_check_index           (void *ap, ca_size_t *idx);
 whichever name reads better at the call site. Each raises on mismatch
 and returns normally otherwise:
 
-- `ca_check_type(ca, CA_FLOAT64)` raises `CADataTypeError` if
+- `ca_check_type(ca, CA_FLOAT64)` raises `CArray::DataTypeError` if
   `ca->data_type` is not `CA_FLOAT64`.
 - `ca_check_ndim(ca, 2)` raises unless `ca` is 2-D (a scalar,
   `ndim == 0`, is exempt — it satisfies any expected `ndim`).
@@ -2411,7 +2411,7 @@ Conventions worth keeping consistent with the rest of CArray:
 
 - **Error classes.** `rb_eArgError` for shape / rank / axis / value
   problems; `TypeError` (raised for you by `GetCArray`, `NUM2*`) for
-  wrong object types; `CADataTypeError` (raised by `ca_check_type`) for
+  wrong object types; `CArray::DataTypeError` (raised by `ca_check_type`) for
   data_type mismatches you cannot coerce.
 - **Messages name the mismatch.** Report what was expected and what was
   received (`"expected 1-D, got %d-D"`), and use

@@ -286,7 +286,7 @@ materialise).
 "masked cell" value the user sees (`UNDEF`); it is GC-anchored via
 `rb_gc_register_mark_object` so the compacting GC won't move it, because the
 value round-trips through Ruby and is compared by pointer identity.
-`CA_UNSPECIFIED` (`CArray::UNSPECIFIED`) means "the caller did not give this
+`CA_UNSPECIFIED` (the private constant `UNSPECIFIED` of `CArray`) means "the caller did not give this
 argument" — needed because `nil` is itself a legal fill value. It is never
 passed in from Ruby, so both sides of every comparison read the same C global.
 

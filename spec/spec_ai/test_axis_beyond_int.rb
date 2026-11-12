@@ -2,7 +2,7 @@
 #
 # An axis is an Integer in [-ndim, ndim): negative counts from the end, any
 # other Integer raises ArgumentError naming the value given, anything else
-# raises TypeError.  ndim is at most CA_RANK_MAX, so how wide an Integer is
+# raises TypeError.  ndim is at most CArray::RANK_MAX, so how wide an Integer is
 # does not matter -- a value past int, past long, a Bignum, is out of range
 # like 5 is.
 #

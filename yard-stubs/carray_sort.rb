@@ -63,8 +63,8 @@ class CArray
 
   # @overload sort_copy(axis: nil, kind: :quick, masked_position: :last)
   #   Eager-copy counterpart of {#sort}: returns a fresh entity
-  #   CArray with the same shape and `data_type` as `self`, sorted
-  #   along `axis`. Use this when you want an independent array
+  #   CArray of `self`'s `data_type`, sorted along `axis` in `self`'s
+  #   shape, or flat (1-D) without `axis`, as {#sort} answers. Use this when you want an independent array
   #   rather than a view.
   #
   #   It takes whatever {#sort} takes: numeric (`i8`..`f64`),
@@ -83,10 +83,11 @@ class CArray
   # @overload sort_addr(axis: nil, kind: :quick, masked_position: :last)
   #   Returns view-flat addresses that index a sort.
   #
-  #   - With no kwarg (`a.sort_addr`): returns a CArray of `:int64`
-  #     flat addresses shaped like `self` (NOT flattened -- the
-  #     legacy 1-key case of `CArray.sort_addr`'s multi-key lex
-  #     sort). `kind:` has no effect on this form.
+  #   - With no kwarg (`a.sort_addr`): returns a 1-D CArray of `:int64`
+  #     flat addresses of the whole array in sorted order, the same as
+  #     {#sort_index} without an axis, so `a[a.sort_addr]` is `a.sort`
+  #     (the 1-key case of `CArray.sort_addr`). `kind:` has no effect on
+  #     this form.
   #   - With `axis:` (e.g. `a.sort_addr(axis: 0)`): returns
   #     per-fiber view-flat addresses along the given axis, output
   #     shape == `self.shape`.

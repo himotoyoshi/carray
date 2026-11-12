@@ -143,7 +143,7 @@ m.reduce_slab(axis: 0, init: 0) { |acc, x| acc + x }
 #  => [ 3, 5, 7 ]
 ```
 
-`init:` can be any Ruby object (use `data_type: :object` for non-numeric accumulators).
+`init:` can be any Ruby object (use `data_type: :object` for non-numeric accumulators). A masked element is not passed to the block, and a slab whose elements are all masked gives `init`. Each slab starts from its own copy of `init` (`init.dup`), so a block that changes `acc` in place, such as `acc << x`, does not carry into the next slab.
 
 ## Higher-dimensional arrays
 
@@ -211,14 +211,14 @@ The `map` method of `CASlabIterator` does not take `data_type:`. Use `map_slab` 
 
 A masked source array is passed straight through: the slab the block receives carries the mask, so masked cells show up as `UNDEF`. Any mask-aware method called on the slab (`sum`, `mean`, `count_not_masked`, …) skips them just as it would on a whole array (see [Masks and missing values](05_masks.md)). A masked cell of the array the `map_slab` block returns is masked in the result.
 
-With `init:`, a masked cell reaches the block of `reduce_slab` as `UNDEF`, so the block has to skip it:
+With `init:`, a masked cell is not passed to the block of `reduce_slab`, so the block sees only the present cells:
 
 ```ruby
 masked = CA_FLOAT64([[1, 2, 3],
                     [4, 5, 6]])
 masked[0, 1] = UNDEF
 
-masked.reduce_slab(axis: 1, init: 0.0) { |acc, x| x.equal?(UNDEF) ? acc : acc + x }
+masked.reduce_slab(axis: 1, init: 0.0) { |acc, x| acc + x }
 #  => [ 4.0, 15.0 ]
 ```
 

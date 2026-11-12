@@ -49,7 +49,7 @@ class TestCAConstStringOffsetValidation < Test::Unit::TestCase
     ct = CAConstString.wrap(pe, buffer: "abc")
     assert_equal ["abc", UNDEF], ct.to_a
     assert_equal [true, UNDEF], ct.include?("a").to_a
-    assert_equal [3, UNDEF], ct.byte_length.to_a
+    assert_equal [3, UNDEF], ct.bytesize.to_a
     assert_equal "abc", ct.min
     assert_raise(IndexError) { ct.value.to_a }
   end
@@ -81,7 +81,7 @@ class TestCAConstStringOffsetValidation < Test::Unit::TestCase
     cs = CArray.const_string(["a", "bb", nil, "ccc"])
     assert_equal ["a", "bb", UNDEF, "ccc"], cs.to_a
     assert_equal "abbccc", cs.buffer
-    assert_equal [1, 2, UNDEF, 3], cs.byte_length.to_a
+    assert_equal [1, 2, UNDEF, 3], cs.bytesize.to_a
     assert_equal "a", cs.min
     assert_equal "ccc", cs.max
     assert_equal ["a", "bb", "ccc"], cs.unique.to_a

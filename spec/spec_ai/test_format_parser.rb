@@ -196,7 +196,7 @@ class TestFormatParser < Test::Unit::TestCase
            "v" => [2, :uint16],  "V" => [4, :uint32] }
     be = { "g" => [4, :float32], "G" => [8, :float64],
            "n" => [2, :uint16],  "N" => [4, :uint32] }
-    host, other = (CArray.endian == CA_LITTLE_ENDIAN) ? [le, be] : [be, le]
+    host, other = (CArray.endian == :little) ? [le, be] : [be, le]
     host.each do |spec, (sz, type)|
       assert_equal type, parse(spec, sz), "#{spec.inspect} in host order"
     end

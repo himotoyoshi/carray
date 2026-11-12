@@ -348,7 +348,6 @@ Init_ca_obj_string (void)
                                       rb_cCArrayMask,
                                       &carray_mask_data_type,
                                       &ca_string_func, sizeof(ca_string_func));
-  rb_define_const(rb_cObject, "CA_OBJ_STRING", INT2NUM(CA_OBJ_STRING));
 
   rb_define_alloc_func(rb_cCAString, rb_ca_string_s_allocate);
   rb_define_method(rb_cCAString, "initialize_copy",

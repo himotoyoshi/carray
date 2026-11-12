@@ -7,7 +7,7 @@ class CAFrame
   # t + after.  +exclude:+ leaves out the lower end (default), the upper end,
   # both or neither, as CArray#is_between does.  +by:+ names columns that
   # must match exactly, so each window stays within one station; +interval:+
-  # gives the key's grid step for WindowedFrame#is_complete.  The rows need
+  # gives the key's grid step for CAWindowedFrame#is_complete.  The rows need
   # not be sorted; the answers come in row order.  A row whose key is
   # masked, NaN or infinite is in no window and has no window.
   #
@@ -28,7 +28,7 @@ class CAFrame
   #   df.windows(on: "time", at: grid, after: "3 hours", exclude: :upper).mean
   #   # => a frame with a row per hour, the mean over [t, t + 3 hours)
   #
-  # @return [WindowedFrame]
+  # @return [CAWindowedFrame]
   def windows (on:, before: nil, after: nil, exclude: :lower, by: nil, interval: nil, at: nil)
     on_name  = column_key(on, "windows")
     key      = key_column(on_name, "windows")
@@ -41,13 +41,13 @@ class CAFrame
                                    before: before, after: after, exclude: exclude,
                                    by: by_cols.empty? ? nil : by_cols,
                                    interval: interval, at: at)
-    WindowedFrame.new(self, plan, [on_name, *by_names], at: at)
+    CAWindowedFrame.new(self, plan, [on_name, *by_names], at: at)
   end
 end
 
 # The windows of a CAFrame (CAFrame#windows): the reductions over each row's
 # window, one answer per row, and what each window covered.
-class WindowedFrame
+class CAWindowedFrame
   include CAFrame::ColumnVerbs
 
   def initialize (frame, plan, key_names, at: nil)
@@ -132,8 +132,8 @@ class WindowedFrame
   end
 
   def window_value (reduction, *names, **keywords)
-    refuse_keywords(keywords)
-    window_reduce(reduction, names)
+    keywords = value_reduction_keywords(reduction, keywords)
+    window_reduce(reduction, names, **keywords)
   end
 
   # These reductions take no keyword. Without the **keywords above, Ruby

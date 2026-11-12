@@ -20,7 +20,7 @@ class TestJoinAsofByChecksItsOptions < Test::Unit::TestCase
 
   def test_tolerance_is_checked_without_a_shared_group
     l, r = frames
-    assert_raise(ArgumentError) { l.join_asof(r, on: "x", by: "g", tolerance: "10 minutes") }
+    assert_raise(ArgumentError) { l.join_asof(r, on: "x", by: "g", tol: "10 minutes") }
   end
 
 end

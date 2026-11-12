@@ -67,7 +67,7 @@ A tail-bearing subclass **must** override four op-table slots, or it crashes or
 silently misbehaves: **`clone`** and **the allocator** (so `ca_clone` and `dup`
 allocate and copy the whole subclass struct, not just the CAStride prefix),
 **`dsize`** (so GC accounting includes the tail), and **`create_mask`** (so the
-mask is a same-class sibling — CABlockMask, CAReferMask — that can address the
+mask is a same-class sibling — CABlock::Mask, CARefer::Mask — that can address the
 parent's mask through the same tail; pure typedefs use the default). It must also
 maintain one invariant: **after mutating the tail, resync the prefix** — an
 iterator that advances `start[]` recomputes `base_offset` via
@@ -157,8 +157,8 @@ and `create_mask`, and maintain the prefix-resync invariant:
 7. **Override the allocator** so `initialize_copy` allocates the right subclass
    struct (`sizeof(CABlock)` etc.).
 8. **Override `dsize`** to account for the tail bytes.
-9. **Override `create_mask`** so the mask is a same-class sibling (CABlockMask,
-   CAReferMask) that addresses the parent's mask through the same tail. A
+9. **Override `create_mask`** so the mask is a same-class sibling (CABlock::Mask,
+   CARefer::Mask) that addresses the parent's mask through the same tail. A
    CAStride subclass's mask is itself a CAStride subclass with
    `mask->mask == NULL`, so the free cascade terminates.
 10. **Maintain the prefix-resync invariant**: any code that mutates `start[]`
@@ -422,7 +422,7 @@ These are the six pitfalls in full; the ones most often missed:
    field offsets shift, everything reads wrong. Order, types, and
    names must match.
 5. **`create_mask` not overridden** → the mask is a generic CAStride
-   mask instead of the subclass mask (e.g. CABlockMask), so iterators
+   mask instead of the subclass mask (e.g. CABlock::Mask), so iterators
    read the wrong bytes.
 6. **`xfree(ca->dim)` on a CScalar** → crash. CScalar's `dim` is
    inline (`&ca->_dim`); the pool-aware `free_object` already handles

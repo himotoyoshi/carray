@@ -75,10 +75,11 @@ the empty / all-masked contract carries through: `sum` of an empty group is `0`
 Excluded cells — a value whose category code is masked or out of vocabulary —
 join no group.
 
-`sum` folds in float64, as the core does. `accumulate` is the same fold kept in
-the source's own data type, wrapping at its width — the spelling for staying in
-the type, and the exact one for an integer payload wider than float64's mantissa
-(a boolean accumulate is XOR parity, again as in the core). `min` and `max`
+`sum` answers as the core does: int64 for a signed integer payload (uint64 for
+an unsigned one), float64 where a sum is out of that range, and float64 for a
+float payload. `accumulate` is the same fold kept in the source's own data
+type, wrapping at its width — the spelling for staying in the type (a boolean
+accumulate is XOR parity, again as in the core). `min` and `max`
 answer in the source's own data type — an extremum does not grow magnitude, so
 an int64 past float64's mantissa comes back exact — and a boolean source answers
 as its 0/1 numeric storage, as in the core.
@@ -133,7 +134,7 @@ empty-group `max` reduces to `UNDEF`).
 steps earlier among its group's members (per band), `UNDEF` where there is none,
 so a lag never reaches another group. `rank_index(axis: :group)` ranks each cell
 among its group's members (per band), with the keywords of `CArray#rank_index`, and
-`strip_mask(method: :ffill, axis: :group)` / `:bfill` fill the masked cells from
+`strip_mask(method: :forward, axis: :group)` / `:backward` fill the masked cells from
 the group's members.
 
 ```ruby
@@ -218,11 +219,11 @@ g.each   { |members| … }                           # inspect each group
 - [`CACategorical`](../objects/CACategorical.md) — the classifier: dense integer codes plus
   a label vocabulary, built by `keys.categorize` (or `CACategorical.from_codes`).
   A rank-1 categorical classifies one axis; a rank-N one classifies several.
-- `CArray#axis_group(cat, nil, …)` builds an **`AxisGroup`** — a value-independent
+- `CArray#axis_group(cat, nil, …)` builds an **`CAAxisGroup`** — a value-independent
   grouping spec (a shape template), so one spec can drive many arrays.
 - Indexing an array with categorical / `nil` slots (`value[cat, nil]`) is the
   shorthand that builds the spec and returns the `CAGroupIterator`.
-- `g.labels` returns a **`GroupLabels`** view — the coordinate labels of the
+- `g.labels` returns a **`CArray::GroupLabels`** view — the coordinate labels of the
   result, factorised (never a materialised tuple table).
 
 Internally the value reductions **scatter** (peak O(1), the C engine in

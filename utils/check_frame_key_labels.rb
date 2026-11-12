@@ -3,7 +3,7 @@
 # attributes by one part, CAFrame.key_labels (lib/carray/frame/frame.rb).
 # resample had built its index by hand and left them behind.  In group.rb,
 # reshape.rb, join.rb (align's reference) and windows.rb (the at: points),
-# a GroupedFrame index or a key's sorted distinct values
+# a CAGroupedFrame index or a key's sorted distinct values
 # made without the part is a copy; a line that is not an index from a key
 # says so with `key-labels:` on the line or the line above.
 #

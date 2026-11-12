@@ -40,6 +40,16 @@ class TestPercentileMedianAxis < Test::Unit::TestCase
     assert_equal([true, true, true], k.is_masked.to_a.flatten)
   end
 
+  # The only axis of an empty 1-D array reduces to a bare UNDEF, as min /
+  # mean / percentile give it; keep_axis: keeps it a one-cell array.
+  def test_empty_1d_median_on_its_axis_is_undef
+    e = CArray.float64(0)
+    assert_same(UNDEF, e.median(axis: 0))
+    assert_same(UNDEF, CA_OBJECT([]).median(axis: 0))
+    assert_equal([1], e.median(axis: 0, keep_axis: true).shape)
+    assert_equal(1.5, e.median(axis: 0, fill_value: 1.5))
+  end
+
   # ---- median 1-D --------------------------------------------------------
 
   def test_median_1d_odd

@@ -8,7 +8,7 @@ class TestFillEmptyValue < Test::Unit::TestCase
   def test_a_value_no_cell_could_hold
     e = CArray.uint8(0)
     assert_raise(RangeError)    { e.fill(300) }
-    assert_raise(ArgumentError) { e.fill("x") }
+    assert_raise(TypeError)     { e.fill("x") }
     assert_raise(RangeError)    { e[] = 300 }
   end
 

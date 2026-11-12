@@ -22,7 +22,7 @@ describe "TestMath " do
     expect { zero ** (-one) }.to raise_error(ZeroDivisionError)
   end
 
-  example "cmp" do
+  example "<=>" do
     a = CA_INT32([0,1,2,3,4])
     b = CA_INT32([4,3,2,1,0])
 
@@ -57,7 +57,7 @@ describe "TestMath " do
 
   example "max_min" do
     a = CArray.int32(3,3).seq!
-    b = a.reverse
+    b = a.flip
 
     # ---
     is_asserted_by { CA_INT32([[8,7,6],

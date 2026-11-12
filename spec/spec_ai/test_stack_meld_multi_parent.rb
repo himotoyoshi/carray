@@ -123,7 +123,7 @@ class TestStackMeldMultiParent < Test::Unit::TestCase
     m = CArray.meld(CA_OBJECT([Rational(1, 3), Rational(1, 2)]),
                     CA_OBJECT([Rational(2, 7)]))
     assert_equal Rational(47, 126), m.mean
-    assert_equal 2, CArray.meld(CA_OBJECT([1, 2]), CA_OBJECT([4])).mean
+    assert_equal Rational(7, 3), CArray.meld(CA_OBJECT([1, 2]), CA_OBJECT([4])).mean
   end
 
   def test_complex_meld_variance

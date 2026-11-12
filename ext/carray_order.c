@@ -225,12 +225,13 @@ rb_ca_count_below (VALUE self, volatile VALUE vq, VALUE vinclusive)
 #undef CA_COUNT_BELOW
 #undef CA_COUNT_BELOW_LOOP
 
-/* project(idx, lval=nil, uval=nil) — gather: for each element of `idx`,
- * pick `self[idx[i]]`.  Returns an entity CArray shaped like `idx`.
+/* project(idx, fill_value: nil, lfill: nil, ufill: nil) — gather: for each
+ * element of `idx`, pick `self[idx[i]]`.  Returns an entity CArray shaped
+ * like `idx`.
  *
  * Out-of-range index handling: negative or >= self.elements indices
- * produce `lval` (lower) / `uval` (upper) if provided, otherwise mask
- * the output cell.  Masked inputs (`idx` mask or `self` mask) also
+ * produce `lfill` (lower) / `ufill` (upper), each defaulting to
+ * `fill_value`, otherwise mask the output cell.  Masked inputs (`idx` mask or `self` mask) also
  * propagate as masked output.
  */
 VALUE
@@ -243,11 +244,11 @@ rb_ca_project (int argc, VALUE *argv, VALUE self)
   int self_is_face;
 
   {
-    VALUE ropt = Qnil;
-    /* project takes no keyword: one given was read as a fill value. */
-    rb_scan_args(argc, argv, "12:", (VALUE *)&ridx, (VALUE *) &vlfval,
-                 (VALUE *) &vufval, &ropt);
-    rb_scan_options(ropt, "");
+    VALUE ropt = Qnil, vfill = Qnil, vl = Qnil, vu = Qnil;
+    rb_scan_args(argc, argv, "1:", (VALUE *) &ridx, &ropt);
+    rb_scan_options(ropt, "fill_value,lfill,ufill", &vfill, &vl, &vu);
+    vlfval = NIL_P(vl) ? vfill : vl;
+    vufval = NIL_P(vu) ? vfill : vu;
   }
 
   TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
@@ -266,7 +267,6 @@ rb_ca_project (int argc, VALUE *argv, VALUE self)
 
   if ( ! NIL_P(vlfval) && vlfval != CA_UNDEF ) {
     rb_ca_obj2ptr(self, vlfval, lfval);
-    rb_ca_obj2ptr(self, vlfval, ufval);
   }
 
   if ( ! NIL_P(vufval) && vufval != CA_UNDEF ) {
@@ -287,7 +287,7 @@ rb_ca_project (int argc, VALUE *argv, VALUE self)
   /* A fill of UNDEF is no fill: the cell is masked, as it is with none. */
   {
     VALUE vlower = vlfval;
-    VALUE vupper = NIL_P(vufval) ? vlfval : vufval;
+    VALUE vupper = vufval;
     obj = ca_project(ca, ci,
                      ( NIL_P(vlower) || vlower == CA_UNDEF ) ? NULL : lfval,
                      ( NIL_P(vupper) || vupper == CA_UNDEF ) ? NULL : ufval);
@@ -467,18 +467,19 @@ static VALUE
 rb_ca_search_kw (int argc, VALUE *argv, VALUE self)
 {
   VALUE ropt = rb_pop_options(&argc, &argv);
-  VALUE raxis = Qnil;
-  rb_scan_options(ropt, "axis", &raxis);
-  rb_check_arity(argc, 1, 2);
+  VALUE raxis = Qnil, rtol = Qnil;
+  rb_scan_options(ropt, "axis,tol", &raxis, &rtol);
+  rb_check_arity(argc, 1, 1);
   VALUE rquery = argv[0];
+  int has_tol = ! NIL_P(rtol);
   ca_search_query_read(&self, &rquery);
 
   if ( NIL_P(raxis) ) {
     VALUE flat = rb_ca_flatten(self);
     VALUE q    = rb_obj_is_carray(rquery) ? rb_ca_flatten(rquery) : rquery;
     VALUE r;
-    VALUE ki_argv[3] = { q, INT2FIX(0), argv[1] };
-    if ( argc >= 2 ) {
+    VALUE ki_argv[3] = { q, INT2FIX(0), rtol };
+    if ( has_tol ) {
       r = rb_ca_search_ki(3, ki_argv, flat);
     }
     else {
@@ -486,9 +487,9 @@ rb_ca_search_kw (int argc, VALUE *argv, VALUE self)
     }
     return rb_obj_is_carray(rquery) ? ca_reshape_search_result(rquery, r) : r;
   }
-  /* search_ki(val, axis, eps) -- argc=2 (val,axis) or 3 (val,axis,eps) */
-  VALUE ki_argv[3] = { rquery, raxis, argv[1] };
-  if ( argc >= 2 ) {
+  /* search_ki(val, axis, tol) -- argc=2 (val, axis) or 3 (val, axis, tol) */
+  VALUE ki_argv[3] = { rquery, raxis, rtol };
+  if ( has_tol ) {
     return rb_ca_search_ki(3, ki_argv, self);
   }
   return rb_ca_search_ki(2, ki_argv, self);
@@ -498,10 +499,11 @@ static VALUE
 rb_ca_search_addr_kw (int argc, VALUE *argv, VALUE self)
 {
   VALUE ropt = rb_pop_options(&argc, &argv);
-  VALUE raxis = Qnil;
-  rb_scan_options(ropt, "axis", &raxis);
-  rb_check_arity(argc, 1, 2);
+  VALUE raxis = Qnil, rtol = Qnil;
+  rb_scan_options(ropt, "axis,tol", &raxis, &rtol);
+  rb_check_arity(argc, 1, 1);
   VALUE rquery = argv[0];
+  int has_tol = ! NIL_P(rtol);
   ca_search_query_read(&self, &rquery);
 
   if ( NIL_P(raxis) ) {
@@ -509,8 +511,8 @@ rb_ca_search_addr_kw (int argc, VALUE *argv, VALUE self)
     VALUE flat = rb_ca_flatten(self);
     VALUE q    = rb_obj_is_carray(rquery) ? rb_ca_flatten(rquery) : rquery;
     VALUE r;
-    VALUE ki_argv[3] = { q, INT2FIX(0), argv[1] };
-    if ( argc >= 2 ) {
+    VALUE ki_argv[3] = { q, INT2FIX(0), rtol };
+    if ( has_tol ) {
       r = rb_ca_search_ki(3, ki_argv, flat);
     }
     else {
@@ -518,8 +520,8 @@ rb_ca_search_addr_kw (int argc, VALUE *argv, VALUE self)
     }
     return rb_obj_is_carray(rquery) ? ca_reshape_search_result(rquery, r) : r;
   }
-  VALUE ki_argv[3] = { rquery, raxis, argv[1] };
-  if ( argc >= 2 ) {
+  VALUE ki_argv[3] = { rquery, raxis, rtol };
+  if ( has_tol ) {
     return rb_ca_search_addr_ki(3, ki_argv, self);
   }
   return rb_ca_search_addr_ki(2, ki_argv, self);
@@ -608,18 +610,27 @@ ca_by_key_fetch (VALUE self, VALUE addrs)
   return rb_ca_fetch(self, addrs);
 }
 
-/* sort_by_key(key, axis: 0) -- gather self at key.sort_addr(axis:). */
+/* sort_by_key(key, axis: nil, masked_position: :last) -- gather self at
+   key.sort_addr(axis:, masked_position:).  Without an axis the whole array
+   is ordered and the answer is flat, as sort answers. */
 static VALUE
 rb_ca_sort_by_key (int argc, VALUE *argv, VALUE self)
 {
-  VALUE rkey, rkw = Qnil, raxis = Qnil;
+  VALUE rkey, rkw = Qnil, raxis = Qnil, rmasked_position = Qnil;
+  int masked_last;
   rb_scan_args(argc, argv, "1:", &rkey, &rkw);
-  rb_scan_options(rkw, "axis", &raxis);
-  if ( NIL_P(raxis) ) {
-    raxis = INT2FIX(0);
-  }
+  rb_scan_options(rkw, "axis,masked_position", &raxis, &rmasked_position);
+  /* where the cells whose key is masked go: :last (default) or :first */
+  masked_last = NIL_P(rmasked_position) ? 1
+    : ca_symbol_choice(rmasked_position, "masked_position", "first", "last", NULL);
   ca_by_key_check_shape(self, rkey, "sort_by_key");
-  VALUE addrs = rb_ca_sort_addr_c(rkey, raxis, 0, 1);  /* masked_last=1 (:last), unchanged default */
+  if ( NIL_P(raxis) ) {
+    VALUE flat_key = rb_funcall(rkey, rb_intern("flatten"), 0);
+    VALUE flat     = rb_funcall(self, rb_intern("flatten"), 0);
+    VALUE addrs = rb_ca_sort_addr_c(flat_key, INT2FIX(0), 0, masked_last);
+    return rb_ca_fetch(flat, addrs);
+  }
+  VALUE addrs = rb_ca_sort_addr_c(rkey, raxis, 0, masked_last);
   return rb_ca_fetch(self, addrs);
 }
 
@@ -1383,7 +1394,8 @@ rb_ca_rank_index (int argc, VALUE *argv, VALUE self)
   int do_stable = NIL_P(rkind) ? 0
   : ca_symbol_choice(rkind, "kind", "quick", "stable", NULL);
 
-  if ( RTEST(rdesc) && ! dense ) {
+  int desc = ca_bool_arg(rdesc, "descending");
+  if ( desc && ! dense ) {
     VALUE kw = rb_hash_new();
     rb_hash_aset(kw, ID2SYM(rb_intern("axis")), raxis);
     rb_hash_aset(kw, ID2SYM(rb_intern("descending")), Qtrue);
@@ -1396,7 +1408,7 @@ rb_ca_rank_index (int argc, VALUE *argv, VALUE self)
   }
 
   /* The kernel's dense == 2 is the descending dense rank. */
-  int kmode = ( dense && RTEST(rdesc) ) ? 2 : dense;
+  int kmode = ( dense && desc ) ? 2 : dense;
   if ( NIL_P(raxis) ) {
     VALUE flat = rb_ca_flatten(self);
     /* Direct C-level dispatch via c_callable: true extern (mkkernel). */

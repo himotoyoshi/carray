@@ -92,11 +92,12 @@ class TestScatterScalars < Test::Unit::TestCase
     assert_equal [44, 0], CA_INT8([0, 0]).scatter_add!([0], 300).to_a
     assert_equal [3], CA_UINT8([3]).scatter_max!([0], -1).to_a
     assert_raise(RangeError) { CA_UINT8([3]).scatter_min!([0], -1) }
-    assert_raise(RangeError) { CA_INT32([5, 5]).scatter_add!([0], 1e20) }
+    assert_raise(CArray::DataTypeError) { CA_INT32([5, 5]).scatter_add!([0], 1e20) }
   end
 
+  # A Float into an integer array is refused, as add! refuses it.
   def test_nan_into_integer_raises
-    assert_raise(FloatDomainError) { CA_INT32([5, 5]).scatter_add!([0], Float::NAN) }
+    assert_raise(CArray::DataTypeError) { CA_INT32([5, 5]).scatter_add!([0], Float::NAN) }
   end
 
   def test_bignum_scalar_broadcasts

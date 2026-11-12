@@ -30,12 +30,12 @@ class TestFloatToIntegerRange < Test::Unit::TestCase
 
   def test_clip_saturates_a_float_source
     big = [1e30, -1e30, INF, -INF, 5.5]
-    assert_equal [2**63 - 1, -2**63, 2**63 - 1, -2**63, 5], CA_FLOAT64(big).clip_int64.to_a
-    assert_equal [2**31 - 1, -2**31, 2**31 - 1, -2**31, 5], CA_FLOAT32(big).clip_int32.to_a
-    assert_equal [2**32 - 1, 0, 2**32 - 1, 0, 5], CA_FLOAT32(big).clip_uint32.to_a
-    assert_equal [2**64 - 1, 0, 2**64 - 1, 0, 5], CA_FLOAT64(big).clip_uint64.to_a
-    assert_equal [127, -128, 127, -128, 5], CA_FLOAT64(big).clip_int8.to_a
-    assert_raise(FloatDomainError) { CA_FLOAT64([Float::NAN]).clip_int16 }
+    assert_equal [2**63 - 1, -2**63, 2**63 - 1, -2**63, 5], CA_FLOAT64(big).send(:clip_int64).to_a
+    assert_equal [2**31 - 1, -2**31, 2**31 - 1, -2**31, 5], CA_FLOAT32(big).send(:clip_int32).to_a
+    assert_equal [2**32 - 1, 0, 2**32 - 1, 0, 5], CA_FLOAT32(big).send(:clip_uint32).to_a
+    assert_equal [2**64 - 1, 0, 2**64 - 1, 0, 5], CA_FLOAT64(big).send(:clip_uint64).to_a
+    assert_equal [127, -128, 127, -128, 5], CA_FLOAT64(big).send(:clip_int8).to_a
+    assert_raise(FloatDomainError) { CA_FLOAT64([Float::NAN]).send(:clip_int16) }
   end
 
   def test_a_time_mean_past_the_int64_range_is_masked
@@ -47,6 +47,14 @@ class TestFloatToIntegerRange < Test::Unit::TestCase
     assert_raise(RangeError) { CArray.linspace(0, 1e30, 3, data_type: :int32) }
     assert_raise(RangeError) { CArray.linspace(0, 1000, 3, data_type: :uint8) }
     assert_equal [0, 127, 255], CArray.linspace(0, 255, 3, data_type: :uint8).to_a
+  end
+
+  # Only an integer target is floored; a float, complex or object target
+  # keeps the fractional samples.
+  def test_non_integer_linspace_keeps_fractions
+    assert_equal [0.0, 2.5, 5.0, 7.5, 10.0], CArray.linspace(0.0, 10.0, 5, data_type: :float32).to_a
+    assert_equal [0.0, 2.5, 5.0], CArray.linspace(0.0, 5.0, 3, data_type: :cmplx128).to_a.map(&:real)
+    assert_equal [0.0, 2.5, 5.0], CArray.linspace(0.0, 5.0, 3, data_type: :object).to_a
   end
 
 end

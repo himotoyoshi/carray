@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# GroupedFrame#aggregate with a block yields the grouped frame once; the
+# CAGroupedFrame#aggregate with a block yields the grouped frame once; the
 # block returns a Hash of per-group CArrays, computed with grp[...]
 # iterators and CArray arithmetic. grp[...] takes a column name or any
 # CArray with one entry per row.
@@ -66,12 +66,12 @@ class TestCAFrameGroupAggregateBlock < Test::Unit::TestCase
     assert_raise(ArgumentError) { grp.aggregate { |g| { "k1" => g["v"].sum } } }
   end
 
-  # resample(fill: true) has groups with no rows; the block's columns have an
+  # resample(keep_empty: true) has groups with no rows; the block's columns have an
   # entry for each.
   def test_resample_with_empty_bins
     t  = CArray.time(["2024-01-01T00:00", "2024-01-01T00:30", "2024-01-01T03:00"])
     df = CAFrame.new("time" => t, "v" => CA_FLOAT64([1, 2, 4]))
-    out = df.resample("time", "1 hour", fill: true).aggregate { |g| { "n" => g["v"].group_sizes,
+    out = df.resample("time", "1 hour", keep_empty: true).aggregate { |g| { "n" => g["v"].group_sizes,
                                                                         "s" => g["v"].sum } }
     assert_equal 4, out.nrow
     assert_equal [2, 0, 0, 1], out["n"].to_a

@@ -34,7 +34,7 @@ describe "TestCArrayStat " do
     # ---
     a = CA_INT32([1,1,1,2,2,2,3,3,3])
     is_asserted_by {  0 == a.min_index }
-    is_asserted_by {  6 == a.reverse.min_index }
+    is_asserted_by {  6 == a.flip.min_index }
 
     # ---
     _ = UNDEF
@@ -72,7 +72,7 @@ describe "TestCArrayStat " do
     # ---
     a = CA_INT32([1,1,1,2,2,2,3,3,3])
     is_asserted_by {  6 == a.max_index }
-    is_asserted_by {  0 == a.reverse.max_index }
+    is_asserted_by {  0 == a.flip.max_index }
 
     # ---
     _ = UNDEF
@@ -136,13 +136,13 @@ describe "TestCArrayStat " do
   example "wmean" do
     # ---
     a = CArray.int32(10).seq!(1) ### [1, 2, ..., 10]
-    w = a.reverse
+    w = a.flip
     s = a.wmean(w)
     is_asserted_by {  4 == s }
 
     # ---
     a = CArray.int32(10).seq!(1) ### [1, 2, ..., 10]
-    w = a.reverse
+    w = a.flip
     a[0] = UNDEF
     w[9] = UNDEF
     s = a.wmean(w)
@@ -152,13 +152,13 @@ describe "TestCArrayStat " do
   example "cumsum" do
     # ---
     a = CArray.int32(10).seq!(1)
-    is_asserted_by {  CA_FLOAT64([1, 3, 6, 10, 15, 21, 28, 36, 45, 55]) == a.cumsum }
+    is_asserted_by {  CA_INT64([1, 3, 6, 10, 15, 21, 28, 36, 45, 55]) == a.cumsum }
   end
 
   example "cumprod" do
     # ---
     a = CArray.int32(5).seq!(1)
-    is_asserted_by {  CA_FLOAT64([1, 2, 6, 24, 120]) == a.cumprod }
+    is_asserted_by {  CA_INT64([1, 2, 6, 24, 120]) == a.cumprod }
   end
 
   example "variancep" do
@@ -218,7 +218,7 @@ describe "TestCArrayStat " do
     a = CArray.int32(10).seq!(1) ### [1, 2, ..., 10]
     w = CArray.int32(10).seq!(1) ### [1, 2, ..., 10]
     s = a.wsum(w)
-    is_asserted_by { s.class == Float }
+    is_asserted_by { s.class == Integer }
     is_asserted_by {  385 == s }
 
     # ---

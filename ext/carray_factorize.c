@@ -2349,7 +2349,7 @@ fz_nunique_body (VALUE arg)
 
   int8_t axes[CA_RANK_MAX];
   int8_t naxes = rb_ca_parse_reduce_axes_kw_ctx(vaxis, ca, axes, "nunique");
-  int keep_axis = RTEST(vkeep);
+  int keep_axis = ca_bool_arg(vkeep, "keep_axis");
 
   VALUE vout = rb_ca_new_reduced(self, axes, naxes, CA_INT64, keep_axis);
   CArray *cout;

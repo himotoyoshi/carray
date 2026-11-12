@@ -43,14 +43,14 @@ class TestErrorNamesCalledMethod < Test::Unit::TestCase
   end
 
   def test_a_conversion_is_named
-    deep = deep_array(CA_RANK_MAX + 1)
+    deep = deep_array(CArray::RANK_MAX + 1)
     assert_equal "CA_INT32", name_of { CA_INT32(deep) }
     assert_equal "to_ca",    name_of { deep.to_ca }
   end
 
   def test_a_constructor_is_named
-    assert_equal "int32", name_of { CArray.int32(*[1] * (CA_RANK_MAX + 1)) }
-    assert_equal "new",   name_of { CArray.new(:int32, [1] * (CA_RANK_MAX + 1)) }
+    assert_equal "int32", name_of { CArray.int32(*[1] * (CArray::RANK_MAX + 1)) }
+    assert_equal "new",   name_of { CArray.new(:int32, [1] * (CArray::RANK_MAX + 1)) }
   end
 
   def test_a_c_method_calling_another_is_named

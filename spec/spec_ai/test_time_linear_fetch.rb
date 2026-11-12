@@ -143,7 +143,7 @@ class TestTimeLinearFetch < Test::Unit::TestCase
     t = CArray.time(["2024-01-01", "2024-01-02", "2024-01-03", "2024-01-05"], unit: :D)
     t[2] = UNDEF
     df = CAFrame.new("x" => CA_FLOAT64([0, 1, 2, 3]), "when" => t.copy).set_index("x")
-    df.fill("when", :linear)
+    df.unmask("when", :linear)
     col = df["when"]
     assert_instance_of CATime, col
     assert_equal t.unit, col.unit
@@ -156,7 +156,7 @@ class TestTimeLinearFetch < Test::Unit::TestCase
     t = CArray.time(["2024-01-01", "2024-01-02", "2024-01-03", "2024-01-05"], unit: :D)
     t[2] = UNDEF
     df = CAFrame.new("when" => t.copy)
-    df.fill("when", :linear)
+    df.unmask("when", :linear)
     assert_equal [19723, 19724, 19726, 19727], df["when"].parent.to_a
   end
 
@@ -165,18 +165,18 @@ class TestTimeLinearFetch < Test::Unit::TestCase
     t[0] = UNDEF
     t[3] = UNDEF
     df = CAFrame.new("when" => t)
-    df.fill("when", :linear)
+    df.unmask("when", :linear)
     assert_equal [true, false, false, true], df["when"].is_masked.to_a
   end
 
   def test_frame_fill_linear_still_rejects_a_non_numeric_non_time_column
     df = CAFrame.new("s" => CA_OBJECT(%w[a b]))
-    assert_raise(ArgumentError) { df.fill("s", :linear) }
+    assert_raise(ArgumentError) { df.unmask("s", :linear) }
   end
 
   def test_frame_fill_linear_numeric_column_is_unchanged
     df = CAFrame.new("v" => CA_FLOAT64([1, 2, UNDEF, 4]))
-    df.fill("v", :linear)
+    df.unmask("v", :linear)
     assert_equal [1.0, 2.0, 3.0, 4.0], df["v"].to_a
   end
 end

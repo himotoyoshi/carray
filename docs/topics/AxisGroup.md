@@ -30,7 +30,7 @@ seasons); the two `nil` slots are **band axes**, kept as-is. The result
 carries a seasonal mean for every `(lat, lon)`.
 
 This is a newer, 3.x-era feature. The support-class names
-(`AxisGroup`, `CAGroupIterator`, `GroupLabels`) are still provisional
+(`CAAxisGroup`, `CAGroupIterator`, `CArray::GroupLabels`) are still provisional
 and may be renamed; the surface described here — how you build a
 classifier, position it, reduce, and read labels — is the stable
 part. `CACategorical` itself is documented in
@@ -170,7 +170,7 @@ position *is* the source axis:
 ```ruby
 temp = CArray.float64(12, 2, 3) { |t, y, x| t + y * 0.5 + x * 0.25 }
 g    = temp.axis_group(season, nil, nil)
-g                        # => #<AxisGroup ndim=3 slots=[g4, band, band]>
+g                        # => #<CAAxisGroup ndim=3 slots=[g4, band, band]>
 ```
 
 **All axes must be given explicitly.** The slots must account for exactly
@@ -357,7 +357,7 @@ g.labels(2, 1, 0)                  # => ["JJA", 1, 0]
 
 ### A label view, in lockstep with the reduction
 
-`g.labels(axis: SPEC)` returns a `GroupLabels` view whose shape matches
+`g.labels(axis: SPEC)` returns a `CArray::GroupLabels` view whose shape matches
 `value[g].reduce(axis: SPEC)` exactly — pass it the **same** `axis:` you
 reduced with, and the two line up cell for cell:
 
@@ -386,7 +386,7 @@ lab.axis(1)      # => ["E", "W"]
 lab.coords       # => [["jan", "feb", "mar"], ["E", "W"]]   all headings
 ```
 
-`GroupLabels` builds tuples on demand from the per-axis vectors, so it
+`CArray::GroupLabels` builds tuples on demand from the per-axis vectors, so it
 stores one small vector per output axis, never the full block table.
 
 ---

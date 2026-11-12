@@ -32,8 +32,8 @@ class CArray
   #   @param low [Numeric] lower bound (inclusive).
   #   @param high [Numeric] upper bound (exclusive).
   #   @param range [Range] closed (`a..b`) or half-open (`a...b`).
-  #   @param rng [Random, nil] RNG instance; nil uses the per-ractor
-  #     default RNG.
+  #   @param rng [Random, CArray::Rng, nil] the generator to draw from; nil draws from
+  #     Ruby's default generator.  {CArray::Rng} says what a seed repeats.
   #   @return [self]
   #   @raise [CArray::DataTypeError] for `:object` / `:fixlen` arrays.
   #   @raise [ArgumentError] when an integer array is called with no
@@ -59,8 +59,8 @@ class CArray
   #   Box-Muller and returns `self`. Restricted to float / complex
   #   data types; complex fills real and imaginary parts as two
   #   independent normals per cell.  The mask is cleared.
-  #   @param rng [Random, nil] RNG instance; nil uses the per-ractor
-  #     default RNG.
+  #   @param rng [Random, CArray::Rng, nil] the generator to draw from; nil draws from
+  #     Ruby's default generator.  {CArray::Rng} says what a seed repeats.
   #   @return [self]
   #   @raise [CArray::DataTypeError] for non-float / non-complex arrays.
   def randomn!(rng: nil); end
@@ -83,8 +83,8 @@ class CArray
   #   moves with the values: a masked cell stays masked wherever it
   #   lands.
   #   @param axis [Integer, nil] axis to permute along; nil = flat.
-  #   @param rng [Random, nil] RNG instance; nil uses the per-ractor
-  #     default RNG.
+  #   @param rng [Random, CArray::Rng, nil] the generator to draw from; nil draws from
+  #     Ruby's default generator.  {CArray::Rng} says what a seed repeats.
   #   @return [self]
   #   @raise [ArgumentError] if `axis` is out of range.
   def shuffle!(axis: nil, rng: nil); end

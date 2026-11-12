@@ -9,11 +9,11 @@ require "test/unit"
 class TestObjectReduceExtra < Test::Unit::TestCase
   # ---- mean ------------------------------------------------------------
 
-  def test_mean_integer_uses_ruby_division
-    # CA_OBJECT mean keeps Ruby's natural type semantics: Integer / Integer
-    # is Integer (truncated).  [3,1,4,1,5,9,2,6].sum = 31, /8 = 3.
+  def test_mean_integer_is_exact
+    # An object mean divides with quo: an Integer total gives a Rational.
+    # [3,1,4,1,5,9,2,6].sum = 31, quo 8 = 31/8.
     a = CA_OBJECT([3, 1, 4, 1, 5, 9, 2, 6])
-    assert_equal(3, a.mean)
+    assert_equal(Rational(31, 8), a.mean)
   end
 
   def test_mean_float

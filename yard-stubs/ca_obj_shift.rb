@@ -11,7 +11,7 @@ end
 
 # Mask companion of {CAShift}.
 # @private
-class CAShiftMask < CAShift
+class CAShift::Mask < CAShift
 end
 
 class CArray

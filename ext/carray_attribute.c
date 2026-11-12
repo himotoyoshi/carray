@@ -758,7 +758,7 @@ Init_carray_attribute (void)
   
   rb_define_method(rb_cCArray, "data_type_name", rb_ca_data_type_name, 0);
 
-  rb_define_method(rb_cCArray, "parent", rb_ca_parent, 0);
+  rb_define_method(rb_cCArray, "parent", rb_ca_parent_method, 0);
   rb_define_private_method(rb_cCArray, "attribute_parent", rb_ca_attribute_parent, 0);
 
   rb_define_method(rb_cCArray, "data_class", rb_ca_data_class, 0);
@@ -768,7 +768,6 @@ Init_carray_attribute (void)
 
   rb_define_method(rb_cCArray, "entity?", rb_ca_is_entity, 0);
   rb_define_method(rb_cCArray, "view?", rb_ca_is_virtual, 0);
-  rb_define_method(rb_cCArray, "virtual?", rb_ca_is_virtual, 0);
   rb_define_method(rb_cCArray, "value_array?", rb_ca_is_value_array, 0);
   rb_define_method(rb_cCArray, "mask_array?", rb_ca_is_mask_array, 0);
   rb_define_method(rb_cCArray, "face?", rb_ca_is_face, 0);

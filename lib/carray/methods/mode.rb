@@ -70,8 +70,10 @@ class CArray
   #
   #   @param axis [Integer, nil] axis to take the mode along; `nil` uses
   #     the whole array.
-  #   @return [CArray, Array<CArray>] 1-D CArray (flat) or an Array of
-  #     reduced CArrays, one per mode rank (per-axis).
+  #   @return [CArray, Array<CArray>, Array<Object>] 1-D CArray (flat) or an
+  #     Array of reduced CArrays, one per mode rank (per-axis). Along the
+  #     only axis of a 1-D array each reduced value is a single value, as
+  #     any reduction of every axis gives one, so the Array holds values.
   def mode (axis: nil)
     # An error from the methods mode is made of (sort, ...) names mode.
     CArray.__name_errors_after_method__(:mode) { mode_answered(axis) }

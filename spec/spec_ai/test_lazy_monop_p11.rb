@@ -19,8 +19,6 @@ class TestLazyMonopP11 < Test::Unit::TestCase
     assert defined?(CALazyMarker), "CALazyMarker class must be defined"
     assert CAMonOp < CAView
     assert CALazyMarker < CAView
-    assert defined?(CA_OBJ_MONOP)
-    assert defined?(CA_OBJ_LAZY_MARKER)
   end
 
   def test_lazy_marker_construction

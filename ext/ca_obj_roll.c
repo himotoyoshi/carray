@@ -55,7 +55,7 @@ const rb_data_type_t caroll_data_type = {
 
 const rb_data_type_t caroll_mask_data_type = {
     .parent = &caroll_data_type,
-    .wrap_struct_name = "CARollMask",
+    .wrap_struct_name = "CARoll::Mask",
     .function = {
         .dmark = ca_mark,
         .dfree = ca_free_nop,
@@ -720,14 +720,13 @@ Init_ca_obj_roll (void)
   ca_roll_func.xfer_all      = ca_roll_func_xfer_all;
 
   rb_cCARoll = rb_define_class("CARoll", rb_cCATile);
-  rb_cCARollMask = rb_define_class("CARollMask", rb_cCARoll);
+  rb_cCARollMask = rb_define_class_under(rb_cCARoll, "Mask", rb_cCARoll);
 
   CA_OBJ_ROLL = ca_install_obj_type(rb_cCARoll,
                                     &caroll_data_type,
                                     rb_cCARollMask,
                                     &caroll_mask_data_type, &ca_roll_func, sizeof(ca_roll_func));
   ca_register_cell_moving_view(CA_OBJ_ROLL);
-  rb_define_const(rb_cObject, "CA_OBJ_ROLL", INT2NUM(CA_OBJ_ROLL));
 
   rb_define_method(rb_cCArray, "roll", rb_ca_roll, -1);
 

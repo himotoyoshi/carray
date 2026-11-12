@@ -18,12 +18,13 @@ on. Several family engines are themselves *built on* the kernel iterator (the
 axis-group compute kernel pins its slab axes with `CA_FOR_EACH_SLAB`), which
 is exactly the intended layering.
 
-## 16a.1 One surface, six engines
+## 16a.1 One surface, seven engines
 
 | member | a *piece* is… | built by | output shape | engine lives in |
 |---|---|---|---|---|
 | `CASlabIterator` | a fiber/slab along the marked axes | `a[nil, :>]` (indexer) | outer shape | Ruby sugar over `each_slab` / `map_slab` / `reduce_slab` (`lib/carray/slab_iterator.rb`) |
 | `CAWindowIterator` | an overlapping window per anchor | `a.windows(-1..1)` | reference-shaped (rolling) | Ruby: padded entity + `sliding_windows` strided view + core reduction (`lib/carray/window_iterator.rb`) |
+| `CAKeyWindowIterator` | the cells whose key lies within a width of each cell's key | `a.windows(on: key, before: w)` | source-shaped | Ruby: a C search for each window's range of rows (`__find_key_window_row_ranges__`), then a `CASegmentIterator` over the gathered cells (`lib/carray/key_windows.rb`) |
 | `CABlockIterator` | a non-overlapping tile | `a.blocks(3, 3)` | ceil tile grid | Ruby: block_view decomposition + core reduction (`lib/carray/block_iterator.rb`) |
 | `CACategoricalIterator` | the cells of one category | `value.group_by_category(cat)` | length-`k` | Ruby dispatch (`lib/carray/categorical_iterator.rb`) over C kernels (`ext/ca_categorical_iterator.c`) |
 | `CAGroupIterator` | a coordinate-classified group | `value[cat, nil, …]` | `[K, band…]` slot order | C class (`ext/ca_group_iter.c`) + C compute kernel (`ext/ca_axis_group.c`) + Ruby metadata (`lib/carray/axis_group.rb`) |
@@ -277,12 +278,12 @@ is the one family member whose class itself is defined in C
 The split of responsibilities is deliberate:
 
 - **`ext/ca_group_iter.c`** — the `[]` **type gate** (recognising a
-  CACategorical / AxisGroup among index arguments and routing to the group
+  CACategorical / CAAxisGroup among index arguments and routing to the group
   path instead of ordinary selection), CAGroupIterator construction, and the
   `axis: :group` reduce driving.
 - **`lib/carray/axis_group.rb`** — the value-independent metadata:
-  `AxisGroup` (the spec built by `value.axis_group(cat, nil, …)`, a shape
-  template only — one spec serves many arrays), `GroupLabels` (a lazy
+  `CAAxisGroup` (the spec built by `value.axis_group(cat, nil, …)`, a shape
+  template only — one spec serves many arrays), `CArray::GroupLabels` (a lazy
   factorised label view), reduce-plan assembly and output-axis permutation.
   Plain O(ndim) metadata, off the hot path, so Ruby is the right place.
 - **`ext/ca_axis_group.c`** — the O(N) compute kernel
@@ -290,7 +291,7 @@ The split of responsibilities is deliberate:
   bundles so it is independent of how the classifier was constructed.
 
 A registration handshake keeps the hot path free: `lib/carray/axis_group.rb`
-calls `CArray.register_axis_group_classes(CACategorical, AxisGroup)` at
+calls `CArray.register_axis_group_classes(CACategorical, CAAxisGroup)` at
 load time, storing the class objects in C statics (GC-registered). Until the
 classes are loaded the statics are `Qnil` and the `[]` type-gate scan
 short-circuits — a normal index pays **nothing** (not even a `kind_of?`) for

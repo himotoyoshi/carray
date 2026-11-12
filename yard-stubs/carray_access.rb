@@ -81,6 +81,21 @@ class CArray
   #   @see file:docs/topics/Indexer_decision_tree.md Indexer decision tree
   def []=(*index, value); end
 
+  # @overload scan_index(shape, index)
+  #   Classifies an index expression the way {#[]} would read it, for an
+  #   array of the given shape, without building a view.  For authors of
+  #   wrappers that translate CArray's `[]` syntax into another form.
+  #   @param shape [Array<Integer>] the shape of the array being indexed.
+  #   @param index [Array] the arguments that would be passed to {#[]}.
+  #   @return [CArray::IndexInfo] `type` is a Symbol naming the region
+  #     type (`:all`, `:address`, `:flatten`, `:address_complex`, `:point`,
+  #     `:block`, `:select`, `:iterator`, `:repeat`, `:grid`,
+  #     `:address_array`, `:method_call`, `:member`), `index` is the
+  #     payload for that type.
+  #   @see file:docs/topics/Indexer_decision_tree.md Indexer decision tree
+  #     (every pattern, region and payload format)
+  def self.scan_index(shape, index); end
+
   # @!endgroup
 
   # @!group Indexing and slicing

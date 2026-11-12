@@ -70,7 +70,7 @@ const rb_data_type_t cameld_data_type = {
 
 const rb_data_type_t cameld_mask_data_type = {
     .parent = &cameld_data_type,
-    .wrap_struct_name = "CAMeldMask",
+    .wrap_struct_name = "CAMeld::Mask",
     .function = {
         .dmark = ca_mark,
         .dfree = ca_free_nop,
@@ -1285,7 +1285,7 @@ Init_ca_obj_meld (void)
   }
 
   rb_cCAMeld     = rb_define_class("CAMeld", rb_cCAView);
-  rb_cCAMeldMask = rb_define_class("CAMeldMask", rb_cCAMeld);
+  rb_cCAMeldMask = rb_define_class_under(rb_cCAMeld, "Mask", rb_cCAMeld);
 
   ca_meld_func.fill_addrs  = ca_meld_put_fill_addrs;
   ca_meld_func.fill_stride = ca_meld_put_fill_stride;
@@ -1295,7 +1295,6 @@ Init_ca_obj_meld (void)
                                     rb_cCAMeldMask,
                                     &cameld_mask_data_type, &ca_meld_func, sizeof(ca_meld_func));
   ca_register_cell_moving_view(CA_OBJ_MELD);
-  rb_define_const(rb_cObject, "CA_OBJ_MELD", INT2NUM(CA_OBJ_MELD));
 
   id_parents = rb_intern("parents");
 

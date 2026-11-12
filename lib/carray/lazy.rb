@@ -90,6 +90,7 @@ class CArray
   # can be called from any Ractor.
   module LazyDispatch; end
   prepend LazyDispatch
+  private_constant :LazyDispatch
 
   CArray.send(:define_named_methods, LazyDispatch,
               LAZY_MONOP_OP_IDS.reject { |name, _| name == :round }, template: <<~'RUBY')
@@ -101,6 +102,10 @@ class CArray
       end
     end
   RUBY
+
+  # A kernel named `<x>_i` is an internal part, bound privately in C; its
+  # lazy dispatch is private too.
+  LazyDispatch.send(:private, *LAZY_MONOP_OP_IDS.keys.grep(/_i\z/))
 
   # round takes digits, which the lazy node does not carry: rounding to
   # digits evaluates the expression and rounds the result.
@@ -195,6 +200,7 @@ class CArray
   module LazyDispatch
     def real
       if lazy_view?
+        return super() if object?
         if complex?
           float_dt = (data_type == CA_CMPLX64) ? CA_FLOAT32 : CA_FLOAT64
           # float_dt is a Symbol; convert via data_type_code for kernel
@@ -547,7 +553,7 @@ class CArray
         if face_among_operands?(self, other)
           return computed_operand(self).__send__(__method__, computed_operand(other), tol)
         end
-        CABinCmp.__build__(self, other, __VALUE__, tol.to_f.abs)
+        CABinCmp.__build__(self, other, __VALUE__, tol)
       else
         super(other, tol)
       end
@@ -662,29 +668,8 @@ class CAMonOp
   end
   private :op_label
 
-  # @overload inspect
-  #   Returns a short summary of the lazy chain without
-  #   materialising.
-  #   @return [String]
-  def inspect
-    "#<CAMonOp #{op_label}(#{parent.inspect})>"
-  end
-
-  # @overload dump_tree(indent = 0)
-  #   Returns an ASCII summary of the lazy expression tree.
-  #   Does not materialise.
-  #   @param indent [Integer] leading indentation depth.
-  #   @return [String]
-  def dump_tree(indent = 0)
-    pad = "  " * indent
-    out = +"#{pad}#{op_label}\n"
-    out << if parent.is_a?(CAMonOp)
-             parent.dump_tree(indent + 1)
-           else
-             "#{"  " * (indent + 1)}#{parent.class}(#{parent.data_type_name}, #{parent.shape.inspect})\n"
-           end
-    out
-  end
+  def tree_operands = [parent]
+  private :tree_operands
 
   # @overload each { |value| ... }
   #   Materialises `self` and yields each element of the resulting
@@ -745,28 +730,16 @@ class CABinOp
   end
   private :op_label
 
-  # @overload inspect
-  #   Returns a summary of the binop chain without materialising.
-  #   @return [String]
-  def inspect
-    "#<CABinOp #{op_label}(#{parent.inspect}, #{__binop_right__.inspect})>"
-  end
+  def tree_operands = [parent, __binop_right__]
+  private :tree_operands
 
-  # @overload dump_tree(indent = 0)
-  #   Returns an ASCII summary of the lazy expression tree, walking
-  #   both children. Does not materialise.
-  #   @return [String]
-  def dump_tree(indent = 0)
-    pad = "  " * indent
-    out = +"#{pad}#{op_label}\n"
-    [parent, __binop_right__].each do |child|
-      out << if child.is_a?(CAMonOp) || child.is_a?(CABinOp)
-               child.dump_tree(indent + 1)
-             else
-               "#{"  " * (indent + 1)}#{child.class}(#{child.data_type_name}, #{child.shape.inspect})\n"
-             end
-    end
-    out
+  # @overload parents
+  #   Returns the two operands, left then right, as the expression holds
+  #   them.  The first is also what `parent` returns.  The Array is a new
+  #   one on each call.
+  #   @return [Array<CArray>]
+  def parents
+    [parent, __binop_right__]
   end
 
   # @overload each { |value| ... }
@@ -794,12 +767,130 @@ class CABinOp
   end
 end
 
+class CABinCmp
+  # @overload parents
+  #   Returns the two operands of the comparison, left then right, as the
+  #   expression holds them.  The first is also what `parent` returns.  The
+  #   Array is a new one on each call.
+  #   @return [Array<CArray>]
+  def parents
+    [parent, __bincmp_right__]
+  end
+end
+
+class CATriOp
+  # @overload parents
+  #   Returns the three operands in order, as the expression holds them.
+  #   The first is also what `parent` returns.  The Array is a new one on
+  #   each call.
+  #   @return [Array<CArray>]
+  def parents
+    [parent, __triop_op2__, __triop_op3__]
+  end
+end
+
+class CATriOp
+  OP_NAMES = {
+    OP_FMA => :fma, OP_FMS => :fms, OP_CLIP => :clip, OP_SELECT => :select,
+  }.freeze
+
+  def op_label
+    op_id = __op_id__
+    (OP_NAMES[op_id] || "op_#{op_id}").to_s
+  end
+  private :op_label
+
+  def tree_operands = [parent, __triop_op2__, __triop_op3__]
+  private :tree_operands
+end
+
+class CAMonCmp
+  OP_NAMES = CArray::LAZY_MONCMP_OP_IDS.invert.freeze
+
+  def op_label
+    op_id = __op_id__
+    (OP_NAMES[op_id] || "op_#{op_id}").to_s
+  end
+  private :op_label
+
+  def tree_operands = [parent]
+  private :tree_operands
+end
+
+class CABinCmp
+  # The symbol of an operator (:<) is listed after its word (:lt), so it
+  # is the name the inverted table keeps.
+  OP_NAMES = CArray::LAZY_BINCMP_OP_IDS.merge(CArray::LAZY_BINCMP_TOL_OP_IDS)
+                                       .invert.freeze
+
+  def op_label
+    op_id = __op_id__
+    (OP_NAMES[op_id] || "op_#{op_id}").to_s
+  end
+  private :op_label
+
+  def tree_operands = [parent, __bincmp_right__]
+  private :tree_operands
+end
+
+# inspect and dump_tree of every lazy operation.  An operand that is itself a
+# lazy operation is described the same way; any other operand (an array, a
+# scalar, a marker) by its class, data type and shape, not its values, so the
+# description evaluates nothing and does not enter an operand that holds the
+# expression in a cell.
+[CAMonOp, CABinOp, CATriOp, CAMonCmp, CABinCmp].each do |klass|
+  klass.class_eval do
+    # @overload inspect
+    #   Returns a summary of the lazy expression, naming each operation and
+    #   showing the other operands by class, data type and shape.  Does not
+    #   materialise.
+    #   @return [String]
+    def inspect
+      operands = tree_operands.map { |child|
+        lazy_operation?(child) ? child.inspect : operand_summary(child)
+      }
+      "#<#{self.class} #{op_label}(#{operands.join(", ")})>"
+    end
+
+    # @overload dump_tree(indent = 0)
+    #   Returns an ASCII summary of the lazy expression tree, one line per
+    #   node, with the operands of each operation indented under it.
+    #   Operands that are lazy operations are expanded; other operands are
+    #   shown by class, data type and shape.  Does not materialise.
+    #   @param indent [Integer] leading indentation depth.
+    #   @return [String]
+    def dump_tree (indent = 0)
+      out = +"#{"  " * indent}#{op_label}\n"
+      tree_operands.each do |child|
+        out << if lazy_operation?(child)
+                 child.dump_tree(indent + 1)
+               else
+                 "#{"  " * (indent + 1)}#{operand_summary(child)}\n"
+               end
+      end
+      out
+    end
+
+    private
+
+    def lazy_operation? (child)
+      child.is_a?(CAMonOp) || child.is_a?(CABinOp) || child.is_a?(CATriOp) ||
+        child.is_a?(CAMonCmp) || child.is_a?(CABinCmp)
+    end
+
+    def operand_summary (child)
+      "#{child.class}(#{child.data_type_name}, #{child.shape.inspect})"
+    end
+  end
+end
+
 class CALazyMarker
   # @overload inspect
-  #   Returns a short summary showing the wrapped entity.
+  #   Returns a short summary naming the wrapped array by class, data type
+  #   and shape.
   #   @return [String]
   def inspect
-    "#<CALazyMarker over #{parent.inspect}>"
+    "#<CALazyMarker over #{parent.class}(#{parent.data_type_name}, #{parent.shape.inspect})>"
   end
 
   # @overload dump_tree(indent = 0)
@@ -853,6 +944,7 @@ end
 [CAMonOp, CABinOp, CATriOp, CAMonCmp, CABinCmp, CALazyMarker].each do |klass|
   klass.class_eval do
     def to_ca(writable: false)
+      writable = CArray.send(:bool_arg, writable, "writable", "to_ca")
       if writable
         raise "#{self.class}#to_ca evaluates into a new entity; " \
               "it can't satisfy `writable: true'"
@@ -959,6 +1051,6 @@ class << CArray
             "`CArray.fuse { a + b }`, and the names in it are read from " \
             "where the block was written"
     end
-    CArray::FuseSource.evaluate(block)
+    CArray.const_get(:FuseSource).evaluate(block)
   end
 end

@@ -31,9 +31,7 @@ describe "CArray#wrap_readonly" do
 
   # 2020-07-22
   example "nil" do
-    a = CA_INT32(0)
-    b = CArray.wrap_readonly(nil, CA_INT32)
-    is_asserted_by { b == a }
+    expect { CArray.wrap_readonly(nil, CA_INT32) }.to raise_error(TypeError)
   end
 
   # 2020-07-22

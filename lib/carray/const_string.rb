@@ -36,10 +36,11 @@ class CArray
   # @overload const_string(values, encoding: Encoding::UTF_8)
   #   Returns a read-only {CAConstString} column packing each String's
   #   bytes into a shared buffer. `values` may be any Array (or
-  #   Array-like) of Strings; `nil` entries are masked.
+  #   Array-like) of Strings; `nil` and `UNDEF` entries are masked.
   #   @param values [Array<String, nil>] source values.
   #   @param encoding [Encoding] column encoding.
   #   @return [CAConstString]
+  #   @raise [TypeError] when a value is not a String, nil or UNDEF.
   # @overload const_string(ca, encoding: Encoding::UTF_8)
   #   Builds from a string-bearing CArray (String Face / CA_OBJECT / raw
   #   CA_FIXLEN, the last read as NUL-stripped strings); always materialises.
@@ -70,6 +71,7 @@ class CArray
     else
       values = arg.to_a
     end
+    values = CArray.send(:string_cells, values, "CAConstString")
 
     # Arrow-style layout, built in one C pass: pure-concatenation buffer +
     # one (start,end) int64 pair per element, mask for nil.
@@ -97,7 +99,7 @@ class CAConstString
   # window).  A cell is a byte range of the shared buffer, which has no room
   # for a String it does not hold, so only UNDEF can be written.
   # @raise [ArgumentError] for any value but UNDEF.
-  def element_to_storage (value)
+  private def element_to_storage (value)
     raise ArgumentError,
           "a CAConstString can't hold a new String (its strings share one " \
           "buffer); use UNDEF, or to_string first"
@@ -146,7 +148,11 @@ class CAConstString
   def sort_addr (*args, **kw)
     # The native scan has no notion of an incomparable sentinel, so a masked
     # column goes the same way a per-axis one does.
-    return sort_addr_by_bytes if args.empty? && kw.empty? && ! has_mask?
+    if args.empty? && kw.empty? && ! has_mask?
+      # Flat, as CArray#sort_addr answers without an axis.
+      addr = sort_addr_by_bytes
+      return ndim == 1 ? addr : addr.flatten.copy
+    end
     to_string.sort_addr(*args, **kw)
   end
 
@@ -154,12 +160,9 @@ class CAConstString
   #   Returns the per-fiber indices that index a sort by string order.
   #   @return [CArray] `:int64` indices.
   def sort_index (*args, **kw)
-    if args.empty? && kw.empty? && ! has_mask?
-      # With no axis the indices are those of the flattened array, which are
-      # its addresses.
-      addr = sort_addr_by_bytes
-      return ndim == 1 ? addr : addr.flatten.copy
-    end
+    # With no axis the indices are those of the flattened array, which are
+    # its addresses.
+    return sort_addr if args.empty? && kw.empty? && ! has_mask?
     to_string.sort_index(*args, **kw)
   end
 
@@ -193,7 +196,7 @@ class CAConstString
     to_string.minmax(*args, **kw).map { |r| const_string_lift(r) }
   end
 
-  # @overload clip(min, max = nil, fill_value = nil, lfill: nil, ufill: nil)
+  # @overload clip(min, max = nil, fill_value: nil, lfill: nil, ufill: nil)
   #   Clips the strings in byte order (see {CArray#clip}).
   #   @return [CAConstString]
   def clip (*args, **kw)
@@ -397,6 +400,7 @@ class CAConstString
   # @overload categorize(labels: nil, sort_labels: false)
   #   @return [CACategorical] categories keyed on the strings.
   def categorize (labels: nil, sort_labels: false)
+    sort_labels = CArray.send(:bool_arg, sort_labels, "sort_labels", "categorize")
     # Discovery reads the bytes (a String per distinct value only); a given
     # vocabulary is matched through the strings.
     return super if labels.nil?

@@ -139,7 +139,7 @@ rb_ca_first_last_reduce (VALUE self, int argc, VALUE *argv, int backward)
              backward ? "last" : "first", argc,
              backward ? "last" : "first", backward ? "last" : "first");
   }
-  int keep_axis = RTEST(rkeep_axis);
+  int keep_axis = ca_bool_arg(rkeep_axis, "keep_axis");
   int8_t slab_axes[CA_RANK_MAX];
   int8_t naxes = rb_ca_parse_reduce_axes_kw(raxis, ca, slab_axes);
 

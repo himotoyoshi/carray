@@ -163,13 +163,13 @@ Init_carray_ext (void)
   rb_cCASelect   = rb_define_class("CASelect",  rb_cCAView);
   rb_cCAObject   = rb_define_class("CAObject",  rb_cCAView);
   rb_cCARepeat   = rb_define_class("CARepeat",  rb_cCAStride);
-  rb_cCArrayMask     = rb_define_class("CArrayMask",    rb_cCArray);
-  rb_cCAStrideMask   = rb_define_class("CAStrideMask",  rb_cCAStride);
-  rb_cCAReferMask    = rb_define_class("CAReferMask",   rb_cCARefer);
-  rb_cCABlockMask    = rb_define_class("CABlockMask",   rb_cCABlock);
-  rb_cCAFieldMask    = rb_define_class("CAFieldMask",   rb_cCAField);
-  rb_cCASelectMask   = rb_define_class("CASelectMask",  rb_cCASelect);
-  rb_cCARepeatMask   = rb_define_class("CARepeatMask",  rb_cCARepeat);
+  rb_cCArrayMask = rb_define_class_under(rb_cCArray, "Mask", rb_cCArray);
+  rb_cCAStrideMask = rb_define_class_under(rb_cCAStride, "Mask", rb_cCAStride);
+  rb_cCAReferMask = rb_define_class_under(rb_cCARefer, "Mask", rb_cCARefer);
+  rb_cCABlockMask = rb_define_class_under(rb_cCABlock, "Mask", rb_cCABlock);
+  rb_cCAFieldMask = rb_define_class_under(rb_cCAField, "Mask", rb_cCAField);
+  rb_cCASelectMask = rb_define_class_under(rb_cCASelect, "Mask", rb_cCASelect);
+  rb_cCARepeatMask = rb_define_class_under(rb_cCARepeat, "Mask", rb_cCARepeat);
 
   /* -- Exception class -- */
 
@@ -194,7 +194,7 @@ Init_carray_ext (void)
   rb_define_const(rb_cCArray, "VERSION_DATE",  rb_obj_freeze(rb_str_new2(CA_VERSION_DATE)));
 
   /* -- system -- */
-  rb_define_const(rb_cObject, "CA_RANK_MAX", INT2NUM(CA_RANK_MAX));
+  rb_define_const(rb_cCArray, "RANK_MAX", INT2NUM(CA_RANK_MAX));
   /* Sentinel meaning "the caller did not give this argument".  It is
      distinct from nil because nil is itself a legal fill value (a
      CA_OBJECT array can be filled with nil), so nil cannot mark
@@ -203,6 +203,8 @@ Init_carray_ext (void)
      anchor the object against the GC. */
   CA_UNSPECIFIED = rb_obj_freeze(rb_funcall(rb_cObject, rb_intern("new"), 0));
   rb_define_const(rb_cCArray, "UNSPECIFIED", CA_UNSPECIFIED);
+  rb_funcall(rb_cCArray, rb_intern("private_constant"), 1,
+             ID2SYM(rb_intern("UNSPECIFIED")));
   /* Compared by identity in C, so it must not move. */
   rb_gc_register_mark_object(CA_UNSPECIFIED);
 
@@ -234,9 +236,7 @@ Init_carray_ext (void)
   /* The Ruby-surface CA_* data_type constants are Symbols (the C
      internal `#define CA_INT64 8` etc. is unchanged); both sides flip
      to Symbol together so `case when CA_INT64` over `ca.data_type`
-     stays transparent.  Alias constants (CA_DOUBLE etc.) share the
-     canonical Symbol via Symbol identity, so `CA_DOUBLE ==
-     CA_FLOAT64` evaluates true. */
+     stays transparent. */
 
   rb_define_const(rb_cObject, "CA_FIXLEN",      ID2SYM(ca_data_type_sym[CA_FIXLEN]));
   rb_define_const(rb_cObject, "CA_BOOLEAN",     ID2SYM(ca_data_type_sym[CA_BOOLEAN]));
@@ -254,28 +254,36 @@ Init_carray_ext (void)
   rb_define_const(rb_cObject, "CA_CMPLX128",    ID2SYM(ca_data_type_sym[CA_CMPLX128]));
   rb_define_const(rb_cObject, "CA_OBJECT",      ID2SYM(ca_data_type_sym[CA_OBJECT]));
 
-  /* Aliases share the canonical Symbol: CA_BYTE == CA_UINT8, etc. */
-  rb_define_const(rb_cObject, "CA_BYTE",        ID2SYM(ca_data_type_sym[CA_BYTE]));
-  rb_define_const(rb_cObject, "CA_SHORT",       ID2SYM(ca_data_type_sym[CA_INT16]));
-  rb_define_const(rb_cObject, "CA_INT",         ID2SYM(ca_data_type_sym[CA_INT32]));
-  rb_define_const(rb_cObject, "CA_FLOAT",       ID2SYM(ca_data_type_sym[CA_FLOAT]));
-  rb_define_const(rb_cObject, "CA_DOUBLE",      ID2SYM(ca_data_type_sym[CA_DOUBLE]));
-  rb_define_const(rb_cObject, "CA_COMPLEX",     ID2SYM(ca_data_type_sym[CA_COMPLEX]));
-  rb_define_const(rb_cObject, "CA_DCOMPLEX",    ID2SYM(ca_data_type_sym[CA_DCOMPLEX]));
   rb_define_const(rb_cObject, "CA_SIZE",        ID2SYM(ca_data_type_sym[CA_SIZE]));
 
-  rb_define_const(rb_cObject, "CA_ALIGN_VOIDP",    INT2NUM(CA_ALIGN_VOIDP));
-  rb_define_const(rb_cObject, "CA_ALIGN_FIXLEN",   INT2NUM(CA_ALIGN_INT8));
-  rb_define_const(rb_cObject, "CA_ALIGN_BOOLEAN",  INT2NUM(CA_ALIGN_INT8));
-  rb_define_const(rb_cObject, "CA_ALIGN_INT8",     INT2NUM(CA_ALIGN_INT8));
-  rb_define_const(rb_cObject, "CA_ALIGN_INT16",    INT2NUM(CA_ALIGN_INT16));
-  rb_define_const(rb_cObject, "CA_ALIGN_INT32",    INT2NUM(CA_ALIGN_INT32));
-  rb_define_const(rb_cObject, "CA_ALIGN_INT64",    INT2NUM(CA_ALIGN_INT64));
-  rb_define_const(rb_cObject, "CA_ALIGN_FLOAT32",  INT2NUM(CA_ALIGN_FLOAT32));
-  rb_define_const(rb_cObject, "CA_ALIGN_FLOAT64",  INT2NUM(CA_ALIGN_FLOAT64));
-  rb_define_const(rb_cObject, "CA_ALIGN_CMPLX64",  INT2NUM(CA_ALIGN_CMPLX64));
-  rb_define_const(rb_cObject, "CA_ALIGN_CMPLX128", INT2NUM(CA_ALIGN_CMPLX128));
-  rb_define_const(rb_cObject, "CA_ALIGN_OBJECT",   INT2NUM(CA_ALIGN_OBJECT));
+  /* The alignment of each member type of a struct, which only the C
+     compiler knows.  CAStruct::Builder reads it when it loads; nothing
+     else should, so it is private. */
+  {
+    volatile VALUE align = rb_hash_new();
+#define CA_SET_ALIGN(name, value) \
+    rb_hash_aset(align, ID2SYM(rb_intern(name)), INT2NUM(value))
+    CA_SET_ALIGN("voidp",    CA_ALIGN_VOIDP);
+    CA_SET_ALIGN("fixlen",   CA_ALIGN_INT8);
+    CA_SET_ALIGN("boolean",  CA_ALIGN_INT8);
+    CA_SET_ALIGN("int8",     CA_ALIGN_INT8);
+    CA_SET_ALIGN("uint8",    CA_ALIGN_INT8);
+    CA_SET_ALIGN("int16",    CA_ALIGN_INT16);
+    CA_SET_ALIGN("uint16",   CA_ALIGN_INT16);
+    CA_SET_ALIGN("int32",    CA_ALIGN_INT32);
+    CA_SET_ALIGN("uint32",   CA_ALIGN_INT32);
+    CA_SET_ALIGN("int64",    CA_ALIGN_INT64);
+    CA_SET_ALIGN("uint64",   CA_ALIGN_INT64);
+    CA_SET_ALIGN("float32",  CA_ALIGN_FLOAT32);
+    CA_SET_ALIGN("float64",  CA_ALIGN_FLOAT64);
+    CA_SET_ALIGN("cmplx64",  CA_ALIGN_FLOAT32);
+    CA_SET_ALIGN("cmplx128", CA_ALIGN_FLOAT64);
+#undef CA_SET_ALIGN
+    rb_obj_freeze(align);
+    rb_define_const(rb_cCArray, "STRUCT_ALIGNMENT", align);
+    rb_funcall(rb_cCArray, rb_intern("private_constant"), 1,
+               ID2SYM(rb_intern("STRUCT_ALIGNMENT")));
+  }
 
   /* load modules in external files */
 

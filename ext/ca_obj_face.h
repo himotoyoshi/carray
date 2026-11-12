@@ -274,6 +274,10 @@ VALUE ca_face_list_class (VALUE list, const char *who);
    as it is. */
 VALUE ca_face_strip_one (VALUE v);
 
+/* CArray#parent: for a Face, a read-only view of its storage; for any other
+   array, its parent as it is. */
+VALUE rb_ca_parent_method (VALUE self);
+
 /* Bring a Face *operand* into the reference's storage space, or refuse.
 
    The gate asks `fz_face_descend`'s question -- "is your storage your
@@ -348,7 +352,7 @@ VALUE ca_face_storage_value (CArray *ca, VALUE raw);
       static ID _id_storage_to_element = 0;                                   \
       (obj) = ca_face_storage_value((ca), (obj));                            \
       if ( _id_storage_to_element == 0 ) _id_storage_to_element = rb_intern("storage_to_element"); \
-      if ( rb_respond_to((self), _id_storage_to_element) ) {                  \
+      if ( rb_obj_respond_to((self), _id_storage_to_element, Qtrue) ) {                  \
         (obj) = rb_funcall((self), _id_storage_to_element, 1, (obj));         \
       }                                                                      \
     }                                                                        \

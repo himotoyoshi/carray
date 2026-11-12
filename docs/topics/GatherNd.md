@@ -59,7 +59,7 @@ a.gather_nd([i, j]) == a.gather_nd(CArray.stack([i, j], axis: -1))   # => true
 
 Reach for **per-axis** when your coordinates already live as separate
 per-axis arrays (a common shape after `where` / `sort_index` /
-`index(axis:)`); reach for **stacked** when they arrive pre-packed as one
+`coordinate(axis:)`); reach for **stacked** when they arrive pre-packed as one
 `(..., K)` array. Neither copies the coordinate data on the way in.
 
 ---
@@ -168,7 +168,7 @@ folding onto duplicate coordinates, compute the flat addresses yourself
 | your coordinates | reach for |
 |---|---|
 | already one packed `(..., K)` array | stacked: `gather_nd(idx)` |
-| separate per-axis arrays (from `where`, `sort_index`, `index(axis:)`) | per-axis: `gather_nd([i, j])` |
+| separate per-axis arrays (from `where`, `sort_index`, `coordinate(axis:)`) | per-axis: `gather_nd([i, j])` |
 | per-axis, one axis constant | per-axis with a scalar: `gather_nd([i, 2])` |
 | a single fixed coordinate | `gather_nd([2, 3])` or `gather_nd(CA_INT64([2, 3]))` |
 

@@ -244,7 +244,7 @@ class TestMemoryViewImportContract < Test::Unit::TestCase
   end
 
   def test_ruby_vocabulary_in_host_order
-    host = CArray.endian == CA_LITTLE_ENDIAN ? "<" : ">"
+    host = CArray.endian == :little ? "<" : ">"
     other = host == "<" ? ">" : "<"
     assert_equal :int32,  parse("i#{host}", 4)
     assert_equal :int16,  parse("s!#{host}", 2)

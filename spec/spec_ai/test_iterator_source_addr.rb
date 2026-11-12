@@ -90,7 +90,7 @@ class TestIteratorSourceAddr < Test::Unit::TestCase
     a = CA_FLOAT64([5, 2, 8, 1, 9])
     # a very small constant margin becomes the window minimum at the edges, and a
     # padded margin cell has no source address -> that result is masked.
-    w = a.windows(-1..1, bounds: :constant, fill_value: -100.0)
+    w = a.windows(-1..1, bounds: :fill, fill_value: -100.0)
     ma = w.min_addr
     assert_equal true, ma.is_masked[0]                     # edge window min is the margin
     assert_equal true, ma.is_masked[4]

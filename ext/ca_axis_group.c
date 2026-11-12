@@ -4,8 +4,8 @@
   scan.
 
   INTERNAL kernels behind `__...__`-named methods.  The user-facing surface
-  (CACategorical / AxisGroup type gate in `[]`, CAGroupIterator, the :group
-  reduce dispatch, GroupLabels) is wired in ca_group_iter.c (the `[]` gate and
+  (CACategorical / CAAxisGroup type gate in `[]`, CAGroupIterator, the :group
+  reduce dispatch, CArray::GroupLabels) is wired in ca_group_iter.c (the `[]` gate and
   the iterator) + `axis_group` (lib/carray/axis_group.rb).  Both kernels are
   written in the general form: several group axes + rank-N categorical (an N-D
   codes map) via a per-slab-element composite code, native data type dispatch,

@@ -42,7 +42,7 @@ Statistics leave out missing cells, but a NaN takes part like any number, and us
 | combining tables | a `join` row with no match on the other side; an `align` key not in the table (chapter 12) |
 | reshaping | a `pivot` cell no row fills (chapter 13) |
 | summaries | a group with nothing to summarise, for summaries that have no value for an empty set (below) |
-| time series | a `lag` before a group's first row; an empty bin of `resample(fill: true)` (chapters 10 and 11) |
+| time series | a `lag` before a group's first row; an empty bin of `resample(keep_empty: true)` (chapters 10 and 11) |
 
 ## Finding them
 
@@ -116,14 +116,14 @@ Both work on group summaries as well, which is where they are most useful.
 
 ## Marking values as missing
 
-### A code that means "no value" — `mask_eq`
+### A code that means "no value" — `mask`
 
-If a column uses a code such as `-1` and you did not tell `read_csv` about it, `mask_eq` makes those cells missing:
+If a column uses a code such as `-1` and you did not tell `read_csv` about it, `mask` makes those cells missing:
 
 ```ruby
 raw = CAFrame.read_csv("sales.csv")
 raw["visitors"].min           # => -1
-raw.mask_eq("visitors", -1)
+raw.mask("visitors", -1)
 raw["visitors"].min           # => 95
 ```
 
@@ -168,44 +168,44 @@ df["revenue"].count_masked   # => 3
 
 ## Filling gaps
 
-### `fill`
+### `unmask`
 
-`fill` fills a column's missing cells, changing the column:
+`unmask` fills a column's missing cells, changing the column:
 
-| `fill(name, …)` | each missing cell gets |
+| `unmask(name, …)` | each missing cell gets |
 |---|---|
-| `:ffill` | the last value before it |
-| `:bfill` | the next value after it |
+| `:forward` | the last value before it |
+| `:backward` | the next value after it |
 | `:linear` | a value interpolated between its neighbours, against the index when there is one |
 | a value | that value |
 
 ```ruby
 s = CAFrame.new("v" => [1.0, nil, nil, 4.0, nil])
-s.copy.fill("v", :ffill)["v"].to_a    # => [1.0, 1.0, 1.0, 4.0, 4.0]
-s.copy.fill("v", :bfill)["v"].to_a    # => [1.0, 4.0, 4.0, 4.0, UNDEF]
-s.copy.fill("v", :linear)["v"].to_a   # => [1.0, 2.0, 3.0, 4.0, UNDEF]
-s.copy.fill("v", 0.0)["v"].to_a       # => [1.0, 0.0, 0.0, 4.0, 0.0]
+s.copy.unmask("v", :forward)["v"].to_a    # => [1.0, 1.0, 1.0, 4.0, 4.0]
+s.copy.unmask("v", :backward)["v"].to_a    # => [1.0, 4.0, 4.0, 4.0, UNDEF]
+s.copy.unmask("v", :linear)["v"].to_a   # => [1.0, 2.0, 3.0, 4.0, UNDEF]
+s.copy.unmask("v", 0.0)["v"].to_a       # => [1.0, 0.0, 0.0, 4.0, 0.0]
 ```
 
-A gap with no value on the side a method needs — the last cell under `:bfill` and `:linear` — stays missing.
+A gap with no value on the side a method needs — the last cell under `:backward` and `:linear` — stays missing.
 
 Whether to fill, and how, is a decision about your data. A visitor count that was not recorded is not zero visitors; carrying the previous day's count forward may be a fair estimate for one day and a poor one for a week.
 
-**Mind the order of the rows.** `sales` interleaves three shops, so filling it whole would carry one shop's figure into another shop's row. Fill within each shop instead, with the group's `fill`:
+**Mind the order of the rows.** `sales` interleaves three shops, so filling it whole would carry one shop's figure into another shop's row. Fill within each shop instead, with the group's `unmask`:
 
 ```ruby
 df = sales.copy
-df.group_by("shop").fill("visitors", :ffill)
+df.group_by("shop").unmask("visitors", :forward)
 df["visitors"][7]   # => 102
 ```
 
-Several columns are filled the same way by naming them before the method — `fill("visitors", "rating", :ffill)` — and a method alone fills every column that has a missing cell: `df.group_by("shop").fill(:ffill)`.
+Several columns are filled the same way by naming them before the method — `unmask("visitors", "rating", :forward)` — and a method alone fills every column that has a missing cell: `df.group_by("shop").unmask(:forward)`.
 
 The south shop's missing count for 6 March took the south shop's 5 March figure, not the value in the row above it. Linear interpolation in time is shown in chapter 11.
 
 ### A filled copy of a column
 
-`fill` changes the column, and so every frame that shares it. To keep the original and have a filled version beside it, make a new column with `strip_mask`, which returns a copy with the gaps filled:
+`unmask` changes the column, and so every frame that shares it. To keep the original and have a filled version beside it, make a new column with `strip_mask`, which returns a copy with the gaps filled:
 
 ```ruby
 s["v_filled"] = s["v"].strip_mask(method: :linear)
@@ -213,7 +213,7 @@ s["v"].to_a          # => [1.0, UNDEF, UNDEF, 4.0, UNDEF]
 s["v_filled"].to_a   # => [1.0, 2.0, 3.0, 4.0, UNDEF]
 ```
 
-`strip_mask(value)` fills with a value, and `method: :forward` / `:backward` carry values as `:ffill` / `:bfill` do.
+`strip_mask(value)` fills with a value, and `method: :forward` / `:backward` carry values as `:forward` / `:backward` do.
 
 The frame has a `strip_mask` too, which returns a new frame with the gaps filled and leaves the original as it is. A Hash gives each column its own value, and `method:` takes a method or a Hash of them:
 

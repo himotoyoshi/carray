@@ -470,18 +470,34 @@ void ca_cast_block_skip_masked (ca_size_t n, void *ap1, void *ptr1,
 /* carray_utils.c */
 const char *ca_calling_method_name (void);
 
+/* The tolerance of is_close / is_equiv: a number, zero or positive.  A
+   negative or NaN tolerance is refused (ArgumentError) under the name
+   `name` (carray_utils.c). */
+double ca_tolerance_arg (VALUE tol, const char *name);
+
 /* Refuse a Ruby Array read as one value of a cell; kind is "an integer",
    "a float" or "a boolean" (carray_cast.c). */
 NORETURN(void ca_refuse_array_value (const char *kind));
 
 /* Refuse nil read as one value of a cell (carray_cast.c). */
 NORETURN(void ca_refuse_nil_value (const char *kind));
+void ca_refuse_type_number (VALUE rtype);
+VALUE ca_record_view_of (VALUE obj, VALUE data_class, const char *method);
+void  ca_refuse_data_class (VALUE rtype, const char *method);
 
 /* Refuse v when it is a Ruby Array given where an array with a data type
    is expected; role names what it would have been (carray_cast.c). */
 void    ca_refuse_ruby_array (VALUE v, const char *role);
 VALUE       ca_answer_as_caller (VALUE (*body)(VALUE), VALUE arg);
 long        ca_integer_arg (VALUE v, const char *arg, const char *name);
+/* A Ruby value for a number cell is a Numeric or UNDEF; a String or another
+   object (a Time) is refused (TypeError).  The second form checks the
+   elements of a Ruby Array. */
+void        ca_refuse_non_number_value (int8_t data_type, VALUE v);
+void        ca_refuse_non_number_elements (int8_t data_type, VALUE ary);
+/* A true / false keyword: true, false or nil (nil reads as false), else
+   ArgumentError "<method>: <arg>: must be true or false (got v)". */
+int         ca_bool_arg (VALUE v, const char *arg);
 /* 1 with the position of an index key (an Integer, or a Float with no
    fraction while exact), 2 for an Integer past int64, 0 otherwise. */
 int         ca_index_key_position (VALUE v, ca_size_t *out);
@@ -702,15 +718,23 @@ ca_too_few_present (ca_size_t present, ca_size_t min_count, ca_size_t least)
 
 long        ca_min_count_arg (VALUE v, const char *name);
 
-/* The sum and the product of an integer array: the exact int64 / uint64
-   total, or the float64 one where that is out of range
+/* The sum, the product and the weighted sum (integer weights) of an
+   integer array: the exact int64 / uint64 total, or the float64 one where
+   that is out of range
    (carray_integer_total.c).  The generated sum / prod dispatchers call it
    with their float64 fold (`general`) and their wrapping integer fold. */
-enum { CA_INTEGER_TOTAL_SUM, CA_INTEGER_TOTAL_PROD };
+enum { CA_INTEGER_TOTAL_SUM, CA_INTEGER_TOTAL_PROD, CA_INTEGER_TOTAL_WSUM };
 VALUE       ca_integer_total (int argc, VALUE *argv, VALUE self,
                               VALUE (*general) (int, VALUE *, VALUE),
                               VALUE (*wrapping) (int, VALUE *, VALUE),
                               int kind);
+/* The running sum and product of an integer array (cumsum / cumprod), by
+   the same rule: the int64 / uint64 running values, or the float64 scan
+   where one of them is out of range. */
+VALUE       ca_integer_scan (int argc, VALUE *argv, VALUE self,
+                             VALUE (*general) (int, VALUE *, VALUE),
+                             VALUE (*wrapping) (int, VALUE *, VALUE),
+                             int kind);
 VALUE       ca_reduce_fill (VALUE result, VALUE fill, int whole);
 VALUE       ca_reduce_fill_widening (VALUE result, VALUE fill, int whole,
                                      const char *name);

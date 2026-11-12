@@ -35,7 +35,7 @@ class TestRefusedWriteState < Test::Unit::TestCase
   def test_index_store_of_a_value_of_the_wrong_kind_keeps_the_mask
     a = CArray.float64(4).seq!
     a[1] = UNDEF
-    assert_raise(ArgumentError) { a[1] = "x" }
+    assert_raise(TypeError) { a[1] = "x" }
     assert_equal [0.0, UNDEF, 2.0, 3.0], a.to_a
   end
 
@@ -70,7 +70,7 @@ class TestRefusedWriteState < Test::Unit::TestCase
   def test_refused_mask_write_leaves_no_mask_on_a_stack
     c = NoMaskObject.new(CArray.int32(2, 3).seq!)
     s = CArray.stack([c, c.flip(0)])
-    assert_raise(TypeError) { s.invert_mask }
+    assert_raise(TypeError) { s.mask = s.is_not_masked }
     assert_false s.has_mask? && s.any_masked?
     assert_equal [[[0, 1, 2], [3, 4, 5]], [[3, 4, 5], [0, 1, 2]]], s.to_a
   end
@@ -78,7 +78,7 @@ class TestRefusedWriteState < Test::Unit::TestCase
   def test_refused_mask_write_leaves_no_mask_on_a_meld
     c = NoMaskObject.new(CArray.int32(2, 3).seq!)
     m = CArray.meld(c, c.flip(0), axis: 0)
-    assert_raise(TypeError) { m.invert_mask }
+    assert_raise(TypeError) { m.mask = m.is_not_masked }
     assert_equal [[0, 1, 2], [3, 4, 5], [3, 4, 5], [0, 1, 2]], m.to_a
   end
 

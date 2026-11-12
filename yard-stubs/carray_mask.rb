@@ -41,8 +41,8 @@ class CArray
   #   reads nothing from the masked ones.
   #
   #   Nothing in a value array is masked, so `unmask` on it does nothing,
-  #   while a write that would mask a cell (`UNDEF`, `mask=`,
-  #   `invert_mask`) raises TypeError.
+  #   while a write that would mask a cell (`UNDEF`, `mask=`)
+  #   raises TypeError.
   #
   #   On a Face the data slot is read through the Face. A {CACategorical}
   #   cell excluded by the sentinel code has no label, so its value reads
@@ -77,8 +77,8 @@ class CArray
   #   `new_mask` makes the cell masked, as a masked value does in any
   #   store. To mask the cells where a condition holds, prefer
   #   `self[cond] = UNDEF`. There a masked cell of `cond` selects nothing,
-  #   as it does in any index. To clear the mask, assign `false` or
-  #   call `unmask`.
+  #   as it does in any index. To clear the mask, assign `false`; to give
+  #   the masked cells a value as well, use {#unmask}.
   #   @param new_mask [CArray, Boolean, Integer] mask values. A
   #     non-CArray value is broadcast and stored elementwise; a CArray
   #     of any type is coerced to boolean.
@@ -109,15 +109,23 @@ class CArray
   # unmatched row -- takes no write and stays masked, without an error.
   # `strip_mask` gives a new array, where every masked cell takes a value.
   #
-  # @overload unmask
-  #   Clears the mask state of every element of `self`, leaving the
-  #   stored data values untouched. Mutates `self`.
-  #   @return [self]
+  # A value or `method:` is required: `unmask` with no argument raises
+  # `ArgumentError`, as `strip_mask` does. To clear the mask without
+  # giving the masked cells a value, assign `mask = false`; what the
+  # cells then show is not defined (see {#value}).
+  #
   # @overload unmask(fill_value)
   #   Clears the mask state and overwrites the data at previously
   #   masked positions with `fill_value`. Mutates `self`.
+  #
+  #   `UNDEF` is a special argument: it is no value but "leave the cell
+  #   masked", as storing `UNDEF` is, so `unmask(UNDEF)` does nothing. It
+  #   is the one argument for which `unmask` leaves the mask in place. It
+  #   is accepted so that a computed fill can be passed as it is:
+  #   `a.unmask(a.mean)` leaves every cell masked, rather than raising,
+  #   when every cell is masked and `a.mean` is `UNDEF`.
   #   @param fill_value [Object] value to store at each previously
-  #     masked position, converted as a store into `self` converts it.
+  #     masked position, converted as a store into `self` converts it;
   #     `UNDEF` leaves the masked cells masked.
   #   @return [self]
   # @overload unmask(method:, axis: nil)
@@ -127,8 +135,8 @@ class CArray
   #   masked cells with no value to carry, and cells outside the valid
   #   range (`:linear`), stay masked — so a mask may remain.
   #   @param method [Symbol] fill rule:
-  #     `:forward` / `:ffill` carries the last valid value forward;
-  #     `:backward` / `:bfill` carries the next valid value backward
+  #     `:forward` carries the last valid value forward;
+  #     `:backward` carries the next valid value backward
   #     (defined for every data_type — numeric, complex, bool, object,
   #     fixlen, and Face); `:linear` interpolates each masked cell
   #     linearly by index from the two bracketing valid cells (numeric
@@ -141,6 +149,8 @@ class CArray
   #     float64 spacing there; the valid cells are not touched.
   #   @param axis [Integer, nil] scan axis (single axis). `nil` flattens.
   #   @return [self]
+  # @raise [ArgumentError] if neither a fill value nor `method:` is given,
+  #   or if both are.
   def unmask(*, method: nil, axis: nil); end
 
   # `strip_mask` is the copy form of `unmask`: it returns a new array
@@ -152,18 +162,21 @@ class CArray
   #   `self`, with no mask attached, and `fill_value` substituted at
   #   positions that were masked in `self`. `self` is not modified.
   #
-  #   Replaces the removed `unmask_copy(fill)` from 2.x.
+  #   `UNDEF` is a special argument, as for {#unmask}: the copy keeps the
+  #   mask, the one argument for which `strip_mask` leaves it in place.
+  #   `a.strip_mask(a.mean)` gives a copy still masked everywhere when
+  #   every cell is masked and `a.mean` is `UNDEF`.
   #   @param fill_value [Object] value to substitute at masked
-  #     positions, converted as a store into `self` converts it.
-  #     `UNDEF` leaves them masked (the copy keeps the mask).
+  #     positions, converted as a store into `self` converts it;
+  #     `UNDEF` leaves them masked.
   #   @return [CArray]
   # @overload strip_mask(method:, axis: nil)
   #   Returns a new array with masked cells filled from neighbouring
   #   valid cells along `axis` (gap-fill). `self` is not modified.
   #   Residual (leading / trailing / out-of-range) masked cells that
   #   cannot be filled stay masked in the returned array.
-  #   @param method [Symbol] fill rule: `:forward` / `:ffill`,
-  #     `:backward` / `:bfill` (any data_type), or `:linear` (numeric or a
+  #   @param method [Symbol] fill rule: `:forward`,
+  #     `:backward` (any data_type), or `:linear` (numeric or a
   #     time Face). See {#unmask} for the full description.
   #   @param axis [Integer, nil] scan axis (single axis). `nil` flattens.
   #   @return [CArray]
@@ -175,34 +188,33 @@ class CArray
   # degrade to the first / last element. Works for every data_type.
   #
   # @overload first(axis: nil, keep_axis: false)
-  #   Returns the first valid (unmasked) value along `axis`, skipping masked
-  #   cells. Identity-less: a fiber with no valid cell (all masked, or empty)
-  #   yields UNDEF. To substitute a default instead, complete at the call
-  #   site — `a.first(axis: 0).strip_mask(v)`.
-  #   @param axis [Integer, Array<Integer>, nil] reduce axis / axes; `nil`
-  #     reduces the whole array to a scalar.
+  #   Returns the first value that is not masked, along `axis`. It is a
+  #   reduction like `sum`: it skips masked elements, and it takes `axis:`,
+  #   not a count, so `a.first(2)` raises. It is not `Array#first`: on a
+  #   masked `a[0]`, `a.first` is the next value that is not masked. The
+  #   first `n` elements are `a[0...n]`.
+  #
+  #   Where every element is masked, or there are none, the result is
+  #   UNDEF. To put a default value there, write
+  #   `a.first(axis: 0).strip_mask(v)`.
+  #   @param axis [Integer, Array<Integer>, nil] the axis or axes to
+  #     reduce; `nil` reduces the whole array to a scalar.
   #   @param keep_axis [Boolean] keep the reduced axis as a size-1 axis.
-  #   @return [Object, CArray] a scalar for a full reduce (UNDEF if no valid
-  #     cell), otherwise a reduced CArray.
+  #   @return [Object, CArray] a scalar for a whole-array reduction (UNDEF
+  #     if every element is masked), otherwise a reduced CArray.
   def first(axis: nil, keep_axis: false); end
 
   # @overload last(axis: nil, keep_axis: false)
-  #   Returns the last valid (unmasked) value along `axis` (the backward
-  #   counterpart of {#first}).
-  #   @param axis [Integer, Array<Integer>, nil] reduce axis / axes; `nil`
-  #     reduces the whole array to a scalar.
+  #   Returns the last value that is not masked, along `axis`. It is the
+  #   reduction {#first} is, read from the end: it takes `axis:`, not a
+  #   count, and it is not `Array#last`. The last `n` elements are
+  #   `a[-n..]`.
+  #   @param axis [Integer, Array<Integer>, nil] the axis or axes to
+  #     reduce; `nil` reduces the whole array to a scalar.
   #   @param keep_axis [Boolean] keep the reduced axis as a size-1 axis.
-  #   @return [Object, CArray] a scalar for a full reduce (UNDEF if no valid
-  #     cell), otherwise a reduced CArray.
+  #   @return [Object, CArray] a scalar for a whole-array reduction (UNDEF
+  #     if every element is masked), otherwise a reduced CArray.
   def last(axis: nil, keep_axis: false); end
-
-  # @overload invert_mask
-  #   Flips the mask state of every element of `self` in place
-  #   (masked ↔ not masked). Mutates `self`.
-  #   @return [self]
-  #   @raise [FrozenError] if `self` is frozen or a view of a frozen array.
-  #   @raise [RuntimeError] if `self` is read-only (a lazy expression, for one).
-  def invert_mask; end
 
   # @overload inherit_mask(*others)
   #   Sets the mask of `self` to the logical OR of the current mask

@@ -40,9 +40,9 @@ class TestResultType < Test::Unit::TestCase
   end
 
   def test_float_to_complex_promotion
-    # f64 vs c64: table promotes f64 -> c64 (lossy in precision but
-    # the established policy).
-    assert_equal CA_CMPLX64, CArray.result_type(:float64, :cmplx64)
+    # float64 with cmplx64 meets in cmplx128, whose parts hold a float64.
+    assert_equal CA_CMPLX128, CArray.result_type(:float64, :cmplx64)
+    assert_equal CA_CMPLX64, CArray.result_type(:float32, :cmplx64)
     assert_equal CA_CMPLX128, CArray.result_type(:float32, :cmplx128)
   end
 

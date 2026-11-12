@@ -120,7 +120,30 @@ class TestHistogram1D < Test::Unit::TestCase
     edges = CArray.float64(6).span(0..5)
     h = CA_FLOAT64([0.5, 1.5]).histogram1d(edges: edges)
     assert_kind_of CArray::Histogram, h
-    assert_equal 1, h.m
+    assert_equal [5], h.counts.shape
+  end
+
+  # inspect shows the counts by data type and shape, not their values.
+  def test_inspect_shows_the_counts_by_type_and_shape
+    h = CA_FLOAT64([0.5, 1.5, 9]).histogram1d(edges: CArray.float64(4).span(0..3))
+    assert_equal "#<CArray::Histogram counts=int64[3] total=3>", h.inspect
+    f = CArray.float64(2, 3, 1).seq!.histogram(edges: [[0, 0.5, 1]], axis: [1, 2])
+    assert_equal "#<CArray::Histogram counts=int64[2, 2] fiber_shape=[2]>", f.inspect
+    b = CA_INT32([[0, 1], [2, 0]]).bincount_nd(lengths: [3, 2])
+    assert_equal "#<CArray::BincountND counts=int64[3, 2] total=2>", b.inspect
+  end
+
+  # The dimensions and bin counts are read from counts.shape.
+  def test_internal_sizes_are_not_readers
+    h = CA_FLOAT64([0.5, 1.5]).histogram1d(edges: CArray.float64(6).span(0..5))
+    assert_raise(NoMethodError) { h.m }
+    assert_raise(NoMethodError) { h.n_list }
+    b = CA_INT32([[0, 1], [2, 0]]).bincount_nd(lengths: [3, 2])
+    assert_raise(NoMethodError) { b.m }
+    assert_raise(NoMethodError) { b.lengths }
+    assert_raise(NoMethodError) { b.overflow(axis: 0) }
+    assert_equal [0, 0], [b.over(axis: 0), b.outlier_total]
+    assert_equal [3, 2], b.counts.shape
   end
 
   def test_add_shape_mismatch_raises

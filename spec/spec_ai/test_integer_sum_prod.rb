@@ -128,7 +128,7 @@ class TestIntegerSumProd < Test::Unit::TestCase
     b[1, 0] = UNDEF
     b[1, 1] = UNDEF
     assert_equal [2.0**63, 5.0], b.sum(axis: 1, min_count: 1, fill_value: 5).to_a
-    assert_raise(ArgumentError) { m.sum(axis: 1, min_count: 1, fill_value: "x") }
+    assert_raise(TypeError) { m.sum(axis: 1, min_count: 1, fill_value: "x") }
   end
 
   # A product the float64 fold settles (small, or far out of range), and

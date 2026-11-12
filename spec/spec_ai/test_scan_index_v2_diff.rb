@@ -548,7 +548,7 @@ class TestScanIndexV2Diff < Test::Unit::TestCase
   def test_slab_sigil_gt_is_iterator
     # SI.2: `:>` is the slab-axis (iterator) marker, NOT a reserved single-letter Symbol.
     info = CArray._scan_index_v2([3, 3], [:>, :>])
-    assert_equal CA_REG_ITERATOR, info[0]
+    assert_equal :iterator, info[0]
   end
 
   def test_underscore_rejected_in_scan_index

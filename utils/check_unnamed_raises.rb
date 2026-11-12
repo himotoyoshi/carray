@@ -30,7 +30,7 @@ end
 COUNTS = {
   "ca_compare.c"                     => 1,
   "ca_kernel_iterator.c"             => 22,
-  "ca_obj_array.c"                   => 6,
+  "ca_obj_array.c"                   => 5,
   "ca_obj_bitarray.c"                => 1,
   "ca_obj_bitfield.c"                => 5,
   "ca_obj_block.c"                   => 2,

@@ -152,7 +152,7 @@ class CArray::Inspector  # :nodoc:
     # to do with the storage data_type, so the formatter must follow the decoded
     # value, not the storage.  Faces without the hook (CAString) hand back the
     # stored value itself and fall through to the storage formatters below.
-    if @carray.face? and @carray.respond_to?(:storage_to_element)
+    if @carray.face? and @carray.respond_to?(:storage_to_element, true)
       return lambda { |x| x.inspect }
     end
     data_type = @carray.data_type

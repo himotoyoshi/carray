@@ -65,6 +65,7 @@ class CAFrame
   # handed over. Cast the frame first (+df.cast+) when the promoted matrix is
   # what should be written to.
   def to_ca(writable: false)
+    writable = CArray.send(:bool_arg, writable, "writable", "to_ca")
     cols = @columns.values
     raise ArgumentError, "frame has no columns to stack into a matrix" if cols.empty?
     nd = @columns.find { |_, c| c.ndim != 1 }

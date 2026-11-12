@@ -145,11 +145,11 @@ class CArray
   end
 
   # @overload address
-  #   Returns an int32 CArray of the same shape as `self` where each
+  #   Returns an int64 CArray of the same shape as `self` where each
   #   cell holds its row-major flat address.
   #   @return [CArray]
   def address
-    return CArray.int32(*shape).seq!
+    return CArray.int64(*shape).seq!
   end
 
   # @overload false
@@ -194,10 +194,17 @@ class CArray
   # that view that cannot be written.
   private def holds_new_values? = true
 
+  # The `sort:` of unique and the set operations is true or false (nil reads
+  # as false).  A Symbol such as value_counts's `:count` would otherwise be
+  # taken as true and give the values in their own order.
+  private def sort_flag (sort, verb)
+    CArray.send(:bool_arg, sort, "sort", verb)
+  end
+
   private def blank_like (shape)
     storage = face_storage
     out = CArray.new(storage.data_type, shape, bytes: storage.bytes)
-    face? ? out.face_lift(self) : out
+    face? ? out.send(:face_lift, self) : out
   end
 
   # Sub-region copy (paste / crop), the old C `ca_paste` / `ca_clip` pair.
@@ -257,23 +264,20 @@ class CArray
     dst
   end
 
-  # @overload lookup(table, fill_value = nil, lfill: nil, ufill: nil)
+  # @overload lookup(table, fill_value: nil, lfill: nil, ufill: nil)
   #   Returns values gathered from `table` at the indices given by
-  #   `self`. Equivalent to `table.project(self, lfill, ufill)` with
-  #   the receiver / first argument swapped so the index reads as
-  #   the subject. `fill_value` is sugar for symmetric dual-fill;
-  #   `lfill` / `ufill` override per side (`UNDEF` or `nil` masks
-  #   that end), following the `project` vocabulary.
+  #   `self`. Equivalent to `table.project(self, fill_value:, lfill:,
+  #   ufill:)` with the receiver / first argument swapped so the index
+  #   reads as the subject. `fill_value` fills both ends; `lfill` /
+  #   `ufill` override per side (`UNDEF` or `nil` masks that end).
   #   @param table [CArray] value table indexed by `self`.
   #   @param fill_value [Object, nil] symmetric fill for below- and
   #     above-range indices.
   #   @param lfill [Object, nil] override for below-range fill.
   #   @param ufill [Object, nil] override for above-range fill.
   #   @return [CArray] gathered values with the shape of `self`.
-  def lookup(table, fill_value=nil, lfill: nil, ufill: nil)
-    lfill = fill_value if lfill.nil?
-    ufill = fill_value if ufill.nil?
-    table.project(self, lfill, ufill)
+  def lookup(table, fill_value: nil, lfill: nil, ufill: nil)
+    table.project(self, fill_value: fill_value, lfill: lfill, ufill: ufill)
   end
 
   # @overload <=>(other)
@@ -285,8 +289,6 @@ class CArray
   def <=> (other)
     (self > other).as_int8 - (self < other).as_int8
   end
-
-  alias cmp <=>
 
   # @!group Elementwise math
 
@@ -448,7 +450,7 @@ class CArray
   # Prepended by carray/lazy, after it has wrapped << and >>: prepended
   # here, the method lazy aliases as the eager form would be this one.
 
-  # @overload clip(min, max = nil, fill_value = nil, lfill: nil, ufill: nil)
+  # @overload clip(min, max = nil, fill_value: nil, lfill: nil, ufill: nil)
   #   Returns `self` with every element clamped to `[min, max]`.
   #
   #   Either bound may be `nil` for a one-sided clip. When
@@ -490,9 +492,9 @@ class CArray
   #     exceeds `max`.
   #   @example
   #     a.clip(0, 10)                          # strict clamp
-  #     a.clip(0, 10, -1)                      # both ends -> -1
+  #     a.clip(0, 10, fill_value: -1)          # both ends -> -1
   #     a.clip(0, 10, lfill: UNDEF, ufill: 99) # below masks
-  def clip(min, max=nil, fill_value=nil, lfill: nil, ufill: nil)
+  def clip(min, max=nil, fill_value: nil, lfill: nil, ufill: nil)
     if min.nil? && max.nil?
       raise ArgumentError, "clip: at least one of (min, max) must be given"
     end
@@ -659,6 +661,7 @@ class Array
   #   @return [CArray]
   #   @raise [RuntimeError] when `writable: true` is given.
   def to_ca(writable: false)
+    writable = CArray.send(:bool_arg, writable, "writable", "to_ca")
     if writable
       raise "#{self.class}#to_ca builds a new array; " \
             "it can't satisfy `writable: true'"
@@ -688,6 +691,7 @@ class Range
   #   @return [CArray]
   #   @raise [RuntimeError] when `writable: true` is given.
   def to_ca(writable: false)
+    writable = CArray.send(:bool_arg, writable, "writable", "to_ca")
     if writable
       raise "#{self.class}#to_ca builds a new array; " \
             "it can't satisfy `writable: true'"
@@ -720,6 +724,7 @@ class Enumerator::ArithmeticSequence
   #   @raise [RangeError] when the sequence has no end.
   #   @raise [RuntimeError] when `writable: true` is given.
   def to_ca(writable: false)
+    writable = CArray.send(:bool_arg, writable, "writable", "to_ca")
     if writable
       raise "#{self.class}#to_ca builds a new array; " \
             "it can't satisfy `writable: true'"
@@ -750,7 +755,7 @@ class CArray
       out = super(**kw, **face_slab_type) { |slab|
         face_slab_storage(block.call(slab), slab.shape)
       }
-      out.face_lift(self)
+      out.send(:face_lift, self)
     end
 
     def reduce_slab (**kw, &block)
@@ -760,13 +765,13 @@ class CArray
       init  = kw.delete(:init)
       out = super(**kw, **face_slab_type) { |slab|
         value = if fiber
-                  slab.to_a.flatten.inject(init) { |acc, e| block.call(acc, e) }
+                  slab.to_a.flatten.reject { |e| UNDEF.equal?(e) }.inject(init.dup) { |acc, e| block.call(acc, e) }
                 else
                   block.call(slab)
                 end
         face_slab_storage(value, [1])[0]
       }
-      out.face_lift(self)
+      out.send(:face_lift, self)
     end
 
     private
@@ -786,4 +791,5 @@ class CArray
   end
 
   prepend FaceSlabResult
+  private_constant :FaceSlabResult, :IntegerPowerCount, :IntegerShiftCount
 end

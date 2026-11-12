@@ -31,7 +31,7 @@ class TestSerializeByteOrderAndMarshal < Test::Unit::TestCase
   # ---- byte order --------------------------------------------------------
 
   def test_a_record_array_round_trips_in_either_byte_order
-    [CA_BIG_ENDIAN, CA_LITTLE_ENDIAN].each do |endian|
+    [:big, :little].each do |endian|
       b = CArray.load(CArray.dump(records, endian: endian))
       assert_kind_of CARecord, b
       assert_equal [[1, 2.5, 7], [-2, -1e300, 8], UNDEF], values(b), endian.to_s
@@ -41,21 +41,21 @@ class TestSerializeByteOrderAndMarshal < Test::Unit::TestCase
   def test_a_masked_numeric_array_round_trips_in_either_byte_order
     a = CA_FLOAT64([1.5, -2.0, 3.0])
     a[1] = UNDEF
-    [CA_BIG_ENDIAN, CA_LITTLE_ENDIAN].each do |endian|
+    [:big, :little].each do |endian|
       assert_equal [1.5, UNDEF, 3.0], CArray.load(CArray.dump(a, endian: endian)).to_a
     end
   end
 
-  # The byte order is written as asked, whichever spelling asks for it;
-  # the endian marker sits at offset 8.
+  # The byte order is written as asked; the endian marker sits at offset 8.
+  # The byte order is a Symbol: the old integer spelling is refused.
   def test_the_byte_order_is_the_one_asked_for
     a = CA_INT32([0x01020304])
-    { :big => [1, 2, 3, 4], CA_BIG_ENDIAN => [1, 2, 3, 4],
-      :little => [4, 3, 2, 1], CA_LITTLE_ENDIAN => [4, 3, 2, 1] }.each do |endian, marker|
+    { :big => [1, 2, 3, 4], :little => [4, 3, 2, 1] }.each do |endian, marker|
       s = CArray.dump(a, endian: endian)
       assert_equal marker, s.byteslice(8, 4).bytes, endian.inspect
       assert_equal [0x01020304], CArray.load(s).to_a, endian.inspect
     end
+    [0, 1].each { |e| assert_raise(ArgumentError) { CArray.dump(a, endian: e) } }
     assert_raise(ArgumentError) { CArray.dump(a, endian: :middle) }
   end
 

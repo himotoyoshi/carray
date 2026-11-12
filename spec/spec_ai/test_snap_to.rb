@@ -167,4 +167,14 @@ class TestSnapTo < Test::Unit::TestCase
       assert_equal [true, false, true], r.is_masked.to_a, d.inspect
     end
   end
+
+  # The ends of the list bound the clamp, so a list that decreases is
+  # refused instead of giving the far end for every cell.
+  def test_decreasing_list_is_refused
+    a = CA_FLOAT64([1, 2, 3])
+    assert_raise(ArgumentError) { a.snap_to(CA_FLOAT64([4, 2, 0])) }
+    assert_raise(ArgumentError) { a.snap_to([0, 3, 2]) }
+    assert_equal [2.0, 2.0, 4.0], a.snap_to([0, 2, 2, 4]).to_a
+  end
+
 end

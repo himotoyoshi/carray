@@ -38,6 +38,6 @@ class TestIsBetween < Test::Unit::TestCase
     assert_raise(ArgumentError) { @a.is_between(2..4, exclude: :upper) }
     assert_raise(ArgumentError) { @a.is_between(nil, nil) }
     err = assert_raise(ArgumentError) { @a.is_between(2, 4, exclude: :right) }
-    assert_equal "is_between: exclude: must be :lower, :upper or :both (got :right)", err.message
+    assert_equal "is_between: exclude: must be nil, :lower, :upper or :both (got :right)", err.message
   end
 end

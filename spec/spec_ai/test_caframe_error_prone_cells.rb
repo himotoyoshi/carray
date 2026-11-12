@@ -65,19 +65,19 @@ class TestCAFrameErrorProneCells < Test::Unit::TestCase
   end
 
   def test_tolerance_does_not_wrap
-    assert_equal [UNDEF], CA_UINT8([200]).locate_nearest_addr(CA_UINT8([0]), tolerance: 100).to_a
-    assert_equal [0], CA_UINT8([200]).locate_nearest_addr(CA_UINT8([0]), tolerance: 200).to_a
-    assert_equal [UNDEF], CA_INT8([127]).locate_nearest_addr(CA_INT8([-128]), tolerance: 1).to_a
+    assert_equal [UNDEF], CA_UINT8([200]).locate_nearest_addr(CA_UINT8([0]), tol: 100).to_a
+    assert_equal [0], CA_UINT8([200]).locate_nearest_addr(CA_UINT8([0]), tol: 200).to_a
+    assert_equal [UNDEF], CA_INT8([127]).locate_nearest_addr(CA_INT8([-128]), tol: 1).to_a
     big = 2**63 - 1
-    assert_equal [UNDEF], CA_INT64([big]).locate_nearest_addr(CA_INT64([-big]), tolerance: 1).to_a
-    assert_equal [UNDEF], CA_INT32([16777217]).locate_nearest_addr(CA_FLOAT32([16777216.0]), tolerance: 0).to_a
+    assert_equal [UNDEF], CA_INT64([big]).locate_nearest_addr(CA_INT64([-big]), tol: 1).to_a
+    assert_equal [UNDEF], CA_INT32([16777217]).locate_nearest_addr(CA_FLOAT32([16777216.0]), tol: 0).to_a
   end
 
   def test_a_nan_in_an_object_key_matches_nothing
     assert_equal [UNDEF],
-                 CA_OBJECT([Float::NAN]).locate_nearest_addr(CA_FLOAT64([1, 5]), tolerance: 0).to_a
+                 CA_OBJECT([Float::NAN]).locate_nearest_addr(CA_FLOAT64([1, 5]), tol: 0).to_a
     assert_equal [0],
-                 CA_OBJECT([1.0]).locate_nearest_addr(CA_OBJECT([1.0, Float::NAN]), tolerance: 0).to_a
+                 CA_OBJECT([1.0]).locate_nearest_addr(CA_OBJECT([1.0, Float::NAN]), tol: 0).to_a
   end
 
   def test_asof_across_calendar_and_fixed_units
@@ -89,7 +89,7 @@ class TestCAFrameErrorProneCells < Test::Unit::TestCase
   def test_an_object_column_cast_to_string_is_a_new_column
     d = frame(o: CA_OBJECT(["a", UNDEF]))
     r = d.cast("o" => :string)
-    r.fill("o", "Z")
+    r.unmask("o", "Z")
     assert_equal ["a", UNDEF], d["o"].to_a
   end
 
@@ -230,23 +230,23 @@ class TestCAFrameErrorProneCells < Test::Unit::TestCase
 
   def test_a_fill_writes_only_the_cells_it_filled
     make = -> { a = CArray.float64(2) { |i| i == 0 ? UNDEF : 200.0 }; [a, a[CA_INT64([0, 1, 0])]] }
-    [->(d) { d.fill("v" => :bfill) }, ->(d) { d.fill(:bfill) }, ->(d) { d.fill(["v"], :bfill) }].each do |call|
+    [->(d) { d.unmask("v" => :backward) }, ->(d) { d.unmask(:backward) }, ->(d) { d.unmask(["v"], :backward) }].each do |call|
       a, v = make.call
       call.call(frame(v: v))
       assert_equal [200.0, 200.0], a.to_a
     end
     a, v = make.call
-    frame(g: CA_INT32([0, 0, 0]), v: v).group_by("g").fill("v", :bfill)
+    frame(g: CA_INT32([0, 0, 0]), v: v).group_by("g").unmask("v", :backward)
     assert_equal [200.0, 200.0], a.to_a
     a = CArray.float64(3) { |i| [UNDEF, 1.0, 3.0][i] }
-    CAFrame.new({ "v" => a[CA_INT64([1, 0, 2, 0])] }, index: CA_FLOAT64([1, 2, 3, 4])).fill("v", :linear)
+    CAFrame.new({ "v" => a[CA_INT64([1, 0, 2, 0])] }, index: CA_FLOAT64([1, 2, 3, 4])).unmask("v", :linear)
     assert_equal 2.0, a[0]
   end
 
   def test_asof_by_measures_and_leaves_out_as_without_by
     l = frame(b: CA_INT32([0]), k: CA_INT8([-128]))
     r = frame(b: CA_INT32([0]), k: CA_INT8([126]), y: CA_INT32([9]))
-    assert_equal [UNDEF], l.join_asof(r, on: "k", by: "b", direction: :ceil, tolerance: 5)["y"].to_a
+    assert_equal [UNDEF], l.join_asof(r, on: "k", by: "b", direction: :ceil, tol: 5)["y"].to_a
     l = frame(b: CA_INT32([0]), k: CA_OBJECT([Float::NAN]))
     r = frame(b: CA_INT32([0]), k: CA_FLOAT64([1]), y: CA_INT32([9]))
     assert_equal [UNDEF], l.join_asof(r, on: "k", by: "b")["y"].to_a
@@ -282,14 +282,14 @@ class TestCAFrameErrorProneCells < Test::Unit::TestCase
   def test_resample_fill_on_a_year_with_an_origin
     d = frame(t: CArray.time(%w[2024-03-10 2024-06-10 2025-03-10], unit: :D), v: CA_INT32([1, 2, 4]))
     plain = d.resample("t", "1 year", origin: "2024-02-01").sum("v")
-    filled = d.resample("t", "1 year", origin: "2024-02-01", fill: true).sum("v")
+    filled = d.resample("t", "1 year", origin: "2024-02-01", keep_empty: true).sum("v")
     assert_equal plain["v"].to_a, filled["v"].to_a
     assert_equal plain.index.to_a.map(&:to_s), filled.index.to_a.map(&:to_s)
   end
 
   def test_resample_fill_on_a_key_coarser_than_the_unit
     d = frame(t: CArray.time(%w[2024 2025], unit: :Y), v: CA_INT32([1, 2]))
-    assert_equal [1.0, 2.0], d.resample("t", "6 months", fill: true).sum("v")["v"].to_a
+    assert_equal [1.0, 2.0], d.resample("t", "6 months", keep_empty: true).sum("v")["v"].to_a
   end
 
   def test_group_verbs_ask_for_their_block
@@ -304,8 +304,8 @@ class TestCAFrameErrorProneCells < Test::Unit::TestCase
   end
 
   def test_fill_refuses_an_unknown_method_with_nothing_to_fill
-    assert_raise(ArgumentError) { CAFrame.new.fill(:bogus) }
-    assert_raise(ArgumentError) { frame(a: CA_INT32([1])).fill(:bogus) }
+    assert_raise(ArgumentError) { CAFrame.new.unmask(:bogus) }
+    assert_raise(ArgumentError) { frame(a: CA_INT32([1])).unmask(:bogus) }
   end
 
   def test_a_window_at_points_refuses_its_key_in_its_own_words
@@ -334,8 +334,8 @@ class TestCAFrameErrorProneCells < Test::Unit::TestCase
     err = assert_raise(ArgumentError) { frame(a: CA_OBJECT([1, "a-b"])).split_column("a", "-", into: %w[x y]) }
     assert_match(/\Asplit_column: row 0 of "a"/, err.message)
     c = frame(c: CA_OBJECT(["a", UNDEF]).categorize)
-    err = assert_raise(RuntimeError) { c.fill("c", "z") }
-    assert_match(/\Afill: column "c"/, err.message)
+    err = assert_raise(RuntimeError) { c.unmask("c", "z") }
+    assert_match(/\Aunmask: column "c"/, err.message)
   end
 
   def test_select_string_reads_nil_as_missing
@@ -413,8 +413,8 @@ class TestCAFrameErrorProneCells < Test::Unit::TestCase
     l = frame(k: CA_OBJECT(%w[x y z]), g: CA_INT32([1, 1, 1]), v: CA_INT32([1, 2, 3]))
     r = frame(k: CA_OBJECT(%w[y]), g: CA_INT32([1]), w: CA_INT32([9]))
     assert_equal [UNDEF, 9, 9], l.join_asof(r, on: "k")["w"].to_a
-    e = assert_raise(ArgumentError) { l.join_asof(r, on: "k", tolerance: 1) }
-    assert_match(/join_asof: tolerance: .*String has no -/, e.message)
+    e = assert_raise(ArgumentError) { l.join_asof(r, on: "k", tol: 1) }
+    assert_match(/join_asof: tol: .*String has no -/, e.message)
     assert_raise(ArgumentError) { l.join_asof(r, on: "k", by: "g", direction: :round) }
     assert_raise(ArgumentError) { CA_OBJECT(%w[x y]).locate_nearest_addr(CA_OBJECT(%w[y])) }
   end
@@ -423,9 +423,9 @@ class TestCAFrameErrorProneCells < Test::Unit::TestCase
     days = %w[1700-01-01 2024-01-03 2200-01-03]
     l = frame(t: CArray.time(days, unit: :ns), g: CA_INT32([1, 1, 1]), v: CA_INT32([1, 2, 3]))
     r = frame(t: CArray.time(%w[2024-01-02], unit: :ns), g: CA_INT32([1]), w: CA_INT32([3]))
-    assert_equal [UNDEF, 3, UNDEF], l.join_asof(r, on: "t", tolerance: "1 day", direction: :round)["w"].to_a
-    assert_equal [UNDEF, 3, UNDEF], l.join_asof(r, on: "t", by: "g", tolerance: "1 day", direction: :round)["w"].to_a
-    assert_equal [UNDEF, 3, 3], l.join_asof(r, on: "t", tolerance: "100000 days", direction: :round)["w"].to_a
+    assert_equal [UNDEF, 3, UNDEF], l.join_asof(r, on: "t", tol: "1 day", direction: :round)["w"].to_a
+    assert_equal [UNDEF, 3, UNDEF], l.join_asof(r, on: "t", by: "g", tol: "1 day", direction: :round)["w"].to_a
+    assert_equal [UNDEF, 3, 3], l.join_asof(r, on: "t", tol: "100000 days", direction: :round)["w"].to_a
   end
 
   def test_a_reduction_names_itself_for_a_name_that_is_no_column

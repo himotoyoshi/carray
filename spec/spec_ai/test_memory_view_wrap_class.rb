@@ -42,7 +42,7 @@ class TestMemoryViewWrapClass < Test::Unit::TestCase
 
   def test_subclass_wrap_is_an_entity_of_the_wrap_obj_type
     w = MVWrapClassSubclass.wrap_memory_view(@src)
-    assert_equal CA_OBJ_ARRAY_WRAP, w.obj_type
+    assert_equal CArray.wrap_memory_view(@src).obj_type, w.obj_type
     assert w.entity?
   end
 
@@ -80,7 +80,7 @@ class TestMemoryViewWrapClass < Test::Unit::TestCase
     w = MVWrapClassSubclass.wrap_memory_view(@src)
     [w.dup, w.clone].each do |d|
       assert_instance_of CArray, d
-      assert_equal CA_OBJ_ARRAY, d.obj_type
+      assert_equal CArray.int8(1).obj_type, d.obj_type
       assert_equal @src.to_a, d.to_a
       d[0, 0] = -1
       assert_equal 0.0, @src[0, 0]

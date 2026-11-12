@@ -75,11 +75,11 @@ class CABlockIterator < CAIterator
     end
     # Each tile is read through a view with one axis per tile position and
     # one per cell in the tile, twice the source's rank.
-    if 2 * source.ndim > CA_RANK_MAX
+    if 2 * source.ndim > CArray::RANK_MAX
       raise ArgumentError,
             "blocks: a rank #{source.ndim} array would need #{2 * source.ndim} " \
-            "axes for its tiles, beyond the limit of #{CA_RANK_MAX}; " \
-            "blocks works up to rank #{CA_RANK_MAX / 2}"
+            "axes for its tiles, beyond the limit of #{CArray::RANK_MAX}; " \
+            "blocks works up to rank #{CArray::RANK_MAX / 2}"
     end
 
     @sndim   = source.ndim
@@ -202,7 +202,7 @@ class CABlockIterator < CAIterator
 
   def face_grid (grid, face)
     return CArray.const_string(grid, encoding: face.encoding) if face.is_a?(CAConstString)
-    grid.face_lift(face)
+    grid.send(:face_lift, face)
   end
 
   # Fold every region with a single core reduction `op` (the tier-1 shape).
@@ -317,7 +317,7 @@ class CABlockIterator < CAIterator
   CArray.send(:define_named_methods, self, [:all, :any], :fold_with_keywords)
 
   private def fold_with_keywords (op, **kw)
-    fold(op, **CAIterator.reduce_keywords(op, kw))
+    fold(op, **CAIterator.send(:reduce_keywords, op, kw))
   end
 
   # @!method first
@@ -352,7 +352,7 @@ class CABlockIterator < CAIterator
   #   @return [CArray] tile-grid shaped
   def count (*args, **kw)
     return count_not_masked(**kw) if args.empty?
-    kw = CAIterator.reduce_keywords(:count, kw)
+    kw = CAIterator.send(:reduce_keywords, :count, kw)
     # block_view is a CAStride, so #count is not shadowed; dispatch
     # CArray#count explicitly anyway, matching the family regularity.
     assemble { |view, _| count_cells(view, *args, axis: @tile_axes, **kw) }
@@ -363,7 +363,7 @@ class CABlockIterator < CAIterator
   #   this is the real cell count (the OOB cells are not present).
   #   @return [CArray]
   def count_not_masked (**kw)
-    fold(:count_not_masked, **CAIterator.reduce_keywords(:count_not_masked, kw))
+    fold(:count_not_masked, **CAIterator.send(:reduce_keywords, :count_not_masked, kw))
   end
 
   # @overload count_masked
@@ -371,7 +371,7 @@ class CABlockIterator < CAIterator
   #   the OOB cells of a partial edge tile count here.
   #   @return [CArray]
   def count_masked (**kw)
-    kw   = CAIterator.reduce_keywords(:count_masked, kw)
+    kw   = CAIterator.send(:reduce_keywords, :count_masked, kw)
     need = CArray.__present_cells_needed_per_result_cell__(:count_masked, kw[:min_count], 0)
     out  = elements - count_not_masked
     # A count of the mask reads every cell of the tile.
@@ -418,7 +418,7 @@ class CABlockIterator < CAIterator
   [:min_index, :max_index].each do |op|
     class_eval <<~RUBY, __FILE__, __LINE__ + 1
       def #{op} (**kw)
-        kw = CAIterator.reduce_keywords(:#{op}, kw)
+        kw = CAIterator.send(:reduce_keywords, :#{op}, kw)
         assemble { |view, _| view.#{op}(axis: @tile_axes, **kw) }
       end
     RUBY
@@ -473,7 +473,7 @@ class CABlockIterator < CAIterator
   # the tile geometry is reused rather than recomputed. An all-masked tile yields
   # a masked index; it is gathered at 0 and re-masked in the result.
   def winner_addr (idx_op, kw = {})
-    kw    = CAIterator.reduce_keywords(idx_op, kw)
+    kw    = CAIterator.send(:reduce_keywords, idx_op, kw)
     saddr = CArray.int64(*@source.shape).seq!
     out = nil
     each_region do |strip_ranges, tiles, out_ranges|
@@ -503,9 +503,11 @@ class CABlockIterator < CAIterator
   #   `source.reshape(source.elements)[bi.sort_addr]` is the source sorted within
   #   each tile. Multi-axis tiles are flattened (as for the order statistics). A
   #   partial edge tile sorts only its present cells. Masked values sort to the
-  #   tail of their tile (as `CArray#sort`).
+  #   tail of their tile (as `CArray#sort`), or to the head with
+  #   `masked_position: :first`.
+  #   @param masked_position [Symbol] `:last` (default) or `:first`.
   #   @return [CArray] source-shaped int64
-  def sort_addr
+  def sort_addr (masked_position: :last)
     saddr = CArray.int64(*@source.shape).seq!
     out = CArray.int64(*@source.shape)
     out[] = UNDEF
@@ -514,7 +516,8 @@ class CABlockIterator < CAIterator
       sview = saddr[*strip_ranges].block_view(*tiles)
       grid  = (0...@sndim).map { |i| vview.shape[i] }
       cells = tiles.inject(1) { |p, t| p * t }
-      order = vview.copy.reshape(*(grid + [cells])).sort_index(axis: @sndim)
+      order = vview.copy.reshape(*(grid + [cells]))
+                   .sort_index(axis: @sndim, masked_position: masked_position)
       src_sorted = sview.reshape(*(grid + [cells])).take_along_axis(order, axis: @sndim)
       out[*strip_ranges].block_view(*tiles)[] = src_sorted.reshape(*(grid + tiles))
     end
@@ -526,7 +529,7 @@ class CABlockIterator < CAIterator
   #   At a partial edge tile the weight kernel is sliced to the present cells.
   #   @return [CArray]
   def wsum (weights, **kw)
-    kw = CAIterator.reduce_keywords(:wsum, kw)
+    kw = CAIterator.send(:reduce_keywords, :wsum, kw)
     weighted(weights) { |view, w| view.wsum(w, axis: @tile_axes, **kw) }
   end
 
@@ -534,7 +537,7 @@ class CABlockIterator < CAIterator
   #   Per-tile weighted mean; `weights` shaped like one full tile.
   #   @return [CArray]
   def wmean (weights, **kw)
-    kw = CAIterator.reduce_keywords(:wmean, kw)
+    kw = CAIterator.send(:reduce_keywords, :wmean, kw)
     weighted(weights) { |view, w| view.wmean(w, axis: @tile_axes, **kw) }
   end
 
@@ -571,7 +574,7 @@ class CABlockIterator < CAIterator
   # @overload median
   #   Per-tile median.  @return [CArray]
   def median (**kw)
-    kw = CAIterator.reduce_keywords(:median, kw)
+    kw = CAIterator.send(:reduce_keywords, :median, kw)
     order_stat { |v, axis| v.median(axis: axis, **kw) }
   end
 
@@ -581,7 +584,7 @@ class CABlockIterator < CAIterator
   #   (or a CArray of p) one CArray with the p axes in front.
   #   @return [CArray, Array<CArray>]
   def percentile (*pers, **kw)
-    kw = CAIterator.reduce_keywords(:percentile, kw)
+    kw = CAIterator.send(:reduce_keywords, :percentile, kw)
     list, form = CArray.send(:percentile_arguments, pers)
     answers = order_stat { |v, axis| v.percentile(list, axis: axis, **kw) }
     CArray.send(:percentile_answer, answers, form)
@@ -590,8 +593,8 @@ class CABlockIterator < CAIterator
   # @overload quantile
   #   Per-tile five-number summary `[min, Q1, median, Q3, max]` (five CArrays).
   #   @return [Array<CArray>]
-  def quantile (*args)
-    CAIterator.refuse_quantile_arguments(args)
+  def quantile (*args, **kw)
+    CAIterator.send(:refuse_quantile_arguments, args, kw)
     order_stat { |v, axis| v.quantile(axis: axis) }
   end
 
@@ -644,11 +647,15 @@ class CABlockIterator < CAIterator
   #   @yieldparam tile [CArray]
   #   @return [CArray] tile-grid shaped
   # @overload reduce(init) { |acc, elem| ... }
-  #   Per-tile fiber fold: each tile's cells are folded element by element from
-  #   `init` (masked cells are skipped by CArray#each).
+  #   Per-tile fiber fold: each tile's present cells are folded element by
+  #   element from a copy of `init` (`init.dup`). A masked cell and a cell
+  #   past the edge are not passed; a tile with none present answers `init`.
   #   @param init [Object] initial accumulator.
   #   @return [CArray]
   def reduce (*args, data_type: nil, &blk)
+    if args.size > 1
+      raise ArgumentError, "reduce: wrong number of arguments (given #{args.size}, expected 0..1)"
+    end
     raise LocalJumpError, "no block given (yield)" unless blk
     out  = CArray.new(data_type || CA_OBJECT, @shape)
     tgv  = tile_grid_view
@@ -658,8 +665,8 @@ class CABlockIterator < CAIterator
     else
       init = args[0]
       CArray.each_index(*@shape) do |*g|
-        acc = init
-        tgv[*g, *nils].each { |e| acc = blk.call(acc, e) }
+        acc = init.dup
+        tgv[*g, *nils].each { |e| acc = blk.call(acc, e) unless UNDEF.equal?(e) }
         out[*g] = acc
       end
     end
@@ -747,12 +754,12 @@ class CABlockIterator < CAIterator
 
   # @overload strip_mask(method:)
   #   Per-tile fill of the masked cells, counting the tile's cells row-major:
-  #   `:forward` / `:ffill` or `:backward` / `:bfill`. A fill never reaches
+  #   `:forward` or `:backward`. A fill never reaches
   #   into another tile, so a masked cell with nothing to carry in its tile
   #   stays masked.
   #   @return [CArray] source-shaped
   def strip_mask (method:)
-    CAIterator.hold_backward?(method)
+    CAIterator.send(:hold_backward?, method)
     tile_wise { |rows, axis| rows.strip_mask(method: method, axis: axis) }
   end
 
@@ -846,7 +853,7 @@ class CABlockIterator < CAIterator
           pad = CArray.new(storage.data_type, pshape, bytes: storage.bytes)
           pad[] = UNDEF
           pad[*interior] = storage
-          pad.face_lift(@source)
+          pad.send(:face_lift, @source)
         else
           pad = @source.__send__(:blank_like, pshape)   # a Face stays one
           pad[] = UNDEF
@@ -884,7 +891,7 @@ class CArray
   #   (`a[2..-1].blocks(3)`) or to keep only whole tiles.
   #   @param blocks [Array<Integer>] per-axis tile sizes.
   #   @return [CABlockIterator]
-  #   @raise [ArgumentError] when `self` has a rank above `CA_RANK_MAX / 2`
+  #   @raise [ArgumentError] when `self` has a rank above `CArray::RANK_MAX / 2`
   #     (8): the tiles are read through a view of twice the rank.
   def blocks (*blocks)
     CABlockIterator.new(self, *blocks)

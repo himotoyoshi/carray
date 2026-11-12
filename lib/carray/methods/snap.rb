@@ -96,8 +96,8 @@ class CArray
   #     to `locate_nearest_addr`.
   #   @return [CArray] snapped values with `list`'s data_type, same
   #     shape as `self`.
-  #   @raise [ArgumentError] when `list` is not 1-D or is empty, or
-  #     `direction` is not one of the accepted symbols.
+  #   @raise [ArgumentError] when `list` is not 1-D, is empty or
+  #     decreases, or `direction` is not one of the accepted symbols.
   #   @raise [RangeError] when an Integer in an Array `list` does not
   #     fit `self`'s data_type.
   #   @example
@@ -109,6 +109,12 @@ class CArray
     raise ArgumentError, "snap_to: list must be 1-D" unless ref.ndim == 1
     n = ref.elements
     raise ArgumentError, "snap_to: list must have at least one value" if n < 1
+    # The ends of the list bound the clamp, so the list is read in order.
+    if n > 1 && (k = ref[1..-1].lt(ref[0..-2]).where.to_a.first)
+      raise ArgumentError,
+            "snap_to: list must not decrease (#{ref[k + 1].inspect} at #{k + 1} " \
+            "after #{ref[k].inspect})"
+    end
 
     if n == 1
       # Degenerate: every finite cell snaps to the only value.

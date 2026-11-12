@@ -25,8 +25,8 @@ class TestCAFrameKeyLabels < Test::Unit::TestCase
   def test_every_resample_index_shows_the_time_column
     assert_time_labels @df.resample("t", :h).mean.index, "left"
     assert_time_labels @df.resample("t", :h, label: :right).mean.index, "right"
-    assert_time_labels @df.resample("t", :h, fill: true).mean.index, "fill"
-    assert_time_labels @df.resample("t", :M, fill: true).mean.index, "calendar fill"
+    assert_time_labels @df.resample("t", :h, keep_empty: true).mean.index, "fill"
+    assert_time_labels @df.resample("t", :M, keep_empty: true).mean.index, "calendar fill"
     assert_time_labels @df.resample("t", "1 hour", origin: "2024-01-01 00:30").mean.index, "origin"
     on_index = CAFrame.new({ "v" => CA_FLOAT64([1, 2, 3]) }, axis_name: "t", index: @t)
     assert_time_labels on_index.resample("t", :h).mean.index, "by the index"

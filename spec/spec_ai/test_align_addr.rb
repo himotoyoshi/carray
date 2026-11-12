@@ -128,7 +128,7 @@ class TestAlignAddr < Test::Unit::TestCase
   def test_nearest_tolerance_masks_far
     grid = CA_FLOAT64([10.0, 20.0])
     a = CA_FLOAT64([8.0, 40.0])                    # both grid points in [8,40]
-    _c, j = CArray.align_nearest_addr(a, grid: grid, tolerance: 3.0)
+    _c, j = CArray.align_nearest_addr(a, grid: grid, tol: 3.0)
     assert_equal 0, j[0]                          # 10 -> 8, d2 <= 3 kept
     assert_equal true, j.mask[1]                     # 20 -> 8, d12 > 3 masked
   end

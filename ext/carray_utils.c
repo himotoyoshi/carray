@@ -742,6 +742,17 @@ ca_user_called_method_id (void)
   return found;
 }
 
+double
+ca_tolerance_arg (VALUE tol, const char *name)
+{
+  double t = NUM2DBL(tol);
+  if ( ! ( t >= 0.0 ) ) {
+    rb_raise(rb_eArgError, "%s: tol must be zero or positive (got %"PRIsVALUE")",
+             name, rb_inspect(tol));
+  }
+  return t;
+}
+
 const char *
 ca_calling_method_name (void)
 {
@@ -822,6 +833,20 @@ ca_check_index_array (VALUE v)
       rb_raise(rb_eIndexError, "index %"PRIsVALUE" is out of range", max);
     }
   }
+}
+
+int
+ca_bool_arg (VALUE v, const char *arg)
+{
+  if ( v == Qtrue ) {
+    return 1;
+  }
+  if ( v == Qfalse || NIL_P(v) ) {
+    return 0;
+  }
+  rb_raise(rb_eArgError, "%s: %s: must be true or false (got %"PRIsVALUE")",
+           ca_calling_method_name(), arg, rb_inspect(v));
+  return 0;
 }
 
 long
@@ -978,7 +1003,7 @@ ca_reduce_fill_in (VALUE result, VALUE fill, int whole, int widen, const char *n
       if ( widen && ca_integer_range_side(fill, cr->data_type) != 0 ) {
         if ( ca_has_mask(cr) && ca_is_any_masked(cr) ) {
           result = rb_ca_mask_fill_copy(rb_funcall(result, rb_intern("to_type"), 1,
-                                                   INT2NUM(CA_FLOAT64)),
+                                                   ID2SYM(ca_data_type_sym[CA_FLOAT64])),
                                         rb_funcall(fill, rb_intern("to_f"), 0));
         }
         return whole ? rb_ca_fetch_addr(result, 0) : result;
@@ -1085,7 +1110,7 @@ void
 ca_check_rank_fits (long ndim, const char *name)
 {
   if ( ndim > CA_RANK_MAX ) {
-    rb_raise(rb_eArgError, "%s: ndim %ld exceeds CA_RANK_MAX %d",
+    rb_raise(rb_eArgError, "%s: ndim %ld exceeds CArray::RANK_MAX %d",
              name ? name : ca_calling_method_name(), ndim, CA_RANK_MAX);
   }
 }
@@ -1211,13 +1236,6 @@ static const struct {
   { "cmplx128", CA_CMPLX128 },
   { "cmplx256", CA_CMPLX256 }, /* reserved (retired in 3.0); ca_valid[15]=0 */
   { "object", CA_OBJECT },
-  { "byte", CA_UINT8 },
-  { "short", CA_INT16 },
-  { "int", CA_INT32 },
-  { "float", CA_FLOAT32 },
-  { "double", CA_FLOAT64 },
-  { "complex", CA_CMPLX64 },
-  { "dcomplex", CA_CMPLX128 },
   { NULL, CA_NONE },
 };
 
@@ -1264,6 +1282,28 @@ rb_ca_guess_type (VALUE obj)
            ca_calling_method_name(), StringValuePtr(inspect));
 }
 
+/* A data_type given from Ruby is named (a Symbol, a String or a data
+   class); the number behind it is the C enum, which C code passes and Ruby
+   does not.  Called by the methods that take a data_type from Ruby, not by
+   rb_ca_guess_type, which C callers reach with a number. */
+void
+ca_refuse_type_number (VALUE rtype)
+{
+  if ( ! RB_INTEGER_TYPE_P(rtype) ) {
+    return;
+  }
+  if ( FIXNUM_P(rtype) && FIX2LONG(rtype) > CA_NONE &&
+       FIX2LONG(rtype) < CA_NTYPE && ca_valid[FIX2LONG(rtype)] ) {
+    rb_raise(rb_eArgError,
+             "%s: data_type %"PRIsVALUE" is a type number; name the type (%"PRIsVALUE")",
+             ca_calling_method_name(), rtype,
+             rb_inspect(ID2SYM(ca_data_type_sym[FIX2LONG(rtype)])));
+  }
+  rb_raise(rb_eArgError,
+           "%s: data_type %"PRIsVALUE" is a number; name the type (a Symbol such as :int32)",
+           ca_calling_method_name(), rtype);
+}
+
 void
 rb_ca_guess_type_and_bytes (VALUE rtype, VALUE rbytes,
                             int8_t *data_type, ca_size_t *bytes)
@@ -1286,6 +1326,17 @@ rb_ca_guess_type_and_bytes (VALUE rtype, VALUE rbytes,
   else {
     CA_CHECK_DATA_TYPE_GIVEN(*data_type);
     *bytes = ca_sizeof[*data_type];
+    /* A width is chosen only for :fixlen; another type has its own.  0
+       (the internal callers' "none") and the type's own width are no
+       choice and are taken. */
+    if ( ! NIL_P(rbytes) ) {
+      ca_size_t given = ca_integer_arg(rbytes, "bytes", NULL);
+      if ( given != 0 && given != *bytes ) {
+        rb_raise(rb_eArgError, "%s: bytes: is for :fixlen, not %"PRIsVALUE,
+                 ca_calling_method_name(),
+                 rb_inspect(ID2SYM(ca_data_type_sym[*data_type])));
+      }
+    }
   }
 }
 

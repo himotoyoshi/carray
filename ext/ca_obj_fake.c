@@ -547,6 +547,10 @@ rb_ca_fake (int argc, VALUE *argv, VALUE self)
 
   rb_scan_args(argc, argv, "11", (VALUE *) &rtype, (VALUE *) &ropt);
   rb_scan_options(ropt, "bytes", &rbytes);
+  ca_refuse_type_number(rtype);
+  if ( RTEST(rb_obj_is_data_class(rtype)) ) {
+    return ca_record_view_of(self, rtype, "fake");
+  }
 
   rb_ca_guess_type_and_bytes(rtype, rbytes, &data_type, &bytes);
   obj = rb_ca_fake_new(self, data_type, bytes);
@@ -603,7 +607,6 @@ Init_ca_obj_fake (void)
                                     &cafake_data_type,
 				    rb_cCArrayMask,
 				    &carray_mask_data_type, &ca_fake_func, sizeof(ca_fake_func));
-  rb_define_const(rb_cObject, "CA_OBJ_FAKE", INT2NUM(CA_OBJ_FAKE));
 
   rb_define_method(rb_cCArray, "fake", rb_ca_fake, -1);
 

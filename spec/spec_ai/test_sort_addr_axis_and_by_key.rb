@@ -27,9 +27,11 @@ class TestSortAddrAxisAndByKey < Test::Unit::TestCase
     assert_equal [1, 2, 0], a.sort_addr.to_a
   end
 
-  def test_sort_addr_no_arg_2d_preserves_shape
+  def test_sort_addr_no_arg_2d_is_flat
     a = CA_INT32([[5,4,3],[0,1,2],[8,7,6]])
-    assert_equal [[3,4,5],[2,1,0],[8,7,6]], a.sort_addr.to_a
+    assert_equal [3,4,5,2,1,0,8,7,6], a.sort_addr.to_a
+    assert_equal a.sort_index.to_a, a.sort_addr.to_a
+    assert_equal a.sort.to_a, a[a.sort_addr].to_a
   end
 
   # ---- sort_addr instance: axis: kwarg ------------------------------------
@@ -72,12 +74,13 @@ class TestSortAddrAxisAndByKey < Test::Unit::TestCase
     assert_equal [2, 1, 0], a.sort_addr(masked_position: :first).to_a
   end
 
-  def test_sort_addr_no_arg_2d_masked_position_preserves_shape
+  # Without an axis the addresses are flat, as sort_index answers.
+  def test_sort_addr_no_arg_2d_masked_position_is_flat
     a = CA_INT32([[5,4,3],[0,1,2],[8,7,6]])
     a[0, 0] = UNDEF
-    assert_equal [[3,4,5],[2,1,8],[7,6,0]], a.sort_addr.to_a
-    assert_equal [[0,3,4],[5,2,1],[8,7,6]], a.sort_addr(masked_position: :first).to_a
-    assert_equal [3, 3], a.sort_addr.shape.to_a
+    assert_equal [3,4,5,2,1,8,7,6,0], a.sort_addr.to_a
+    assert_equal [0,3,4,5,2,1,8,7,6], a.sort_addr(masked_position: :first).to_a
+    assert_equal [9], a.sort_addr.shape.to_a
   end
 
   # ---- 3.0 breaking: variadic instance form removed -----------------------

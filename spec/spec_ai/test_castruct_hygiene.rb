@@ -253,4 +253,14 @@ class TestCAStructHygiene < Test::Unit::TestCase
     assert_equal 7, init.new(7, 8)["initialize"]
   end
 
+  # pack: 1 packs the members; a packing bound other than 1 is refused,
+  # not read as 1.
+  def test_pack_accepts_nil_or_one
+    assert_equal 8, CArray.struct(pack: nil) { int8 :a; int32 :b }::DATA_SIZE
+    assert_equal 5, CArray.struct(pack: 1) { int8 :a; int32 :b }::DATA_SIZE
+    [2, 4, 0, 1.0, true].each do |n|
+      assert_raise(CAStruct::DefinitionError) { CArray.struct(pack: n) { int8 :a } }
+    end
+  end
+
 end

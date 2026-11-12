@@ -76,13 +76,15 @@ class CArray
   #
   #   @param other [CArray, Array] promoted with `self` (a Range is refused, as by {#is_in}).
   #   @param sort [Boolean] when true, return the values sorted
-  #     ascending instead of in first-appearance order.
+  #     ascending instead of in first-appearance order (`nil` reads as
+  #     false; any other value raises ArgumentError).
   #   @return [CArray] 1-D CArray of the common distinct values.
   def intersection (other, sort: false)
+    sort = sort_flag(sort, "intersection")
     refuse_range_set(other, "intersection")
     a, b = promote_value_set(other)
     r = a.__send__(:__intersection__, b)
-    r = r.to_unit(unit) if !a.equal?(self) && respond_to?(:in_common_unit_with)
+    r = r.to_unit(unit) if !a.equal?(self) && respond_to?(:in_common_unit_with, true)
     sort ? r.sort : r
   end
 
@@ -95,10 +97,11 @@ class CArray
   #   @param sort [Boolean] when true, return the values sorted ascending.
   #   @return [CArray] 1-D CArray of the self-only distinct values.
   def difference (other, sort: false)
+    sort = sort_flag(sort, "difference")
     refuse_range_set(other, "difference")
     a, b = promote_value_set(other)
     r = a.__send__(:__difference__, b)
-    r = r.to_unit(unit) if !a.equal?(self) && respond_to?(:in_common_unit_with)
+    r = r.to_unit(unit) if !a.equal?(self) && respond_to?(:in_common_unit_with, true)
     sort ? r.sort : r
   end
 
@@ -115,6 +118,7 @@ class CArray
   #     (a merged, ordered set — e.g. a common time axis).
   #   @return [CArray] 1-D CArray of the combined distinct values.
   def union (other, sort: false)
+    sort = sort_flag(sort, "union")
     refuse_range_set(other, "union")
     a, b = promote_value_set(other)
     r = a.__send__(:__union__, b)
@@ -169,7 +173,7 @@ class CArray
   def promote_value_set (values)
     # Two time arrays of different units meet in the finer one.
     if values.is_a?(CArray) && values.class == self.class &&
-       respond_to?(:in_common_unit_with)
+       respond_to?(:in_common_unit_with, true)
       return in_common_unit_with(values)
     end
     values = values_for_lookup(values) if values.is_a?(CArray)
@@ -180,27 +184,27 @@ class CArray
     # A Face that reconciles operands (CATime) reads a bare Array as values
     # of its own kind -- instants written as Time / String / elements -- and
     # meets them as a comparison does (comparable_pair).
-    if values.is_a?(Array) && face? && respond_to?(:comparable_pair)
+    if values.is_a?(Array) && face? && respond_to?(:comparable_pair, true)
       return comparable_pair(values)
     end
     # A single value (a Time, an element, a bare number) is a set of one,
     # read the same way; a bare number is refused like any other operand
     # that is not of its kind.
     if !values.is_a?(CArray) && !values.is_a?(Range) && face? &&
-       respond_to?(:comparable_pair)
+       respond_to?(:comparable_pair, true)
       return comparable_pair([values])
     end
     # ...and so does an array of values that are not of its kind (an object
     # column of Time values, a string column).
-    if values.is_a?(CArray) && respond_to?(:comparable_pair) &&
-       !values.respond_to?(:comparable_pair)
+    if values.is_a?(CArray) && respond_to?(:comparable_pair, true) &&
+       !values.respond_to?(:comparable_pair, true)
       return comparable_pair(values)
     end
     # The same from the other side: values of a time array looked for in an
     # array that is not one.
-    if values.is_a?(CArray) && values.respond_to?(:comparable_pair) &&
-       !respond_to?(:comparable_pair)
-      set, own = values.comparable_pair(self)
+    if values.is_a?(CArray) && values.respond_to?(:comparable_pair, true) &&
+       !respond_to?(:comparable_pair, true)
+      set, own = values.send(:comparable_pair, self)
       return [own, set]
     end
     # A Face whose storage is not of its surface type.  When its cells are

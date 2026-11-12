@@ -34,7 +34,7 @@ class CArray
   #   slab is that Face, and the output is too unless `data_type:` is
   #   given; a read-only Face answers in `:object` cells.
   #   @param axis [Integer, Array<Integer>, nil] the slab axis or axes.
-  #   @param data_type [Symbol, Integer, Class, nil] output data type
+  #   @param data_type [Symbol, nil] output data type
   #     (defaults to `self`'s data type).
   #   @return [CArray]
   #   @raise [ArgumentError] when the block result's shape does not match
@@ -49,8 +49,11 @@ class CArray
   #   `slab[0]`, `slab.sum`, etc. to extract a scalar).
   # @overload reduce_slab(axis:, init:, data_type: nil)
   #   Per-element form (`init:` given): the block receives `(acc, x)` for
-  #   each element of the slab and returns the new accumulator; the final
-  #   accumulator per slab fills the output.
+  #   each element of the slab that is not masked and returns the new
+  #   accumulator; the final accumulator per slab fills the output. A slab
+  #   whose elements are all masked gives `init`. Each slab starts from its
+  #   own copy of `init` (`init.dup`), so changing `acc` in place (`acc << x`)
+  #   does not carry into the next slab.
   #
   #   `UNDEF` from the block masks that output cell.  Over a Face the slab
   #   (and each element) is that Face's, and the output is that Face unless
@@ -58,7 +61,7 @@ class CArray
   #   @param axis [Integer, Array<Integer>, nil] the slab axis or axes.
   #   @param init [Object] the initial accumulator (selects the
   #     per-element form).
-  #   @param data_type [Symbol, Integer, Class, nil] output data type.
+  #   @param data_type [Symbol, nil] output data type.
   #   @return [CArray] the reduced array (slab axes collapsed).
   #   @see file:docs/topics/SlabIterator.md SlabIterator
   def reduce_slab(axis:, init: nil, data_type: nil); end

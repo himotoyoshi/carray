@@ -34,7 +34,7 @@
 #
 #      full_counts shape = fiber_shape + (L_0 + 1, ..., L_{M-1} + 1)
 #      counts            = full_counts[..., 0...L_0, ..., 0...L_{M-1}]
-#      overflow(axis: k) = samples whose dim-k label was >= L_k (marginal)
+#      over(axis: k)     = samples whose dim-k label was >= L_k (marginal)
 #
 #  Weighted accumulation, streaming `add`, `+` composition and mask handling
 #  all follow histogram: a sample is dropped iff any of its channels is masked
@@ -100,7 +100,12 @@ class CArray
     end
     private_class_method :new
 
-    attr_reader :lengths, :fiber_shape, :full_counts, :m
+    attr_reader :fiber_shape, :full_counts
+
+    # Read by #+ from the other accumulator.  The lengths are counts.shape
+    # after fiber_shape.
+    attr_reader :m, :lengths
+    protected :m, :lengths
 
     # @overload counts
     #   Returns the in-range counts view with shape
@@ -115,7 +120,7 @@ class CArray
     # Upper-overflow marginal on dim `axis` (= samples whose dim-axis label
     # was >= length[axis]); other dims marginalised.  shape = fiber_shape.
     # For M=1, axis: may be omitted.
-    # @overload overflow(axis: nil)
+    # @overload over(axis: nil)
     #   Returns the upper-overflow marginal on dimension `axis`
     #   (samples whose dim-axis label was `>= lengths[axis]`);
     #   other dimensions are marginalised. For 1-D accumulators
@@ -123,14 +128,25 @@ class CArray
     #   @param axis [Integer, nil] dimension to marginalise.
     #   @return [CArray]
     #   @raise [ArgumentError] when `axis` is required but omitted.
-    def overflow (axis: nil)
+    def over (axis: nil)
       raise ArgumentError, "axis: keyword required (M=#{@m})" if axis.nil? && @m > 1
-      ax = axis.nil? ? 0 : CArray.normalize_axis(axis, @m, "overflow")
+      ax = axis.nil? ? 0 : CArray.normalize_axis(axis, @m, "over")
       base = [nil] * @fiber_shape.size
       bin_idx = (0...@m).map { |k| k == ax ? @lengths[k] : nil }   # overflow cell on ax
       slice = @full_counts[*(base + bin_idx)]
       (@m - 1).times { slice = slice.accumulate(axis: slice.ndim - 1) }
       slice
+    end
+
+    # @overload inspect
+    #   Returns the class, the data type and shape of {#counts}, and
+    #   either {#fiber_shape} or, with no fiber axes, the sample {#total}.
+    #   The counts themselves are not shown.
+    #   @return [String]
+    def inspect
+      c = counts
+      tail = @fiber_shape.empty? ? "total=#{total}" : "fiber_shape=#{@fiber_shape}"
+      "#<#{self.class} counts=#{c.data_type_name}#{c.shape} #{tail}>"
     end
 
     # @overload total
@@ -141,11 +157,12 @@ class CArray
       sum_along_bin_axes(@full_counts)
     end
 
-    # @overload overflow_total
+    # @overload outlier_total
     #   Returns the per-fiber count of samples that overflowed on
-    #   any dimension.
+    #   any dimension.  The name is the one Histogram uses; a label here
+    #   can only fall out of range above.
     #   @return [CArray]
-    def overflow_total
+    def outlier_total
       sum_along_bin_axes(@full_counts) - sum_along_bin_axes(counts)
     end
 

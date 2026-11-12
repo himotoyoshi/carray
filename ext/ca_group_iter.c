@@ -3,12 +3,12 @@
   Axis-group reduction surface: the `[]` type gate and CAGroupIterator.
 
   The apply path is C-level: the `[]` type gate that routes a CACategorical /
-  AxisGroup index to the group path (vs ordinary selection), the
+  CAAxisGroup index to the group path (vs ordinary selection), the
   CAGroupIterator construction and the :group reduce dispatch all live here.
   The classifier is CACategorical (`categorical` (lib/carray/categorical.rb)):
   a READONLY Face over narrow-uint codes; this surface consumes its codes / k
-  / labels.  The value-independent metadata (AxisGroup spec derivation,
-  GroupLabels) is Ruby (`axis_group` (lib/carray/axis_group.rb)) — it is not on
+  / labels.  The value-independent metadata (CAAxisGroup spec derivation,
+  CArray::GroupLabels) is Ruby (`axis_group` (lib/carray/axis_group.rb)) — it is not on
   the `[]` hot path and is plain O(ndim) metadata.
 
   Split summary:
@@ -35,7 +35,7 @@ static VALUE rb_cCAGroupIterator = Qnil;
 static ID id_value, id_spec, id_axis_group, id_reduce_plan, id_parse_axis;
 static ID id_axis_group_reduce, id_reshape, id_transpose, id_labels;
 
-/* CArray.register_axis_group_classes(CACategorical, AxisGroup) — called
+/* CArray.register_axis_group_classes(CACategorical, CAAxisGroup) — called
    from the top of lib/carray/axis_group.rb so the C type gate can recognise
    the classifier/spec types without triggering autoload on every [] call. */
 static VALUE
@@ -53,13 +53,13 @@ rb_ca_register_axis_group_classes (VALUE klass, VALUE cat, VALUE ag)
 }
 
 /* Cheap per-arg pre-filter + kind_of check.  Returns 1 if any arg is a
-   CACategorical (one-shot slot) or an AxisGroup (pre-built spec) — the group
+   CACategorical (one-shot slot) or an CAAxisGroup (pre-built spec) — the group
    apply path — and 0 otherwise.
 
    The two group-arg forms have different Ruby representations, so each gets a
    pre-filter that keeps ordinary indexing off the kind_of walk:
 
-     - AxisGroup is a plain Ruby object (T_OBJECT).  The scalar index kinds
+     - CAAxisGroup is a plain Ruby object (T_OBJECT).  The scalar index kinds
        (Integer / nil / Symbol / Range) are not T_OBJECT, so they cost only the
        RB_TYPE_P bit test.
 
@@ -105,7 +105,7 @@ ca_argv_has_group (int argc, VALUE *argv)
 
 /* Build a CAGroupIterator for `self[*argv]`.  Two entry forms:
      (A) one-shot   self[idx, nil, ...]  -> build the spec via axis_group(*argv)
-     (B) pre-built  self[g]              -> g is already an AxisGroup spec
+     (B) pre-built  self[g]              -> g is already an CAAxisGroup spec
    Pre-condition: ca_argv_has_group(argc, argv) is true. */
 VALUE
 rb_ca_fetch_group (int argc, VALUE *argv, VALUE self)
@@ -127,7 +127,7 @@ rb_ca_fetch_group (int argc, VALUE *argv, VALUE self)
 /* --- CAGroupIterator -------------------------------------------------------
 
    A reduction dispatcher, not an array: it holds the source value + the
-   AxisGroup spec and exposes the tier-1 reductions.  There is no to_ca / copy
+   CAAxisGroup spec and exposes the tier-1 reductions.  There is no to_ca / copy
    / materialise path — the grouping only exists as the reduction's argument. */
 
 static VALUE
@@ -297,7 +297,7 @@ Init_ca_group_iter (void)
   rb_define_private_method(rb_singleton_class(rb_cCAGroupIterator), "build_for",
                            rb_ca_group_iter_build, 2);
   rb_define_method(rb_cCAGroupIterator, "source", rb_ca_group_iter_value,  0);
-  rb_define_method(rb_cCAGroupIterator, "spec",   rb_ca_group_iter_spec,   0);
+  rb_define_private_method(rb_cCAGroupIterator, "spec", rb_ca_group_iter_spec, 0);
   rb_define_method(rb_cCAGroupIterator, "labels", rb_ca_group_iter_labels, -1);
 
   /* reduction white-list.  All bind to one driver; the op is recovered from

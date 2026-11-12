@@ -34,6 +34,200 @@ and a newer one. The 1.x history, up to the 2.0.0 release, is in
      neighbour ("as well", "the producer above") or leave unnamed the
      method, class or keyword it is about. -->
 
+## 3.0.9
+
+This release continues the tidying of the public surface for 3.1: most
+entries below rename a method or a keyword, remove a second name, or
+refuse an input that was read in a way the caller may not have meant.
+Each says what to write instead.
+
+- New: `CArray.new(type, shape, raw: true)` leaves out the zero fill.
+
+- New: the lazy comparisons and three-operand expressions have `inspect`,
+  `dump_tree` and `parents`, as the other lazy expressions do. A lazy
+  `inspect` shows an operand that is not lazy by its class, data type and
+  shape instead of its values.
+
+- New: `CArray::Histogram` and `CArray::BincountND` have an `inspect`
+  that shows the data type and shape of the counts, with the total or the
+  fiber shape.
+
+- New: the documentation of `CArray::Rng` says what a seed repeats: for a
+  given seed, `bits`, `random`, `random!` and `shuffle!` give the same
+  values in every version and on every machine. `randomn` may differ in
+  the last place.
+
+- Change: removed second names. `reverse` (use `flip` with no argument),
+  `cmp` (use `<=>`), `virtual?` (use `view?`), `bits` (use `bitarray`),
+  `invert_mask` (use `mask = is_not_masked`), and
+  `CAConstString#byte_length` (use `bytesize`).
+
+- Change: renamed methods. `index(axis:)` and `indices` are
+  `coordinate(axis:)` and `coordinates`. On `CAFrame`, `fill` is
+  `unmask` and `mask_eq` is `mask` (`CArray#mask_eq` is unchanged);
+  `CAGroupedFrame#fill` is `unmask` and `CAGroupedFrame#size` is
+  `group_sizes`. `BincountND#overflow` and `#overflow_total` are `over`
+  and `outlier_total`, the names `Histogram` uses.
+
+- Change: renamed keywords and choices. `CAFrame#resample(fill:)` is
+  `keep_empty:`. The distance of a match in `search` is `tol:`. The fill
+  of `clip`, `lookup` and `project` is `fill_value:` (`clip` also takes
+  `lfill:` and `ufill:`). The hold fill is `:forward` / `:backward` only.
+  The filled margin of `windows` and `window` is `bounds: :fill`, which
+  needs `fill_value:`; `window` takes `bounds:` as a Symbol only.
+  `meshgrid(indexing:)` takes `:xy` or `:ij`, not a String.
+
+- Change: changed argument forms. `CArray.full(*shape, fill_value:,
+  data_type: nil)` takes its shape as `zeros` does. `CArray.empty` reads
+  its arguments as `zeros` does (shape first, `data_type:` as a keyword).
+  `CArray.from_bit_string` takes `data_type:` and `shape:` as keywords,
+  and the instance form is removed. A `CATime::Grid` is given as
+  `unit:` only, in `floor`, `ceil`, `round`, `snap`, `end_of`,
+  `timesteps`, `is_righttime`, `from_timesteps` and `CAFrame#to_time`.
+  `unmask` needs a fill value or `method:`; `mask = false` clears the
+  mask without one.
+
+- Change: renamed and moved classes and modules. The mask classes are
+  `CArray::Mask`, `CABlock::Mask` and so on (a mask Marshal-dumped on
+  its own by an earlier version no longer loads). `CAMaskOfOperands` is
+  `CArray::MaskOfOperands`, `UndefClass` is `CArray::UndefClass`,
+  `AxisGroup` is `CAAxisGroup`, `GroupLabels` is `CArray::GroupLabels`,
+  `GroupedFrame` and `WindowedFrame` are `CAGroupedFrame` and
+  `CAWindowedFrame`, the result of `CArray.scan_index` is
+  `CArray::IndexInfo`, and the `CATime` helper modules are under `CATime`
+  (`CATimeGrid` is `CATime::Timestep`).
+
+- Change: removed constants. `CA_OBJ_*`, `CA_REG_*` (`CArray.scan_index`
+  names the region type with a Symbol), `CA_ALIGN_*`, `CA_BIG_ENDIAN` and
+  `CA_LITTLE_ENDIAN` (`CArray.endian` answers `:big` or `:little`, and
+  `endian:` takes a Symbol only). `CA_RANK_MAX` is `CArray::RANK_MAX`.
+  The C type names `byte`, `short`, `int`, `float`, `double`, `complex`
+  and `dcomplex` are no longer data type names, and `char_p` is no longer
+  a struct member type (a fixed-length member is `fixlen`). For C
+  extensions, the C macros and enums of the same names stay.
+
+- Change: methods and constants used only inside CArray are private:
+  the internal kernel names, the Face hooks, the helpers of the iterators,
+  the axis group and the struct builder, `marshal_dump`, `marshal_load`
+  and `_dump`, and the internal constants of `CArray`, `CAFrame`,
+  `CACategorical`, `CAIterator` and `CATime`. `Histogram#m` and `#n_list`
+  and `BincountND#m` and `#lengths` are no longer public; `counts.shape`
+  gives the same lengths.
+
+- Change: a Ruby type number is no longer a data type: `to_type(8)`,
+  `CArray.new(8, ...)` and the other methods that read a data type from
+  Ruby raise `ArgumentError`. Name the type (`:int64`). For C extensions,
+  `rb_ca_wrap_readonly`, `rb_ca_to_type` and `rb_ca_guess_type` still
+  take the number.
+
+- Change: a number cell takes only a Numeric. `a[0] = "12"`,
+  `fill("3")`, `CA_INT32(["12"])` and storing a `Time` raise
+  `TypeError`. An object array converted by `to_type` or `as_type` still
+  reads its text, and so does `CA_INT32("1 2 3")`.
+
+- Change: a bare `UNDEF` is refused as the operand of an operator, a bang
+  method, a lazy expression, a weight or a pick by order, as `nil` is.
+  Compute with a masked `CScalar` instead. `UNDEF.dup`, `clone` and a
+  Marshal round trip give `UNDEF` itself.
+
+- Change: `#time` and `#timedelta` read an integer array as seconds, as
+  `CArray.time` reads an Integer. Pass `unit: :ns` for the old reading.
+
+- Change: a `CATime::Grid` of weeks with no origin counts from the ISO
+  Monday in `at`, `series` and `range`, as `timesteps` does.
+
+- Change: the integer `cumsum` and `cumprod` answer int64 (uint64 for an
+  unsigned array), as `sum` and `prod` do. `wsum` of an integer array
+  with integer weights answers an integer total, as `sum` does, in the
+  core and in the iterators.
+
+- Change: the `mean`, `variance` and `wmean` of an object array of
+  Integers are exact Rationals, as `median` is.
+
+- Change: `index(axis:)` (now `coordinate`), `indices` and `address`
+  answer int64 instead of int32.
+
+- Change: `sort_addr` and `sort_by_key` without an axis order the whole
+  array and answer a flat result, as `sort` and `sort_index` do.
+
+- Change: a float64 array with a cmplx64 array gives cmplx128, and a
+  Complex scalar beside a float32 array gives cmplx64. `arange`,
+  `linspace` and `full` give float64 when Integer and Float arguments
+  are mixed. Joining arrays whose common type would change some of their
+  values is refused.
+
+- Change: a data class (a struct class from `CArray.struct`) given as a
+  data type answers with a record array or a refusal. `as_type`, `fake`,
+  `wrap_readonly` and `wrap_writable` read fixlen cells of the class's
+  size as records and refuse other arrays; `to_type` of an object array
+  of its instances gives records; `template`, `CArray.wrap`,
+  `CAObject.new`, the `data_type:` of `map_slab` and `convert` refuse
+  it. Make a record array with `CARecord.new`.
+
+- Change: an iterator's `reduce(init)` leaves out masked cells and cells
+  outside a window, and starts each piece from its own copy of `init`.
+  The slab iterator's `each` returns the iterator, and its `reduce`
+  answers an object array, as the other iterators do.
+
+- Change: more inputs are refused where they were read loosely: a
+  keyword that takes true or false and is given another value; a
+  `skip_masked:` that is not true or false in the iterators' `all` /
+  `any`; a non-String in `CArray.fixlen_string`, `const_string` and the
+  string Faces' `in?`; `nil` as the data of `CA_INT32`, `wrap_readonly`
+  and `wrap_writable`; a String that is not a whole number of cells; a
+  `scatter_add!` (and the other `scatter_*!`) value the receiver's type
+  cannot hold; a `bytes:` for a type other than fixlen; a second argument
+  to an iterator's `reduce`; `windows(fill_value:)` with a `bounds:`
+  other than `:fill`; a decreasing list in `snap_to`; a negative or NaN
+  tolerance in `is_close` and `is_equiv`; a Complex bound in `arange` and
+  `linspace`; a `categorize(labels:)` that is not a list; a struct
+  `pack:` other than nil or 1; `CAFrame#to_table(precision:, rows:)`
+  that is not a non-negative Integer; a block given to `CAFrame#select`
+  or `drop`, and `drop` with no column name; `is_real` and `real?` on an
+  array that is not numeric.
+
+- Change: `dim0` to `dim3` are deprecated, to be removed in 3.1.0. Use
+  `shape[k]`.
+
+- Change: `real` and `imag` return a new view on each call.
+  `nunique(keep_axis: true)` without `axis:` keeps every axis as length
+  1, as `sum` does. The `median` of an empty 1-D array along its only
+  axis is `UNDEF`.
+
+- Fix: `to_bit_string` returned the inspect text instead of the packed
+  bytes.
+
+- Fix: `real` of an object array returned the cells unchanged.
+
+- Fix: a refused `CArray.save` truncated the file before checking the
+  options.
+
+- Fix: `linspace` floored float32 and complex results.
+
+- Fix: a group iterator's plain scan (`cumsum(axis:)` and the others)
+  dropped `axis:`.
+
+- Fix: `sort` and the other methods that build a result array ran a
+  block given to them.
+
+- Fix: the segment and categorical iterators' `map` widened the value
+  to float64. The axis group's `wmean` of integer values divided as
+  integers.
+
+- Fix: a `CASource` of another gem dumped with Marshal but did not load.
+  It loads as a plain array, as a wrap does.
+
+- Fix: a cell of a `CACategorical` read as the label object itself, so
+  changing it in place changed every cell with that code.
+
+- Fix: Faces written in Ruby. A whole store of another data type and
+  `seq!` did not reach the storage, the parent was handed out writable,
+  and storing a plain object array into a Face with integer storage was
+  refused.
+
+- Fix: the `inspect` of an object array that holds a lazy expression of
+  itself was refused as cyclic.
+
 ## 3.0.8
 
 This release tidies the public surface before 3.1. Most entries below

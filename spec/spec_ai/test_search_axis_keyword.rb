@@ -42,8 +42,8 @@ class TestSearchAxisKeyword < Test::Unit::TestCase
 
   def test_search_no_axis_with_positional_eps
     a = CArray.float64(10).seq!(0.0, 1.0)
-    assert_equal 5, a.search(5.0001, 0.001)
-    assert_nil      a.search(5.0001, 0.0)
+    assert_equal 5, a.search(5.0001, tol: 0.001)
+    assert_nil      a.search(5.0001, tol: 0.0)
   end
 
   def test_search_nearest_no_axis_returns_legacy_integer
@@ -78,7 +78,7 @@ class TestSearchAxisKeyword < Test::Unit::TestCase
     3.times { |i| 4.times { |j| b[i, j] = (i * 10 + j).to_f } }
     assert_equal [UNDEF, 1, UNDEF], b.search(11.0, axis: 1).to_a
     # positional eps still works with axis keyword
-    assert_equal [UNDEF, 1, UNDEF], b.search(11.4, 0.5, axis: 1).to_a
+    assert_equal [UNDEF, 1, UNDEF], b.search(11.4, tol: 0.5, axis: 1).to_a
   end
 
   def test_search_addr_axis_returns_view_flat

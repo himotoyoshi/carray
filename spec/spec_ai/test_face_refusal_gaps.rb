@@ -24,7 +24,7 @@ class TestFaceRefusalGaps < Test::Unit::TestCase
     assert_equal [%w[ab dd cd], %w[ab dd cd]], r.to_a
     assert_kind_of CAString, CArray.concatenate([u, u])
     assert_equal %w[ab dd cd ab dd cd], CArray.meld(u, u).to_a
-    assert_equal true, CAString.face_state_portable?
+    assert_equal true, CAString.send(:face_state_portable?)
   end
 
   def test_const_string_still_refuses_multi_parent_constructions

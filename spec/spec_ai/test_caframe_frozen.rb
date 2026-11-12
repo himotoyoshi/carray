@@ -22,8 +22,8 @@ class TestCAFrameFrozen < Test::Unit::TestCase
 
   def test_in_place_verbs_are_refused
     d = frozen_frame
-    assert_raise(FrozenError) { d.fill("a", 0) }
-    assert_raise(FrozenError) { d.mask_eq("a", 1) }
+    assert_raise(FrozenError) { d.unmask("a", 0) }
+    assert_raise(FrozenError) { d.mask("a", 1) }
     assert_equal :int32, d["a"].data_type
     assert_equal false, d["a"].has_mask?
   end

@@ -110,7 +110,7 @@ class TestXferFoldStride < Test::Unit::TestCase
 
   def test_window_boundary_declines_still_correct
     a = CArray.int32(8).seq
-    w = a.window(-2..5, bounds: "fill")   # OOB at start -> boundary, declines fold
+    w = a.window(-2..5, bounds: :fill)   # OOB at start -> boundary, declines fold
     ref = w.to_ca
     assert_equal ref.reshape(2, 4).to_a, w.reshape(2, 4).to_a
   end

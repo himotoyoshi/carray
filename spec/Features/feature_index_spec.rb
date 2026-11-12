@@ -37,25 +37,25 @@ describe "Feature: Indexing" do
 
   example "scan_index" do
     info = CArray.scan_index([3,3],[])
-    is_asserted_by { [info.type, info.index] == [CA_REG_ALL, []] }
+    is_asserted_by { [info.type, info.index] == [:all, []] }
     info = CArray.scan_index([3,3],[1])
-    is_asserted_by { [info.type, info.index] == [CA_REG_ADDRESS, [1]] }
+    is_asserted_by { [info.type, info.index] == [:address, [1]] }
     info = CArray.scan_index([3,3],[1..2])
-    is_asserted_by { [info.type, info.index] == [CA_REG_ADDRESS_COMPLEX, [[1,2,1]]] }
+    is_asserted_by { [info.type, info.index] == [:address_complex, [[1,2,1]]] }
     info = CArray.scan_index([3,3],[1,1])
-    is_asserted_by { [info.type, info.index] == [CA_REG_POINT, [1,1]] }
+    is_asserted_by { [info.type, info.index] == [:point, [1,1]] }
     info = CArray.scan_index([3,3],[1,nil])
-    is_asserted_by { [info.type, info.index] == [CA_REG_BLOCK, [1,[0,3,1]]] }
+    is_asserted_by { [info.type, info.index] == [:block, [1,[0,3,1]]] }
     a = CArray.int32(3,3).seq!
     i = CArray.int32(3).seq!
     info = CArray.scan_index([3,3],[a.eq(4)])
-    is_asserted_by { [info.type, info.index] == [CA_REG_SELECT, []] }
+    is_asserted_by { [info.type, info.index] == [:select, []] }
     info = CArray.scan_index([3,3],[a])
-    is_asserted_by { [info.type, info.index] == [CA_REG_ADDRESS_ARRAY, []] }
+    is_asserted_by { [info.type, info.index] == [:address_array, []] }
     info = CArray.scan_index([3,3],[i,i])
-    is_asserted_by { [info.type, info.index] == [CA_REG_GRID, []] }
+    is_asserted_by { [info.type, info.index] == [:grid, []] }
     info = CArray.scan_index([3,3],[:%, :%, 2])
-    is_asserted_by { [info.type, info.index] == [CA_REG_REPEAT, []] }
+    is_asserted_by { [info.type, info.index] == [:repeat, []] }
   end
 
   example "addr2index" do

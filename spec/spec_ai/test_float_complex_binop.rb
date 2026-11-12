@@ -44,8 +44,8 @@ class TestFloatComplexBinop < Test::Unit::TestCase
   def test_float32_times_complex_scalar
     a = CArray.float32(3).seq
     r = a * Complex(0, 1)
-    #  f32 * cmplx128 promotes to cmplx128 (the wider complex).
-    assert_equal(:cmplx128, r.data_type_name.to_sym)
+    #  A Complex scalar beside float32 keeps the width: cmplx64.
+    assert_equal(:cmplx64, r.data_type_name.to_sym)
     assert_in_delta(2.0, r[2].imag, 1e-6)
   end
 

@@ -83,7 +83,7 @@ const rb_data_type_t caremap_data_type = {
 
 const rb_data_type_t caremap_mask_data_type = {
     .parent = &caremap_data_type,
-    .wrap_struct_name = "CARemapMask",
+    .wrap_struct_name = "CARemap::Mask",
     .function = {
         .dmark = NULL,
         .dfree = ca_free_nop,
@@ -569,7 +569,7 @@ Init_ca_obj_remap (void)
      integer remains unexported (it's an internal type tag, not
      user-meaningful). */
   rb_cCARemap     = rb_define_class("CARemap",     rb_cCAView);
-  rb_cCARemapMask = rb_define_class("CARemapMask", rb_cCARemap);
+  rb_cCARemapMask = rb_define_class_under(rb_cCARemap, "Mask", rb_cCARemap);
   rb_undef_alloc_func(rb_cCARemap);
   rb_undef_alloc_func(rb_cCARemapMask);
   rb_define_method(rb_cCARemap, "dup",   rb_ca_remap_dup,    0);

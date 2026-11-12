@@ -40,6 +40,21 @@ class TestArange < Test::Unit::TestCase
     assert_equal [0.0, 0.25, 0.5, 0.75], a.to_a
   end
 
+  def test_integer_and_float_arguments_together_land_in_float64
+    a = CArray.arange(0, 5, 0.5)
+    assert_equal "float64", a.data_type_name
+    assert_equal 10, a.elements
+    assert_equal [0.0, 1.0, 2.0], CArray.arange(2.5).to_a
+    assert_equal "float64", CArray.arange(2.5).data_type_name
+    assert_equal "float64", CArray.arange(0.0, 3).data_type_name
+    assert_equal [0.0, 0.5, 1.0], CArray.linspace(0, 1.0, 3).to_a
+    assert_equal "float64", CArray.linspace(0, 1.0, 3).data_type_name
+  end
+
+  def test_a_non_float_numeric_keeps_object
+    assert_equal "object", CArray.arange(0, 2, Rational(1, 2)).data_type_name
+  end
+
   def test_float_step_element_count_is_not_inflated_by_rounding
     #  (1.0 - 0.0) / 0.1 is just under 10 in IEEE 754; the count must stay 10
     #  rather than gaining an eleventh element from a naive ceil.
@@ -67,6 +82,13 @@ class TestArange < Test::Unit::TestCase
     a = CArray.arange(0, 1, 0.25, data_type: :int32)
     assert_equal 4, a.elements
     assert_equal [0, 0, 0, 0], a.to_a
+  end
+
+  def test_complex_arguments_are_refused
+    assert_raise(TypeError) { CArray.arange(Complex(0), Complex(3), Complex(1)) }
+    assert_raise(TypeError) { CArray.arange(0, 3, Complex(1, 0)) }
+    assert_raise(TypeError) { CArray.linspace(0, Complex(1, 1), 3) }
+    assert_equal [0.0, 0.5, 1.0], CArray.linspace(0, 1, 3, data_type: :cmplx128).to_a.map(&:real)
   end
 
   def test_zero_step_is_rejected

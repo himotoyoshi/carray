@@ -49,9 +49,10 @@ class TestCASourceAbstract < Test::Unit::TestCase
 
   def test_carries_no_own_methods
     # The class is a marker: everything a source does comes from its own
-    # obj_type, so CASource must add nothing to CArray.
+    # obj_type, so CASource must add nothing to CArray but the Marshal
+    # hook it shares with a view and a wrap.
     assert_equal [], CASource.instance_methods(false)
-    assert_equal [], CASource.singleton_methods(false)
+    assert_equal [], CASource.singleton_methods(false) - [:_load]
   end
 
 end
@@ -62,6 +63,14 @@ class TestCASourceSubclass < Test::Unit::TestCase
     @str = ("\0" * 12).dup
     @src = CASmokeSource.new(@str, [3, 4])
     @src.seq!(1)
+  end
+
+  # A source borrows its memory, as a wrap does: Marshal writes its values
+  # and loads them as a plain array.
+  def test_marshal_loads_a_plain_array
+    back = Marshal.load(Marshal.dump(@src))
+    assert_equal CArray, back.class
+    assert_equal @src.to_a, back.to_a
   end
 
   # ----- identity -----------------------------------------------------

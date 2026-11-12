@@ -45,7 +45,7 @@ class TestFaceDoubleLift < Test::Unit::TestCase
     "block"     => ->(f) { f[1..4] },
     "gather"    => ->(f) { f[CA_INT32([3, 0, 2])] },
     "boolean"   => ->(f) { f[CA_BOOLEAN([1, 0, 1, 0, 1, 0])] },
-    "reverse"   => ->(f) { f.reverse },
+    "flip"      => ->(f) { f.flip },
     "reshape"   => ->(f) { f[0..5].reshape(2, 3) },
     "transpose" => ->(f) { f[0..5].reshape(2, 3).transpose },
     "nested3"   => ->(f) { f[0..4][0..3][0..2] },
@@ -89,10 +89,12 @@ class TestFaceDoubleLift < Test::Unit::TestCase
       def storage_to_element (raw) ; raw ; end
     end.new(td)
     v = tag[1..2]
-    assert v.face?,               "top Tag Face lost"
-    refute v.parent.face?,        "middle Tag not swapped out"
-    assert v.parent.parent.face?, "inner Timedelta destroyed (walk, not swap)"
-    assert_kind_of CATimedelta, v.parent.parent
+    # The chain itself (#parent of a Face is a read-only view laid over it).
+    chain = v.ancestors
+    assert v.face?,                "top Tag Face lost"
+    refute chain[-2].face?,        "middle Tag not swapped out"
+    assert chain[-3].face?,        "inner Timedelta destroyed (walk, not swap)"
+    assert_kind_of CATimedelta, chain[-3]
     assert_equal [20, 30], v.to_a
   end
 

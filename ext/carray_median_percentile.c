@@ -864,7 +864,7 @@ rb_ca_median_m_body (int argc, VALUE *argv, VALUE self)
   rb_scan_options(ropt, "axis,min_count,fill_value,keep_axis",
                   &raxis, &rmin_count, &fill_value, &rkeep);
   if ( argc != 0 )
-    rb_raise(rb_eArgError, "median: no positional args accepted (got %d)", argc);
+    rb_raise(rb_eArgError, "median: takes no positional arguments (given %d); give the axis as a keyword, e.g. a.median(axis: 0)", argc);
 
   CArray *ca;
   GetCArray(self, ca);
@@ -904,12 +904,14 @@ rb_ca_median_m_body (int argc, VALUE *argv, VALUE self)
   else if ( ! NIL_P(fill_value) && ! is_obj ) {
     fill_value = ca_fill_as(fill_value, CA_FLOAT64);
   }
-  int keep_axis = RTEST(rkeep);
+  int keep_axis = ca_bool_arg(rkeep, "keep_axis");
 
   if ( !NIL_P(raxis) ) {
     long axis = rb_ca_normalize_axis_value(self, raxis, "median");
     long n = (long) ca->dim[axis];
-    if ( n == 0 ) return mp_axis_all_masked(self, axis, fill_value, keep_axis);
+    if ( n == 0 )
+      return mp_axis_answer(self, mp_axis_all_masked(self, axis, fill_value, keep_axis),
+                            keep_axis);
     /* mask / min_count / fill_value require the per-fiber select (each fiber
        has its own n_present); the plain partition path assumes a uniform n.
        Switch      ca_fast_path(CA_SC_MEDIAN_PARTITION): off, the per-fiber select. */
@@ -1353,7 +1355,7 @@ rb_ca_percentile_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
   VALUE form;
   VALUE pers = pct_read_pers(argc, argv, &form);
   pct_validate_method(method);
-  int keep_axis = RTEST(rkeep);
+  int keep_axis = ca_bool_arg(rkeep, "keep_axis");
 
   /* numeric lane bakes keep_axis into the reduced output; object lane
      returns unwrapped results and is keep-wrapped here (insert_axis for

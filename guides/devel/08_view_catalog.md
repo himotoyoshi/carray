@@ -1,18 +1,19 @@
 # 08 View catalog
 
-> **Status: draft.** Written through once; the MemoryView-strategy column is
-> verified for the types registered in `carray_memory_view.c`; a few runtime
-> views are marked "(verify)" pending the `done` pass. See [README](README.md).
+> **Status: draft.** Written through once; the MemoryView column is checked
+> against what the export does. See [README](README.md).
 
 A reference entry per view kind: what it represents, its source file, whether it
 is built on CAStride ([ch. 6](06_view_algebra_and_castride.md)), on the per-axis
 descriptor framework ([ch. 7](07_axis_descriptor_framework.md)), or stands alone,
-and its MemoryView export strategy ([ch. 18](18_memory_view_protocol.md)). Reach
+and how it exports through MemoryView ([ch. 18](18_memory_view_protocol.md)). Reach
 for this when you touch a specific view.
 
-The MemoryView strategies are: **direct** (contiguous, zero-copy), **strided**
-(zero-copy via strides/offset), **attach** (materialise to a contiguous buffer
-first), **reject** (not expressible).
+The MemoryView export never copies, so a view has one of three answers:
+**direct** (its own contiguous buffer), **strided** (the buffer of the entity
+it reads, with strides and an offset), **refused** (the view does not compose
+by strides onto an entity; export `view.copy` instead). The last section of
+this chapter lists every view kind under these answers.
 
 ## Entities and wrap
 
@@ -31,7 +32,8 @@ that produce their own elements (recipe below).
 ## CAStride family (strided views)
 
 All are the linear-stride remap of [ch. 6](06_view_algebra_and_castride.md);
-attach aliases when contiguous. **MV: strided** (zero-copy) for all.
+attach aliases when contiguous. **MV: strided** for all, except a reshape over
+a view whose cells are not contiguous, which is refused.
 
 | Kind | obj_type | File | Pattern | Represents |
 |------|----------|------|---------|------------|
@@ -47,8 +49,7 @@ attach aliases when contiguous. **MV: strided** (zero-copy) for all.
 
 Element selection that is not a linear remap. CASelectAxis and CAGrid drive the
 per-axis descriptor engine ([ch. 7](07_axis_descriptor_framework.md)).
-**MV: attach** (must materialise — the access pattern isn't expressible as
-strides).
+**MV: refused** (the access pattern is not expressible as strides).
 
 | Kind | obj_type | File | Engine | Represents |
 |------|----------|------|--------|------------|
@@ -60,7 +61,7 @@ strides).
 ## Bounds-fill views
 
 Shifted/windowed access with an out-of-bounds policy. Connected to the descriptor
-engine via the SHIFT axis kind. **MV: attach.**
+engine via the SHIFT axis kind. **MV: refused.**
 
 | Kind | obj_type | File | Represents |
 |------|----------|------|------------|
@@ -70,7 +71,7 @@ engine via the SHIFT axis kind. **MV: attach.**
 
 ## Value-reinterpreting views
 
-Convert the *value*, so not expressible as a byte remap. **MV: attach.**
+Convert the *value*, so not expressible as a byte remap. **MV: refused.**
 
 | Kind | obj_type | File | Represents |
 |------|----------|------|------------|
@@ -79,7 +80,7 @@ Convert the *value*, so not expressible as a byte remap. **MV: attach.**
 
 ## Sub-byte views
 
-Packing smaller than one byte. **MV: reject** (no byte-addressable layout).
+Packing smaller than one byte. **MV: refused** (no byte-addressable layout).
 
 | Kind | obj_type | File | Represents |
 |------|----------|------|------------|
@@ -90,11 +91,11 @@ Packing smaller than one byte. **MV: reject** (no byte-addressable layout).
 
 | Kind | obj_type | File | MV | Represents |
 |------|----------|------|----|------------|
-| CAReduce | `CA_OBJ_REDUCE` | `ca_obj_reduce.c` | attach | dimension reduction |
+| CAReduce | `CA_OBJ_REDUCE` | `ca_obj_reduce.c` | refused | dimension reduction |
 
 ## Composite views
 
-Combine multiple parents. **MV: attach (verify per type).**
+Combine multiple parents. **MV: refused.**
 
 | Kind | File | Represents |
 |------|------|------------|
@@ -105,7 +106,7 @@ Combine multiple parents. **MV: attach (verify per type).**
 
 | Kind | obj_type | File | MV | Represents |
 |------|----------|------|----|------------|
-| CAObject | `CA_OBJ_OBJECT` | `ca_obj_object.c` | reject | per-cell Ruby callback; a kernel reads it through the iterator like any computed view ([ch. 11](11_kernel_iterator.md)) |
+| CAObject | `CA_OBJ_OBJECT` | `ca_obj_object.c` | refused | per-cell Ruby callback; a kernel reads it through the iterator like any computed view ([ch. 11](11_kernel_iterator.md)) |
 
 ## Lazy operation views
 
@@ -128,7 +129,7 @@ Extended data types layered on a numeric/fixlen entity ([ch. 9](09_faces.md)).
 | (Face base) | `ca_obj_face.c` | the Face lift machinery |
 | CATime | `ca_obj_time.c` | calendar timestamps |
 | CATimedelta | `ca_obj_timedelta.c` | durations |
-| CARecord | `ca_obj_record.c` | struct records over a CA_FIXLEN entity (MV: attach) |
+| CARecord | `ca_obj_record.c` | struct records over a CA_FIXLEN entity (MV: exports its storage as a struct format) |
 | CAConstString | `ca_obj_const_string.c` | constant-string Face |
 
 ## Per-view notes
@@ -261,12 +262,12 @@ right ([ch. 5](05_mask_and_undef.md)). Attach materialises.
 packing. Attach uses the `ca_bit_unpack` / `ca_bit_pack` primitives
 ([ch. 4](04_attach_lifecycle.md), bulk bit-unpack/pack). The bit order
 within a byte is **LSB-first FIXED**; the parent element width and
-optional multibyte byte-swap are parameters. MV strategy is **reject**
+optional multibyte byte-swap are parameters. MV refused
 (no byte-addressable layout).
 
 **CABitfield (`CA_OBJ_BITFIELD`)** — bit-field extraction from a
 parent integer array. Attach materialises into a fresh contig buffer
-of the chosen output integer width. MV reject.
+of the chosen output integer width. MV refused.
 
 ### Reduce
 
@@ -288,12 +289,11 @@ Constructed via `CArray.stack(list, axis: 0)` /
 `CArray.merge(list, at: -1)`. Refuse-to-materialise design: as much
 gather/scatter as possible runs per-parent via direct ptr aliases
 (`CA_ITER_ALIAS_STACK` in the kernel iterator,
-[ch. 11](11_kernel_iterator.md)). MV strategy depends on alias
-state — typically attach.
+[ch. 11](11_kernel_iterator.md)). MV refused.
 
 **CATile** (runtime) — tiled repetition. `dim[k] = parent->dim[k] *
 reps[k]`; total tiles = `Π reps`. Each tile is a full-parent alias at
-an output offset. Attach iterates the tile list. MV attach.
+an output offset. Attach iterates the tile list. MV refused.
 
 ### Callback bridge
 
@@ -302,7 +302,7 @@ CAView prefix + `data` (a CArray) + `self` (the Ruby callback's
 self). The one view kind whose data path goes through `rb_funcall` per
 cell, and the one place a kernel author legitimately uses `ca_attach`
 directly ([ch. 11](11_kernel_iterator.md), "the one place ca_attach is
-right"). MV reject — VALUE has no portable byte layout. `CAObjectMask`
+right"). MV refused — VALUE has no portable byte layout. `CAObject::Mask`
 is the internal mask sibling — registered with its own TypedData but
 ultimately backed by a Ruby `VALUE array`.
 
@@ -336,10 +336,11 @@ The Face family ([ch. 9](09_faces.md)). All runtime-installed:
 | CARecord | `ca_obj_record.c` | fixlen | struct records over CA_FIXLEN entity |
 | CAConstString | `ca_obj_const_string.c` | fixlen | read-only variable-length string column — per-parent buffer, not portable |
 
-MV strategy for Faces depends on storage transparency: Faces over a
-numeric storage delegate to the storage's MV strategy
-(typically strided); CARecord additionally exposes its struct format
-via `ca_mv_format_for`.
+A Face exports through MemoryView only when its storage bytes carry its
+values on their own: CARecord exports its storage as a struct format. The
+other Faces in this table are refused, because a consumer that reads the
+bytes alone would not get the values (a time needs its unit, a const
+string its buffer). Export the storage instead (`ticks` for a time).
 
 ## Adding a standalone view
 
@@ -624,7 +625,4 @@ core entity:
   kind → [ch. 11](11_kernel_iterator.md).
 
 ---
-*When done, update the status row in [README](README.md). Remaining
-for the `done` pass: confirm MV strategy for CAByteSwap / CASelectAxis
-/ CARemap / CARoll / CATile / CAStack / the Faces against
-`carray_memory_view.c`.*
+*When done, update the status row in [README](README.md).*

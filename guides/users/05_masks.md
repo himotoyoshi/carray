@@ -26,7 +26,7 @@ a.mean(fill_value: 0.0)   #  the average, or 0.0 when no cell is present
 
 **Not `NaN`.** `NaN` is a floating-point value, and a value takes part in the arithmetic: a sum containing one `NaN` is `NaN`. `UNDEF` marks the cell rather than filling it, so a reduction leaves it out — and an integer array can be masked just as well, which `NaN` cannot do. Reach for the mask when a measurement was not taken, and for `NaN` when a missing value should poison what follows. Either can be turned into the other, with `mask_invalid` and `strip_mask` below.
 
-**`UNDEF` is what a masked cell shows you, not what the array computes with.** The only thing you can do with the object is compare it: `UNDEF + 1` raises, and so does every other operation. The array does not compute with it either. Which cells are missing is kept as a separate record alongside the data, and a calculation reads that record and leaves those cells out — no arithmetic on `UNDEF` ever takes place. The two are worth keeping apart in your head: a masked *element* is a bookkeeping fact about a cell, while `UNDEF` is the object handed to you when you look at one.
+**`UNDEF` is what a masked cell shows you, not what the array computes with.** The only thing you can do with the object is ask whether something equals it. Beside an array that stays so: `eq`, `ne` and `count` with `UNDEF` answer about the mask, and writing `UNDEF` into a cell masks the cell. Everything else is refused: `UNDEF + 1` raises, `a + UNDEF` raises `TypeError`, as the logical operators and a weight of `UNDEF` do, and `a < UNDEF` and `a.pmax(UNDEF)` raise `ArgumentError`. The array does not compute with it either. Which cells are missing is kept as a separate record alongside the data, and a calculation reads that record and leaves those cells out — no arithmetic on `UNDEF` ever takes place. The two are worth keeping apart in your head: a masked *element* is a bookkeeping fact about a cell, while `UNDEF` is the object handed to you when you look at one.
 
 The other side of that is that **what sits in a masked cell is not defined**. CArray promises which cells are missing, not what is stored in them, and a calculation may write anything there — that freedom is what lets it run over every cell without stopping to test the mask.
 
@@ -150,6 +150,22 @@ t.mask = false         #  clear the whole mask
 t.count_masked         #  => 0
 ```
 
+An array that has no mask answers `mask` with `0`, not with an array. The `0` stands for a mask in which no cell is masked, so it can be used where a mask is expected:
+
+```ruby
+b = CA_DOUBLE([1.0, 2.0, 3.0])
+b[1] = UNDEF
+x = CA_DOUBLE([4.0, 5.0, 6.0])   #  no mask
+
+x.mask                 #  => 0
+x.mask | b.mask        #  => [ 0, 1, 0 ]
+t.mask = x.mask        #  no cell of t is masked
+```
+
+It is `0` rather than `false` or `nil` because of the left side of `|` and `&`. Ruby's `false | y` and `nil | y` look only at whether `y` is true, and they never ask the array: `false | b.mask` is the single value `true`, not an array. `0 | b.mask` hands the work to `b.mask`, which reads the `0` as `false`, as `&`, `|` and `^` read `1` and `0` beside any boolean array.
+
+`0` is true in Ruby, so `if x.mask` does not ask whether `x` has a mask. Use `has_mask?` for that question.
+
 ### Asking for `UNDEF` or `nil`
 
 A query can be handed `UNDEF` or `nil` as its value. `eq`, `ne` and `count` read `UNDEF` as a question about the mask. The search and set methods read it as a value that is not there, and find nothing:
@@ -173,7 +189,13 @@ m.search(nil)           #  => nil
 m.is_in([nil]).to_a     #  => [false, UNDEF, false]
 ```
 
-This holds for every data type except `object`, where `nil` is a value like any other. An order comparison has no answer for either of them: `m < UNDEF` and `m < nil` raise `ArgumentError`, and an operator such as `m + nil` raises `TypeError`.
+This holds for every data type except `object`, where `nil` is a value like any other. An order comparison has no answer for either of them: `m < UNDEF` and `m < nil` raise `ArgumentError`, and an operator such as `m + UNDEF` or `m + nil` raises `TypeError`. When you want a masked value to compute with, use a masked scalar, which masks every cell it meets:
+
+```ruby
+s = CScalar.new(:float64)
+s[0] = UNDEF
+(m + s).to_a            #  => [UNDEF, UNDEF, UNDEF]
+```
 
 `mask=` replaces the whole mask with the array it is given. A masked cell of that array makes the cell masked, as a masked value does in any store. To mask the cells where a condition holds, prefer the indexer form `self[cond] = UNDEF`. There a masked cell of `cond` selects nothing, as it does in any index:
 
@@ -222,17 +244,9 @@ b
 #       [  3.0,  4.0, -1.0 ] ]
 ```
 
-`unmask` with no argument at all clears the mask and leaves whatever the storage holds. Here that is the values the array was given, since nothing has been computed from it — in general what sits in a masked cell is not defined, which the section on `value` below comes back to:
+Both methods insist on being told what to put in the gaps, and raise `ArgumentError` if you give them nothing. To clear the mask without giving the masked cells a value, assign `mask = false`, as in the section on asking about the mask above. What the cells then show is not defined, which the section on `value` below comes back to.
 
-```ruby
-c = a.copy
-c.unmask
-c
-#  => [ [ 0.0, 1.0, 2.0 ],
-#       [ 3.0, 4.0, 5.0 ] ]
-```
-
-`strip_mask` has no such form. It insists on being told what to put in the gaps and raises if you give it nothing; when you want the stored values as a new array, copy first and unmask the copy, as above.
+`UNDEF` is a special argument here. It is no value to fill with; it says "leave the cell masked", as writing `UNDEF` into a cell does. So `unmask(UNDEF)` does nothing, and `strip_mask(UNDEF)` returns a copy that keeps the mask — the one argument for which these methods leave the mask in place. It is accepted so that a fill you compute can be passed as it is: `a.strip_mask(a.mean)` gives an array still masked everywhere, rather than raising, when every cell of `a` is masked and `a.mean` is `UNDEF`.
 
 `unmask` on a view writes through to the cells the view shows. A view taken with an index array that has masked cells (chapter 2) has places with no cell behind them; they take no write, so after `unmask` they are still masked. `strip_mask` makes a new array and fills them too.
 
@@ -336,6 +350,22 @@ m.mean(axis: 1, fill_value: 0.0)
 m.sum(axis: 1, min_count: 1, fill_value: -1.0)
 #  => [ 6.0, -1.0, 38.0 ]       both together
 ```
+
+## When there is no answer
+
+An operation that has no answer for a cell says so in one of a few ways, chosen by what the operation does:
+
+| The operation | No answer is |
+|---|---|
+| gathers cells (a reduction, a window) and finds none to count | the empty answer where there is one (`sum` → `0`, `count` → `0`), otherwise `UNDEF` |
+| looks up one value (`search`, `bsearch`) and finds none | `nil` |
+| looks up many values, or takes cells by position (`locate_addr`, `lag`, `project`) | an `UNDEF` cell |
+| reads values as another type (`to_type`, and a frame's `cast`, `parse_time` and reading a file) and cannot read one | an `UNDEF` cell |
+| makes or writes an array (`CA_INT32([...])`, `a[i] = v`, `CArray.time`) with a value it cannot hold | raises |
+| computes in floating point with no result (`0.0 / 0.0`, `sqrt(-1.0)`) | `NaN` |
+| interpolates a float array (`linear_fetch`, `linear_section`) outside its range | `NaN` in an array of answers, as float arithmetic answers (`nil` for one); a time array, which has no `NaN`, answers `UNDEF` |
+
+A frame reads a file with `on_error: :mask` by default for this reason: it reads values as another type. `CArray.time` makes an array and raises, unless you ask it for `on_error: :mask`.
 
 ## What carries the mask
 

@@ -1213,22 +1213,6 @@ ca_unmask_copy (void *ap, char *fill_value)
   return a.co;
 }
 
-void
-ca_invert_mask (void *ap)
-{
-  CArray *ca = (CArray *) ap;
-  boolean8_t *m;
-
-  ca_create_mask(ca);
-
-  ca_attach(ca->mask);   /* window: nothing raises inside */
-  m = (boolean8_t *) ca->mask->ptr;
-  ca_mask_word_not(m, m, ca->elements);   /* in-place 1 - m, LSB-XOR word loop */
-  ca_sync_detach(ca->mask);
-
-  return;
-}
-
 boolean8_t *
 ca_allocate_mask_iterator_n (int n, CArray **slist)
 {
@@ -1746,31 +1730,33 @@ rb_ca_scan_mask_count (VALUE self, VALUE axis)
     rb_hash_aset(kw, ID2SYM(rb_intern("axis")), axis);
     count = rb_funcallv_kw(present, rb_intern("cumsum"), 1, &kw, RB_PASS_KEYWORDS);
   }
-  return rb_funcall(count, rb_intern("to_type"), 1, INT2NUM(CA_INT64));
+  return rb_funcall(count, rb_intern("to_type"), 1, ID2SYM(ca_data_type_sym[CA_INT64]));
 }
 
-/* @overload unmask (fill_value = nil)
+/* @overload unmask (fill_value)
 
 (Masking, Destructive)
-Unmask all elements of the object.
-If the optional argument <code>fill_value</code> is given,
-the masked elements are filled by <code>fill_value</code>.
-The returned array doesn't have the mask array.
+Fills the masked elements with fill_value and clears their mask.
+A fill value is required; mask = false clears the mask without one.
 */
 
 static VALUE
 rb_ca_unmask_method (int argc, VALUE *argv, VALUE self)
 {
-  volatile VALUE rfval = CA_UNSPECIFIED, rcs;
+  volatile VALUE rfval, rcs;
   CArray *ca;
   CScalar *cv;
-  char *fval = NULL;
+  char *fval;
 
   rb_ca_modify(self);
 
-  if ( argc >= 1 ) {
-    rfval = argv[0];
+  rb_check_arity(argc, 0, 1);
+  if ( argc == 0 ) {
+    rb_raise(rb_eArgError,
+             "unmask: a fill value is required (or method:); "
+             "to clear the mask without a value, assign mask = false");
   }
+  rfval = argv[0];
 
   /* Filling with UNDEF leaves the cells undefined, as storing UNDEF does. */
   if ( rfval == CA_UNDEF ) {
@@ -1779,14 +1765,12 @@ rb_ca_unmask_method (int argc, VALUE *argv, VALUE self)
 
   TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
 
-  if ( rfval != CA_UNSPECIFIED ) {
-    /* The fill is a value of the array (a struct, an instant for a Face):
-       rb_ca_obj2ptr writes it as one cell of the storage. */
-    rcs = rb_cscalar_new(ca_strip_face(ca)->data_type, ca->bytes, NULL);
-    TypedData_Get_Struct(rcs, CScalar, &cscalar_data_type, cv);
-    fval = cv->ptr;
-    rb_ca_obj2ptr(self, rfval, fval);
-  }
+  /* The fill is a value of the array (a struct, an instant for a Face):
+     rb_ca_obj2ptr writes it as one cell of the storage. */
+  rcs = rb_cscalar_new(ca_strip_face(ca)->data_type, ca->bytes, NULL);
+  TypedData_Get_Struct(rcs, CScalar, &cscalar_data_type, cv);
+  fval = cv->ptr;
+  rb_ca_obj2ptr(self, rfval, fval);
 
   ca_unmask(ca, fval);
 
@@ -1795,10 +1779,17 @@ rb_ca_unmask_method (int argc, VALUE *argv, VALUE self)
 
 /* api: rb_ca_unmask */
 
+/* Clears the mask without a value: the masked cells show whatever their
+   storage holds. */
+
 VALUE
 rb_ca_unmask (VALUE self)
 {
-  return rb_ca_unmask_method(0, NULL, self);
+  CArray *ca;
+  rb_ca_modify(self);
+  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  ca_unmask(ca, NULL);
+  return self;
 }
 
 /* api: rb_ca_mask_fill */
@@ -1862,22 +1853,6 @@ VALUE
 rb_ca_mask_fill_copy (VALUE self, VALUE fval)
 {
   return rb_ca_unmask_copy_method(1, &fval, self);
-}
-
-/* @overload invert_mask
-
-(Masking, Destructive)
-Inverts mask state.
-*/
-
-VALUE
-rb_ca_invert_mask (VALUE self)
-{
-  CArray *ca;
-  rb_ca_modify(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
-  ca_invert_mask(ca);
-  return self;
 }
 
 /* guard_undef(*values, fill_value: UNDEF, &block) — class method.
@@ -2578,7 +2553,6 @@ Init_carray_mask (void)
      (arity 1, no default), matching the "all arguments mandatory"
      regularity of the mask SET family. */
   rb_define_method(rb_cCArray, "strip_mask",    rb_ca_mask_fill_copy, 1);
-  rb_define_method(rb_cCArray, "invert_mask",  rb_ca_invert_mask, 0);
   rb_define_singleton_method(rb_cCArray, "guard_undef", rb_ca_s_guard_undef, -1);
   rb_define_method(rb_cCArray, "mask_eq",      rb_ca_mask_eq,      1);
   rb_define_method(rb_cCArray, "mask_invalid", rb_ca_mask_invalid, 0);

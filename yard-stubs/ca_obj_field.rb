@@ -12,11 +12,13 @@ class CArray
   #   `bytes`-wide slice of element type `data_type` at byte `offset`
   #   within the corresponding record.  No data is copied; writes go
   #   through to `self`.
-  #   @param offset [Integer] byte offset of the field within one record.
-  #   @param data_type [Symbol, Integer] element type symbol or constant.
+  #   @param offset [Integer] byte offset of the field within one
+  #     record (in bytes, not elements; {#refer}'s `offset:` counts
+  #     parent elements instead).
+  #   @param data_type [Symbol] element type.
   #     `:object` is not allowed.
-  #   @param bytes [Integer, nil] element size; required for `:fixlen`,
-  #     inferred otherwise.
+  #   @param bytes [Integer, nil] element size; required for `:fixlen`; another type refuses a
+  #     width other than its own.
   #   @return [CAField]
   #   @raise [ArgumentError] when `offset` is negative or the
   #     `offset + bytes` window falls outside one parent record.
@@ -28,13 +30,13 @@ class CArray
   #   Returns a CARefer over a {CAField}: takes `template.elements *
   #   template.bytes` bytes at `offset` and exposes them with
   #   `template`'s element type and trailing shape.
-  #   @param offset [Integer]
+  #   @param offset [Integer] byte offset within one record.
   #   @param template [CArray] element type and trailing shape donor.
   #   @return [CArray]
   # @overload field(offset, data_class)
   #   Returns a `CARecord` wrapping a {CAField} so the result carries
   #   `data_class`'s encode/decode dispatch.
-  #   @param offset [Integer]
+  #   @param offset [Integer] byte offset within one record.
   #   @param data_class [Class] e.g. a CAStruct subclass.
   #   @return [CArray]
   # @overload field(name)

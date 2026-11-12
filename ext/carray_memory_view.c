@@ -51,7 +51,6 @@
 
 typedef struct {
   const char *class_name;
-  const char *const_name;
   int         id;          /* -1 until resolved at Init */
   VALUE       klass;       /* Qnil until resolved at Init */
   int         strategy;    /* one of ca_mv_strategy_t (filled in lookup table) */
@@ -81,23 +80,23 @@ typedef enum {
 /* Resolved at Init_carray_memory_view.  Runtime obj_type ids are stored
    here so ca_mv_reject_reason_for can name the class it refuses. */
 static ca_mv_runtime_type_t ca_mv_runtime_types[CA_MV_NUM_RUNTIME_OBJ_TYPES] = {
-  { "CAFarray",    "CA_OBJ_FARRAY",    -1, Qnil, /* CA_MV_FARRAY  */ 4 },
-  { "CATranspose", "CA_OBJ_TRANSPOSE", -1, Qnil, /* CA_MV_TRANS   */ 5 },
-  { "CAGrid",      "CA_OBJ_GRID",      -1, Qnil, /* CA_MV_ATTACH  */ 7 },
-  { "CAShift",     "CA_OBJ_SHIFT",     -1, Qnil, /* CA_MV_ATTACH  */ 7 },
-  { "CAWindow",    "CA_OBJ_WINDOW",    -1, Qnil, /* CA_MV_ATTACH  */ 7 },
-  { "CAFake",      "CA_OBJ_FAKE",      -1, Qnil, /* CA_MV_ATTACH  */ 7 },
+  { "CAFarray",    -1, Qnil, /* CA_MV_FARRAY  */ 4 },
+  { "CATranspose", -1, Qnil, /* CA_MV_TRANS   */ 5 },
+  { "CAGrid",      -1, Qnil, /* CA_MV_ATTACH  */ 7 },
+  { "CAShift",     -1, Qnil, /* CA_MV_ATTACH  */ 7 },
+  { "CAWindow",    -1, Qnil, /* CA_MV_ATTACH  */ 7 },
+  { "CAFake",      -1, Qnil, /* CA_MV_ATTACH  */ 7 },
   /* CAField is a CAStride subclass: zero-copy strided export via
      parent->ptr + base_offset, no materialise. */
-  { "CAField",     "CA_OBJ_FIELD",     -1, Qnil, /* CA_MV_BLOCK   */ 3 },
-  { "CAReduce",    "CA_OBJ_REDUCE",    -1, Qnil, /* CA_MV_ATTACH  */ 7 },
-  { "CABitarray",  "CA_OBJ_BITARRAY",  -1, Qnil, /* CA_MV_REJECT  */ 0 },
-  { "CABitfield",  "CA_OBJ_BITFIELD",  -1, Qnil, /* CA_MV_REJECT  */ 0 },
+  { "CAField",     -1, Qnil, /* CA_MV_BLOCK   */ 3 },
+  { "CAReduce",    -1, Qnil, /* CA_MV_ATTACH  */ 7 },
+  { "CABitarray",  -1, Qnil, /* CA_MV_REJECT  */ 0 },
+  { "CABitfield",  -1, Qnil, /* CA_MV_REJECT  */ 0 },
   /* CARecord: composite Face wrapping a CA_FIXLEN entity 1:1
      (ca->ptr aliases parent->ptr). ATTACH strategy
      is the conservative choice — same as CAFake; storage layout is
      identical to parent so direct export would also work in principle. */
-  { "CARecord",    "CA_OBJ_RECORD",    -1, Qnil, /* CA_MV_ATTACH  */ 7 },
+  { "CARecord",    -1, Qnil, /* CA_MV_ATTACH  */ 7 },
 };
 
 /* ---------------- format / data_type mapping ----------------
@@ -1061,7 +1060,7 @@ ca_mv_holder_read_geometry (ca_mv_imported_holder_t *h, ssize_t item_size,
 
   /* rank-check: a producer's rank, named by which MemoryView it is */
   if ( v->ndim < 0 || v->ndim > CA_RANK_MAX ) {
-    rb_raise(rb_eArgError, "%sMemoryView ndim (%ld) exceeds CArray CA_RANK_MAX (%d)",
+    rb_raise(rb_eArgError, "%sMemoryView ndim (%ld) exceeds CArray::RANK_MAX (%d)",
              who, (long) v->ndim, CA_RANK_MAX);
   }
   if ( v->ndim == 0 ) {
@@ -1323,6 +1322,7 @@ ca_mv_extract_type_and_mask_kwargs (int argc, VALUE *argv,
   *out_obj = robj;
   *out_mask = rmask;
   if (! NIL_P(rtype)) {
+    ca_refuse_type_number(rtype);
     rb_ca_guess_type_and_bytes(rtype, INT2NUM(0), &data_type, &bytes);
   }
   return data_type;
@@ -1745,19 +1745,19 @@ Init_carray_memory_view (void)
   rb_memory_view_register(rb_cCASelect, &ca_memory_view_entry);
   rb_memory_view_register(rb_cCARepeat, &ca_memory_view_entry);
 
-  /* Runtime-assigned classes: resolve via Ruby constants. */
+  /* Runtime-assigned classes: resolve by class name. */
   for (int i = 0; i < CA_MV_NUM_RUNTIME_OBJ_TYPES; i++) {
     ca_mv_runtime_type_t *rt = &ca_mv_runtime_types[i];
     ID class_id = rb_intern(rt->class_name);
-    ID const_id = rb_intern(rt->const_name);
     if (rb_const_defined(rb_cObject, class_id)) {
       rt->klass = rb_const_get(rb_cObject, class_id);
       if (rt->strategy != CA_MV_REJECT) {
         rb_memory_view_register(rt->klass, &ca_memory_view_entry);
       }
-    }
-    if (rb_const_defined(rb_cObject, const_id)) {
-      rt->id = NUM2INT(rb_const_get(rb_cObject, const_id));
+      /* The obj_type installed for this class. */
+      for (int t = 0; t < CA_OBJ_TYPE_MAX; t++) {
+        if (ca_class[t] == rt->klass) { rt->id = t; break; }
+      }
     }
   }
 

@@ -51,7 +51,7 @@ The new column is a view of the old ones, so nothing is copied, and writing to i
 Summaries along the second axis work on each row's values at once. Each row's total visitors:
 
 ```ruby
-df["visits"].sum(axis: 1).to_a   # => [182.0, 95.0, 175.0, 102.0]
+df["visits"].sum(axis: 1).to_a   # => [182, 95, 175, 102]
 df["visits"].max(axis: 1).to_a   # => [61, 30, 58, 33]
 ```
 

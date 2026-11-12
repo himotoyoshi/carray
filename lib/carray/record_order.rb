@@ -56,6 +56,7 @@ class CARecord
   #   {CARecord} of the smallest along that axis.
   #   @return [CAStruct, CARecord]
   def min (axis: nil, keep_axis: false, min_count: nil, fill_value: nil)
+    keep_axis = CArray.send(:bool_arg, keep_axis, "keep_axis", "min")
     record_extreme_kept(:min_index, axis, keep_axis, min_count, fill_value)
   end
 
@@ -63,12 +64,14 @@ class CARecord
   #   The largest record; see {#min}.
   #   @return [CAStruct, CARecord]
   def max (axis: nil, keep_axis: false, min_count: nil, fill_value: nil)
+    keep_axis = CArray.send(:bool_arg, keep_axis, "keep_axis", "max")
     record_extreme_kept(:max_index, axis, keep_axis, min_count, fill_value)
   end
 
   # @overload minmax(axis: nil, keep_axis: false)
   #   @return [Array] `[min, max]`.
   def minmax (axis: nil, keep_axis: false)
+    keep_axis = CArray.send(:bool_arg, keep_axis, "keep_axis", "minmax")
     [min(axis: axis, keep_axis: keep_axis), max(axis: axis, keep_axis: keep_axis)]
   end
 

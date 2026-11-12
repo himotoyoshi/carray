@@ -165,7 +165,7 @@ class TestLazyBinopP22 < Test::Unit::TestCase
     expected = a / b
     assert_equal expected.to_a, out.to_a
     # Masked cell remains UNDEF
-    assert_kind_of UndefClass, out[0]
+    assert_kind_of CArray::UndefClass, out[0]
   end
 
   def test_int_mod_masked_zero_divisor_no_sigfpe
@@ -175,7 +175,7 @@ class TestLazyBinopP22 < Test::Unit::TestCase
     out = (a.lazy % b).to_ca
     expected = a % b
     assert_equal expected.to_a, out.to_a
-    assert_kind_of UndefClass, out[0]
+    assert_kind_of CArray::UndefClass, out[0]
   end
 
   def test_int_div_unmasked_path_byte_parity

@@ -23,67 +23,48 @@
 # `Enumerator::ArithmeticSequence` already carries its own step, so
 # `CA_INT32((0..6).step(2))` needs no second argument.
 #
+# `nil` is refused with `TypeError`: it is no data.  An empty array is
+# `CA_INT32([])`.
+#
 # `CA_FIXLEN` takes `bytes:` instead of a step; see {#CA_FIXLEN}.
 module Kernel
   # @!group CArray cast shorthands
 
   # Coerces `obj` into a `:boolean` CArray. @return [CArray]
-  def CA_BOOLEAN(obj = nil, step = nil); end
+  def CA_BOOLEAN(obj, step = nil); end
   # Coerces `obj` into an `:int8` CArray. @return [CArray]
-  def CA_INT8(obj = nil, step = nil); end
+  def CA_INT8(obj, step = nil); end
   # Coerces `obj` into a `:uint8` CArray. @return [CArray]
-  def CA_UINT8(obj = nil, step = nil); end
+  def CA_UINT8(obj, step = nil); end
   # Coerces `obj` into an `:int16` CArray. @return [CArray]
-  def CA_INT16(obj = nil, step = nil); end
+  def CA_INT16(obj, step = nil); end
   # Coerces `obj` into a `:uint16` CArray. @return [CArray]
-  def CA_UINT16(obj = nil, step = nil); end
+  def CA_UINT16(obj, step = nil); end
   # Coerces `obj` into an `:int32` CArray. @return [CArray]
-  def CA_INT32(obj = nil, step = nil); end
+  def CA_INT32(obj, step = nil); end
   # Coerces `obj` into a `:uint32` CArray. @return [CArray]
-  def CA_UINT32(obj = nil, step = nil); end
+  def CA_UINT32(obj, step = nil); end
   # Coerces `obj` into an `:int64` CArray. @return [CArray]
-  def CA_INT64(obj = nil, step = nil); end
+  def CA_INT64(obj, step = nil); end
   # Coerces `obj` into a `:uint64` CArray. @return [CArray]
-  def CA_UINT64(obj = nil, step = nil); end
+  def CA_UINT64(obj, step = nil); end
   # Coerces `obj` into a `:float32` CArray. @return [CArray]
-  def CA_FLOAT32(obj = nil, step = nil); end
+  def CA_FLOAT32(obj, step = nil); end
   # Coerces `obj` into a `:float64` CArray. @return [CArray]
-  def CA_FLOAT64(obj = nil, step = nil); end
+  def CA_FLOAT64(obj, step = nil); end
   # Coerces `obj` into a `:cmplx64` CArray. @return [CArray]
-  def CA_CMPLX64(obj = nil, step = nil); end
+  def CA_CMPLX64(obj, step = nil); end
   # Coerces `obj` into a `:cmplx128` CArray. @return [CArray]
-  def CA_CMPLX128(obj = nil, step = nil); end
+  def CA_CMPLX128(obj, step = nil); end
   # Coerces `obj` into an `:object` CArray. @return [CArray]
-  def CA_OBJECT(obj = nil, step = nil); end
+  def CA_OBJECT(obj, step = nil); end
   # Coerces `obj` into a `CA_SIZE` (platform native size) CArray.
   # @return [CArray]
-  def CA_SIZE(obj = nil, step = nil); end
+  def CA_SIZE(obj, step = nil); end
   # Coerces `obj` into a `:fixlen` CArray.  `bytes` defaults to the
   # longest top-level element of an `Array`, or `0` for `nil`.
   # @return [CArray]
   def CA_FIXLEN(obj, bytes: nil); end
-
-  # @deprecated Use {#CA_UINT8}.
-  # @return [CArray]
-  def CA_BYTE(obj = nil, step = nil); end
-  # @deprecated Use {#CA_INT16}.
-  # @return [CArray]
-  def CA_SHORT(obj = nil, step = nil); end
-  # @deprecated Use {#CA_INT32}.
-  # @return [CArray]
-  def CA_INT(obj = nil, step = nil); end
-  # @deprecated Use {#CA_FLOAT32}.
-  # @return [CArray]
-  def CA_FLOAT(obj = nil, step = nil); end
-  # @deprecated Use {#CA_FLOAT64}.
-  # @return [CArray]
-  def CA_DOUBLE(obj = nil, step = nil); end
-  # @deprecated Use {#CA_CMPLX64}.
-  # @return [CArray]
-  def CA_COMPLEX(obj = nil, step = nil); end
-  # @deprecated Use {#CA_CMPLX128}.
-  # @return [CArray]
-  def CA_DCOMPLEX(obj = nil, step = nil); end
 
   # @!endgroup
 end
@@ -115,9 +96,13 @@ class CArray
   #   From a float or complex array to an integer type, a NaN cell (in
   #   either part) becomes UNDEF. A finite value outside the integer type
   #   is converted as the machine's C converts it.
-  #   @param data_type [Symbol, Integer, Class, String] target element type.
+  #   @param data_type [Symbol, Class, String] target element type;
+  #     a data class (from `CArray.struct`) reads fixlen cells of its size as records (a
+  #     {CARecord}), makes records from an object array of its instances,
+  #     and refuses other cells.
   #   @param bytes [Integer, nil] element width in bytes, required for
-  #     `:fixlen`.
+  #     `:fixlen`; another type refuses a
+  #     width other than its own.
   #   @return [CArray]
   def to_type(data_type, bytes: nil); end
 
@@ -184,35 +169,6 @@ class CArray
   #   @return [CArray]
   def fixlen(bytes: nil); end
 
-  # @overload byte
-  #   @deprecated Use {#uint8}.
-  #   @return [CArray]
-  def byte; end
-  # @overload short
-  #   @deprecated Use {#int16}.
-  #   @return [CArray]
-  def short; end
-  # @overload int
-  #   @deprecated Use {#int32}.
-  #   @return [CArray]
-  def int; end
-  # @overload float
-  #   @deprecated Use {#float32}.
-  #   @return [CArray]
-  def float; end
-  # @overload double
-  #   @deprecated Use {#float64}.
-  #   @return [CArray]
-  def double; end
-  # @overload complex
-  #   @deprecated Use {#cmplx64}.
-  #   @return [CArray]
-  def complex; end
-  # @overload dcomplex
-  #   @deprecated Use {#cmplx128}.
-  #   @return [CArray]
-  def dcomplex; end
-
   # -- as_type: reinterpreting view (no copy) ---------------------------
 
   # @overload as_type(data_type, bytes: nil)
@@ -239,9 +195,12 @@ class CArray
   #   descriptor instead of the string), and no view decodes a surface. Take
   #   the values with {#to_type}, or the storage with `face.parent.as_type`.
   #   A Numeric Face, whose surface *is* its storage, adapts as usual.
-  #   @param data_type [Symbol, Integer, Class, String] target element type.
+  #   @param data_type [Symbol, Class, String] target element type;
+  #     a data class (from `CArray.struct`) reads fixlen cells of its size as records (a
+  #     {CARecord}) and refuses other cells.
   #   @param bytes [Integer, nil] element width in bytes, required for
-  #     `:fixlen`.
+  #     `:fixlen`; another type refuses a
+  #     width other than its own.
   #   @return [CAMonOp, CAFake]
   #   @raise [TypeError] when `self` is a Face and the request would read its
   #     storage under another type.
@@ -250,61 +209,61 @@ class CArray
   def as_type(data_type, bytes: nil); end
 
   # @overload as_boolean
-  #   Returns a {CAFake} `:boolean` view of `self`. Short-hand of
+  #   Returns a {CAMonOp} `:boolean` view of `self`. Short-hand of
   #   `as_type(:boolean)`.
-  #   @return [CAFake]
+  #   @return [CAMonOp]
   def as_boolean; end
   # @overload as_int8
-  #   Returns a {CAFake} `:int8` view of `self`. Short-hand of `as_type(:int8)`.
-  #   @return [CAFake]
+  #   Returns a {CAMonOp} `:int8` view of `self`. Short-hand of `as_type(:int8)`.
+  #   @return [CAMonOp]
   def as_int8; end
   # @overload as_uint8
-  #   Returns a {CAFake} `:uint8` view of `self`. Short-hand of `as_type(:uint8)`.
-  #   @return [CAFake]
+  #   Returns a {CAMonOp} `:uint8` view of `self`. Short-hand of `as_type(:uint8)`.
+  #   @return [CAMonOp]
   def as_uint8; end
   # @overload as_int16
-  #   Returns a {CAFake} `:int16` view of `self`. Short-hand of `as_type(:int16)`.
-  #   @return [CAFake]
+  #   Returns a {CAMonOp} `:int16` view of `self`. Short-hand of `as_type(:int16)`.
+  #   @return [CAMonOp]
   def as_int16; end
   # @overload as_uint16
-  #   Returns a {CAFake} `:uint16` view of `self`. Short-hand of `as_type(:uint16)`.
-  #   @return [CAFake]
+  #   Returns a {CAMonOp} `:uint16` view of `self`. Short-hand of `as_type(:uint16)`.
+  #   @return [CAMonOp]
   def as_uint16; end
   # @overload as_int32
-  #   Returns a {CAFake} `:int32` view of `self`. Short-hand of `as_type(:int32)`.
-  #   @return [CAFake]
+  #   Returns a {CAMonOp} `:int32` view of `self`. Short-hand of `as_type(:int32)`.
+  #   @return [CAMonOp]
   def as_int32; end
   # @overload as_uint32
-  #   Returns a {CAFake} `:uint32` view of `self`. Short-hand of `as_type(:uint32)`.
-  #   @return [CAFake]
+  #   Returns a {CAMonOp} `:uint32` view of `self`. Short-hand of `as_type(:uint32)`.
+  #   @return [CAMonOp]
   def as_uint32; end
   # @overload as_int64
-  #   Returns a {CAFake} `:int64` view of `self`. Short-hand of `as_type(:int64)`.
-  #   @return [CAFake]
+  #   Returns a {CAMonOp} `:int64` view of `self`. Short-hand of `as_type(:int64)`.
+  #   @return [CAMonOp]
   def as_int64; end
   # @overload as_uint64
-  #   Returns a {CAFake} `:uint64` view of `self`. Short-hand of `as_type(:uint64)`.
-  #   @return [CAFake]
+  #   Returns a {CAMonOp} `:uint64` view of `self`. Short-hand of `as_type(:uint64)`.
+  #   @return [CAMonOp]
   def as_uint64; end
   # @overload as_float32
-  #   Returns a {CAFake} `:float32` view of `self`. Short-hand of
+  #   Returns a {CAMonOp} `:float32` view of `self`. Short-hand of
   #   `as_type(:float32)`.
-  #   @return [CAFake]
+  #   @return [CAMonOp]
   def as_float32; end
   # @overload as_float64
-  #   Returns a {CAFake} `:float64` view of `self`. Short-hand of
+  #   Returns a {CAMonOp} `:float64` view of `self`. Short-hand of
   #   `as_type(:float64)`.
-  #   @return [CAFake]
+  #   @return [CAMonOp]
   def as_float64; end
   # @overload as_cmplx64
-  #   Returns a {CAFake} `:cmplx64` view of `self`. Short-hand of
+  #   Returns a {CAMonOp} `:cmplx64` view of `self`. Short-hand of
   #   `as_type(:cmplx64)`.
-  #   @return [CAFake]
+  #   @return [CAMonOp]
   def as_cmplx64; end
   # @overload as_cmplx128
-  #   Returns a {CAFake} `:cmplx128` view of `self`. Short-hand of
+  #   Returns a {CAMonOp} `:cmplx128` view of `self`. Short-hand of
   #   `as_type(:cmplx128)`.
-  #   @return [CAFake]
+  #   @return [CAMonOp]
   def as_cmplx128; end
   # @overload as_object
   #   Returns a {CAFake} `:object` view of `self`. Short-hand of
@@ -317,60 +276,6 @@ class CArray
   #   @param bytes [Integer, nil] fixed element width in bytes.
   #   @return [CAFake]
   def as_fixlen(bytes: nil); end
-
-  # @overload as_byte
-  #   @deprecated Use {#as_uint8}.
-  #   @return [CAFake]
-  def as_byte; end
-  # @overload as_short
-  #   @deprecated Use {#as_int16}.
-  #   @return [CAFake]
-  def as_short; end
-  # @overload as_int
-  #   @deprecated Use {#as_int32}.
-  #   @return [CAFake]
-  def as_int; end
-  # @overload as_float
-  #   @deprecated Use {#as_float32}.
-  #   @return [CAFake]
-  def as_float; end
-  # @overload as_double
-  #   @deprecated Use {#as_float64}.
-  #   @return [CAFake]
-  def as_double; end
-  # @overload as_complex
-  #   @deprecated Use {#as_cmplx64}.
-  #   @return [CAFake]
-  def as_complex; end
-  # @overload as_dcomplex
-  #   @deprecated Use {#as_cmplx128}.
-  #   @return [CAFake]
-  def as_dcomplex; end
-
-  # -- clip-then-cast ---------------------------------------------------
-
-  # @!method clip_int8
-  #   Returns an `:int8` copy of `self` with values clamped to the
-  #   `:int8` range (-128..127) before casting. @return [CArray]
-  # @!method clip_uint8
-  #   Returns a `:uint8` copy clamped to 0..255. @return [CArray]
-  # @!method clip_int16
-  #   Returns an `:int16` copy clamped to -32768..32767.
-  #   @return [CArray]
-  # @!method clip_uint16
-  #   Returns a `:uint16` copy clamped to 0..65535. @return [CArray]
-  # @!method clip_int32
-  #   Returns an `:int32` copy clamped to the `:int32` range.
-  #   @return [CArray]
-  # @!method clip_uint32
-  #   Returns a `:uint32` copy clamped to 0..4294967295.
-  #   @return [CArray]
-  # @!method clip_int64
-  #   Returns an `:int64` copy clamped to the `:int64` range.
-  #   @return [CArray]
-  # @!method clip_uint64
-  #   Returns a `:uint64` copy clamped to the `:uint64` range.
-  #   @return [CArray]
 
   # -- coercion ---------------------------------------------------------
 
@@ -398,8 +303,7 @@ class CArray
   #
   #   The name is a statement of intent, not a property of the result: you are
   #   declaring that writes are coming, so only sources that can actually take
-  #   a write are accepted — a writable CArray, `nil` (a zero-filled CScalar),
-  #   an object whose `#to_ca` honours `writable: true`, or a writable
+  #   a write are accepted — a writable CArray, an object whose `#to_ca` honours `writable: true`, or a writable
   #   MemoryView producer (wrapped zero-copy). Anything that would have to be
   #   *copied* to become a CArray is refused up front, because a copy would
   #   swallow the writes silently. That is the whole difference from
@@ -417,14 +321,15 @@ class CArray
   #   through to the source. A Face is refused for that same reason the
   #   other way round: the writes would land on the storage its surface
   #   hides. Wrap `face.parent` when that is what you mean.
-  #   @param other [CArray, nil, Object] source to wrap.
-  #   @param data_type [Symbol, Integer, Class, nil] target element type;
-  #     `nil` keeps the source type (or `:object` when `other` is `nil`).
+  #   @param other [CArray, Object] source to wrap.
+  #   @param data_type [Symbol, Class, nil] target element type;
+  #     `nil` keeps the source type; a data class (from `CArray.struct`) reads fixlen cells of its size as records (a
+  #     {CARecord}) and refuses other cells.
   #   @return [CArray]
   #   @raise [RuntimeError] when `other` is read-only, its MemoryView is
   #     read-only, or its `to_ca` refuses `writable: true`.
-  #   @raise [TypeError] when `other` cannot be wrapped as a CArray, or
-  #     `other#to_ca` returns something that is not a CArray.
+  #   @raise [TypeError] when `other` is `nil` or cannot be wrapped as a
+  #     CArray, or `other#to_ca` returns something that is not a CArray.
   #   @raise [ArgumentError] when `other#to_ca` does not accept `writable:`.
   #   @raise [TypeError] when `other` is a Face and `data_type` differs from
   #     its surface type.
@@ -438,7 +343,7 @@ class CArray
   #   declaring that nothing will be written back, which frees this call to
   #   convert as widely as it can — a conversion that copies is fine when
   #   nobody writes to it. So on top of everything {.wrap_writable} takes
-  #   (a CArray, `nil`, an object responding to `#to_ca`, a MemoryView
+  #   (a CArray, an object responding to `#to_ca`, a MemoryView
   #   producer) this also accepts an Array (via `to_ca`) and a Numeric /
   #   String / arbitrary object, which become a one-element CScalar. It calls
   #   `to_ca` with no arguments, so a copy is welcome here.
@@ -450,7 +355,8 @@ class CArray
   #
   #   Two conversions are worth knowing before you rely on them: with a
   #   numeric `data_type` a String is reinterpreted as **raw bytes** (a copy),
-  #   not parsed, so `"abcd"` with `:uint8` gives four elements; and with
+  #   not parsed, so `"abcd"` with `:uint8` gives four elements (a length
+  #   that is no whole number of cells is refused); and with
   #   `data_type` omitted, anything that is not already CArray-shaped lands on
   #   `:object` rather than a guessed numeric type, so pass `data_type`
   #   explicitly when the value is headed for a numeric kernel.
@@ -458,12 +364,15 @@ class CArray
   #   nothing here promises a view: its surface values for `:object`, and its
   #   own `#to_numeric` for a numeric type. Reading its storage instead is
   #   `face.parent`.
-  #   @param other [CArray, Numeric, String, Array, nil, Object] source to
-  #     wrap.
-  #   @param data_type [Symbol, Integer, Class, nil] target element type;
+  #   @param other [CArray, Numeric, String, Array, Object] source to wrap.
+  #   @param data_type [Symbol, Class, nil] target element type;
   #     `nil` keeps the source type for a CArray-shaped source, and is
-  #     `:object` otherwise.
+  #     `:object` otherwise; a data class (from `CArray.struct`) reads fixlen cells of its size as records (a
+  #     {CARecord}) and refuses other cells.
   #   @return [CArray]
+  #   @raise [TypeError] when `other` is `nil` (an empty array is `[]`).
+  #   @raise [ArgumentError] when `other` is a String whose length is no
+  #     whole number of cells of a numeric `data_type`.
   #   @raise [TypeError] when `other` is a Face asked for a numeric type and
   #     it declares no `#to_numeric`.
   def self.wrap_readonly(other, data_type = nil); end
@@ -500,15 +409,16 @@ class CArray
   #   does beside an operator: one of the same kind takes that type
   #   (`result_type(float32_array, 0.1)` is `:float32`, as
   #   `float32_array + 0.1` is), one of another kind promotes
-  #   (`result_type(int32_array, 1.5)` is `:float64`), and an Integer
+  #   (`result_type(int32_array, 1.5)` is `:float64`), a Complex beside a
+  #   float32 array keeps the width (`:cmplx64`), and an Integer
   #   that does not fit an integer type takes `:int64`. With no array or
   #   data_type representation, every argument promotes by its own type.
   #
   #   This is the type an operator computes in: `int32_array + float32_array`
   #   is `:float32`. Arrays joined value for value ({CArray.stack},
-  #   {CArray.meld}, {CArray.concatenate}) take the type {.promote_list}
-  #   gives, which is `:float64` for that pair, since `float32` does not
-  #   hold every `int32` exactly.
+  #   {CArray.meld}, {CArray.concatenate}) refuse that pair through
+  #   {.promote_list}, since `float32` does not hold every `int32` exactly,
+  #   and ask for `data_type:`.
   #
   #   Integer args are interpreted as *values*, not as data_type codes:
   #   `result_type(8)` returns `:int64` because the value 8 is an Integer,
@@ -538,12 +448,15 @@ class CArray
   #   elements passes through (CAStack lifts it), unless the class is not
   #   portable (CAConstString) or the elements disagree on state
   #   (CATime with different units); a list of primitives is
-  #   promoted via {.result_type} + {.wrap_readonly}, except that a list
-  #   mixing signed and unsigned integers takes a type that holds both
-  #   (`uint8` with `int8` is `int16`, 64-bit pairs are `:object`), and an
-  #   integer of 32 bits or more beside `float32` takes `float64`, since
-  #   the arrays are joined value for value; a mix of Face and non-Face,
-  #   or heterogeneous Face classes, is rejected.
+  #   promoted via {.result_type} + {.wrap_readonly}; a mix of Face and
+  #   non-Face, or heterogeneous Face classes, is rejected.  The arrays are
+  #   joined value for value, so a pair whose common type would change
+  #   some of their values is refused: signed with unsigned integers
+  #   (`uint8` with `int8` meet in `uint8`, where -1 reads as 255) and an
+  #   integer of 32 bits or more with `float32` (which holds integers only
+  #   up to 2**24).  Give `data_type:` to join them; the message names the
+  #   type that holds both (`int16`, `:object` for a 64-bit pair,
+  #   `float64`).
   #
   #   With an explicit primitive `data_type`: all-primitive elements are
   #   wrapped read-only to the requested type; any Face element is
@@ -553,7 +466,9 @@ class CArray
   #   @param data_type [Symbol, nil] target element type, or `nil` to
   #     auto-detect.
   #   @return [Array<CArray>]
-  #   @raise [ArgumentError] on an empty list or any of the reject cases.
+  #   @raise [ArgumentError] on an empty list or a Face reject case.
+  #   @raise [CArray::DataTypeError] when the common type would change
+  #     some values and no `data_type:` is given.
   def self.promote_list(list, data_type: nil); end
 
   # @!endgroup

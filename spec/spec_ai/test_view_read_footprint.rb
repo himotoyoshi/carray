@@ -85,7 +85,7 @@ class TestViewReadFootprint < Test::Unit::TestCase
     CAObject         => "the counting root is one",
     CACategorical    => "a CAObject whose cells are codes",
     CAByteSwap       => "built only over struct and fixlen cells",
-    CAMaskOfOperands => "the mask of a lazy expression, read with its expression",
+    CArray::MaskOfOperands => "the mask of a lazy expression, read with its expression",
     CAReduce         => "a mask view, read with the array it belongs to",
   }
 

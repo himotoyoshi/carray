@@ -3,9 +3,11 @@
 # A cell of an object array can hold a lazy expression over the array
 # itself (an assignment from a Ruby Array is not checked).  Evaluating the
 # expression comes back to the cell, which holds the expression again;
-# comparing, computing over or inspecting either the array or the
-# expression is refused as cyclic, whatever the shape of the expression,
-# rather than overflowing the stack or running without end.  A cell holding
+# comparing or computing over either the array or the expression is refused
+# as cyclic, whatever the shape of the expression, rather than overflowing
+# the stack or running without end.  Inspecting either is not: a lazy
+# expression shows its array operands by class, data type and shape, so it
+# does not enter the array again.  A cell holding
 # a comparison over the array, whose cells it does not need again, is no
 # cycle.  Each case runs in a child process with a time limit, since the
 # failures being guarded against are the process dying and hanging.
@@ -29,7 +31,7 @@ class TestObjectCellLazyOfSelf < Test::Unit::TestCase
     "triop"      => "o.lazy.fma(o.lazy, o.lazy)",
   }
 
-  OPS = ["x == x", "o == o.copy", "x.copy", "x.inspect", "o.inspect"]
+  OPS = ["x == x", "o == o.copy", "x.copy"]
 
   def run_child (script)
     out = +""
@@ -70,6 +72,16 @@ class TestObjectCellLazyOfSelf < Test::Unit::TestCase
       end
     end
     assert_equal [], bad
+  end
+
+  def test_an_expression_over_the_array_in_its_cell_is_inspected
+    CYCLIC.each do |name, cell|
+      o = CA_OBJECT([1, 2, 3])
+      x = eval(cell)
+      o[0..0] = [x]
+      assert_match(/CArray\(object, \[3\]\)/, x.inspect, name)
+      assert_match(/CArray\(object, \[3\]\)/, o.inspect, name)
+    end
   end
 
   # x == 1 for a cell holding x does not evaluate x.

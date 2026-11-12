@@ -2,12 +2,16 @@
 
   carray_integer_total.c
 
-  The sum and the product of an integer array.
+  The sum, the product and the weighted sum (integer weights) of an
+  integer array.
 
   A signed array totals in int64 and an unsigned one in uint64.  Where the
   total is out of that range, the answer is the float64 total instead: it
   is not exact there, but it is close, where a wrapped integer would not be.
   `accumulate` is the fold that keeps the array's own type and wraps.
+  cumsum and cumprod follow the same rule for their running values
+  (ca_integer_scan): one float64 cell out of range makes the whole answer
+  float64, as it does for an axis reduction.
 
   - A sum over cells of 4 bytes or fewer, fewer than 2**31 of them, cannot
     leave the range, so the integer fold alone answers, in one pass
@@ -254,6 +258,168 @@ ca_prod_from_float (VALUE fv, int is_unsigned)
   return out;
 }
 
+/* The weighted sum with integer weights.  Each product is taken modulo
+   2**64 by the wrapping fold, so its total is exact modulo 2**64, and the
+   float64 fold settles which multiple of 2**64 it is, as for a sum.  That
+   test needs every product below 2**64 in magnitude (the float64 total is
+   then off by far less than 2**62); where a product may be larger, the
+   total is taken exactly over object (Ruby Integer) cells instead.  Where
+   the largest value times the largest weight times the cells is below
+   2**63, no total can leave the range and the integer fold alone answers.
+
+   The weights, argv[0], are integer where they are an Integer, or an
+   integer or boolean array; any other weight leaves the float64 fold
+   alone to answer (Qundef). */
+
+/* Whether `w` is an integer weight; *is_unsigned and *bytes describe it. */
+static int
+ca_wsum_integer_weight (VALUE w, int *is_unsigned, int *bytes)
+{
+  if ( RB_INTEGER_TYPE_P(w) ) {
+    *is_unsigned = ! RTEST(rb_funcall(w, rb_intern("negative?"), 0));
+    *bytes = 8;
+    return 1;
+  }
+  if ( rb_obj_is_carray(w) ) {
+    CArray *cw;
+    GetCArray(w, cw);
+    if ( ca_is_face(cw) ) {
+      return 0;
+    }
+    if ( cw->data_type == CA_BOOLEAN ) {
+      *is_unsigned = 1;
+      *bytes = 1;
+      return 1;
+    }
+    if ( ca_is_integer_type(cw) ) {
+      *is_unsigned = ca_is_unsigned_type(cw->data_type);
+      *bytes = (int) cw->bytes;
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* The largest magnitude of the present cells of `v` (an Integer or an
+   integer or boolean array), as a Ruby Integer; 0 where no cell is
+   present. */
+static VALUE
+ca_wsum_magnitude (VALUE v)
+{
+  ID id_abs = rb_intern("abs");
+  volatile VALUE mm, lo, hi;
+  if ( RB_INTEGER_TYPE_P(v) ) {
+    return rb_funcall(v, id_abs, 0);
+  }
+  mm = rb_funcall(v, rb_intern("minmax"), 0);
+  lo = RARRAY_AREF(mm, 0);
+  hi = RARRAY_AREF(mm, 1);
+  if ( lo == CA_UNDEF || hi == CA_UNDEF ) {
+    return INT2FIX(0);
+  }
+  lo = rb_funcall(lo, id_abs, 0);
+  hi = rb_funcall(hi, id_abs, 0);
+  return RTEST(rb_funcall(lo, '>', 1, hi)) ? lo : hi;
+}
+
+/* An object-cell total (an Integer or an object array, or UNDEF) as the
+   answer: int64 / uint64 where every value is in range, else float64. */
+static VALUE
+ca_wsum_from_objects (VALUE res, int8_t type)
+{
+  CArray *cr;
+  ca_size_t k;
+  boolean8_t *m;
+  int in_range = 1;
+
+  if ( ! rb_obj_is_carray(res) ) {
+    if ( res == CA_UNDEF ) {
+      return res;
+    }
+    return ( ca_integer_range_side(res, type) == 0 )
+           ? res : rb_funcall(res, rb_intern("to_f"), 0);
+  }
+  /* gc: res is held by the caller's frame */
+  GetCArray(res, cr);
+  ca_update_mask(cr);
+  m = cr->mask ? (boolean8_t *) cr->mask->ptr : NULL;
+  for (k = 0; k < cr->elements && in_range; k++) {
+    if ( m && m[k] ) {
+      continue;
+    }
+    in_range = ( ca_integer_range_side(((VALUE *) cr->ptr)[k], type) == 0 );
+  }
+  return rb_funcall(res, rb_intern("to_type"), 1,
+                    rb_ca_data_type_to_sym(in_range ? type : CA_FLOAT64));
+}
+
+static VALUE
+ca_wsum_integer (int argc, VALUE *argv, VALUE self, CArray *src,
+                 VALUE (*general) (int, VALUE *, VALUE),
+                 VALUE (*integer_fold) (int, VALUE *, VALUE))
+{
+  volatile VALUE w, receiver = self, iv, fv;
+  int w_unsigned, w_bytes, is_unsigned, exact = 0, fold_only = 0;
+
+  if ( argc < 1 ) {
+    return Qundef;
+  }
+  w = argv[0];
+  if ( ! ca_wsum_integer_weight(w, &w_unsigned, &w_bytes) ) {
+    return Qundef;
+  }
+  is_unsigned = ca_is_unsigned_type(src->data_type) && w_unsigned;
+
+  /* Products of 2-byte cells are below 2**32, and fewer than 2**31 of them
+     cannot leave the range: the integer fold alone answers. */
+  if ( src->bytes <= 2 && w_bytes <= 2 && src->elements < ( (ca_size_t) 1 << 31 ) ) {
+    fold_only = 1;
+  }
+  else if ( RB_INTEGER_TYPE_P(w) && ca_integer_range_side(w, CA_INT64) != 0 ) {
+    exact = 1;          /* the fold reads its weights as int64 */
+  }
+  else {
+    /* bound = the largest product in magnitude.  Where the cells times
+       bound stay below 2**63, no total can leave the range and the
+       integer fold alone answers; where bound passes 2**64, the float64
+       test cannot be trusted. */
+    volatile VALUE bound = rb_funcall(ca_wsum_magnitude(self), '*', 1,
+                                      ca_wsum_magnitude(w));
+    volatile VALUE limit = rb_funcall(INT2FIX(2), rb_intern("**"), 1, INT2FIX(63));
+    volatile VALUE total = rb_funcall(bound, '*', 1, SIZE2NUM(src->elements));
+    if ( RTEST(rb_funcall(total, '<', 1, limit)) ) {
+      fold_only = 1;
+    }
+    else {
+      exact = RTEST(rb_funcall(bound, '>', 1, rb_funcall(limit, '*', 1, INT2FIX(2))));
+    }
+  }
+
+  if ( exact ) {
+    volatile VALUE args = rb_ary_new_from_values(argc, argv), res;
+    VALUE sym_object = ID2SYM(rb_intern("object"));
+    if ( rb_obj_is_carray(w) ) {
+      rb_ary_store(args, 0, rb_funcall(w, rb_intern("to_type"), 1, sym_object));
+    }
+    res = rb_funcallv(rb_funcall(self, rb_intern("to_type"), 1, sym_object),
+                      rb_intern("wsum"), argc, (VALUE *) RARRAY_CONST_PTR(args));
+    RB_GC_GUARD(args);
+    return ca_wsum_from_objects(res, is_unsigned ? CA_UINT64 : CA_INT64);
+  }
+
+  /* A signed total of an unsigned array: the fold reads it as int64,
+     which keeps its bits. */
+  if ( ! is_unsigned && ca_is_unsigned_type(src->data_type) ) {
+    receiver = rb_ca_wrap_readonly(self, INT2NUM(CA_INT64));
+  }
+  if ( fold_only ) {
+    return integer_fold(argc, argv, receiver);
+  }
+  iv = integer_fold(argc, argv, receiver);
+  fv = general(argc, argv, self);
+  return ca_integer_total_choose(iv, fv, is_unsigned);
+}
+
 /* The total without fill_value: (the caller fills the undefined cells
    afterwards, see ca_integer_total). */
 static VALUE
@@ -264,6 +430,10 @@ ca_integer_total_unfilled (int argc, VALUE *argv, VALUE self, CArray *src,
   volatile VALUE iv, fv;
   int is_unsigned = ca_is_unsigned_type(src->data_type);
 
+  if ( kind == CA_INTEGER_TOTAL_WSUM ) {
+    volatile VALUE r = ca_wsum_integer(argc, argv, self, src, general, integer_fold);
+    return ( r == Qundef ) ? general(argc, argv, self) : r;
+  }
   if ( kind == CA_INTEGER_TOTAL_SUM ) {
     if ( src->bytes <= 4 && src->elements < ( (ca_size_t) 1 << 31 ) ) {
       return integer_fold(argc, argv, self);   /* sum_wrapping: cannot wrap */
@@ -328,7 +498,32 @@ ca_integer_total (int argc, VALUE *argv, VALUE self,
     RB_GC_GUARD(opt);
     return NIL_P(fill) ? result
                        : ca_reduce_fill_widening(result, fill, whole,
-                                                 kind == CA_INTEGER_TOTAL_SUM ? "sum" : "prod");
+                                                 kind == CA_INTEGER_TOTAL_SUM  ? "sum"
+                                                 : kind == CA_INTEGER_TOTAL_PROD ? "prod" : "wsum");
   }
   return ca_integer_total_unfilled(argc, argv, self, src, general, integer_fold, kind);
+}
+
+/* The running sum or product of an integer array.  A running sum over
+   cells of 4 bytes or fewer, fewer than 2**31 of them, cannot leave the
+   int64 / uint64 range, so the integer scan alone answers; otherwise the
+   integer scan (which wraps) and the float64 scan both run, and the
+   integer one is the answer where every cell agrees with the float64 one,
+   as ca_integer_total_choose decides for an axis sum. */
+VALUE
+ca_integer_scan (int argc, VALUE *argv, VALUE self,
+                 VALUE (*general) (int, VALUE *, VALUE),
+                 VALUE (*integer_scan) (int, VALUE *, VALUE), int kind)
+{
+  volatile VALUE iv, fv;
+  CArray *src;
+
+  GetCArray(self, src);
+  if ( kind == CA_INTEGER_TOTAL_SUM && src->bytes <= 4 &&
+       src->elements < ( (ca_size_t) 1 << 31 ) ) {
+    return integer_scan(argc, argv, self);
+  }
+  iv = integer_scan(argc, argv, self);
+  fv = general(argc, argv, self);
+  return ca_integer_total_choose(iv, fv, ca_is_unsigned_type(src->data_type));
 }

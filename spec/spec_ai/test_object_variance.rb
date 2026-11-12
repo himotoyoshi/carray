@@ -25,19 +25,13 @@ class TestObjectVariance < Test::Unit::TestCase
     assert_equal(8, a.variancep)   # 40/5
   end
 
-  def test_variance_integer_truncates_like_mean
-    # [1,2,3,4]: real value 5/3 ≈ 1.667 -- Integer input truncates via
-    # Ruby integer division, so the returned value is lossy either way.
-    # PROPOSAL_VARIANCE_STABLE_KERNEL rev2 (two-pass centred) truncates at
-    # the mean step: mean = 10/4 = 2 (truncated 2.5); Σ(x-2)² = 6; variance
-    # = 6/3 = 2.  The pre-migration one-pass form returned 1 because it
-    # deferred the divide until after (sumsq - sum²/n).  Both are correctly
-    # documented as lossy for Integer input -- feed BigDecimal / Rational
-    # for exact.  Locking in the two-pass value.
+  def test_variance_integer_is_exact
+    # [1,2,3,4]: the divisions take quo, so an Integer input gives the exact
+    # Rational: mean 5/2, variance 5/3, variancep 5/4.
     a = CA_OBJECT([1, 2, 3, 4])
-    assert_equal(2, a.variance)         # Integer, truncated (two-pass)
-    assert_kind_of(Integer, a.variance)
-    assert_equal(1, a.variancep)        # both algorithms agree: 6/4 = 1
+    assert_equal(Rational(5, 3), a.variance)
+    assert_kind_of(Rational, a.variance)
+    assert_equal(Rational(5, 4), a.variancep)
   end
 
   # ---- variance: BigDecimal (precision preserved) ----------------------
@@ -101,7 +95,7 @@ class TestObjectVariance < Test::Unit::TestCase
   def test_variance_axis
     c = CA_OBJECT([[1, 2, 3], [4, 6, 8]])
     assert_equal([1, 4], c.variance(axis: 1).to_a)     # sample per row
-    assert_equal([0, 2], c.variancep(axis: 1).to_a)    # 2/3->0, 8/3->2 (int)
+    assert_equal([Rational(2, 3), Rational(8, 3)], c.variancep(axis: 1).to_a)
   end
 
   def test_variance_axis_bigdecimal_keeps_precision

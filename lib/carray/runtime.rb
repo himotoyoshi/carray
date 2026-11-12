@@ -47,10 +47,89 @@ class CArray
       else
         v = v.strip.split(/\s+|\s*,\s*/).map{|x| x=='_' ? UNDEF : x}
       end
-      return CArray.new(type, CArray.guess_array_shape(v)).tap { |a| a[] = v }
+      # The words are text, which a store into a number cell does not take;
+      # the object array is read as numbers, as as_type reads text.
+      words = CArray.new(CA_OBJECT, CArray.guess_array_shape(v)).tap { |a| a[] = v }
+      return words.as_type(type).copy
     end
   end
   private_class_method :cast_string
+
+  # A true / false keyword of a Ruby method: true, false or nil (nil reads
+  # as false), else ArgumentError naming the method and the keyword, as
+  # ca_bool_arg does for a C one.
+  def self.bool_arg (value, key, verb)
+    return value if value == true || value == false
+    return false if value.nil?
+    raise ArgumentError, "#{verb}: #{key}: must be true or false (got #{value.inspect})"
+  end
+  private_class_method :bool_arg
+
+  # The values given to a String array's constructor, each a String, or nil
+  # or UNDEF (a masked cell, returned as nil).  Another value raises
+  # TypeError, as CArray.string refuses it: a String array is built from
+  # Strings, and a number is not taken as its text.
+  def self.string_cells (values, holder)
+    values.each_with_index.map do |v, i|
+      next nil if v.nil? || UNDEF.equal?(v)
+      next v if v.is_a?(String)
+      raise TypeError, "cell #{i} is of class #{v.class}, not a String " \
+                       "(a #{holder} holds Strings; UNDEF masks a cell)"
+    end
+  end
+  private_class_method :string_cells
+
+  # The products value * weight of an integer array and integer (or boolean)
+  # weights, in a type that holds every one: int64 (uint64 where both are
+  # unsigned), or object where a product may pass that range.  Other
+  # operands multiply as they are.  The iterators' weighted sums sum these
+  # products, so they answer as CArray#wsum does: an integer total where it
+  # is in range.  Returns [products, unsigned] (unsigned: whether the total
+  # is uint64 rather than int64), or +nil+ for weights that are not integer.
+  def integer_weighted_products (weights)
+    return nil unless integer? && ! face?
+    wint = weights.is_a?(Integer) ||
+           (weights.is_a?(CArray) && ! weights.face? && (weights.integer? || weights.boolean?))
+    return nil unless wint
+    uns = [CA_UINT8, CA_UINT16, CA_UINT32, CA_UINT64]
+    unsigned = uns.include?(data_type) &&
+               (weights.is_a?(Integer) ? weights >= 0 : (weights.boolean? || uns.include?(weights.data_type)))
+    type = unsigned ? CA_UINT64 : CA_INT64
+    if bytes == 8 || ! weights.is_a?(CArray) || weights.bytes == 8
+      bound = largest_magnitude(self) * largest_magnitude(weights)
+      if bound >= (unsigned ? 2**64 : 2**63)
+        w = weights.is_a?(CArray) ? weights.to_type(CA_OBJECT) : weights
+        return [to_type(CA_OBJECT) * w, unsigned]
+      end
+    end
+    w = weights.is_a?(CArray) ? weights.to_type(type) : weights
+    [to_type(type) * w, unsigned]
+  end
+  private :integer_weighted_products
+
+  # The largest magnitude of the present cells of an Integer or an integer
+  # array, as an Integer (0 where none is present).
+  private def largest_magnitude (v)
+    return v.abs if v.is_a?(Integer)
+    lo, hi = v.minmax
+    return 0 if lo.equal?(UNDEF)
+    [lo, hi].map { |x| x == true ? 1 : x == false ? 0 : x.abs }.max
+  end
+
+  # A total over integer_weighted_products: an object one (an Integer or an
+  # object array) as int64 / uint64 where every value is in range, else
+  # float64, as CArray#wsum answers.
+  def self.integer_weighted_total (total, unsigned)
+    lo, hi = unsigned ? [0, 2**64 - 1] : [-(2**63), 2**63 - 1]
+    unless total.is_a?(CArray)
+      return total if ! total.is_a?(Integer) || total.between?(lo, hi)
+      return total.to_f
+    end
+    return total unless total.data_type == CA_OBJECT
+    ok = total.to_a.flatten.all? { |x| x.equal?(UNDEF) || x.nil? || x.between?(lo, hi) }
+    total.to_type(ok ? (unsigned ? CA_UINT64 : CA_INT64) : CA_FLOAT64)
+  end
+  private_class_method :integer_weighted_total
 
   # CA_OBJECT escape for the weighted-sum kernel (mkkernel object_escape:).
   # The C dispatcher (carray_kernels.c rb_ca_wsum_ki) intercepts CA_OBJECT
@@ -80,7 +159,7 @@ class CArray
     keep_axis = opts[:keep_axis]
     weights = weights_over_self_shape(weights, axis, "wmean")
     prod = self * weights
-    wv   = (weights.is_a?(CArray) ? weights : self * 0 + weights).copy
+    wv   = (weights.is_a?(CArray) && !weights.scalar? ? weights : self * 0 + weights).copy
     wv[prod.is_masked] = UNDEF if prod.has_mask?
     nopt = { axis: axis, keep_axis: keep_axis }
     nopt[:min_count] = opts[:min_count] unless opts[:min_count].nil?
@@ -90,11 +169,11 @@ class CArray
       if den.is_a?(CArray)               # axis given, or keep_axis
         den = den.copy
         den[den.eq(0)] = UNDEF          # zero / empty denominator -> undetermined
-        num / den                        # UNDEF propagates cell-wise
+        num.send(:quo_i, den)            # UNDEF propagates cell-wise
       elsif num.equal?(UNDEF) || den.equal?(UNDEF) || den == 0
         UNDEF                            # min_count unmet leaves num UNDEF
       else
-        num / den
+        num.respond_to?(:quo) ? num.quo(den) : num / den
       end
     CArray.__fill_undefined_result_cells__(result, opts[:fill_value])
   end
@@ -111,8 +190,11 @@ class CArray
     end
     if weights.scalar?
       w = weights[0]
+      # A masked weight stays a masked scalar, which masks every cell of the
+      # product (UNDEF itself is no operand).
+      return CScalar.new(CA_OBJECT).tap { |m| m[0] = UNDEF } if UNDEF.equal?(w)
       # A boolean cell reads as true / false; as a weight it is 1 / 0.
-      w = (w ? 1 : 0) if weights.data_type == CA_BOOLEAN && !UNDEF.equal?(w)
+      w = (w ? 1 : 0) if weights.data_type == CA_BOOLEAN
       return w
     end
     if weights.shape == self.shape
@@ -152,6 +234,7 @@ class CArray
   # method on a path where a helper call would cost: __NAME__ is the name and
   # __VALUE__ the value +names+ (a Hash) gives it, inspected.
   NAMED_METHOD = /\A(?:[a-z_]\w*[?!]?|\+|-|\*\*?|\/|%|<=>|==|<=?|>=?|<<|>>|&|\||\^|~|[+-]@)\z/
+  private_constant :NAMED_METHOD
   def self.define_named_methods (mod, names, to = nil, super_block: false, template: nil)
     loc = caller_locations(1, 1).first
     names.each do |name, value|

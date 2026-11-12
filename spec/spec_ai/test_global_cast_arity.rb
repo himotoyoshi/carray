@@ -12,9 +12,7 @@ class TestGlobalCastArity < Test::Unit::TestCase
   CASTS = [:CA_BOOLEAN, :CA_INT8, :CA_UINT8, :CA_INT16, :CA_UINT16,
            :CA_INT32, :CA_UINT32, :CA_INT64, :CA_UINT64,
            :CA_FLOAT32, :CA_FLOAT64, :CA_CMPLX64, :CA_CMPLX128,
-           :CA_OBJECT, :CA_SIZE,
-           :CA_BYTE, :CA_SHORT, :CA_INT, :CA_FLOAT, :CA_DOUBLE,
-           :CA_COMPLEX, :CA_DCOMPLEX]
+           :CA_OBJECT, :CA_SIZE]
 
   # --- refused -------------------------------------------------------------
 
@@ -71,15 +69,16 @@ class TestGlobalCastArity < Test::Unit::TestCase
 
   # --- still accepted ------------------------------------------------------
 
-  def test_no_argument_still_gives_an_empty_array
-    # Same answer as CA_INT32(nil); kept as it was.
-    a = CA_INT32()
-    assert_equal [], a.to_a
-    assert_equal 0, a.elements
+  # nil is no data, and neither is no argument; an empty array is CA_INT32([]).
+  def test_nil_and_no_argument_are_refused
+    assert_raise_message(/CA_INT32: nil is not data/) { CA_INT32(nil) }
+    assert_raise_message(/CA_FIXLEN: nil is not data/) { CA_FIXLEN(nil) }
+    assert_raise(ArgumentError) { CA_INT32() }
+    assert_equal [], CA_INT32([]).to_a
   end
 
   def test_one_argument_forms_are_untouched
-    assert_equal [],           CA_INT32(nil).to_a
+    assert_equal [],           CA_INT32([]).to_a
     assert_equal [0],          CA_INT32(0).to_a
     assert_equal [0, 1, 2],    CA_INT32([0, 1, 2]).to_a
     assert_equal (0..6).to_a,  CA_INT32(0..6).to_a

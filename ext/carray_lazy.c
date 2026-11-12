@@ -926,8 +926,6 @@ Init_carray_lazy (void)
                                            rb_cCArrayMask,
                                            &carray_mask_data_type,
                                            &ca_lazy_marker_func, sizeof(ca_lazy_marker_func));
-  rb_define_const(rb_cObject, "CA_OBJ_LAZY_MARKER",
-                  INT2NUM(CA_OBJ_LAZY_MARKER));
 
   rb_define_method(rb_cCArray, "lazy", rb_ca_lazy, 0);
 
@@ -1243,7 +1241,7 @@ ca_mask_of_operands_dsize (const void *ap)
 
 const rb_data_type_t camask_of_operands_data_type = {
     .parent = &caview_data_type,
-    .wrap_struct_name = "CAMaskOfOperands",
+    .wrap_struct_name = "CArray::MaskOfOperands",
     .function = {
         .dmark = ca_mark,
         .dfree = ca_free,
@@ -1557,7 +1555,7 @@ ca_operation_function_t ca_mask_of_operands_func = {
 static void
 Init_ca_mask_of_operands (void)
 {
-  rb_cCAMaskOfOperands = rb_define_class("CAMaskOfOperands", rb_cCAView);
+  rb_cCAMaskOfOperands = rb_define_class_under(rb_cCArray, "MaskOfOperands", rb_cCAView);
   CA_OBJ_MASK_OF_OPERANDS = ca_install_obj_type(rb_cCAMaskOfOperands,
                                          &camask_of_operands_data_type,
                                          rb_cCArrayMask,

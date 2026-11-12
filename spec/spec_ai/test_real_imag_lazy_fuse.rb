@@ -18,17 +18,17 @@ class TestRealImagLazyFuse < Test::Unit::TestCase
 
   def test_imag_i_int
     a = CArray.int32(5) { |i| i + 1 }
-    assert_equal([0, 0, 0, 0, 0], a.imag_i.to_a)
+    assert_equal([0, 0, 0, 0, 0], a.send(:imag_i).to_a)
   end
 
   def test_imag_i_float
     a = CArray.float64(3) { |i| i * 1.5 }
-    assert_equal([0.0, 0.0, 0.0], a.imag_i.to_a)
+    assert_equal([0.0, 0.0, 0.0], a.send(:imag_i).to_a)
   end
 
   def test_imag_i_complex_stores_in_real_slot
     a = CArray.cmplx128(3) { |i| Complex(i + 1.0, i + 0.5) }
-    r = a.imag_i
+    r = a.send(:imag_i)
     # cimag written into the real component, imag = 0
     assert_equal([Complex(0.5, 0), Complex(1.5, 0), Complex(2.5, 0)], r.to_a)
   end

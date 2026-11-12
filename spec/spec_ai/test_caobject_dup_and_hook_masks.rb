@@ -49,7 +49,7 @@ class TestCAObjectDupAndHookMasks < Test::Unit::TestCase
     {
       ->(o, d) { o.mask }          => 1,
       ->(o, d) { o[0] = UNDEF }    => 2,
-      ->(o, d) { o.unmask }        => 0,
+      ->(o, d) { o.mask = false }        => 0,
       ->(o, d) { o.copy }          => 1,
       ->(o, d) { d[0] = UNDEF }    => 1,
       ->(o, d) { d.mask = 0 }      => 1,

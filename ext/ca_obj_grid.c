@@ -129,7 +129,7 @@ const rb_data_type_t cagrid_data_type = {
 
 const rb_data_type_t cagrid_mask_data_type = {
     .parent = &cagrid_data_type,
-    .wrap_struct_name = "CAGridMask",
+    .wrap_struct_name = "CAGrid::Mask",
     .function = {
         .dmark = NULL,
         .dfree = ca_free_nop,
@@ -1698,7 +1698,7 @@ void
 Init_ca_obj_grid (void)
 {
   rb_cCAGrid = rb_define_class("CAGrid", rb_cCAView);
-  rb_cCAGridMask = rb_define_class("CAGridMask", rb_cCAGrid);
+  rb_cCAGridMask = rb_define_class_under(rb_cCAGrid, "Mask", rb_cCAGrid);
 
   ca_grid_func.struct_size = sizeof(CAGrid);
   ca_grid_func.pool_bytes  = ca_grid_pool_bytes;
@@ -1709,7 +1709,6 @@ Init_ca_obj_grid (void)
 				    rb_cCAGridMask,
 				    &cagrid_mask_data_type, &ca_grid_func, sizeof(ca_grid_func));
   ca_register_cell_moving_view(CA_OBJ_GRID);
-  rb_define_const(rb_cObject, "CA_OBJ_GRID", INT2NUM(CA_OBJ_GRID));
 
   rb_define_method(rb_cCArray, "grid", rb_ca_grid, -1);
 

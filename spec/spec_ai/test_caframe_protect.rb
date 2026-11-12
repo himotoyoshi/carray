@@ -42,7 +42,7 @@ class TestCAFrameProtect < Test::Unit::TestCase
     assert_raise(RuntimeError) { @df["a"][0] = 9 }
     assert_raise(RuntimeError) { @df["a"][0] = UNDEF }
     assert_raise(RuntimeError) { @df["a"].mask[1] = true }
-    assert_raise(RuntimeError) { @df["a"].unmask }
+    assert_raise(RuntimeError) { @df["a"].unmask(0) }
     assert_raise(RuntimeError) { @df["t"][0] = @t[1] }
     assert_raise(RuntimeError) { @df.index[0] = 1 }
     assert_equal [0, 1, 2], @a.to_a
@@ -53,7 +53,7 @@ class TestCAFrameProtect < Test::Unit::TestCase
     @df.protect
     assert_raise(FrozenError) { @df["z"] = CA_INT32([1, 2, 3]) }
     assert_raise(FrozenError) { @df[0] = UNDEF }
-    assert_raise(FrozenError) { @df.fill("f", 0) }
+    assert_raise(FrozenError) { @df.unmask("f", 0) }
   end
 
   def test_source_arrays_stay_writable_and_show_through

@@ -101,7 +101,7 @@ class TestCAFrameGroupTransform < Test::Unit::TestCase
     assert_raise(TypeError) { grp.lag("temp", 1) }   # n is a keyword, 1 is not a column name
   end
 
-  # fill(name, :ffill / :bfill) fills a column in place from the rows of the
+  # fill(name, :forward / :backward) fills a column in place from the rows of the
   # same group, and leaves a row in no group as it is.
   def test_fill
     df = frame
@@ -110,7 +110,7 @@ class TestCAFrameGroupTransform < Test::Unit::TestCase
     df["temp"][4] = UNDEF
     df["temp"][5] = UNDEF          # its key is masked: in no group
     grp = df.group_by("station")
-    assert_same grp, grp.fill("temp", :ffill)
+    assert_same grp, grp.unmask("temp", :forward)
     # tokyo: 10, _, _ -> 10, 10, 10; osaka: _, 22 stays, not carried from tokyo
     assert_equal [10.0, UNDEF, 10.0, 22.0, 10.0, UNDEF], df["temp"].to_a
   end
@@ -119,7 +119,7 @@ class TestCAFrameGroupTransform < Test::Unit::TestCase
     df = frame
     df["wind"][0, 1] = UNDEF
     df["wind"][2, 1] = UNDEF
-    df.group_by("station").fill("wind", :bfill)
+    df.group_by("station").unmask("wind", :backward)
     # tokyo's column 1 is _, _, 41 down its rows 0, 2, 4
     assert_equal [41.0, 41.0, 41.0], [df["wind"][0, 1], df["wind"][2, 1], df["wind"][4, 1]]
   end
@@ -127,20 +127,20 @@ class TestCAFrameGroupTransform < Test::Unit::TestCase
   def test_fill_time_column
     df = frame
     df["time"][4] = UNDEF
-    df.group_by("station").fill("time", :ffill)
+    df.group_by("station").unmask("time", :forward)
     assert_equal "2024-01-03", df["time"][4].to_s
   end
 
   def test_fill_constant_and_refusals
     df = frame
     df["temp"][5] = UNDEF
-    df.group_by("station").fill("temp", 0.0)        # as CAFrame#fill: every masked cell
+    df.group_by("station").unmask("temp", 0.0)        # as CAFrame#fill: every masked cell
     assert_equal 0.0, df["temp"][5]
     grp = df.group_by("station")
-    assert_raise(ArgumentError) { grp.fill("station", :linear) }   # not a number
-    assert_raise(ArgumentError) { grp.fill("temp", :zero) }
-    assert_raise(KeyError) { grp.fill("nope", :ffill) }
-    assert_raise(FrozenError) { frame.freeze.group_by("station").fill("temp", :ffill) }
+    assert_raise(ArgumentError) { grp.unmask("station", :linear) }   # not a number
+    assert_raise(ArgumentError) { grp.unmask("temp", :zero) }
+    assert_raise(KeyError) { grp.unmask("nope", :forward) }
+    assert_raise(FrozenError) { frame.freeze.group_by("station").unmask("temp", :forward) }
   end
 
   # fill(name, :linear) interpolates within each group, against the index.
@@ -151,14 +151,14 @@ class TestCAFrameGroupTransform < Test::Unit::TestCase
     df["temp"][5] = UNDEF          # its key is masked: in no group
     df  = df.append("x", CA_FLOAT64([0, 0, 1, 1, 4, 4])).set_index("x")
     grp = df.group_by("station")
-    assert_same grp, grp.fill("temp", :linear)
+    assert_same grp, grp.unmask("temp", :linear)
     assert_equal [10.0, 20.0, 9.75, UNDEF, 9.0, UNDEF], df["temp"].to_a
   end
 
   def test_fill_linear_by_row_position_without_an_index
     df = frame
     df["temp"][2] = UNDEF
-    df.group_by("station").fill("temp", :linear)
+    df.group_by("station").unmask("temp", :linear)
     # tokyo's rows 0, 2, 4 are its positions 0, 1, 2: halfway between 10 and 9
     assert_equal [10.0, 20.0, 9.5, 22.0, 9.0, 30.0], df["temp"].to_a
   end
@@ -170,7 +170,7 @@ class TestCAFrameGroupTransform < Test::Unit::TestCase
     v[2] = UNDEF
     df = CAFrame.new({ "s" => CA_OBJECT(%w[a a a b a]), "v" => v },
                      axis_name: "time", index: t)
-    df.group_by("s").fill("v", :linear)
+    df.group_by("s").unmask("v", :linear)
     # a: 0 at 00:00, _ at 01:00, 0 at 02:00, 3 at 03:00; b never enters
     assert_equal [3.0, 0.0, 0.0, 100.0, 0.0], df["v"].to_a
   end
@@ -179,7 +179,7 @@ class TestCAFrameGroupTransform < Test::Unit::TestCase
     k = CA_OBJECT(%w[a b])
     k[] = UNDEF
     df = CAFrame.new("k" => k, "s" => CArray.string(%w[x y]))
-    assert_raise(ArgumentError) { df.group_by("k").fill("s", :linear) }
+    assert_raise(ArgumentError) { df.group_by("k").unmask("s", :linear) }
   end
 
   def test_resample_groups

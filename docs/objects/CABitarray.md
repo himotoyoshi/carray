@@ -7,7 +7,7 @@ bits are read (and written) straight out of the parent's bytes on demand.
 ```
 parent = uint8 [0xFF, 0x0F]        (2 cells, 1 byte each)
 
-parent.bits                        shape [2, 8], data_type :boolean
+parent.bitarray                    shape [2, 8], data_type :boolean
 
   bit axis →   0  1  2  3  4  5  6  7
   0xFF  →    [ 1  1  1  1  1  1  1  1 ]
@@ -32,7 +32,7 @@ bit axis length is determined by the parent's byte width.
 
 ```ruby
 a  = CArray.uint8(4) { |i| [0xFF, 0x0F, 0xAA, 0x55][i] }
-ba = a.bits                 # or a.bitarray
+ba = a.bitarray
 
 ba.shape                    # => [4, 8]
 ba.data_type                # => :boolean
@@ -44,8 +44,8 @@ ba[2, nil].to_a             # => [0, 1, 0, 1, 0, 1, 0, 1]   (0xAA, LSB-first)
 The bit axis is always **last**, and its length scales with the element width:
 
 ```ruby
-CArray.uint8(3, 4).bits.shape    # => [3, 4, 8]
-CArray.uint32(3, 4).bits.shape   # => [3, 4, 32]
+CArray.uint8(3, 4).bitarray.shape    # => [3, 4, 8]
+CArray.uint32(3, 4).bitarray.shape   # => [3, 4, 32]
 ```
 
 ## Reading and writing
@@ -55,10 +55,10 @@ bytes; writes flow straight back:
 
 ```ruby
 a = CArray.uint8(4) { 0 }
-a.bits[1..2, nil] = 1       # set every bit of bytes 1 and 2
+a.bitarray[1..2, nil] = 1   # set every bit of bytes 1 and 2
 a.to_a                      # => [0, 255, 255, 0]
 
-a.bits[0, 0] = 1            # set bit 0 of byte 0
+a.bitarray[0, 0] = 1        # set bit 0 of byte 0
 a[0]                        # => 1
 ```
 
@@ -77,11 +77,11 @@ host. On the common little-endian hosts this makes no observable difference.
 ## Restrictions
 
 - **Parent `data_type`** — the parent must be an integer, float, boolean, or
-  fixlen type. Complex and object parents raise `CADataTypeError` (a bit-level
+  fixlen type. Complex and object parents raise `CArray::DataTypeError` (a bit-level
   view of those is meaningless).
 - **MemoryView** — `CABitarray` is **rejected** by the MemoryView protocol
   (`CArray.memory_view_available?(ba)` is `false`); a 1-bit-per-boolean-cell
-  layout has no PEP 3118 format. Materialize with `.to_ca` first if a
+  layout has no PEP 3118 format. Materialize with `.copy` first if a
   consumer needs contiguous bytes.
 - **Not fold-collapsible** — the per-bit transform cannot be folded into a
   strided view chain the way `CAStride`-family views are, so a bitarray always

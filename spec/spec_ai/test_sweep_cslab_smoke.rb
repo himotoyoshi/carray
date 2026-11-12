@@ -133,7 +133,7 @@ class TestSweepCslabSmoke < Test::Unit::TestCase
     # was re-gathered.  The values must still match the whole-buffer answer.
     n = CROSSES_CHUNKS
     src = CArray.float64(n).seq
-    input = src[CArray.int32(n).seq.reverse]
+    input = src[CArray.int32(n).seq.flip]
     b = CArray.float64(n).seq(0.5, 0.5)
     out = CArray.float64(n)
     result, chunks, _, gathered = add_scaled(out, input, b, 2.0)

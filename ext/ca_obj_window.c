@@ -114,7 +114,7 @@ const rb_data_type_t cawindow_data_type = {
    double-free it. */
 const rb_data_type_t cawindow_mask_data_type = {
     .parent = &cawindow_data_type,
-    .wrap_struct_name = "CAWindowMask",
+    .wrap_struct_name = "CAWindow::Mask",
     .function = {
         .dmark = ca_mark,
         .dfree = ca_free_nop,
@@ -1699,17 +1699,13 @@ rb_ca_window (int argc, VALUE *argv, VALUE self)
   }
 
   if ( ! NIL_P(rbounds) ) {
-    /* A Symbol says the same thing as the String, and is what the window
-       iterator (CArray#windows) is given -- accept both so the two spellings
-       of one policy do not diverge. */
-    if ( SYMBOL_P(rbounds) ) {
-      rbounds = rb_sym2str(rbounds);
-    }
-    if ( ! RB_TYPE_P(rbounds, T_STRING) ) {
+    /* A Symbol, as CArray#windows takes its bounds:. */
+    if ( ! SYMBOL_P(rbounds) ) {
       rb_raise(rb_eTypeError,
-               "window: bounds: must be a Symbol or a String (got %"PRIsVALUE")",
-               rb_obj_class(rbounds));
+               "window: bounds: must be a Symbol (got %"PRIsVALUE")",
+               rb_inspect(rbounds));
     }
+    rbounds = rb_sym2str(rbounds);
     cbounds = StringValueCStr(rbounds);
     if ( ! strcmp(cbounds, "ruby") ) {
       bounds = CA_BOUNDS_RUBY;
@@ -1952,7 +1948,7 @@ Init_ca_obj_window (void)
 {    
 
   rb_cCAWindow = rb_define_class("CAWindow", rb_cCAView);
-  rb_cCAWindowMask = rb_define_class("CAWindowMask", rb_cCAWindow);
+  rb_cCAWindowMask = rb_define_class_under(rb_cCAWindow, "Mask", rb_cCAWindow);
 
   /* Pool framework: seven ndim-sized tail fields live in one _pool buffer
      (fill stays separate, bytes-sized).  Set on the global ca_window_func
@@ -1967,7 +1963,6 @@ Init_ca_obj_window (void)
 				      rb_cCAWindowMask,
 				      &cawindow_mask_data_type, &ca_window_func, sizeof(ca_window_func));
   ca_register_cell_moving_view(CA_OBJ_WINDOW);
-  rb_define_const(rb_cObject, "CA_OBJ_WINDOW", INT2NUM(CA_OBJ_WINDOW));
 
   rb_define_method(rb_cCArray, "window", rb_ca_window, -1);
 

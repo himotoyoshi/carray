@@ -25,7 +25,7 @@ class TestSearchNearestKi < Test::Unit::TestCase
   def test_1d_parity_float
     a = CArray.float64(10).seq!(0.0, 1.0)
     [5.3, 5.7, 0.0, 9.0, -99.0, 99.0].each do |v|
-      assert_equal a.search_nearest(v), a.search_nearest_ki(v, 0),
+      assert_equal a.search_nearest(v), a.send(:search_nearest_ki, v, 0),
                    "v=#{v}"
     end
   end
@@ -34,7 +34,7 @@ class TestSearchNearestKi < Test::Unit::TestCase
     ALL_NUMERIC.reject { |d| d.to_s.start_with?("float") }.each do |data_type|
       a = CArray.send(data_type, 10).seq!(0, 1)
       [0, 5, 9].each do |v|
-        assert_equal a.search_nearest(v), a.search_nearest_ki(v, 0),
+        assert_equal a.search_nearest(v), a.send(:search_nearest_ki, v, 0),
                      "data_type=#{data_type} v=#{v}"
       end
     end
@@ -42,10 +42,10 @@ class TestSearchNearestKi < Test::Unit::TestCase
 
   def test_1d_returns_scalar_or_nil
     a = CArray.float64(10).seq!(0.0, 1.0)
-    assert_kind_of Integer, a.search_nearest_ki(5.3, 0)
+    assert_kind_of Integer, a.send(:search_nearest_ki, 5.3, 0)
     # All-masked slab gives nil
     a.mask = 1
-    assert_nil a.search_nearest_ki(5.3, 0)
+    assert_nil a.send(:search_nearest_ki, 5.3, 0)
   end
 
   # ----------------------------------------------------------------
@@ -58,7 +58,7 @@ class TestSearchNearestKi < Test::Unit::TestCase
     # row 0 = [0,1,2,3], nearest to 11.4 -> 3 (= dist 8.4)
     # row 1 = [10,11,12,13], nearest to 11.4 -> 11 (= dist 0.4)
     # row 2 = [20,21,22,23], nearest to 11.4 -> 20 (= dist 8.6)
-    r = c.search_nearest_ki(11.4, 1)
+    r = c.send(:search_nearest_ki, 11.4, 1)
     assert_equal [3],         r.shape
     assert_equal [3, 1, 0],   r.to_a
   end
@@ -72,7 +72,7 @@ class TestSearchNearestKi < Test::Unit::TestCase
     #   col 1: [1,11,21] -> 11 (dist 2) at row 1
     #   col 2: [2,12,22] -> 12 (dist 3) at row 1; or 2 (dist 7)? 12 wins
     #   col 3: [3,13,23] -> 13 (dist 4) at row 1
-    r = c.search_nearest_ki(9.0, 0)
+    r = c.send(:search_nearest_ki, 9.0, 0)
     assert_equal [4],          r.shape
     assert_equal [1, 1, 1, 1], r.to_a
   end
@@ -87,13 +87,13 @@ class TestSearchNearestKi < Test::Unit::TestCase
     # first wins so index 1.
     a = CArray.float64(5).seq!(0.0, 1.0)
     a.mask = [0, 0, 1, 0, 0]
-    assert_equal 1, a.search_nearest_ki(2.0, 0)
+    assert_equal 1, a.send(:search_nearest_ki, 2.0, 0)
   end
 
   def test_all_masked_slab_returns_nil
     a = CArray.float64(5).seq!(0.0, 1.0)
     a.mask = 1
-    assert_nil a.search_nearest_ki(2.0, 0)
+    assert_nil a.send(:search_nearest_ki, 2.0, 0)
   end
 
   def test_mask_skip_2d
@@ -105,7 +105,7 @@ class TestSearchNearestKi < Test::Unit::TestCase
     #   row 2: [20,21,22,23] -> 20 = index 0
     c.mask = 0
     4.times { |j| c[1, j] = UNDEF }
-    r = c.search_nearest_ki(11.4, 1)
+    r = c.send(:search_nearest_ki, 11.4, 1)
     assert_equal [3, UNDEF, 0], r.to_a
   end
 
@@ -115,7 +115,7 @@ class TestSearchNearestKi < Test::Unit::TestCase
 
   def test_nan_query_returns_nil
     a = CArray.float64(5).seq!(0.0, 1.0)
-    assert_nil a.search_nearest_ki(Float::NAN, 0)
+    assert_nil a.send(:search_nearest_ki, Float::NAN, 0)
   end
 
   def test_nan_cells_skipped
@@ -123,7 +123,7 @@ class TestSearchNearestKi < Test::Unit::TestCase
     a = CArray.float64(5)
     a[0] = 1.0; a[1] = Float::NAN; a[2] = 3.0; a[3] = Float::NAN; a[4] = 5.0
     # nearest to 3.5: distances [2.5, NaN, 0.5, NaN, 1.5] -> idx 2
-    assert_equal 2, a.search_nearest_ki(3.5, 0)
+    assert_equal 2, a.send(:search_nearest_ki, 3.5, 0)
   end
 
   # ----------------------------------------------------------------
@@ -136,7 +136,7 @@ class TestSearchNearestKi < Test::Unit::TestCase
     3.times { |i| 4.times { |j| c[i, j] = (i * 10 + j).to_f } }
     val = CArray.float64(3)
     val[0] = 1.4; val[1] = 11.4; val[2] = 21.4
-    r = c.search_nearest_ki(val, 1)
+    r = c.send(:search_nearest_ki, val, 1)
     assert_equal [3, 3], r.shape
   end
 
@@ -145,7 +145,7 @@ class TestSearchNearestKi < Test::Unit::TestCase
     3.times { |i| 4.times { |j| c[i, j] = (i * 10 + j).to_f } }
     val = CArray.float64(2)
     val[0] = 1.4; val[1] = 99.0
-    r = c.search_nearest_ki(val, 1)
+    r = c.send(:search_nearest_ki, val, 1)
     assert_equal [3, 2], r.shape
     # row 0 = [0,1,2,3]: nearest to 1.4 -> 1; to 99 -> 3
     # row 1 = [10,11,12,13]: nearest to 1.4 -> 0 (= 10, dist 8.6); to 99 -> 3 (= 13)
@@ -162,14 +162,14 @@ class TestSearchNearestKi < Test::Unit::TestCase
   def test_negative_axis
     c = CArray.float64(3, 4)
     3.times { |i| 4.times { |j| c[i, j] = (i * 10 + j).to_f } }
-    assert_equal c.search_nearest_ki(11.4, 1).to_a,
-                 c.search_nearest_ki(11.4, -1).to_a
+    assert_equal c.send(:search_nearest_ki, 11.4, 1).to_a,
+                 c.send(:search_nearest_ki, 11.4, -1).to_a
   end
 
   def test_axis_out_of_range
     c = CArray.float64(3, 4).seq!(0, 1)
-    assert_raise(ArgumentError) { c.search_nearest_ki(0.0, 2) }
-    assert_raise(ArgumentError) { c.search_nearest_ki(0.0, -3) }
+    assert_raise(ArgumentError) { c.send(:search_nearest_ki, 0.0, 2) }
+    assert_raise(ArgumentError) { c.send(:search_nearest_ki, 0.0, -3) }
   end
 
   # ----------------------------------------------------------------
@@ -178,8 +178,8 @@ class TestSearchNearestKi < Test::Unit::TestCase
 
   def test_arity_exactly_2
     a = CArray.float64(5).seq!(0.0, 1.0)
-    assert_kind_of Integer, a.search_nearest_ki(2.0, 0)
-    assert_raise(ArgumentError) { a.search_nearest_ki(2.0) }
-    assert_raise(ArgumentError) { a.search_nearest_ki(2.0, 0, 0.001) }
+    assert_kind_of Integer, a.send(:search_nearest_ki, 2.0, 0)
+    assert_raise(ArgumentError) { a.send(:search_nearest_ki, 2.0) }
+    assert_raise(ArgumentError) { a.send(:search_nearest_ki, 2.0, 0, 0.001) }
   end
 end

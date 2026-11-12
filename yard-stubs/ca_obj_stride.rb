@@ -12,7 +12,7 @@ end
 
 # Mask companion of {CAStride}.
 # @private
-class CAStrideMask < CAStride
+class CAStride::Mask < CAStride
 end
 
 class CArray
@@ -37,7 +37,7 @@ class CArray
   #     `[0, ..., 0]` element.
   #   @return [CAStride]
   #   @raise [ArgumentError] when `shape:` or `strides:` is missing, when
-  #     their lengths differ, or when the rank is 0 or above `CA_RANK_MAX`.
+  #     their lengths differ, or when the rank is 0 or above `CArray::RANK_MAX`.
   def as_strided(shape:, strides:, offset: 0); end
 
   # Returns a {CAStride} view of overlapping windows over every axis.  A
@@ -61,7 +61,7 @@ class CArray
   #   @return [CAStride] of rank `2 * ndim`.
   #   @raise [ArgumentError] when the window count does not equal `ndim`,
   #     when a window or step is not positive, when a window is longer than
-  #     its axis, or when `2 * ndim` exceeds `CA_RANK_MAX`.
+  #     its axis, or when `2 * ndim` exceeds `CArray::RANK_MAX`.
   def sliding_windows(*window, step: nil); end
 
   # Returns a {CAStride} view of overlapping windows over the leading `S`
@@ -83,7 +83,7 @@ class CArray
   #   @return [CAStride] of rank `ndim + window.size`.
   #   @raise [ArgumentError] when the window count is not between 1 and
   #     `ndim`, when a window or step is not positive, when a window is
-  #     longer than its axis, or when `ndim + S` exceeds `CA_RANK_MAX`.
+  #     longer than its axis, or when `ndim + S` exceeds `CArray::RANK_MAX`.
   def unfold(*window, step: nil); end
 
   # Returns a {CAStride} view of non-overlapping tiles.  A parent of shape
@@ -105,7 +105,7 @@ class CArray
   #     the parent is a Face).
   #   @raise [ArgumentError] when the tile count does not equal `ndim`, when
   #     a tile length is not positive, when an axis is not divisible by its
-  #     tile length, or when `2 * ndim` exceeds `CA_RANK_MAX`.
+  #     tile length, or when `2 * ndim` exceeds `CArray::RANK_MAX`.
   def block_view(*block); end
 
   # Returns a `CATranspose` view in which the given axes are moved to the
@@ -137,8 +137,6 @@ class CArray
   # no copy.  Use `flip` when the axis list is parametric or when the named
   # intent reads better than the slice form.  There is no `flip!`; the
   # in-place idiom is `ca[] = ca.flip`.
-  #
-  # `reverse` is an alias of `flip`.
   #
   # @example
   #   a = CArray.float64(4, 5).seq

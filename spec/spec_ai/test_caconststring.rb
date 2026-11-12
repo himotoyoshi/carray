@@ -156,9 +156,9 @@ class TestCAConstString < Test::Unit::TestCase
     assert_equal [true, false, true], a.eq(b).to_a
   end
 
-  def test_ac5_byte_length
+  def test_ac5_bytesize
     ct = CArray.const_string(["a", "bb", "日本"])   # 1, 2, 6 bytes
-    assert_equal [1, 2, 6], ct.byte_length.to_a
+    assert_equal [1, 2, 6], ct.bytesize.to_a
   end
 
   def test_ac5_count
@@ -299,13 +299,13 @@ class TestCAConstString < Test::Unit::TestCase
     ct = CArray.const_string(["", "a"])
     refute ct.has_mask?              # no nil -> no mask
     assert_equal "", ct[0]
-    assert_equal [0, 1], ct.byte_length.to_a
+    assert_equal [0, 1], ct.bytesize.to_a
   end
 
   def test_ac8_nul_bytes_preserved
     ct = CArray.const_string(["a\x00b"])
     assert_equal [97, 0, 98], ct[0].bytes
-    assert_equal 3, ct.byte_length[0]
+    assert_equal 3, ct.bytesize[0]
   end
 
   def test_ac8_encoding_strict_raises

@@ -145,7 +145,7 @@ class TestCAStructCIFYPhase3 < Test::Unit::TestCase
     DISPATCH_TABLE  =
       CAStruct::Builder.build_dispatch_table(MEMBER_TABLE, DATA_SIZE).freeze
     FAST_PRIMITIVES =
-      CAStruct::Builder.build_fast_primitives(MEMBER_TABLE).freeze
+      CAStruct::Builder.send(:build_fast_primitives, MEMBER_TABLE).freeze
 
     def initialize (x)
       super(x: x * 10)

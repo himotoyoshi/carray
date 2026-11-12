@@ -213,10 +213,12 @@ class TestFaceWriteScalar < Test::Unit::TestCase
     # The raw-storage escape stays raw, but it has to be raw *storage*: the
     # scalar path refuses a bare Float rather than truncating it through the
     # storage cast, so the bulk path refuses a bare float array for the same
-    # reason.  `#ticks` is where the caller owns the cast.
+    # reason.  `#ticks` is where the caller owns the cast.  An object array
+    # is not storage but values, each written as a single cell is, so its
+    # Floats are refused there as one Float is.
     t = dt()
     assert_raise(TypeError) { t[0..1] = CA_FLOAT64([0.5, 1.9]) }
-    assert_raise(TypeError) { t[0..1] = CA_OBJECT([1, 2]) }
+    assert_raise(TypeError) { t[0..1] = CA_OBJECT([0.5, 1.9]) }
     assert_equal [477336, 477337, 477338, 477339], t.ticks.to_a   # untouched
 
     t.ticks[0..1] = CA_FLOAT64([0.5, 1.9])   # explicit storage write: caller's cast

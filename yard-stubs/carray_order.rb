@@ -5,27 +5,29 @@
 class CArray
   # @!group Sorting and searching
 
-  # @overload project(idx, lval = nil, uval = nil)
+  # @overload project(idx, fill_value: nil, lfill: nil, ufill: nil)
   #   Returns a new array whose elements are taken from `self` at
   #   the positions named by `idx`. `idx` is a CArray of flat
   #   addresses into `self`; the result has the shape of `idx`.
   #
-  #   Out-of-range positions are filled with `lval` (below-range) and
-  #   `uval` (above-range); when `lval` is given alone, it fills
-  #   both. Without either, out-of-range positions are masked, and so
-  #   they are with a fill of `UNDEF`.
+  #   Out-of-range positions are filled with `lfill` (below-range) and
+  #   `ufill` (above-range), each defaulting to `fill_value`. Without a
+  #   fill, out-of-range positions are masked, and so they are with a
+  #   fill of `UNDEF`.
   #
   #   When `self` is a Face (CATime / CATimedelta / CACategorical),
   #   the result is the same Face type, carrying the unit / labels, and a
   #   fill is one of its values (a time for a CATime).
   #   @param idx [CArray] flat addresses, of any shape.
-  #   @param lval [Object, nil] fill for indices `< 0`.
-  #   @param uval [Object, nil] fill for indices `>= self.elements`.
+  #   @param fill_value [Object, nil] fill for out-of-range indices at both ends.
+  #   @param lfill [Object, nil] fill for indices `< 0`.
+  #   @param ufill [Object, nil] fill for indices `>= self.elements`.
   #   @return [CArray] a fresh array shaped like `idx`; a Face of the same
   #     type when `self` is a Face.
-  #   @raise [ArgumentError] if `lval` / `uval` is given and `self` is a Face.
+  #   @raise [ArgumentError] for a fill a Face can not hold (a label a
+  #     categorical does not have).
   #   @raise [IndexError] when `idx` is float, complex, object or boolean.
-  def project(idx, lval = nil, uval = nil); end
+  def project(idx, fill_value: nil, lfill: nil, ufill: nil); end
 
   # sort / sort_copy stubs live in yard-stubs/carray_sort.rb (same
   # file split as ext/carray_sort.c <-> ext/carray_order.c).
@@ -86,6 +88,23 @@ class CArray
   #   @raise [ArgumentError] same conditions as {#partition}, or a Face that
   #     is not orderable by its storage.
   def partition_copy(kth, axis: nil, masked_position: :last); end
+
+  # @overload partition_index(kth, axis: nil, masked_position: :last)
+  #   Returns the positions that partition `self` around `kth`: an
+  #   int64 `CArray` shaped like `self` (1-D when `axis` is `nil`).
+  #   Reading the fibers of `self` at these positions gives what
+  #   {#partition} returns, so for a 1-D array `a[a.partition_index(k)]`
+  #   is `a.partition(k)`.
+  #
+  #   `kth`, `axis`, masked cells and the data types taken are as in
+  #   {#partition}.
+  #   @param kth [Integer] target fiber-local position along `axis`.
+  #   @param axis [Integer, nil] `nil` partitions the whole array.
+  #   @param masked_position [Symbol] `:last` (default) or `:first`.
+  #   @return [CArray] `:int64` positions within each fiber.
+  #   @raise [ArgumentError] when `kth` is out of range.
+  #   @raise [CArray::DataTypeError] for a complex `data_type`.
+  def partition_index(kth, axis: nil, masked_position: :last); end
 
   # @overload rank_index(axis: nil, descending: false, method: :ordinal, kind: :quick)
   #   Returns each cell's rank among the other cells along `axis`
@@ -157,15 +176,16 @@ class CArray
   #   @return [CArray]
   def bsearch_addr(val, axis: nil); end
 
-  # @overload search(val, eps = nil)
+  # @overload search(val, tol: nil)
   #   Returns the flat address of the first element of `self` equal
-  #   to `val`. For float types, `eps` (default machine epsilon)
-  #   sets the tolerance; a negative or NaN `eps` raises
+  #   to `val`. For float types, `tol:` sets the largest accepted
+  #   distance `|cell - val|`; without it, a cell within machine epsilon
+  #   times `|val|` matches. A negative or NaN `tol:` raises
   #   `ArgumentError`. Returns `nil` if no match.
   #
   #   `val` is compared in the type both share, as `self.eq(val)`
   #   compares: an integer array searched with a Float is compared in
-  #   float64 (so `3.9` does not match `3`, and `eps` applies), a pair of
+  #   float64 (so `3.9` does not match `3`, and `tol:` applies), a pair of
   #   mixed sign is compared by value (`-1` does not find `255`), and an
   #   Integer an integer array cannot hold matches nothing.
   #   The same holds for {#bsearch} and {#search_nearest}. On an
@@ -189,22 +209,22 @@ class CArray
   #   `self` need not be sorted; this is a linear scan. For sorted
   #   data prefer {#bsearch}.
   #   @param val [Object]
-  #   @param eps [Float, nil]
+  #   @param tol [Float, nil]
   #   @return [Integer, nil]
-  # @overload search(val, eps = nil, axis:)
+  # @overload search(val, tol: nil, axis:)
   #   Per-fiber linear search along `axis`. Returns axis-local
   #   positions.
   #   @return [CArray]
-  def search(val, eps = nil, axis: nil); end
+  def search(val, tol: nil, axis: nil); end
 
-  # @overload search_addr(val, eps = nil)
+  # @overload search_addr(val, tol: nil)
   #   Equivalent to {#search} when `axis:` is omitted.
   #   @return [Integer, nil]
-  # @overload search_addr(val, eps = nil, axis:)
+  # @overload search_addr(val, tol: nil, axis:)
   #   Per-fiber linear search along `axis`, returning flat
   #   addresses rather than axis-local positions.
   #   @return [CArray]
-  def search_addr(val, eps = nil, axis: nil); end
+  def search_addr(val, tol: nil, axis: nil); end
 
   # @overload search_nearest(val)
   #   Returns the flat address of the element of `self` whose value
@@ -298,6 +318,9 @@ class CArray
   #   `n` and the axis keeps length `n`. A NaN and a masked cell lose to
   #   every value; when fewer cells remain than `n`, the result is
   #   shorter (or, per fiber, ends in UNDEF).
+  #
+  #   The result is a view of `self`, as {#sort} is: writing to it writes
+  #   the cells of `self` it reads. `copy` makes an array of it.
   #   @param n [Integer] how many values, 0 or more.
   #   @param axis [Integer, nil]
   #   @return [CArray]
@@ -331,14 +354,21 @@ class CArray
   #   @raise [ArgumentError] when `axis:` is missing or `n` is negative.
   def nsmallest_index(n, axis:); end
 
-  # @overload sort_by_key(key, axis: 0)
-  #   Returns `self` reordered along `axis` by the order of `key` (an
-  #   array of `self`'s shape): `self[key.sort_addr(axis:)]`.
+  # @overload sort_by_key(key, axis: nil, masked_position: :last)
+  #   Returns `self` reordered by the order of `key` (an array of `self`'s
+  #   shape).  Without `axis` the whole array is ordered and the answer is
+  #   flat, as {#sort} answers; with `axis` each fiber along it is ordered
+  #   and the shape is kept
+  #   (`self[key.sort_addr(axis:, masked_position:)]`). The cells whose
+  #   key is masked go to the end, or to the front with
+  #   `masked_position: :first`.
   #   @param key [CArray] the values to order by.
-  #   @param axis [Integer]
+  #   @param axis [Integer, nil]
+  #   @param masked_position [Symbol] `:last` (default) or `:first`.
   #   @return [CArray]
-  #   @raise [ArgumentError] when `key`'s shape differs from `self`'s.
-  def sort_by_key(key, axis: 0); end
+  #   @raise [ArgumentError] when `key`'s shape differs from `self`'s, or
+  #     `masked_position:` is neither `:first` nor `:last`.
+  def sort_by_key(key, axis: nil, masked_position: :last); end
 
   # @overload max_by_key(key, axis: nil)
   #   Returns the value of `self` where `key` is largest: one value, or

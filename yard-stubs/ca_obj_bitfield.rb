@@ -32,13 +32,14 @@ class CArray
   # 33..64 → `:uint64`.  A write keeps the low bits of the value that
   # fit the field, signed or not, for an Integer of any size (-3 into a
   # 3-bit field is `0b101`, 300 is `0b100`).  The same holds for a view
-  # taken of the field (a slice, an index, a mask selection).  A String
-  # is read as a decimal integer, a Float through `Integer()`.
+  # taken of the field (a slice, an index, a mask selection).  A Float
+  # goes through `Integer()`; a String is refused, as a store into any
+  # number cell refuses it.
   #
   # @overload bitfield(range, type = nil)
   #   @param range [Integer, Range] bit position (single bit) or bit
   #     range within one parent cell.
-  #   @param type [Symbol, Integer, nil] the integer type the field is
+  #   @param type [Symbol, nil] the integer type the field is
   #     read as, or `nil` for the narrowest unsigned type.
   #   @return [CABitfield]
   #   @raise [IndexError] when `range` extends past the parent's bit

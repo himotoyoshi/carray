@@ -14,7 +14,7 @@ class TestMarshalObjectPayloadShape < Test::Unit::TestCase
   end
 
   def load_payload (data)
-    CArray.allocate.marshal_load(data)
+    CArray.allocate.send(:marshal_load, data)
   end
 
   def assert_refused_before_allocating (data)

@@ -263,6 +263,11 @@ class CArray
   #     CA_INT32([2]) ** -1            # => [ 0 ]
   def **(other); end
 
+  # @overload pow(other)
+  #   Alias of {#**}.
+  #   @return [CArray]
+  def pow(other); end
+
   # @overload rcp_mul(other)
   #   Returns `other` divided element-wise by `self` -- the reciprocal
   #   of {#/} in operand order, so that scaling a constant by an array
@@ -278,7 +283,9 @@ class CArray
   # @overload -@
   #   Returns the element-wise negation of `self`, keeping `self`'s
   #   `data_type`. A boolean array promotes to `:int64`. An `:object`
-  #   array delegates to each element's `#-@`.
+  #   array delegates to each element's `#-@`. An integer result the type
+  #   cannot hold wraps modulo 2 ** bits, as `+` and `*` do:
+  #   `-CA_UINT8([5])` is `[251]` and `-CA_INT8([-128])` is `[-128]`.
   #   @return [CArray]
   def -@; end
 
@@ -293,8 +300,8 @@ class CArray
   #   A numeric array keeps its `data_type`; a complex array returns the
   #   real magnitude at that complex type's own width, so a `:cmplx64`
   #   yields `:float32` just as {#real} and {#imag} do. An `:object`
-  #   array calls each cell's `abs`. For the form that keeps a complex
-  #   array complex (magnitude with a zero imaginary part) use {#abs_i}.
+  #   array calls each cell's `abs`. An integer result the type cannot
+  #   hold wraps modulo 2 ** bits: `CA_INT8([-128]).abs` is `[-128]`.
   #   @return [CArray] `self`'s `data_type` for numeric and `:object`
   #     input; the real component type for complex input.
   #   @raise [CArray::DataTypeError] for a boolean array.
@@ -302,18 +309,21 @@ class CArray
   #     CA_CMPLX64([Complex(3, 4)]).abs      # => [ 5.0 ]  (:float32)
   def abs; end
 
-  # @overload abs_i
-  #   Returns the element-wise magnitude of `self`, keeping `self`'s
-  #   `data_type` -- a complex array stays complex (imaginary part
-  #   zero), a boolean promotes to `:int64`, and an `:object` array
-  #   delegates to each element's `#abs`. See {#abs} for the form that
-  #   returns a real magnitude from a complex array.
-  #   @return [CArray] same `data_type` as `self` (`:int64` for boolean).
-  def abs_i; end
+  # @overload abs2
+  #   Returns the element-wise squared magnitude of `self`: `x * x` for a
+  #   real array, `re * re + im * im` for a complex one. A complex array
+  #   answers in the real type of its own width (`:cmplx64` gives
+  #   `:float32`), as {#abs} does; a real array keeps its `data_type`,
+  #   and an integer result the type cannot hold wraps modulo 2 ** bits
+  #   (`CA_INT8([100]).abs2` is `[16]`).
+  #   @return [CArray]
+  #   @raise [CArray::DataTypeError] for a boolean or `:object` array.
+  def abs2; end
 
   # @overload square
   #   Returns `self * self` element-wise, keeping `self`'s `data_type`
-  #   (a boolean promotes to `:int64`).
+  #   (a boolean promotes to `:int64`). An integer result the type cannot
+  #   hold wraps modulo 2 ** bits, as `*` does.
   #   @return [CArray]
   def square; end
 
@@ -381,13 +391,6 @@ class CArray
   #   @example
   #     CA_FLOAT64([-1.0, 1.0]).arg     # => [ 3.141592653589793, 0.0 ]
   def arg; end
-
-  # @overload imag_i
-  #   Returns the element-wise imaginary part, keeping `self`'s
-  #   `data_type` -- a complex array stays complex (real part zero) and
-  #   a real array yields zeros. See {#imag} for the real-valued form.
-  #   @return [CArray] same `data_type` as `self` (`:int64` for boolean).
-  def imag_i; end
 
   # @overload floor
   #   Returns the element-wise largest integral value not greater than
@@ -742,7 +745,9 @@ class CArray
   #   propagating `NaN`: where either element is `NaN` the result is
   #   `NaN`. Use this when a `NaN` must not be silently dropped, and
   #   {#pmax} when it should be skipped. An Integer `other` the integer
-  #   type can not hold is taken as {#pmax} takes it.
+  #   type can not hold is taken as {#pmax} takes it. A time array and a
+  #   fixed-length string array hold no NaN, so for them `maximum` and
+  #   {#pmax} give the same answer.
   #   @param other [CArray, Numeric] the other operand, broadcast to
   #     `self.shape`.
   #   @return [CArray] result of the promoted `data_type` of the two
@@ -804,6 +809,33 @@ class CArray
   #   @example
   #     CA_FLOAT64([1.0, 2.0]).eq(2.0)    # => [ false, true ]
   def eq(other); end
+
+  # @overload match(pattern)
+  #   Returns a boolean array that is true where the cell matches
+  #   `pattern` with Ruby's `=~`. Takes an `:object` array of Strings and
+  #   a `:fixlen` array (each cell read as a String); a masked cell gives a
+  #   masked result.
+  #   @param pattern [Regexp]
+  #   @return [CArray] `:boolean`, same shape as `self`.
+  #   @raise [TypeError] for a numeric array.
+  #   @example
+  #     CA_OBJECT(%w[ab cd]).match(/a/)   # => [ true, false ]
+  def match(pattern); end
+
+  # @overload =~(pattern)
+  #   Alias of {#match}.
+  #   @return [CArray]
+  def =~(pattern); end
+
+  # @overload is_kind_of(klass)
+  #   Returns a boolean array that is true where the cell is a
+  #   `klass` (Ruby's `kind_of?`). Takes an `:object` array.
+  #   @param klass [Class, Module]
+  #   @return [CArray] `:boolean`, same shape as `self`.
+  #   @raise [TypeError] for a numeric array.
+  #   @example
+  #     CA_OBJECT([1, "a", 2.0]).is_kind_of(Integer)   # => [ true, false, false ]
+  def is_kind_of(klass); end
 
   # @overload ne(other)
   #   Returns a boolean array that is true where `self` and `other`
@@ -893,33 +925,37 @@ class CArray
   #   @raise [TypeError] for any non-float `data_type`.
   def feq(other); end
 
-  # @overload is_close(other, tolerance)
+  # @overload is_close(other, tol)
   #   Returns a boolean array that is true where `self` and `other`
   #   agree element-wise within an **absolute** tolerance:
-  #   `|self - other| <= tolerance`. Complex arrays compare by the
+  #   `|self - other| <= tol`. Complex arrays compare by the
   #   magnitude of the difference.
   #   @param other [CArray, Numeric] comparand, broadcast to
   #     `self.shape`.
-  #   @param tolerance [Numeric] largest accepted absolute difference.
+  #   @param tol [Numeric] largest accepted absolute difference, zero
+  #     or positive.
   #   @return [CArray] `:boolean`.
+  #   @raise [ArgumentError] when `tol` is negative or NaN.
   #   @example
   #     CA_FLOAT64([1000.0]).is_close(1001.0, 1.0)    # => [ true ]
-  def is_close(other, tolerance); end
+  def is_close(other, tol); end
 
-  # @overload is_equiv(other, tolerance)
+  # @overload is_equiv(other, tol)
   #   Returns a boolean array that is true where `self` and `other`
   #   agree element-wise within a **relative** tolerance:
-  #   `|self - other| / max(|self|, |other|) <= tolerance`, with
+  #   `|self - other| / max(|self|, |other|) <= tol`, with
   #   exactly equal elements always true. Prefer this to {#is_close}
   #   when the elements span several orders of magnitude.
   #   @param other [CArray, Numeric] comparand, broadcast to
   #     `self.shape`.
-  #   @param tolerance [Numeric] largest accepted relative difference.
+  #   @param tol [Numeric] largest accepted relative difference, zero
+  #     or positive.
   #   @return [CArray] `:boolean`.
+  #   @raise [ArgumentError] when `tol` is negative or NaN.
   #   @example
   #     CA_FLOAT64([1000.0]).is_equiv(1001.0, 0.01)   # => [ true ]
   #     CA_FLOAT64([0.001]).is_equiv(0.002, 0.01)     # => [ false ]
-  def is_equiv(other, tolerance); end
+  def is_equiv(other, tol); end
 
   # @overload is_nan
   #   Returns a boolean array that is true where an element is `NaN`.
@@ -1146,13 +1182,6 @@ class CArray
   #   @return [self]
   #   @raise [CArray::DataTypeError] for a boolean array.
   def abs!; end
-
-  # @overload abs_i!
-  #   Applies {#abs_i} to `self` in place, keeping `self`'s
-  #   `data_type`.
-  #   @return [self]
-  #   @raise [CArray::DataTypeError] for a boolean array.
-  def abs_i!; end
 
   # @overload acos!
   #   Applies {#acos} to `self` in place, keeping `self`'s
@@ -1412,13 +1441,6 @@ class CArray
   #     whose `data_type` cannot hold the widened result -- {#hypot}
   #     promotes it instead of raising.
   def hypot!(other); end
-
-  # @overload imag_i!
-  #   Applies {#imag_i} to `self` in place, keeping `self`'s
-  #   `data_type`.
-  #   @return [self]
-  #   @raise [CArray::DataTypeError] for a boolean array.
-  def imag_i!; end
 
   # @overload log!
   #   Applies {#log} to `self` in place, keeping `self`'s

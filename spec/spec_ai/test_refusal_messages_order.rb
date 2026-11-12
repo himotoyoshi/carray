@@ -68,7 +68,7 @@ class TestRefusalMessagesOrder < Test::Unit::TestCase
 
   def test_a_time_conversion_speaks_of_times
     h = CArray.time(["2024-01-02T01"], unit: :h)
-    e = assert_raise(ArgumentError) { CATimeUnitAlgebra.convert_instant!(h.parent, :h, :D) }
+    e = assert_raise(ArgumentError) { CATime::UnitAlgebra.convert_instant!(h.parent, :h, :D) }
     assert_match(/cannot convert times in h to D without loss/, e.message)
   end
 

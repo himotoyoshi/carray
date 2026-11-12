@@ -65,13 +65,13 @@ class CArray
     [common, *idxs]
   end
 
-  # @overload align_nearest_addr(*arrays, grid: nil, direction: :round, tolerance: nil)
+  # @overload align_nearest_addr(*arrays, grid: nil, direction: :round, tol: nil)
   #   Aligns several arrays onto one common coordinate grid by nearest match,
   #   the ordered-lane (continuous) sibling of {align_addr}. Returns
   #   `[common, idx_0, idx_1, ...]` with the same reindex contract: `idx_k` is a
   #   `common`-shaped `:int64` array of flat addresses into `arrays[k]` giving,
   #   for each grid point, the nearest value in that array — exactly
-  #   `common.locate_nearest_addr(arrays[k], direction:, tolerance:)`.
+  #   `common.locate_nearest_addr(arrays[k], direction:, tol:)`.
   #
   #   Unlike {align_addr}, the common grid is **not** built by a set union:
   #   continuous coordinates rarely coincide exactly, so a union would merely
@@ -85,10 +85,10 @@ class CArray
   #     a_on_grid = a_data.project(ia)   # each grid point <- nearest a value
   #     b_on_grid = b_data.project(ib)
   #
-  #   `direction:` (`:round` / `:floor` / `:ceil`) and `tolerance:` are
+  #   `direction:` (`:round` / `:floor` / `:ceil`) and `tol:` are
   #   forwarded to {#locate_nearest_addr}: grid points with no match in the
   #   direction (before an array's first value under `:floor`, after its last
-  #   under `:ceil`), and points whose match is farther than `tolerance`, come
+  #   under `:ceil`), and points whose match is farther than `tol`, come
   #   back masked.
   #
   #   @param arrays [Array<CArray>] one or more arrays (a Range is coerced via
@@ -97,7 +97,7 @@ class CArray
   #     `nil` uses the first array verbatim.
   #   @param direction [:round, :floor, :ceil] rounding rule for the nearest
   #     match.
-  #   @param tolerance [Numeric, String, CATimedelta::Element, nil] maximum
+  #   @param tol [Numeric, String, CATimedelta::Element, nil] maximum
   #     accepted distance; farther grid points are masked. For time keys it
   #     is a duration (`"10 minutes"` or a CATimedelta value), as in
   #     {#locate_nearest_addr}. `nil` disables the check.
@@ -105,7 +105,7 @@ class CArray
   #   @raise [ArgumentError] when no array is given (or `direction` is invalid,
   #     raised by {#locate_nearest_addr}).
   #   @raise [TypeError] when an array or `grid` is a Ruby Array.
-  def self.align_nearest_addr (*arrays, grid: nil, direction: :round, tolerance: nil)
+  def self.align_nearest_addr (*arrays, grid: nil, direction: :round, tol: nil)
     raise ArgumentError, "align_nearest_addr: need at least one array" if arrays.empty?
     arrays = arrays.map { |a| align_operand(a, "align_nearest_addr") }
     common = if grid.nil?
@@ -114,7 +114,7 @@ class CArray
                align_operand(grid, "align_nearest_addr")
              end
     idxs = arrays.map { |a|
-      common.locate_nearest_addr(a, direction: direction, tolerance: tolerance)
+      common.locate_nearest_addr(a, direction: direction, tol: tol)
     }
     [common, *idxs]
   end

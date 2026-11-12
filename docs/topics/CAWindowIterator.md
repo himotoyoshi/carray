@@ -48,6 +48,19 @@ the next call answers from the changed values and mask. The pad is made again
 on every call (`:truncate` makes none), so calling several reductions on one
 iterator costs one pad each.
 
+`sliding_view` returns that view: the anchor axes first, then one axis per
+window axis. A computation the iterator does not name can be written on it with
+the core reductions, as the iterator's own are:
+
+```ruby
+it = a.windows(-1..1)
+it.sliding_view.mean(axis: [1])     # the same as it.mean
+it.sliding_view[2, nil]             # the window anchored at 2
+```
+
+With `:truncate` it is a view of the source itself; with any other `bounds:` it
+views the padded copy, so a write to it does not reach the source.
+
 ## Construction and window geometry
 
 ```ruby
@@ -77,7 +90,9 @@ there:
 | `:skip` (**default**) | masked (UNDEF) | source shape | an edge window folds only its in-bounds cells |
 | `:nearest` | edge cell replicated | source shape | margins are real values (edge extension) |
 | `:truncate` | none (no padding) | shrinks to `Nᵢ − wᵢ + 1` per axis | only fully in-bounds windows; zero-copy |
-| `fill_value: v` | constant `v` | source shape | a constant margin (e.g. `fill_value: 0.0`) |
+| `:fill` | `fill_value: v` | source shape | `fill_value:` alone selects it (e.g. `fill_value: 0.0`); `:fill` without it raises |
+
+`fill_value:` is the same as `bounds: :fill, fill_value: v`. Given together with `:skip`, `:nearest` or `:truncate`, it is refused with `ArgumentError`, because those margins take no fill value.
 
 `:strict` from 2.0's `window` is **not** offered here: every array has out-of-
 bounds edges, so it would always raise. Use `:truncate` to drop the overhanging
@@ -134,10 +149,11 @@ number of in-bounds cells per window (the renormalizing denominator).
 them there take them here. `all`, `any`, `first`, `last`, `nunique` and `quantile`
 do not.
 
-`sum` answers in the type the core promotes to — float64 for an integer
-source. `accumulate` is the same fold kept in the source's own type, wrapping
-at its width, for a window that cannot overflow it: a 3x3 count over `uint8`
-cells stays one byte wide instead of eight.
+`sum` answers in the type the core does — int64 for a signed integer source
+(uint64 for an unsigned one), float64 past that range. `accumulate` is the
+same fold kept in the source's own type, wrapping at its width, for a window
+that cannot overflow it: a 3x3 count over `uint8` cells stays one byte wide
+instead of eight.
 
 ## Bounded convolution — `correlate` / `convolve`
 
@@ -189,7 +205,9 @@ a.windows(-1..1, bounds: :truncate).reduce { |window| window.max - window.min }
 ```
 
 `reduce { |window| ... }` folds each window to one value (a source-shaped
-result); `reduce(init) { |acc, x| ... }` is the element-wise fold.
+result); `reduce(init) { |acc, x| ... }` is the element-wise fold over the
+present cells (the `:skip` margin is not passed), from a copy of `init` for each
+window.
 
 There is **no `map`**: windows overlap, so an element-wise scatter back to the
 source is ill-defined. Calling it raises `NotImplementedError`.

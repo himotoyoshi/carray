@@ -38,7 +38,7 @@ class TestFaceFillValue < Test::Unit::TestCase
           "shift"      => -> { a.shift(1, fill_value: v)[0] },
           "window"     => -> { a.window(-1..1, fill_value: v)[0] },
           "template"   => -> { a.template { v }[0] },
-          "project"    => -> { a.project(CA_INT64([-1, 0]), v)[0] },
+          "project"    => -> { a.project(CA_INT64([-1, 0]), fill_value: v)[0] },
           "unmask"     => -> { b = a.copy; b[0] = UNDEF; b.unmask(v); b[0] },
           "strip_mask" => -> { b = a.copy; b[0] = UNDEF; b.strip_mask(v)[0] },
         }
@@ -116,7 +116,7 @@ class TestFaceInterpolates < Test::Unit::TestCase
     core = ticks.strip_mask(method: :linear)
     assert_equal [10, 20, 30], core.parent.to_a[0, 3]
     df = CAFrame.new({ "t" => ticks }, index: CA_FLOAT64([0, 1, 2, 3]))
-    df.fill("t", :linear)
+    df.unmask("t", :linear)
     assert_kind_of Ticks, df["t"]
     assert_equal [10, 20, 30], df["t"].parent.to_a[0, 3]
   end
@@ -136,7 +136,7 @@ class TestFaceInterpolates < Test::Unit::TestCase
     c[1] = UNDEF
     assert_raise(ArgumentError) { c.strip_mask(method: :linear) }
     df = CAFrame.new({ "c" => c }, index: CA_FLOAT64([0, 1]))
-    assert_raise(ArgumentError) { df.fill("c", :linear) }
+    assert_raise(ArgumentError) { df.unmask("c", :linear) }
   end
   # Faces with no store of their own: a categorical's fill value is a label,
   # a CAConstString takes only UNDEF.

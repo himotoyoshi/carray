@@ -371,6 +371,12 @@ rb_ca_convert (int argc, VALUE *argv, VALUE self)
   CArray *list[2];
 
   rb_need_block();
+  if ( argc >= 1 && RTEST(rb_obj_is_data_class(argv[0])) ) {
+    rb_raise(rb_eArgError,
+             "convert: a data class (%"PRIsVALUE") is not a data_type of "
+             "the cells; convert(:object) and then to_type(%"PRIsVALUE") "
+             "makes records", argv[0], argv[0]);
+  }
 
   obj = rb_apply(self, rb_intern("template"), rb_ary_new4(argc, argv));
 

@@ -4,8 +4,8 @@ require "carray"
 # A match by distance treats what has no distance alike at every entry:
 # a NaN (or masked) key matches nothing and is in no window, an infinite
 # key keeps its place in a nearest search; and the length the match is
-# limited by -- tolerance:, a window's before: / after: / interval: -- is
-# read by one part, a length of the key's kind not below 0.  tolerance:
+# limited by -- tol:, a window's before: / after: / interval: -- is
+# read by one part, a length of the key's kind not below 0.  tol:
 # had taken NaN (every match kept) and a negative length (every match
 # dropped) where a window refused them, and "0 minutes" was refused with
 # no name where a zero CATimedelta was taken.
@@ -36,7 +36,7 @@ class TestDistanceLimit < Test::Unit::TestCase
   def entries (key, ref)
     one = CArray.float64(key.elements).fill(1)
     {
-      "tolerance:"       => ->(w) { key.locate_nearest_addr(ref, tolerance: w) },
+      "tol:"       => ->(w) { key.locate_nearest_addr(ref, tol: w) },
       "windows: before:" => ->(w) { one.windows(on: key, before: w) },
       "windows: after:"  => ->(w) { one.windows(on: key, before: nil, after: w) },
     }
@@ -55,7 +55,7 @@ class TestDistanceLimit < Test::Unit::TestCase
       assert_nothing_raised(label) { call.(0) }
       assert_nothing_raised(label) { call.(INF) }
     end
-    err = assert_raise(ArgumentError) { key.locate_nearest_addr(key, tolerance: 1, direction: :up) }
+    err = assert_raise(ArgumentError) { key.locate_nearest_addr(key, tol: 1, direction: :up) }
     assert_match(/direction/, err.message)
   end
 
@@ -71,7 +71,7 @@ class TestDistanceLimit < Test::Unit::TestCase
       assert_nothing_raised(label) { call.("0 minutes") }
       assert_nothing_raised(label) { call.(CATimedelta::Element.new(0, :m)) }
     end
-    assert_equal [0, 1], key.locate_nearest_addr(key, tolerance: "0 minutes").to_a
+    assert_equal [0, 1], key.locate_nearest_addr(key, tol: "0 minutes").to_a
     assert_equal [1.0, 1.0],
                  CA_FLOAT64([1, 1]).windows(on: key, before: "5 minutes", after: "0 minutes").sum.to_a
   end

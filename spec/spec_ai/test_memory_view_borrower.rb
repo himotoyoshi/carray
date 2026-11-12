@@ -77,7 +77,7 @@ class TestMemoryViewBorrower < Test::Unit::TestCase
   def test_block_contiguous_subset
     ca = CArray.int32(4, 5).seq    # rows of 5 elements each
     bl = ca[1..2, 1..3]            # a 2x3 sub-block
-    assert_equal(CA_OBJ_BLOCK, bl.obj_type)
+    assert_instance_of(CABlock, bl)
     v = MVBorrower.inspect_view(bl, STRIDES)
     assert_equal([2, 3], v[:shape])
     # Block stride dim 0 = step[0] * size0[1] * bytes = 1 * 5 * 4 = 20
@@ -108,7 +108,7 @@ class TestMemoryViewBorrower < Test::Unit::TestCase
     ca = CArray.int32(10).seq
     # Take every other element: positions 0, 2, 4, 6, 8
     bl = ca[(0..8) % 2]
-    assert_equal(CA_OBJ_BLOCK, bl.obj_type)
+    assert_instance_of(CABlock, bl)
     v = MVBorrower.inspect_view(bl, STRIDES)
     assert_equal([5], v[:shape])
     # stride = step * bytes = 2 * 4 = 8
@@ -121,7 +121,7 @@ class TestMemoryViewBorrower < Test::Unit::TestCase
     # parent is row-major: parent[i,j] = i*3 + j  (i=0..1, j=0..2)
     ca = CArray.int32(2, 3).seq
     fa = ca.farray
-    assert_equal(CA_OBJ_FARRAY, fa.obj_type)
+    assert_instance_of(CAFarray, fa)
     v = MVBorrower.inspect_view(fa, STRIDES | MVBorrower::COLUMN_MAJOR)
     assert_not_nil(v, "CAFarray must be exportable with COLUMN_MAJOR flag")
     # CAFarray dim is reversed from parent: (2,3) -> (3,2)
@@ -144,7 +144,7 @@ class TestMemoryViewBorrower < Test::Unit::TestCase
     # parent[i,j] = i*3 + j  (i=0..1, j=0..2)
     ca = CArray.int32(2, 3).seq
     tr = ca.transpose
-    assert_equal(CA_OBJ_TRANSPOSE, tr.obj_type)
+    assert_instance_of(CATranspose, tr)
     v = MVBorrower.inspect_view(tr, STRIDES)
     # transposed shape is [3, 2]
     assert_equal([3, 2], v[:shape])
@@ -241,7 +241,7 @@ class TestMemoryViewBorrower < Test::Unit::TestCase
   def test_repeat_stride_zero
     ca = CArray.int32(3).seq          # [0, 1, 2]
     rp = ca[:%, 4]                    # shape [3,4]; repeat over dim 1
-    assert_equal(CA_OBJ_REPEAT, rp.obj_type)
+    assert_instance_of(CARepeat, rp)
     v = MVBorrower.inspect_view(rp, STRIDES)
     assert_not_nil(v)
     assert_equal([3, 4], v[:shape])

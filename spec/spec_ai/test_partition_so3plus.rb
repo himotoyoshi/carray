@@ -180,7 +180,7 @@ class TestPartitionSO3Plus < Test::Unit::TestCase
     # partition_index_ki(axis, kth) -- 2 positional args
     a = CArray.int32(5).seq
     assert_equal(2, CArray.instance_method(:partition_index_ki).arity)
-    pi = a.partition_index_ki(0, 2)
+    pi = a.send(:partition_index_ki, 0, 2)
     assert_kind_of(CArray, pi)
     assert_equal(2, a[pi[2]])  # kth=2 -> value 2
   end

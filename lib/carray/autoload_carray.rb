@@ -25,28 +25,33 @@
 class CArray
   serialize_rb = "carray/serialize"
   autoload :Serializer, serialize_rb
+  private_constant :Serializer
   autoload_method "self.save",           serialize_rb
   autoload_method "self.load",           serialize_rb
   autoload_method "self.dump",           serialize_rb
   autoload_method "marshal_dump",        serialize_rb
   autoload_method "marshal_load",        serialize_rb
+  # Marshal calls these; nothing else should.
+  private :marshal_dump, :marshal_load
 end
 
-# A view, a mask, a wrap and a scalar are marshalled through _dump / self._load,
-# which return a new array: with marshal_dump Marshal records the class and
-# loads into an empty instance of it, which the plain array the payload
-# holds cannot become.  A record array keeps marshal_dump, under which it
-# already round-trips with its class.
-[CAView, CAWrap, CScalar, CArrayMask, CAObjectMask].each do |klass|
+# A view, a mask, a wrap, a source and a scalar are marshalled through
+# _dump / self._load, which return a new array: with marshal_dump Marshal
+# records the class and loads into an empty instance of it, which the plain
+# array the payload holds cannot become.  A record array keeps marshal_dump,
+# under which it already round-trips with its class.
+[CAView, CAWrap, CASource, CScalar, CArray::Mask, CAObject::Mask].each do |klass|
   klass.class_eval do
     undef_method :marshal_dump
     autoload_method "_dump",               "carray/serialize"
     autoload_method "self._load",          "carray/serialize"
+    private :_dump
   end
 end
 
 class CARecord
   autoload_method "marshal_dump",        "carray/serialize"
+  private :marshal_dump
 end
 
 # ---- Fusion (reading a lazy expression as a plan) --------------------------
@@ -65,6 +70,7 @@ end
 
 class CArray
   autoload :FuseSource, "carray/fuse_source"
+  private_constant :FuseSource
 end
 
 # ---- Iterators (class / slab) ----------------------------------------------
@@ -96,7 +102,7 @@ end
 # ---- Categorical / Axis-group reduction ------------------------------------
 #
 # Classifier is CACategorical; axis_group builds the reduction spec.
-# AxisGroup / GroupLabels are top-level;
+# CAAxisGroup is top-level, CArray::GroupLabels sits under CArray;
 # CAGroupIterator is C-defined (ext/ca_group_iter.c), no autoload.
 # The C `[]` type gate (ext/ca_group_iter.c) arms itself lazily the first
 # time a fixlen-surface CArray index appears, so a categorical from any
@@ -120,8 +126,8 @@ end
 autoload :CACategorical,          "carray/categorical"
 autoload :CACategoricalIterator,  "carray/categorical_iterator"
 autoload :CASegmentIterator,      "carray/segment_iterator"
-autoload :AxisGroup,              "carray/axis_group"
-autoload :GroupLabels,            "carray/axis_group"
+autoload :CAAxisGroup,            "carray/axis_group"
+CArray.autoload :GroupLabels,     "carray/axis_group"
 
 
 # ---- CAStruct / CAUnion (fixlen data_class DSL) ----------------------------
@@ -137,13 +143,13 @@ autoload :CAUnion,  "carray/struct"
 # ---- CAFrame (DataFrame over CArray columns) -------------------------------
 #
 # The frame is only reached through the CAFrame constant (CAFrame.new /
-# .read_csv / subclassing) or GroupedFrame (obtained from CAFrame#group_by,
+# .read_csv / subclassing) or CAGroupedFrame (obtained from CAFrame#group_by,
 # by which point CAFrame is already loaded). Both constants live in the same
 # require bundle (carray/frame.rb), so autoloading either loads the whole
 # frame. Nothing in the eager core references them, so it loads on first use.
 
 autoload :CAFrame,      "carray/frame"
-autoload :GroupedFrame, "carray/frame"
+autoload :CAGroupedFrame, "carray/frame"
 
 class CArray
   autoload_method "to_frame", "carray/frame"
@@ -175,7 +181,7 @@ class CArray
 end
 
 class CAStack
-  extend AutoloadMethodExtension
+  extend CArray::AutoloadMethodExtension
   autoload_method "append", "carray/stack"
 end
 
@@ -218,10 +224,9 @@ class CArray
   autoload_method "snap_to",        "carray/methods/snap"
   autoload_method "bin",            "carray/methods/bin"
   autoload_method "bin_to",         "carray/methods/bin"
-  autoload_method "index",          "carray/methods/index"
-  autoload_method "indices",        "carray/methods/index"
+  autoload_method "coordinate",     "carray/methods/coordinate"
+  autoload_method "coordinates",    "carray/methods/coordinate"
   autoload_method "to_bit_string",       "carray/methods/bit_string"
-  autoload_method "from_bit_string",     "carray/methods/bit_string"
   autoload_method "self.from_bit_string", "carray/methods/bit_string"
   autoload_method "pack_bits",           "carray/methods/bit_string"
   autoload_method "validity_bits",       "carray/methods/bit_string"

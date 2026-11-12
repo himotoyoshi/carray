@@ -59,7 +59,7 @@ unified into `xfer_all`.)
 
 **`ca_typeddata[obj_type]`** — the `rb_data_type_t` for the array.
 **`ca_mask_class[obj_type]`** / **`ca_mask_typeddata[obj_type]`** — the same two
-for the *mask* sibling of that type (e.g. `CABlockMask`).
+for the *mask* sibling of that type (e.g. `CABlock::Mask`).
 
 ## Memory
 

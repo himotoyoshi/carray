@@ -77,7 +77,11 @@ reducing axis 0 returns a 1-D length-1 result.
 The per-slab block form requires a **scalar** return — even a
 1-element `CArray` is rejected; extract via `slab[0]` or `slab.sum`
 etc. The per-element fiber form lets `acc` be any Ruby object (use
-`data_type: :object` for non-Numeric accumulators).
+`data_type: :object` for non-Numeric accumulators). A masked element is
+not passed to the block, and a slab whose elements are all masked gives
+`init`. Each slab starts from its own copy of `init` (`init.dup`), so a
+block that changes `acc` in place (`acc << x`) does not carry into the
+next slab.
 
 ### `each_slab(axis:) { |slab| ... }`
 

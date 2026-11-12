@@ -51,10 +51,12 @@ has differed between macOS and Linux in this library before — SEGVs, NaN
 results and warnings that appear on one and not the other — so "works on
 my machine" is not evidence about yours.
 
-Note that 3.0.x is still moving: behaviour can change between releases.
-A change recorded in [CHANGELOG.md](CHANGELOG.md) is a change, not a bug.
-If a documented change breaks something for you, that is still worth an
-issue — say what it broke.
+From 3.1 on, a release keeps compatibility with the releases before it
+of the same major version: a 3.1.x release fixes bugs, and 3.2 and later
+add to the library without breaking what 3.1 offers. A change recorded
+in [CHANGELOG.md](CHANGELOG.md) is a change, not a bug. If a change
+breaks something for you, that is still worth an issue — say what it
+broke.
 
 For a feature request, describe the problem rather than the API you have
 in mind. What you were trying to compute, and what made it awkward, is
@@ -103,13 +105,12 @@ Then, in the same pull request:
   stubs are the source of the user-facing documentation, and a stub that
   disagrees with the code shows users something untrue. `rake stub_check`
   catches a missing or phantom method, not a stale description.
-- Add an entry to [CHANGELOG.md](CHANGELOG.md), at the top of the
-  unreleased section, opening with `- Fix:`. Write it for someone who hit
-  the bug: what behaves differently now, not how the code was wrong.
+- Do not edit [CHANGELOG.md](CHANGELOG.md). It is written once for each
+  release, from the commits since the release before. Instead, say in
+  the pull request what behaves differently now, written for someone who
+  hit the bug, not how the code was wrong.
 
 Keep the commit message to a subject line and a line or two of context.
-Anything a user needs to know belongs in the changelog entry rather than
-in the commit.
 
 ## Working on the code
 

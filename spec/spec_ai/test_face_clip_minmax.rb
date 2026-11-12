@@ -34,7 +34,7 @@ class TestFaceClipMinmax < Test::Unit::TestCase
     r = t.clip(lo, hi)
     assert_kind_of CATime, r
     assert_equal %w[2024-01-03 2024-01-05 2024-01-07], strings(r)
-    assert_equal [true, false, true], t.clip(lo, hi, UNDEF).is_masked.to_a
+    assert_equal [true, false, true], t.clip(lo, hi, fill_value: UNDEF).is_masked.to_a
     assert_equal %w[2000-01-01 2024-01-05 2024-01-07],
                  strings(t.clip(lo, hi, lfill: Time.utc(2000, 1, 1)))
     assert_raise(TypeError) { t.clip(1, 2) }

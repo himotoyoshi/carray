@@ -1,27 +1,38 @@
-# spec_ai/test_real_imag_memo_owner.rb
+# spec_ai/test_real_imag_views.rb
 #
-# `real` and `imag` keep the view they return, so that repeated calls give
-# the same object.  `dup` and `clone` copy instance variables, so the copy
-# used to inherit the original's views: `b = a.dup; b.real = 100` wrote
-# into a and left b alone.  A kept view is used only by the array that is
-# its parent, so a copy makes its own.
+# `real` and `imag` of a complex array return a new view on every call.
+# Writing through any of them updates the array; freezing one, or giving it
+# attributes, reaches neither the array nor later calls.  A copy made by
+# `dup` or `clone` writes to itself.
 #
-# For a real array `imag` is a new array of zeros on every call, and is
-# not kept.
+# For a real array `imag` is a new array of zeros on every call.
 
 require "test/unit"
 require "carray"
 
-class TestRealImagMemoOwner < Test::Unit::TestCase
+class TestRealImagViews < Test::Unit::TestCase
 
   def complex
     CArray.cmplx128(3) { |i| Complex(i, 10 + i) }
   end
 
-  def test_same_object_on_repeated_calls
+  def test_new_view_on_each_call
     a = complex
-    assert_same a.real, a.real
-    assert_same a.imag, a.imag
+    assert_not_same a.real, a.real
+    assert_not_same a.imag, a.imag
+    a.real[0] = 5
+    a.imag[0] = 6
+    assert_equal Complex(5, 6), a[0]
+  end
+
+  def test_freezing_a_view_leaves_the_array_writable
+    a = complex
+    a.real.freeze
+    a.imag.freeze
+    a.real = 7
+    a.imag[1] = 8
+    assert_equal [Complex(7, 10), Complex(7, 8), Complex(7, 12)], a.to_a
+    assert_false a.real.frozen?
   end
 
   def test_dup_writes_to_itself
@@ -72,11 +83,10 @@ class TestRealImagMemoOwner < Test::Unit::TestCase
     assert_equal :float64, x.imag.data_type
   end
 
-  def test_no_bookkeeping_ivar
+  def test_no_instance_variables
     a = complex
     a.real ; a.imag
-    assert_equal [:@__imag__, :@__real__], a.instance_variables.sort
-    assert_equal [], CArray.float64(3).tap(&:imag).instance_variables
+    assert_equal [], a.instance_variables
   end
 
 end

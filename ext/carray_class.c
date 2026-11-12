@@ -30,12 +30,11 @@ rb_ca_data_type_to_sym (int8_t data_type)
   return ID2SYM(ca_data_type_sym[data_type]);
 }
 
-/* Returns the machine endianness as an integer
-   (0 = CA_LITTLE_ENDIAN, 1 = CA_BIG_ENDIAN). */
+/* Returns the host byte order as :big or :little. */
 static VALUE
 rb_ca_s_endian (VALUE klass)
 {
-  return INT2NUM(ca_endian);
+  return ID2SYM(rb_intern(( ca_endian == CA_BIG_ENDIAN ) ? "big" : "little"));
 }
 
 /* Returns true if the host byte order is big-endian. */
@@ -97,9 +96,6 @@ Init_carray_class (void)
   /* NOTE: ca_data_type_sym[] cache is initialized earlier in
      Init_carray_ext (ruby_carray.c) before the CA_* data_type constants
      are defined.  Don't re-initialize here. */
-
-  rb_define_const(rb_cObject, "CA_BIG_ENDIAN", INT2NUM(CA_BIG_ENDIAN));
-  rb_define_const(rb_cObject, "CA_LITTLE_ENDIAN", INT2NUM(CA_LITTLE_ENDIAN));
 
   rb_define_singleton_method(rb_cCArray, "endian", rb_ca_s_endian, 0); 
   rb_define_singleton_method(rb_cCArray, "big_endian?",

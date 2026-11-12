@@ -1,9 +1,9 @@
 # Test for the axis-group reduction surface (PROPOSAL_AXIS_GROUP Phase 3):
-#   CACategorical (classifier), CArray#axis_group / AxisGroup, the [] type gate
-#   + CAGroupIterator, :group reduce dispatch, and GroupLabels.
+#   CACategorical (classifier), CArray#axis_group / CAAxisGroup, the [] type gate
+#   + CAGroupIterator, :group reduce dispatch, and CArray::GroupLabels.
 #
 # The apply path is C-level (ext/ca_group_iter.c type gate + CAGroupIterator
-# + reduce driving over __reduce_by_axis_groups__); AxisGroup / GroupLabels
+# + reduce driving over __reduce_by_axis_groups__); CAAxisGroup / CArray::GroupLabels
 # metadata is Ruby (lib/carray/axis_group.rb).  The classifier is CACategorical
 # (lib/carray/categorical.rb), built via `categorize` / CACategorical.from_codes.
 # Exercises autoload wiring too (plain require "carray").
@@ -123,7 +123,7 @@ class TestAxisGroupSurface < Test::Unit::TestCase
     cat = (CArray.int32(3) { |i| i }).categorize
     assert_kind_of CACategorical, cat
     g = @t.axis_group(@mon, nil, nil)
-    assert_kind_of AxisGroup, g
+    assert_kind_of CAAxisGroup, g
     assert_kind_of CAGroupIterator, @t[@mon, nil, nil]
     assert_operator CAGroupIterator, :<, CAIterator
   end
@@ -341,7 +341,7 @@ class TestAxisGroupSurface < Test::Unit::TestCase
     g = @t.axis_group(@mon, @lonb, nil)
     rv = @t[g].mean(axis: [:group, 2])   # [3, 2]
     lab = g.labels(axis: [:group, 2])
-    assert_kind_of GroupLabels, lab
+    assert_kind_of CArray::GroupLabels, lab
     assert_equal rv.shape.to_a, lab.shape
     assert_equal [@mon.labels[1], @lonb.labels[0]], lab[1, 0]
   end
@@ -383,7 +383,7 @@ class TestAxisGroupSurface < Test::Unit::TestCase
     it = @t[@mon, nil, nil]
     assert_not_respond_to it, :to_ca
     assert_kind_of CArray, it.source
-    assert_kind_of AxisGroup, it.spec
+    assert_kind_of CAAxisGroup, it.send(:spec)
   end
 
   # ---- Phase 4 conform: count family + tier-2 (vs the categorical sibling) ----

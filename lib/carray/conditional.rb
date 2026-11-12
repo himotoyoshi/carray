@@ -30,6 +30,9 @@ class CArray
   #   other branch (`cond.then_else(a, UNDEF)` has `a`'s data type).
   #   String branches make the result a {CAString}
   #   (`cond.then_else("yes", "no")`, also with `UNDEF` for one of them).
+  #   Branches of one Face (two {CATime} arrays, two {CAString} arrays)
+  #   make the result that Face; a {CACategorical} branch gives its labels,
+  #   so two categorical branches make an object array.
   #   A Symbol branch, or a String beside a value of another kind, makes
   #   the result an object array.  A Ruby Array branch is one value of an
   #   object result; beside numeric or boolean values it is refused (make

@@ -76,7 +76,7 @@ class TestRankIndex < Test::Unit::TestCase
   def test_rank_index_no_mask_unchanged_behavior
     # Without mask: behaves like double sort_index (identity).
     a = CA_FLOAT64([3.0, 1.0, 4.0, 1.0, 5.0, 9.0, 2.0, 6.0])
-    expected = a.sort_index_ki(0).sort_index_ki(0).to_a
+    expected = a.send(:sort_index_ki, 0).send(:sort_index_ki, 0).to_a
     assert_equal expected, a.rank_index(axis: 0).to_a
   end
 

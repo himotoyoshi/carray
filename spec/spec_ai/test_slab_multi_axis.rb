@@ -216,15 +216,16 @@ class TestSlabMultiAxisBetaXc < Test::Unit::TestCase
     assert_equal [60.0, 210.0], r.to_a
   end
 
-  def test_reduce_slab_fiber_multi_axis_yields_UNDEF
+  def test_reduce_slab_fiber_multi_axis_skips_masked
     a = CArray.float64(2, 2, 3).seq!
     a[0, 0, 1] = UNDEF
-    seen_undef = false
-    a.reduce_slab(axis: [1, 2], init: 0.0) do |acc, x|
-      seen_undef = true if x.equal?(UNDEF)
-      x.equal?(UNDEF) ? acc : acc + x
+    seen = []
+    r = a.reduce_slab(axis: [1, 2], init: 0.0) do |acc, x|
+      seen << x
+      acc + x
     end
-    assert seen_undef, "fiber form must yield CA::UNDEF for masked elements"
+    assert_false seen.any? { |x| x.equal?(UNDEF) }
+    assert_equal [14.0, 51.0], r.to_a
   end
 
   # ---- argument errors

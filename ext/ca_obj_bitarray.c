@@ -742,10 +742,8 @@ Init_ca_obj_bitarray (void)
                                         &cabitarray_data_type,
 					rb_cCArrayMask,
 					&carray_mask_data_type, &ca_bitarray_func, sizeof(ca_bitarray_func));
-  rb_define_const(rb_cObject, "CA_OBJ_BITARRAY", INT2NUM(CA_OBJ_BITARRAY));
 
   rb_define_method(rb_cCArray, "bitarray", rb_ca_bitarray, 0);
-  rb_define_alias(rb_cCArray, "bits", "bitarray");
 
   rb_define_alloc_func(rb_cCABitarray, rb_ca_bitarray_s_allocate);
   rb_define_method(rb_cCABitarray, "initialize_copy",

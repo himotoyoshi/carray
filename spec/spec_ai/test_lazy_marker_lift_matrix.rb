@@ -67,7 +67,7 @@ class TestLazyMarkerLiftMatrix < Test::Unit::TestCase
     "shift fill"     => ->(v) { v.shift(1, 0, fill_value: -1) },
     "roll"           => ->(v) { v.roll(2, 1) },
     "flip"           => ->(v) { v.flip(0) },
-    "reverse"        => ->(v) { v.reverse },
+    "flip all"       => ->(v) { v.flip },
     "transpose"      => ->(v) { v.transpose },
     "reshape"        => ->(v) { v.reshape(20) },
     "flatten"        => ->(v) { v.flatten },

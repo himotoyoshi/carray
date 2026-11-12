@@ -46,7 +46,7 @@ const rb_data_type_t catile_data_type = {
 
 const rb_data_type_t catile_mask_data_type = {
     .parent = &catile_data_type,
-    .wrap_struct_name = "CATileMask",
+    .wrap_struct_name = "CATile::Mask",
     .function = {
         .dmark = ca_mark,
         .dfree = ca_free_nop,
@@ -635,14 +635,13 @@ void
 Init_ca_obj_tile (void)
 {
   rb_cCATile = rb_define_class("CATile", rb_cCAView);
-  rb_cCATileMask = rb_define_class("CATileMask", rb_cCATile);
+  rb_cCATileMask = rb_define_class_under(rb_cCATile, "Mask", rb_cCATile);
 
   CA_OBJ_TILE = ca_install_obj_type(rb_cCATile,
                                     &catile_data_type,
                                     rb_cCATileMask,
                                     &catile_mask_data_type, &ca_tile_func, sizeof(ca_tile_func));
   ca_register_cell_moving_view(CA_OBJ_TILE);
-  rb_define_const(rb_cObject, "CA_OBJ_TILE", INT2NUM(CA_OBJ_TILE));
 
   rb_define_method(rb_cCArray, "tile", rb_ca_tile, -1);
 

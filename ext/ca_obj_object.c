@@ -112,7 +112,7 @@ ca_objmask_compact (void *ap)
 
 const rb_data_type_t caobjectmask_data_type = {
     .parent = &carray_data_type,
-    .wrap_struct_name = "CAObjectMask",
+    .wrap_struct_name = "CAObject::Mask",
     .function = {
         .dmark = ca_objmask_mark,
         .dfree = ca_free,
@@ -1024,6 +1024,14 @@ static void
 ca_object_func_allocate (void *ap)
 {
   CAObject *ca = (CAObject *) ap;
+  /* Face mode: the cells are the parent's, as in the attach slot.  The sync
+     and detach slots of a Face forward to the parent and release the alias,
+     so a buffer of its own here would be written, never pushed back and
+     never freed. */
+  if ( ca_is_face(ca) ) {
+    ca_face_attach(ap);
+    return;
+  }
   /* cells: seeded with 0, which a copy_data that skips cells leaves visible */
   ca->data->ptr = xmalloc(ca_length(ca));
   if ( ca_is_object_type(ca->data) ) { /* GC safe */
@@ -1734,6 +1742,8 @@ rb_ca_object_initialize (int argc, VALUE *argv, VALUE self)
     }
   }
 
+  ca_refuse_type_number(rtype);
+  ca_refuse_data_class(rtype, "CAObject.new");
   rb_ca_guess_type_and_bytes(rtype, rbytes, &data_type, &bytes);
 
   /* Without :storage the data_type argument names the storage of a Face.
@@ -1848,20 +1858,18 @@ rb_ca_object_initialize (int argc, VALUE *argv, VALUE self)
 void
 Init_ca_obj_object (void)
 {
-  rb_cCAObjectMask = rb_define_class("CAObjectMask", rb_cCArray);
+  rb_cCAObjectMask = rb_define_class_under(rb_cCAObject, "Mask", rb_cCArray);
 
   CA_OBJ_OBJECT_MASK = ca_install_obj_type(rb_cCAObjectMask, 
   					   &caobjectmask_data_type, 
 					   rb_cCArrayMask,
                                            &carray_data_type, &ca_objmask_func, sizeof(ca_objmask_func));
-  rb_define_const(rb_cObject, "CA_OBJ_OBJECT_MASK", INT2NUM(CA_OBJ_OBJECT_MASK));
 
   rb_define_alloc_func(rb_cCAObjectMask, rb_ca_objmask_s_allocate);
   rb_define_method(rb_cCAObjectMask, "initialize_copy",
                                       rb_ca_objmask_initialize_copy, 1);
   
 
-  rb_define_const(rb_cObject, "CA_OBJ_OBJECT", INT2NUM(CA_OBJ_OBJECT));
 
   /* CA_OBJ_OBJECT is a builtin obj_type: carray_core.c assigned
      ca_func[CA_OBJ_OBJECT] = ca_object_func (without pool hooks) before

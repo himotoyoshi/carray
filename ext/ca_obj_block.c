@@ -78,7 +78,7 @@ const rb_data_type_t cablock_data_type = {
 
 const rb_data_type_t cablock_mask_data_type = {
     .parent = &cablock_data_type,
-    .wrap_struct_name = "CABlockMask",
+    .wrap_struct_name = "CABlock::Mask",
     .function = {
         .dmark = NULL,
         .dfree = ca_free_nop,
@@ -379,7 +379,6 @@ Init_ca_obj_block (void)
   ca_block_func.pool_init   = ca_block_pool_init;
   ca_func[CA_OBJ_BLOCK] = ca_block_func;
 
-  rb_define_const(rb_cObject, "CA_OBJ_BLOCK", INT2NUM(CA_OBJ_BLOCK));
 
   rb_define_alloc_func(rb_cCABlock, rb_cb_s_allocate);
   rb_define_method(rb_cCABlock, "initialize_copy", rb_cb_initialize_copy, 1);

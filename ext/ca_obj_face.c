@@ -217,7 +217,7 @@ ca_face_relift_entity (VALUE face, volatile VALUE result)
     TypedData_Get_Struct(lifted, CArray, &carray_data_type, lc);
     ca_copy_mask(lc, rc);
   }
-  if ( rb_respond_to(face, id_copy_state) ) {
+  if ( rb_obj_respond_to(face, id_copy_state, Qtrue) ) {
     rb_funcall(lifted, id_copy_state, 1, face);
   }
   return lifted;
@@ -328,7 +328,7 @@ ca_face_lift (VALUE view, VALUE face_parent)
      etc.) auto-carry via the template memcpy; Faces holding state in
      Ruby ivars (Ruby-implemented CAObject-derived Faces etc.) should
      override copy_state to copy them. */
-  if ( rb_respond_to(face_parent, id_copy_state) ) {
+  if ( rb_obj_respond_to(face_parent, id_copy_state, Qtrue) ) {
     rb_funcall(lifted, id_copy_state, 1, face_parent);
   }
 
@@ -685,7 +685,7 @@ ca_face_register_state_portable (int obj_type, int portable)
      ca_install_obj_type before this call — Faces register from
      within their Init_*, which runs after ca_install_obj_type. */
   if ( !NIL_P(ca_class[obj_type]) ) {
-    rb_define_singleton_method(ca_class[obj_type], "face_state_portable?",
+    rb_define_private_method(rb_singleton_class(ca_class[obj_type]), "face_state_portable?",
                                portable ? rb_ca_s_face_state_portable_true
                                         : rb_ca_s_face_state_portable_false,
                                0);
@@ -704,7 +704,7 @@ ca_face_class_has_portable_method (VALUE klass)
   ID id_owner                 = rb_intern("owner");
   VALUE m, owner;
   if ( NIL_P(klass) ) return 0;
-  if ( !rb_respond_to(klass, id_face_state_portable_p) ) return 0;
+  if ( !rb_obj_respond_to(klass, id_face_state_portable_p, Qtrue) ) return 0;
   m = rb_funcall(klass, id_method, 1, ID2SYM(id_face_state_portable_p));
   owner = rb_funcall(m, id_owner, 0);
   /* owner is a (singleton) class — if it isn't rb_singleton_class(rb_cCArray)
@@ -940,7 +940,7 @@ ca_face_operand_values (VALUE operand)
   if ( rb_respond_to(operand, rb_intern("to_string")) ) {
     return rb_funcall(operand, rb_intern("to_string"), 0);
   }
-  return rb_funcall(operand, rb_intern("to_type"), 1, INT2NUM(CA_OBJECT));
+  return rb_funcall(operand, rb_intern("to_type"), 1, ID2SYM(ca_data_type_sym[CA_OBJECT]));
 }
 
 /* Bring `operand` into the storage space of `reference`, a Face, so the
@@ -999,7 +999,7 @@ ca_face_reconcile_operand (VALUE reference, VALUE operand, const char *name)
     return ca_face_operand_descend(ca_face_operand_values(operand), name);
   }
   ca_face_require_orderable(reference, name, "compare");
-  if ( rb_respond_to(reference, rb_intern("to_comparable")) ) {
+  if ( rb_obj_respond_to(reference, rb_intern("to_comparable"), Qtrue) ) {
     return rb_ca_strip_face_value(rb_funcall(reference,
                                              rb_intern("to_comparable"),
                                              1, operand));
@@ -1044,7 +1044,7 @@ ca_face_reconcile_pair (volatile VALUE *pref, volatile VALUE *poperand,
        && ca->obj_type != CA_OBJ_RECORD
        && ! ca_test_flag(ca, CA_FLAG_FACE_COMPARABLE_STORAGE)
        && ca_test_flag(ca, CA_FLAG_FACE_ORDERABLE_STORAGE)
-       && rb_respond_to(ref, id_comparable_pair) ) {
+       && rb_obj_respond_to(ref, id_comparable_pair, Qtrue) ) {
     VALUE pair = rb_funcall(ref, id_comparable_pair, 1, operand);
     *pref     = rb_ary_entry(pair, 0);
     *poperand = rb_ca_strip_face_value(rb_ary_entry(pair, 1));
@@ -1323,17 +1323,24 @@ ca_face_reconcile_comparison (volatile VALUE *pself, volatile VALUE *pother)
   }
 }
 
-/* A Face's parent, the array its values are stored in, is handed out as a
-   read-only view: a write through it would change the Face's values
-   without the Face's conversion (a tick count stored into a time, bytes
-   into a record).  The storage is written through the Face's own named
-   methods (CATime#ticks), which take it with face_storage. */
-static VALUE
-rb_ca_face_parent (VALUE self)
+/* CArray#parent.  A Face's parent, the array its values are stored in, is
+   handed out as a read-only view: a write through it would change the
+   Face's values without the Face's conversion (a tick count stored into a
+   time, bytes into a record).  The storage is written through the Face's
+   own named methods (CATime#ticks), which take it with face_storage.  A
+   Face is told by its flag, so a Face written in Ruby (a CAObject with
+   face: true) is handed the same view as a subclass of CAFace.  Any other
+   array gets its parent itself. */
+VALUE
+rb_ca_parent_method (VALUE self)
 {
   volatile VALUE st = rb_ca_parent(self), view;
-  CArray *cs, *cv;
+  CArray *ca, *cs, *cv;
   if ( NIL_P(st) ) {
+    return st;
+  }
+  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  if ( ! ca_is_face(ca) ) {
     return st;
   }
   TypedData_Get_Struct(st, CArray, &carray_data_type, cs);
@@ -1352,7 +1359,6 @@ Init_ca_face (void)
      ahead of this Init) — CAFace inherits from it. */
   rb_cCAFace = rb_define_class("CAFace", rb_cCAView);
   rb_define_alloc_func(rb_cCAFace, rb_ca_face_s_allocate_forbidden);
-  rb_define_method(rb_cCAFace, "parent", rb_ca_face_parent, 0);
 
   /* Initialise the portable table to -1 for every slot so dispatch
      can distinguish "explicitly registered 0" (CAConstString) from
@@ -1361,11 +1367,11 @@ Init_ca_face (void)
     ca_face_state_portable_table[i] = -1;
   }
 
-  rb_define_method(rb_cCArray, "face_state_compatible?",
+  rb_define_private_method(rb_cCArray, "face_state_compatible?",
                    rb_ca_face_state_compatible_p, 1);
-  rb_define_singleton_method(rb_cCArray, "face_state_portable?",
+  rb_define_private_method(rb_singleton_class(rb_cCArray), "face_state_portable?",
                              rb_ca_s_face_state_portable_p, 0);
-  rb_define_method(rb_cCArray, "face_lift", rb_ca_face_lift_method, 1);
+  rb_define_private_method(rb_cCArray, "face_lift", rb_ca_face_lift_method, 1);
   rb_define_private_method(rb_cCArray, "orderable_storage?",
                            rb_ca_orderable_storage_p, 0);
   rb_define_private_method(rb_cCArray, "comparable_storage?",

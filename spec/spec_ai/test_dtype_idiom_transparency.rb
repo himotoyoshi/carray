@@ -140,17 +140,6 @@ class TestDtypeIdiomTransparency < Test::Unit::TestCase
     end
   end
 
-  def test_constructor_with_alias_constant
-    # CA_DOUBLE = CA_FLOAT64, CA_INT = CA_INT32 等の alias 透過
-    a = CArray.new(CA_DOUBLE, [3])
-    assert_operator a.data_type, :==, CA_FLOAT64
-    assert_operator a.data_type, :==, CA_DOUBLE  # alias identity
-
-    b = CArray.new(CA_INT, [3])
-    assert_operator b.data_type, :==, CA_INT32
-    assert_operator b.data_type, :==, CA_INT
-  end
-
   # --------------------------------------------------------------
   # (4) Hash key / Array element idiom
   # --------------------------------------------------------------
@@ -219,16 +208,6 @@ class TestDtypeIdiomTransparency < Test::Unit::TestCase
     assert_equal CA_INT64, CA_INT64
     assert_not_equal CA_INT64, CA_INT32
     assert_not_equal CA_INT64, CA_FLOAT64
-  end
-
-  def test_alias_constants_equal_canonical
-    # User can write CA_DOUBLE or CA_FLOAT64 interchangeably.
-    assert_equal CA_FLOAT64, CA_DOUBLE
-    assert_equal CA_INT32, CA_INT
-    # And short forms vs long forms:
-    assert_equal CA_UINT8, CA_BYTE
-    assert_equal CA_INT16, CA_SHORT
-    assert_equal CA_FLOAT32, CA_FLOAT
   end
 
   # --------------------------------------------------------------

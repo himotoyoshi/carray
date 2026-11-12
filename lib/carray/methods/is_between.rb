@@ -23,10 +23,12 @@ class CArray
   #   Bounds the wrong way round (`lo > hi`) contain nothing.
   #   @param lo [Object, nil] the lower bound.
   #   @param hi [Object, nil] the upper bound.
-  #   @param exclude [nil, :lower, :upper, :both] the bounds left out.
+  #   @param exclude [nil, :lower, :upper, :both] the bounds left out; by
+  #     default none, so the interval holds both bounds (a key window, which
+  #     cuts a key into windows, leaves out its lower end by default).
   #   @return [CArray] boolean, the shape of `self`.
   #   @raise [ArgumentError] when neither bound is given, `exclude:` is not one
-  #     of the three, or a Range comes with a second bound or `exclude:`.
+  #     of the four, or a Range comes with a second bound or `exclude:`.
   def is_between (*bounds, exclude: nil)
     if bounds.size == 1 && bounds[0].is_a?(Range)
       unless exclude.nil?
@@ -44,7 +46,7 @@ class CArray
     end
     unless [nil, :lower, :upper, :both].include?(exclude)
       raise ArgumentError,
-            "is_between: exclude: must be :lower, :upper or :both (got #{exclude.inspect})"
+            "is_between: exclude: must be nil, :lower, :upper or :both (got #{exclude.inspect})"
     end
     if lo.nil? && hi.nil?
       raise ArgumentError, "is_between: give at least one bound"

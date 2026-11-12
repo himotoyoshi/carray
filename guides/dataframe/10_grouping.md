@@ -23,17 +23,17 @@ A summary gives one row per group, labelled by the key:
 
 ```ruby
 p by_shop.sum
-# #<CAFrame nrow=3 columns=[visitors:float64, revenue:float64, rating:float64] index="shop">
+# #<CAFrame nrow=3 columns=[visitors:int64, revenue:float64, rating:float64] index="shop">
 # shop     visitors   revenue  rating
 # -------  --------  --------  ------
-# north      1870.0  22994.93    29.4
-# south       909.0  15292.67    36.8
-# central    2675.0  22113.01    30.1
+# north        1870  22994.93    29.4
+# south         909  15292.67    36.8
+# central      2675  22113.01    30.1
 ```
 
 Every column that has a sum is summed — here the visitor counts, revenue and ratings. A sum of ratings means little; choose the columns to summarise, as below. The key column is not summed: its values are the labels of the result, its **index** (chapter 9). The date column is left out because dates have no sum.
 
-The visitor totals are floating-point numbers. `sum` is a statistic, and is computed in `float64` whatever the column's type, so a large total does not wrap around as a total kept in an integer type would.
+The visitor totals are integers, as the visitor counts are. A sum of an integer column is an int64 column (uint64 for an unsigned one); a total too large for that type comes back as float64 instead of wrapping around.
 
 ### Choosing the columns to summarise
 
@@ -72,7 +72,7 @@ by_shop["rating"].mean.to_a.map { |v| v.round(2) }   # => [4.2, 4.6, 3.76]
 | `all` `any` | for yes/no columns: whether every, or some, value is `true` |
 | `accumulate` | the total added up as C adds numbers of the column's type: a total larger than the type can hold wraps around (in an `int8` column, 100 + 100 gives −56). It is for when you want exactly that arithmetic; for a total, use `sum` |
 
-`count` counts each column's values present; the number of rows in each group, missing values or not, is `size`: `sales.group_by("shop").size` gives a frame of one column, `"size"`. A key column is not a summary column — `count("shop")` raises and points at `size`.
+`count` counts each column's values present; the number of rows in each group, missing values or not, is `group_sizes`: `sales.group_by("shop").group_sizes` gives a frame of one column, `"size"`. A key column is not a summary column — `count("shop")` raises and points at `group_sizes`.
 
 Each leaves out missing values, as the same summary on a whole column does (chapter 8). Each applies to the columns whose type has it: a date column has a `min`, `max`, `mean` and `median` but no `sum`; a text column a `min` and `max`, by alphabetical order.
 
@@ -144,7 +144,7 @@ by_label["visitors"].max.to_a   # => [341, 186, 402]
 
 ### Rows whose key is missing
 
-A row whose key is missing belongs to no group, and so takes part in no summary. With several keys, one missing part is enough. The group sizes then add up to fewer than `nrow`; `count_masked` on the key tells you how many rows were left out, and `fill` on the key puts them in a group of their own if you want them counted.
+A row whose key is missing belongs to no group, and so takes part in no summary. With several keys, one missing part is enough. The group sizes then add up to fewer than `nrow`; `count_masked` on the key tells you how many rows were left out, and `unmask` on the key puts them in a group of their own if you want them counted.
 
 ## A summary of your own per column — `aggregate`
 
@@ -286,7 +286,7 @@ p df.filter { |f| f["shop"].eq("north") }.select("date", "revenue", "change", "r
 
 "Back" means earlier rows of the frame. If the rows are not in time order, sort them first (`sort_by_key("date")`), or the previous row is not the previous day.
 
-`g.fill(name, :ffill)` fills missing values from earlier rows of the same group only, never from another group (chapter 8).
+`g.unmask(name, :forward)` fills missing values from earlier rows of the same group only, never from another group (chapter 8).
 
 ## The first rows of each group — `head`, `tail`
 

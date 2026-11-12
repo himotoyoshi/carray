@@ -297,7 +297,7 @@ addr = mine.locate_addr(ref)
 #  => [ 2, 4, _ ]    99 is not in ref → UNDEF
 ```
 
-`locate_nearest_addr(ref, direction: :round, tolerance: nil)` is the continuous sibling: it uses `linear_section` + rounding for non-exact matching against a sorted reference (`direction:` selects `:round` / `:floor` / `:ceil`). The direction also decides what happens beyond the reference's ends: `:round` takes the nearer end, `:floor` takes the last value for a cell after it, and `:ceil` takes the first value for a cell before it. A cell on the side the direction cannot reach (`:floor` before the first value, `:ceil` after the last) is masked. Pass `tolerance:` to mask results whose distance `|ref[addr] - self|` exceeds the given bound — useful when snapping observations onto a coarser reference axis, where a far-away hit should be rejected rather than snapped:
+`locate_nearest_addr(ref, direction: :round, tol: nil)` is the continuous sibling: it uses `linear_section` + rounding for non-exact matching against a sorted reference (`direction:` selects `:round` / `:floor` / `:ceil`). The direction also decides what happens beyond the reference's ends: `:round` takes the nearer end, `:floor` takes the last value for a cell after it, and `:ceil` takes the first value for a cell before it. A cell on the side the direction cannot reach (`:floor` before the first value, `:ceil` after the last) is masked. Pass `tol:` to mask results whose distance `|ref[addr] - self|` exceeds the given bound — useful when snapping observations onto a coarser reference axis, where a far-away hit should be rejected rather than snapped:
 
 ```ruby
 ref = CA_FLOAT64([10, 20, 30, 40, 50])
@@ -305,14 +305,14 @@ sel = CA_FLOAT64([15, 33, 100])
 
 sel.locate_nearest_addr(ref)                   #  => [ 1, 2, 4 ]  # 100 -> the last value
 sel.locate_nearest_addr(ref, direction: :ceil) #  => [ 1, 3, _ ]  # nothing at or after 100
-sel.locate_nearest_addr(ref, tolerance: 5.0)   #  => [ 1, 2, _ ]  # 100 is 50 away
-sel.locate_nearest_addr(ref, tolerance: 4.0)   #  => [ _, 2, _ ]  # 15 rejected (|20-15| > 4)
+sel.locate_nearest_addr(ref, tol: 5.0)   #  => [ 1, 2, _ ]  # 100 is 50 away
+sel.locate_nearest_addr(ref, tol: 4.0)   #  => [ _, 2, _ ]  # 15 rejected (|20-15| > 4)
 ```
 
-For time arrays the distance is a duration, so `tolerance:` is too: a string such as `"10 minutes"`, or a `CATimedelta` value. A bare number is refused there, because its length would depend on the unit the times are stored in.
+For time arrays the distance is a duration, so `tol:` is too: a string such as `"10 minutes"`, or a `CATimedelta` value. A bare number is refused there, because its length would depend on the unit the times are stored in.
 
 ```ruby
-obs.locate_nearest_addr(steps, direction: :floor, tolerance: "10 minutes")
+obs.locate_nearest_addr(steps, direction: :floor, tol: "10 minutes")
 ```
 
 ### Reusing an address array
@@ -362,6 +362,6 @@ Unmatched observations (`addr[i] == UNDEF`) skip the scatter automatically — n
 | `linear_section(val, axis:)`    | Value → fractional address; out of range → `NaN`           |
 | `linear_fetch(pos, axis:)`      | Fractional address → interpolated value; out of range → `NaN` |
 | `locate_addr(ref)`              | Address of each element within `ref`; miss → `UNDEF`       |
-| `locate_nearest_addr(ref, …)`   | Nearest address within a sorted `ref`, with `tolerance:`   |
+| `locate_nearest_addr(ref, …)`   | Nearest address within a sorted `ref`, with `tol:`   |
 | `scatter_replace!(addr, src)`   | Scatter `src` into self at `addr` (overwrite)              |
 | `scatter_add!(addr, src)`       | Scatter-add `src` into self at `addr` (accumulate)         |

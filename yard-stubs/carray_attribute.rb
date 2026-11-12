@@ -6,11 +6,9 @@ class CArray
   # @!group Attributes
 
   # @overload obj_type
-  #   Returns the object-type integer of `self` (e.g. `CA_OBJ_ARRAY`,
-  #   `CA_OBJ_BLOCK`).
-  #
-  #   Rarely needed in user code; the same information is available
-  #   from `self.class`.
+  #   Returns the integer that tells the C code what kind of array
+  #   `self` is (the `CA_OBJ_*` value of the C API).  Ruby code asks
+  #   `self.class` instead.
   #   @return [Integer]
   def obj_type; end
 
@@ -82,42 +80,54 @@ class CArray
   def dim; end
 
   # @overload dim0
+  #   @deprecated Use `shape[0]`. Removed in 3.1.0.
   #   Returns `shape[0]`.
   #   @return [Integer]
   def dim0; end
 
   # @overload dim1
+  #   @deprecated Use `shape[1]`. Removed in 3.1.0.
   #   Returns `shape[1]`, or `nil` if `ndim < 2`.
   #   @return [Integer, nil]
   def dim1; end
 
   # @overload dim2
+  #   @deprecated Use `shape[2]`. Removed in 3.1.0.
   #   Returns `shape[2]`, or `nil` if `ndim < 3`.
   #   @return [Integer, nil]
   def dim2; end
 
   # @overload dim3
+  #   @deprecated Use `shape[3]`. Removed in 3.1.0.
   #   Returns `shape[3]`, or `nil` if `ndim < 4`.
   #   @return [Integer, nil]
   def dim3; end
 
   # @overload parent
   #   Returns the parent CArray of `self`, or `nil` if `self` has no
-  #   parent (i.e. is an entity). For a Face (CATime, CARecord, ...) it
-  #   is a read-only view of the storage; a Face whose storage may be
-  #   written names a method for it (`CATime#ticks`).
+  #   parent (i.e. is an entity). For a Face (CATime, CARecord, ...,
+  #   and a Face written in Ruby with `face: true`) it is a read-only
+  #   view of the storage; a Face whose storage may be written names a
+  #   method for it (`CATime#ticks`).
+  #
+  #   A view that reads several arrays (a stack, a meld, a lazy
+  #   expression of two or three operands) returns the first of them
+  #   here and all of them from `parents`.
   #   @return [CArray, nil]
   def parent; end
 
   # @overload root_array
-  #   Returns the array at the root of the view chain (the entity).
-  #   Returns `self` if `self` is already an entity.
+  #   Returns the array at the end of the chain of single parents that
+  #   starts at `self`: an entity, or a view that reads several arrays (a
+  #   stack, a meld, a lazy expression of two or three operands).  Such a
+  #   view ends the chain, and its `parents` lead on to each of the arrays
+  #   it reads.  Returns `self` if `self` is an entity or such a view.
   #   @return [CArray]
   def root_array; end
 
   # @overload ancestors
-  #   Returns the list of arrays in the view chain, ordered from root
-  #   to `self`.
+  #   Returns the list of arrays in the chain of single parents, ordered
+  #   from the root (see {#root_array}) to `self`.
   #   @return [Array<CArray>]
   def ancestors; end
 
@@ -160,12 +170,6 @@ class CArray
   #   computation.  The opposite of {#entity?}.
   #   @return [Boolean]
   def view?; end
-
-  # @overload virtual?
-  #   The same as {#view?}.
-  #   @deprecated Use {#view?}.
-  #   @return [Boolean]
-  def virtual?; end
 
   # @overload attached?
   #   Returns `true` if `self` is currently attached

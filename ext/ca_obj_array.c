@@ -108,7 +108,7 @@ const rb_data_type_t caview_data_type = {
 
 const rb_data_type_t carray_mask_data_type = {
     .parent = &carray_data_type,
-    .wrap_struct_name = "CArrayMask",
+    .wrap_struct_name = "CArray::Mask",
     .function = {
         .dmark = NULL,
         .dfree = ca_free_nop,
@@ -923,21 +923,33 @@ rb_ca_s_allocate (VALUE klass)
   return TypedData_Make_Struct(klass, CArray, &carray_data_type, ca);
 }
 
-/* Reads the (data_type, dim, bytes: nil) argument list that CArray.new
-   and CArray.empty_of_data_type share.  The two differ only in whether the buffer
-   is filled, so the rule for reading their arguments -- the optional
-   bytes for a fixlen, the refusal of a Class, the guess of the data type,
-   the demand that dim be an Array -- is written once here. */
+/* Reads the (data_type, dim, bytes: nil, raw: false) argument list of
+   CArray.new: the optional bytes for a fixlen, the refusal of a Class,
+   the guess of the data type, the demand that dim be an Array, and
+   whether the buffer is left without the zero fill (raw: true). */
 
 static void
 ca_scan_construct_args (int argc, VALUE *argv, int8_t *data_type,
-                        ca_size_t *bytes, int8_t *ndim, ca_size_t *dim)
+                        ca_size_t *bytes, int8_t *ndim, ca_size_t *dim,
+                        int *raw)
 {
-  volatile VALUE rtype, rdim, ropt, rbytes = Qnil;
+  volatile VALUE rtype, rdim, ropt, rbytes = Qnil, rraw = Qnil;
   int8_t i;
 
   rb_scan_args(argc, argv, "21", (VALUE *)&rtype, (VALUE *) &rdim, (VALUE *) &ropt);
-  rb_scan_options(ropt, "bytes", &rbytes);
+  rb_scan_options(ropt, "bytes,raw", &rbytes, &rraw);
+
+  if ( NIL_P(rraw) || rraw == Qfalse ) {
+    *raw = 0;
+  }
+  else if ( rraw == Qtrue ) {
+    *raw = 1;
+  }
+  else {
+    rb_raise(rb_eTypeError,
+             "CArray.new: raw: takes true or false, not %"PRIsVALUE,
+             rb_inspect(rraw));
+  }
 
   /* data_class may only be attached to a CARecord (= Face), so
      constructing a data_class-bearing entity with `CArray.new(MyStruct,
@@ -952,6 +964,7 @@ ca_scan_construct_args (int argc, VALUE *argv, int8_t *data_type,
              rtype, rtype, rtype);
   }
 
+  ca_refuse_type_number(rtype);
   rb_ca_guess_type_and_bytes(rtype, rbytes, data_type, bytes);
 
   Check_Type(rdim, T_ARRAY);
@@ -962,16 +975,16 @@ ca_scan_construct_args (int argc, VALUE *argv, int8_t *data_type,
   }
 }
 
-/* @overload  initialize(data_type, dim, bytes=0) { ... }
+/* @overload  initialize(data_type, dim, bytes: nil, raw: false) { ... }
 
-Constructs a new CArray object of <i>data_type</i>, which has the
-ndim and the dimensions specified by an <code>Array</code> of
-<code>Integer</code> or an argument list of <code>Integer</code>.
-The byte size of each element for the fixed length data type
-(<code>data_type == CA_FIXLEN</code>) is specified optional argument
-<i>bytes</i>. Otherwise, this optional argument has no
-effect. If the block is given, the new CArray
-object will be initialized by the value returned from the block.
+Constructs a new CArray object of <i>data_type</i> with the shape
+<i>dim</i> (an <code>Array</code> of <code>Integer</code>). The element
+width of a fixed-length array (<code>:fixlen</code>) is given by
+<i>bytes</i>; for other data types it has no effect. The cells are set
+to 0, unless <i>raw</i> is true: then the buffer is returned as it was
+allocated, and its contents are undefined until written. If a block is
+given, the new CArray is initialized by the values returned from the
+block.
 */
 
 static VALUE
@@ -981,8 +994,9 @@ rb_ca_initialize (int argc, VALUE *argv, VALUE self)
   int8_t data_type, ndim;
   ca_size_t dim[CA_RANK_MAX];
   ca_size_t bytes;
+  int raw;
 
-  ca_scan_construct_args(argc, argv, &data_type, &bytes, &ndim, dim);
+  ca_scan_construct_args(argc, argv, &data_type, &bytes, &ndim, dim, &raw);
 
   TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
   ca_check_uninitialized(ca);
@@ -992,7 +1006,14 @@ rb_ca_initialize (int argc, VALUE *argv, VALUE self)
   if ( ca_func[CA_OBJ_ARRAY].pool_init ) {
     ca_array_pool_alloc(ca, CA_OBJ_ARRAY, ndim);
   }
-  carray_safe_setup(ca, data_type, ndim, dim, bytes, NULL);
+  /* raw: true leaves out the zero fill; an object array is still set to
+     0 inside carray_setup_i, because the garbage collector walks it. */
+  if ( raw ) {
+    carray_setup(ca, data_type, ndim, dim, bytes, NULL);
+  }
+  else {
+    carray_safe_setup(ca, data_type, ndim, dim, bytes, NULL);
+  }
 
   if ( rb_block_given_p() ) {
     /* Two block forms:
@@ -1043,7 +1064,7 @@ rb_ca_s_fixlen (int argc, VALUE *argv, VALUE klass)
 {                                                     
   volatile VALUE ropt = rb_pop_options(&argc, &argv); 
   volatile VALUE rdim = rb_ary_new4(argc, argv);      
-  VALUE args[3] = { INT2NUM(CA_FIXLEN), rdim, ropt };      
+  VALUE args[3] = { ID2SYM(ca_data_type_sym[CA_FIXLEN]), rdim, ropt };      
   return rb_class_new_instance(3, args, klass);       
 }
 
@@ -1057,7 +1078,7 @@ rb_ca_s_fixlen (int argc, VALUE *argv, VALUE klass)
   else {                                                \
     volatile VALUE ropt = rb_pop_options(&argc, &argv); \
     volatile VALUE rdim = rb_ary_new4(argc, argv);      \
-    VALUE args[3] = { INT2NUM(code), rdim, ropt };      \
+    VALUE args[3] = { ID2SYM(ca_data_type_sym[code]), rdim, ropt };      \
     return rb_class_new_instance(3, args, klass);       \
   }                                                     \
 }
@@ -1351,6 +1372,8 @@ rb_ca_s_wrap (int argc, VALUE *argv, VALUE self)
 
   rb_scan_args(argc, argv, "21", (VALUE *) &rtype, (VALUE *) &rdim, (VALUE *) &ropt);
   rb_scan_options(ropt, "bytes", &rbytes);
+  ca_refuse_type_number(rtype);
+  ca_refuse_data_class(rtype, "CArray.wrap");
 
   rb_ca_guess_type_and_bytes(rtype, rbytes, &data_type, &bytes);
 
@@ -1420,6 +1443,7 @@ rb_cs_initialize (int argc, VALUE *argv, VALUE self)
 
   rb_scan_args(argc, argv, "11", (VALUE *) &rtype, (VALUE *) &ropt);
   rb_scan_options(ropt, "bytes", &rbytes);
+  ca_refuse_type_number(rtype);
 
   rb_ca_guess_type_and_bytes(rtype, rbytes, &data_type, &bytes);
 
@@ -1447,7 +1471,7 @@ static VALUE
 rb_cs_s_fixlen (int argc, VALUE *argv, VALUE klass)  
 {                                                     
   volatile VALUE ropt = rb_pop_options(&argc, &argv); 
-  VALUE args[2] = { INT2NUM(CA_FIXLEN), ropt };      
+  VALUE args[2] = { ID2SYM(ca_data_type_sym[CA_FIXLEN]), ropt };      
   if ( argc > 0 ) {                                   
     rb_raise(rb_eArgError, "invalid number of arguments"); 
   }                                                   
@@ -1457,7 +1481,7 @@ rb_cs_s_fixlen (int argc, VALUE *argv, VALUE klass)
 #define rb_cs_s_body(code)                      \
 {                                                     \
   volatile VALUE ropt = rb_pop_options(&argc, &argv); \
-  VALUE args[2] = { INT2NUM(code), ropt };            \
+  VALUE args[2] = { ID2SYM(ca_data_type_sym[code]), ropt };      \
   if ( argc > 0 ) {                                   \
     rb_raise(rb_eArgError, "invalid number of arguments"); \
   }                                                   \
@@ -1646,9 +1670,9 @@ rb_cs_coerce (VALUE self, VALUE other)
 */
 
 /* Internal primitive that wraps rb_carray_new (= uninit alloc) for the
-   Ruby-side CArray.empty factory in lib/carray/factories.rb.
+   Ruby-side callers that build an array they fill at once.
    Bypasses the explicit MEMZERO that CArray.new (= rb_carray_new_safe)
-   pays for safety. CA_OBJECT silently falls through to the zero-VALUE
+   pays unless raw: true is given. CA_OBJECT silently falls through to the zero-VALUE
    init inside carray_setup_i (= required for GC), so it is safe to
    call this with any data_type. */
 static VALUE
@@ -1667,33 +1691,6 @@ rb_ca_s_alloc_uninit (VALUE klass, VALUE rtype, VALUE rshape)
   return rb_carray_new(data_type, ndim, dim, bytes, NULL);
 }
 
-/* Internal primitive behind CArray.empty(data_type, dim, bytes: nil) in
-   lib/carray/factories.rb, which also routes the compatibility spelling
-   CArray.empty(*shape).  It is CArray.new with the fill left out: the
-   arguments are read by the same function, and the buffer comes from
-   rb_carray_new (= no MEMZERO) rather than rb_carray_new_safe.  A block
-   is refused -- filling is what CArray.new is for.  CA_OBJECT still
-   falls through to the zero-VALUE init inside carray_setup_i (= required
-   for GC), so any data_type is safe to ask for. */
-
-static VALUE
-rb_ca_s_empty (int argc, VALUE *argv, VALUE klass)
-{
-  int8_t data_type, ndim;
-  ca_size_t dim[CA_RANK_MAX];
-  ca_size_t bytes;
-
-  if ( rb_block_given_p() ) {
-    rb_raise(rb_eArgError,
-             "CArray.empty does not take a block "
-             "(its contents are left undefined); use CArray.new to fill.");
-  }
-
-  ca_scan_construct_args(argc, argv, &data_type, &bytes, &ndim, dim);
-
-  return rb_carray_new(data_type, ndim, dim, bytes, NULL);
-}
-
 void
 Init_ca_obj_array (void)
 {
@@ -1705,7 +1702,6 @@ Init_ca_obj_array (void)
   rb_define_method(rb_cCArray, "initialize", rb_ca_initialize, -1);
   rb_define_singleton_method(rb_cCArray, "__alloc_uninit__",
                              rb_ca_s_alloc_uninit, 2);
-  rb_define_private_method(rb_singleton_class(rb_cCArray), "empty_of_data_type", rb_ca_s_empty, -1);
 
   rb_define_singleton_method(rb_cCArray, "fixlen", rb_ca_s_fixlen, -1);
   rb_define_singleton_method(rb_cCArray, "boolean", rb_ca_s_boolean, -1);
@@ -1724,16 +1720,6 @@ Init_ca_obj_array (void)
   rb_define_singleton_method(rb_cCArray, "cmplx128", rb_ca_s_cmplx128, -1);
 #endif
   rb_define_singleton_method(rb_cCArray, "object", rb_ca_s_VALUE, -1);
-
-  rb_define_singleton_method(rb_cCArray, "byte", rb_ca_s_uint8, -1);
-  rb_define_singleton_method(rb_cCArray, "short", rb_ca_s_int16, -1);
-  rb_define_singleton_method(rb_cCArray, "int", rb_ca_s_int32, -1);
-  rb_define_singleton_method(rb_cCArray, "float", rb_ca_s_float32, -1);
-  rb_define_singleton_method(rb_cCArray, "double", rb_ca_s_float64, -1);
-#ifdef HAVE_COMPLEX_H
-  rb_define_singleton_method(rb_cCArray, "complex", rb_ca_s_cmplx64, -1);
-  rb_define_singleton_method(rb_cCArray, "dcomplex", rb_ca_s_cmplx128, -1);
-#endif
 
   rb_define_method(rb_cCArray, "initialize_copy", rb_ca_initialize_copy, 1);
   rb_define_method(rb_cCArray, "initialize_dup", rb_ca_initialize_dup, 1);
@@ -1766,21 +1752,8 @@ Init_ca_obj_array (void)
 #endif
   rb_define_singleton_method(rb_cCScalar, "object", rb_cs_s_VALUE, -1);
 
-  rb_define_singleton_method(rb_cCScalar, "byte", rb_cs_s_uint8, -1);
-  rb_define_singleton_method(rb_cCScalar, "short", rb_cs_s_int16, -1);
-  rb_define_singleton_method(rb_cCScalar, "int", rb_cs_s_int32, -1);
-  rb_define_singleton_method(rb_cCScalar, "float", rb_cs_s_float32, -1);
-  rb_define_singleton_method(rb_cCScalar, "double", rb_cs_s_float64, -1);
-#ifdef HAVE_COMPLEX_H
-  rb_define_singleton_method(rb_cCScalar, "complex", rb_cs_s_cmplx64, -1);
-  rb_define_singleton_method(rb_cCScalar, "dcomplex", rb_cs_s_cmplx128, -1);
-#endif
-
   rb_define_method(rb_cCScalar, "initialize_copy", rb_cs_initialize_copy, 1);
 //  rb_define_method(rb_cCScalar, "coerce", rb_cs_coerce, 1);
 
-  rb_define_const(rb_cObject, "CA_OBJ_ARRAY",   INT2NUM(CA_OBJ_ARRAY));
-  rb_define_const(rb_cObject, "CA_OBJ_ARRAY_WRAP", INT2NUM(CA_OBJ_ARRAY_WRAP));
-  rb_define_const(rb_cObject, "CA_OBJ_SCALAR",  INT2NUM(CA_OBJ_SCALAR));
 
 }

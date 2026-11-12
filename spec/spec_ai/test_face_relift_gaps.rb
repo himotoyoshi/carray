@@ -33,10 +33,10 @@ class TestFaceReliftGaps < Test::Unit::TestCase
   def test_whole_boolean_and_address_stores_take_a_face
     d = days
     cond = CA_BOOLEAN([1, 0, 1, 0, 0])
-    e = d.copy; e[] = d.reverse
+    e = d.copy; e[] = d.flip
     assert_kind_of CATime, e
     assert_equal %w[2024-01-09 2024-01-04 2024-01-02 2024-01-03 2024-01-01], shown(e)
-    e = d.copy; e[cond] = d.reverse[cond]
+    e = d.copy; e[cond] = d.flip[cond]
     assert_equal %w[2024-01-09 2024-01-03 2024-01-02 2024-01-04 2024-01-09], shown(e)
     e = d.copy; e[CA_INT64([0, 2])] = d[CA_INT64([1, 3])]
     assert_equal %w[2024-01-03 2024-01-03 2024-01-04 2024-01-04 2024-01-09], shown(e)
@@ -85,7 +85,7 @@ class TestFaceReliftGaps < Test::Unit::TestCase
 
   def test_window_constant_bound_takes_a_surface_value
     t = ticks
-    r = t.windows(-1..1, bounds: :constant, fill_value: t[2]).max
+    r = t.windows(-1..1, bounds: :fill, fill_value: t[2]).max
     assert_equal [256, 256, 300, 300, 300], r.to_a.map(&:value)
   end
 
@@ -122,16 +122,16 @@ class TestFaceReliftGaps < Test::Unit::TestCase
     assert_kind_of CATimedelta, cond.then_else(t, t[1])
     assert_equal [256, 255, 1, 255],   cond.then_else(t, t[1]).to_a.map(&:value)
     assert_equal [255, 255, 255, 300], cond.then_else(t[1], t).to_a.map(&:value)
-    assert_equal [256, 1, 1, 256],     cond.then_else(t, t.reverse).to_a.map(&:value)
+    assert_equal [256, 1, 1, 256],     cond.then_else(t, t.flip).to_a.map(&:value)
     masked = cond.copy; masked[2] = UNDEF
     assert_equal [256, 1, UNDEF, 256],
-                 masked.then_else(t, t.reverse).to_a.map { |e| e.equal?(UNDEF) ? e : e.value }
+                 masked.then_else(t, t.flip).to_a.map { |e| e.equal?(UNDEF) ? e : e.value }
   end
 
   def test_then_else_on_string_faces
     s = strings[0..3]
     cond = CA_BOOLEAN([1, 0, 1, 0])
-    r = cond.then_else(s, s.reverse)
+    r = cond.then_else(s, s.flip)
     assert_kind_of CAConstString, r
     assert_equal %w[ab cd cd ab], r.to_a
     assert_kind_of CAFixlenString, cond.then_else(s.to_fixlen_string, "zz")

@@ -23,8 +23,8 @@ class TestCAFrameGroupKeyOnRows < Test::Unit::TestCase
   end
 
   def test_fill_leaves_the_key_alone
-    assert_raise(ArgumentError) { @g.fill("k", 9) }
-    assert_raise(ArgumentError) { @g.fill("k" => 9) }
+    assert_raise(ArgumentError) { @g.unmask("k", 9) }
+    assert_raise(ArgumentError) { @g.unmask("k" => 9) }
     assert_equal [true, false, true, true], @df["k"].is_not_masked.to_a
   end
 

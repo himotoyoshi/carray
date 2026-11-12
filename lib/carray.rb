@@ -58,7 +58,7 @@ require 'carray/fixlen_string'  # CAFixlenString construction surface
 require 'carray/inspect'
 # CArray.format lives in carray/methods/string_format.rb, autoloaded on first call
 
-# carray/frame is loaded lazily via autoload_carray (CAFrame / GroupedFrame
+# carray/frame is loaded lazily via autoload_carray (CAFrame / CAGroupedFrame
 # constants). Nothing in the eager core references the frame, so programs that
 # only use arrays never pay its load cost.
 

@@ -2,7 +2,7 @@
 
 class CArray
 
-  # The length a match by distance is limited by -- the +tolerance:+ of
+  # The length a match by distance is limited by -- the +tol:+ of
   # locate_nearest_addr (and of align_nearest_addr and CAFrame#join_asof
   # through it), the +before:+, +after:+ and +interval:+ of a key window --
   # read the same way wherever it is given: a length of the key's kind,
@@ -16,7 +16,7 @@ class CArray
   #   unit.
   #
   # Every refusal is ArgumentError naming +label+, the keyword as the
-  # caller says it ("tolerance:", "windows: before:").
+  # caller says it ("tol:", "windows: before:").
   module DistanceLimit
 
     ZERO_DURATION = /\A\s*0+\s+([A-Za-z]+)\s*\z/

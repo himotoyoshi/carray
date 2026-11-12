@@ -125,4 +125,19 @@ class TestCategoricalScanMapKinds < Test::Unit::TestCase
     assert_equal [Complex(0, 1), Complex(1, 1), Complex(2, 2), UNDEF, Complex(6, 3), Complex(5, 1)],
                  out.to_a
   end
+
+  # A map answers in the value's type, or in data_type: when it is given; a
+  # float answer from the block is stored in that type, not widened as an
+  # integer running total out of range is.
+  def test_map_keeps_the_value_type
+    v = CA_INT32([1, 2, 3, 4])
+    it = v.group_by_category(CA_INT32([0, 1, 0, 1]).categorize)
+    out = it.map { |s| s * 1.5 }
+    assert_equal :int32, out.data_type
+    assert_equal [1, 3, 4, 6], out.to_a
+    assert_equal :int16, it.map(data_type: :int16) { |s| s * 1.5 }.data_type
+    assert_equal [1.5, 3.0, 4.5, 6.0], it.map(data_type: :float64) { |s| s * 1.5 }.to_a
+    seg = v.segments(lengths: CA_INT64([2, 2])).map { |s| s * 1.5 }
+    assert_equal :int32, seg.data_type
+  end
 end

@@ -8,9 +8,9 @@ class TestFillValueAlwaysChecked < Test::Unit::TestCase
   def test_refused_without_undefined_cells
     a = CA_FLOAT64([1, 2])
     %i[sum mean min max median].each do |m|
-      assert_raise(ArgumentError, m.to_s) { a.send(m, fill_value: "x") }
+      assert_raise(TypeError, m.to_s) { a.send(m, fill_value: "x") }
     end
-    assert_raise(ArgumentError) { a.reshape(1, 2).sum(axis: 1, fill_value: "x") }
+    assert_raise(TypeError) { a.reshape(1, 2).sum(axis: 1, fill_value: "x") }
   end
 
   def test_a_usable_fill_changes_nothing_when_unused

@@ -234,7 +234,7 @@ be trusted if any byte of it came from a masked source element.
 > mask; divided masks are built from a `CARepeat` that broadcasts each bit
 > across the ratio; spanned masks are built from a `CAReduce` that
 > OR-folds the ratio adjacent bits. You never see these intermediates —
-> they are the view's mask companion (`CAReferMask`).
+> they are the view's mask companion (`CARefer::Mask`).
 
 ---
 
@@ -263,7 +263,7 @@ Ruby object references, not fixed-width bytes.
   parent's bytes; no per-cell conversion.
 - **Same-width reshape / flatten** rewrites to a `CAStride` where possible,
   so it composes cheaply through chains of views.
-- **Materialising** (`to_ca` / `copy` / feeding a kernel) copies the
+- **Materialising** (`copy` / feeding a kernel) copies the
   view's bytes into a contiguous buffer.
 
 ---

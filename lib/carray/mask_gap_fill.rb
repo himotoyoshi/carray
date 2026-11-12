@@ -55,7 +55,12 @@ class CArray
         self[filled] = held[filled] if filled.any
         return self
       end
-      fill.equal?(MASK_FILL_UNSET) ? super() : super(fill)
+      if fill.equal?(MASK_FILL_UNSET)
+        raise ArgumentError,
+              "unmask: a fill value is required (or method:); " \
+              "to clear the mask without a value, assign mask = false"
+      end
+      super(fill)
     end
 
     def strip_mask (fill = MASK_FILL_UNSET, method: nil, axis: nil)
@@ -73,6 +78,7 @@ class CArray
     end
   end
   prepend GapFill
+  private_constant :GapFill
 
   private
 
@@ -83,9 +89,9 @@ class CArray
   def gap_fill (method, axis, name)
     axis = normalize_axis(axis, name) unless axis.nil?
     case method
-    when :forward, :ffill
+    when :forward
       hold_along_axis(axis, false)
-    when :backward, :bfill
+    when :backward
       hold_along_axis(axis, true)
     when :linear
       gap_fill_linear(axis)
@@ -102,9 +108,9 @@ class CArray
   def hold_along_axis (axis, backward)
     if axis.nil?
       flat = flatten
-      flat = flat.reverse if backward
+      flat = flat.flip if backward
       held = flat.send(:hold_forward, 0)
-      held = held.reverse if backward
+      held = held.flip if backward
       held.reshape(*shape)
     else
       if backward

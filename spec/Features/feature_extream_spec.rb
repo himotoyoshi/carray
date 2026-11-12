@@ -40,11 +40,11 @@ describe "TestCArrayExtream " do
 
   example "large_rank_array" do
     # ---
-    dim = [2] * (CA_RANK_MAX)
+    dim = [2] * (CArray::RANK_MAX)
     is_asserted_by { CArray.int8(*dim).class == CArray }
 
     # ---
-    dim = [2] * (CA_RANK_MAX+1)
+    dim = [2] * (CArray::RANK_MAX+1)
     expect { CArray.int8(*dim) }.to raise_error(ArgumentError)
   end
 

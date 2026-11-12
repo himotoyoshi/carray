@@ -10,7 +10,7 @@
 #
 #     np.zeros((3, 3))                -> CArray.zeros([3, 3])
 #     np.zeros((3, 3), dtype=np.int32) -> CArray.zeros(3, 3, data_type: :int32)
-#     np.full((3, 3), 7)              -> CArray.full([3, 3], 7)
+#     np.full((3, 3), 7)              -> CArray.full(3, 3, fill_value: 7)
 #     np.linspace(0.0, 1.0, 5)        -> CArray.linspace(0.0, 1.0, 5)
 #
 #  The shape-taking methods accept both the splat form (zeros(3, 3)) and
@@ -88,8 +88,9 @@ class CArray
     #   both endpoints are hit exactly when `x1` and `x2` are
     #   integer-valued.
     #
-    #   Without `data_type:`, the result is float64 for real inputs
-    #   (integer inputs included) and complex for complex inputs.
+    #   Without `data_type:`, the result is float64 (integer inputs
+    #   included). A Complex `x1` or `x2` is refused; for points along a
+    #   line in the complex plane, fill a complex array with {#seq}.
     #
     #   @param x1 [Numeric] first value.
     #   @param x2 [Numeric] last value.
@@ -97,21 +98,24 @@ class CArray
     #   @param data_type [Symbol, String, Integer, nil] element type.
     #   @return [CArray]
     #   @raise [RangeError] if a value does not fit in `data_type`.
+    #   @raise [TypeError] if `x1` or `x2` is a Complex.
     def linspace (x1, x2, n = 100, data_type: nil)
       raise TypeError, "linspace: n must be an Integer (got #{n.class})" unless n.is_a?(Integer)
+      refuse_complex_bounds("linspace", x1, x2)
       unless data_type
         data_type = guess_data_type_from_values(x1, x2)
         data_type = CA_FLOAT64 if data_type == CA_INT64
       end
       #  span is float-only ("N evenly-spaced integers" is ambiguous --
-      #  see basics.rb).  A non-float target goes through a float64
-      #  span, then floor + cast.
+      #  see basics.rb).  Another target goes through a float64 span and
+      #  is cast; an integer target is floored first.
       float_out = CArray.new(CA_FLOAT64, [n]).span(x1.to_f..x2.to_f)
       return float_out if CArray.data_type_name(data_type) == "float64"
+      float_out = float_out.floor if CArray.new(data_type, [0]).integer?
       # to_type masks a cell the type cannot hold; linspace refuses it
       # instead, as arange does.
       # coerce: the type the caller asked for
-      out = float_out.floor.to_type(data_type)
+      out = float_out.to_type(data_type)
       if out.any_masked?
         raise RangeError,
               "linspace: #{x1.inspect}..#{x2.inspect} is out of range for #{out.data_type_name}"
@@ -123,7 +127,9 @@ class CArray
     #   Returns a 1-D CArray with values `0, 1, ..., stop - 1`.
     #   @param stop [Numeric] exclusive upper bound.
     #   @param data_type [Symbol, String, Integer, nil] element type;
-    #     guessed from the arguments when omitted.
+    #     guessed from the arguments when omitted: int64 when every
+    #     argument is an Integer, float64 when any is a Float, object
+    #     when any is not an Integer or a Float.
     #   @return [CArray]
     # @overload arange(start, stop, data_type: nil)
     #   Returns `start, start + 1, ..., stop - 1`.
@@ -139,6 +145,9 @@ class CArray
     #   @param step [Numeric] spacing.
     #   @param data_type [Symbol, String, Integer, nil] element type.
     #   @return [CArray]
+    # @raise [TypeError] if an argument is a Complex: the exclusive stop
+    #   needs an order, which a complex value has not; fill a complex
+    #   array with {#seq} instead.
     def arange (*args, data_type: nil)
       case args.size
       when 3
@@ -154,6 +163,7 @@ class CArray
         raise ArgumentError, "wrong number of arguments (given #{args.size}, expected 1..3)"
       end
       raise ArgumentError, "step must not be 0" if step == 0
+      refuse_complex_bounds("arange", start, stop, step)
       data_type ||= guess_data_type_from_values(start, stop, step)
       #  The element count comes from the arguments as given, not from
       #  the target data type: arange(0, 1, 0.25, data_type: :int32)
@@ -172,73 +182,71 @@ class CArray
       CArray.new(data_type, [n]).seq(start, step)
     end
 
-    # @overload full(shape, fill_value, data_type: nil)
+    # @overload full(*shape, fill_value:, data_type: nil)
     #   Returns a new CArray of the given shape filled with
-    #   `fill_value`. `shape` accepts an Integer or an Array of
-    #   Integers. Without `data_type:`, the element type is inferred
-    #   from `fill_value`.
-    #   @param shape [Integer, Array<Integer>]
+    #   `fill_value`. The shape is given as {zeros} takes it
+    #   (`full(2, 3, fill_value: 7)` or `full([2, 3], fill_value: 7)`).
+    #   Without `data_type:`, the element type is inferred from
+    #   `fill_value`.
+    #   @param shape [Array<Integer>, Array<Array<Integer>>]
     #   @param fill_value [Object] value used to fill the array.
     #   @param data_type [Symbol, String, Integer, nil] element type.
     #   @return [CArray]
-    def full (shape, fill_value, data_type: nil)
+    def full (*args, fill_value:, data_type: nil)
       data_type ||= guess_data_type_from_values(fill_value)
-      shape = [shape] unless shape.is_a?(Array)
-      CArray.new(data_type, shape).fill(fill_value)
+      CArray.new(data_type, factory_shape(args)).fill(fill_value)
     end
 
-    # @overload empty(data_type, dim, bytes: nil)
-    #   Returns a new CArray of `data_type` with the shape `dim`, whose
-    #   contents are **undefined**. This is {CArray.new} without the fill:
-    #   the arguments are read the same way, and the cost of zeroing the
-    #   buffer is not paid. Use it when every cell is written before it is
-    #   read; otherwise use `CArray.new`, which zero-fills.
+    # @overload empty(*shape, data_type: :float64, bytes: nil)
+    #   Returns a new CArray of the given shape whose contents are
+    #   **undefined**. It is {zeros} without the fill: the cost of
+    #   zeroing the buffer is not paid. Use it when every cell is written
+    #   before it is read. Same shape rules as {zeros}; this is
+    #   `CArray.new(data_type, shape, bytes: bytes, raw: true)`.
     #
-    #   `CA_OBJECT` is the exception: its cells are zero-initialised
+    #   `:object` arrays are the exception: their cells are set to 0
     #   anyway, because the garbage collector walks them.
     #
-    #   @param data_type [Symbol, String, Integer] element type.
-    #   @param dim [Array<Integer>] shape of the new CArray.
+    #   @param shape [Array<Integer>, Array<Array<Integer>>]
+    #   @param data_type [Symbol, String] element type.
     #   @param bytes [Integer, nil] element width, for `:fixlen` only.
     #   @return [CArray]
     #   @raise [ArgumentError] if a block is given -- filling an array is
     #     what `CArray.new` is for.
-    # @overload empty(*shape)
-    #   (NumPy / Numo compatibility) Returns a float64 CArray of the
-    #   given shape whose contents are **undefined**. For another element
-    #   type, use the form above.
-    #   @param shape [Array<Integer>, Array<Array<Integer>>] shape.
-    #   @return [CArray]
-    def empty (*args, **options, &block)
+    def empty (*args, data_type: CA_FLOAT64, bytes: nil, &block)
       if block
         raise ArgumentError,
               "CArray.empty does not take a block " \
               "(its contents are left undefined); use CArray.new to fill."
       end
-      if args.size == 2 and args[1].is_a?(Array)
-        return empty_of_data_type(*args, **options)
-      end
-      unless options.empty?
-        raise ArgumentError,
-              "CArray.empty(*shape) takes no options; bytes: belongs to " \
-              "CArray.empty(data_type, dim)"
-      end
-      CArray.__alloc_uninit__(CA_FLOAT64, factory_shape(args))
+      CArray.new(data_type, factory_shape(args), bytes: bytes, raw: true)
     end
 
     private
 
+    # arange stops before stop, which needs an order, and linspace spans a
+    # real interval; a complex value has neither.
+    def refuse_complex_bounds (name, *values)
+      return unless values.any? { |v| v.is_a?(Complex) }
+      raise TypeError,
+            "#{name}: a Complex bound or step is not accepted; fill a complex " \
+            "array with seq (CArray.cmplx128(n).seq(start, step))"
+    end
+
+    # Integer, Float and Complex values together take the widest of
+    # int64 < float64 < cmplx128 (arange(0, 5, 0.5) is float64). Any
+    # other value (Rational, String, nil, ...) makes the result object.
     def guess_data_type_from_values (*values)
       if values.all? {|v| v == true || v == false }
         CA_BOOLEAN
-      elsif values.all? { |v| v.is_a?(Integer) }
-        CA_INT64
-      elsif values.all? { |v| v.is_a?(Float) }
-        CA_FLOAT64
-      elsif values.all? { |v| v.is_a?(Complex) }
-        CA_CMPLX128
-      else
+      elsif !values.all? { |v| v.is_a?(Integer) || v.is_a?(Float) || v.is_a?(Complex) }
         CA_OBJECT
+      elsif values.any? { |v| v.is_a?(Complex) }
+        CA_CMPLX128
+      elsif values.any? { |v| v.is_a?(Float) }
+        CA_FLOAT64
+      else
+        CA_INT64
       end
     end
 

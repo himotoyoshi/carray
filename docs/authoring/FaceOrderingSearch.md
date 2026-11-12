@@ -232,7 +232,10 @@ does insist on is that raw means raw **storage** — an integer-storage Face
 takes integer cells only, so a bare float array is refused rather than
 truncated by the storage cast (matching the scalar path, where `to_comparable`
 refuses a `Float`). `t.ticks[] = float_array` is where the caller owns the
-cast (`t.parent` is a read-only view of the storage).
+cast (`t.parent` is a read-only view of the storage). An object array is
+not storage: its cells are Ruby values, and each goes through the write hook
+as a single cell does, so `t[] = times.to_type(:object)` writes the times
+back, an Integer cell is a tick, and a Float cell is refused.
 
 `linear_fetch` is the exception that proves the rule: its argument is a
 *fractional position index*, not a value compared against the axis, so it is

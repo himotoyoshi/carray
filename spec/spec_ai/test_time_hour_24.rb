@@ -45,9 +45,9 @@ class TestTimeHour24 < Test::Unit::TestCase
 
   # The format reader in Ruby, for what the C reader does not take.
   def test_the_ruby_reader_agrees
-    reader = ->(s) { CATimeLiteral.send(:parse_date_fields, s, "%d/%m/%Y %H:%M") }
+    reader = ->(s) { CATime::Literal.send(:parse_date_fields, s, "%d/%m/%Y %H:%M") }
     assert_equal 24, reader.("13/02/2024 24:00")[:hour]
     assert_raise(ArgumentError) { reader.("13/02/2024 24:30") }
-    assert_raise(ArgumentError) { CATimeLiteral.send(:parse_date_fields, "2024-02-13 24:00:01", nil) }
+    assert_raise(ArgumentError) { CATime::Literal.send(:parse_date_fields, "2024-02-13 24:00:01", nil) }
   end
 end

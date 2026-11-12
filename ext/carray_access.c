@@ -644,7 +644,7 @@ ca_face_source_for_store (VALUE self, CArray *ca, VALUE rval)
   }
   if ( ca_is_face(ca) ) {
     if ( rb_obj_class(self) == rb_obj_class(rval)
-         || rb_respond_to(self, rb_intern("to_comparable")) ) {
+         || rb_obj_respond_to(self, rb_intern("to_comparable"), Qtrue) ) {
       return rval;
     }
   }
@@ -663,7 +663,7 @@ ca_face_source_for_store (VALUE self, CArray *ca, VALUE rval)
              "(to_type(:object) gives its values)", ca_calling_method_name(),
              rb_obj_class(rval), ca_type_name[ca->data_type]);
   }
-  return rb_funcall(rval, rb_intern("to_type"), 1, INT2NUM(CA_OBJECT));
+  return rb_funcall(rval, rb_intern("to_type"), 1, ID2SYM(ca_data_type_sym[CA_OBJECT]));
 }
 
 /* A store into no cells writes nothing, but the value is checked as it
@@ -848,6 +848,9 @@ rb_ca_store_all (VALUE self, VALUE rval)
     volatile VALUE list =
                  rb_ary_flatten_for_elements(rval, ca->elements, ca);
     ca_size_t i;
+    if ( ! NIL_P(list) && ! ca_is_face(ca) ) {
+      ca_refuse_non_number_elements(ca->data_type, list);
+    }
     if ( NIL_P(list) ) {
       rb_raise(rb_eArgError,
                "failed to guess data size of given array");
@@ -1259,7 +1262,7 @@ static VALUE rb_ca_slab_iter_new (VALUE self, CAIndexInfo *info);
 static VALUE rb_ca_fetch_slab_sigil (int argc, VALUE *argv, VALUE self);
 
 /* axis-group apply (ext/ca_group_iter.c): type gate that routes a
-   CACategorical/AxisGroup index to the group path. */
+   CACategorical/CAAxisGroup index to the group path. */
 int   ca_argv_has_group (int argc, VALUE *argv);
 VALUE rb_ca_fetch_group (int argc, VALUE *argv, VALUE self);
 
@@ -1292,7 +1295,7 @@ rb_ca_fetch_method (int argc, VALUE *argv, VALUE self)
     return rb_ca_fetch_slab_sigil(argc, argv, self);
   }
 
-  /* Axis-group type gate: a CACategorical/AxisGroup index routes to the
+  /* Axis-group type gate: a CACategorical/CAAxisGroup index routes to the
      group apply path (CAGroupIterator); plain int-array indices fall
      through to the regular selection dispatch below.  The scan short-circuits
      when the surface classes have not been loaded, so a normal index pays
@@ -1687,7 +1690,8 @@ rb_cs_store_method (int argc, VALUE *argv, VALUE self)
      integer-storage Face takes integer cells only.  The scalar path already
      refuses a bare Float there (to_comparable does not recognise it) instead
      of letting the storage cast truncate it, and the bulk path must not be
-     the looser door.
+     the looser door.  An object array is not storage but values, and goes
+     in as an Array does.
    - an Array is mapped structure-preserving (leaves converted),
    - a scalar goes through the write hook (ca_face_element_to_storage), which
      leaves a bare Integer / String unchanged.
@@ -1724,12 +1728,22 @@ ca_face_convert_store_rval (VALUE self, CArray *ca, VALUE val)
       return ca_face_convert_store_rval(self, ca,
                                         rb_funcall(val, rb_intern("to_a"), 0));
     }
+    /* A plain object array holds Ruby values, which are what a Face's cells
+       are written with, not its storage: it goes in as those values, each
+       through the write hook, as a Ruby Array and a single cell do.  The
+       values to_type(:object) gives are written back that way, and a value
+       the hook refuses (a Float into a time) is refused as it is in one cell.
+       Masked cells come back as UNDEF and stay masked. */
+    if ( ! ca_is_face(cval) && cval->data_type == CA_OBJECT ) {
+      return ca_face_convert_store_rval(self, ca,
+                                        rb_funcall(val, rb_intern("to_a"), 0));
+    }
     /* Face RHS: reconcile to self's unit and descend to storage.  Mirror of
        the scalar path (ca_face_element_to_storage) for a bulk CArray source.
        Guarded on self having to_comparable so a Face without a reconcile
        algebra (e.g. a fixlen-storage Face, whose same-storage store already
        takes the storage xfer branch) is left to the existing store path. */
-    if ( ca_is_face(cval) && rb_respond_to(self, rb_intern("to_comparable")) ) {
+    if ( ca_is_face(cval) && rb_obj_respond_to(self, rb_intern("to_comparable"), Qtrue) ) {
       return ca_face_reconcile_operand(self, val, "[]=");
     }
     /* A Face of the same class and a compatible state holds values of the
@@ -2001,7 +2015,7 @@ rb_ca_s_scan_index (VALUE self, VALUE rdim, volatile VALUE ridx)
   rb_ca_scan_index(ndim, dim, elements,
                    RARRAY_LEN(ridx), (VALUE *)RARRAY_CONST_PTR(ridx), &info);
 
-  rtype  = INT2NUM(info.type);
+  rtype  = ca_region_type_symbol(info.type);
   rindex = rb_ary_new2(info.ndim);
 
   switch ( info.type ) {
@@ -2020,7 +2034,7 @@ rb_ca_s_scan_index (VALUE self, VALUE rdim, volatile VALUE ridx)
       elements *= dim[i];
     }
     rinfo = rb_ca_s_scan_index(self, rb_ary_new3(1, SIZE2NUM(elements)), ridx);
-    rtype = INT2NUM(CA_REG_ADDRESS_COMPLEX);
+    rtype = ca_region_type_symbol(CA_REG_ADDRESS_COMPLEX);
     rindex = rb_struct_aref(rinfo, rb_str_new2("index"));
     break;
   }
@@ -2516,7 +2530,7 @@ Init_carray_access (void)
   rb_define_method(rb_cCArray, "fill", rb_ca_fill, 1);
   rb_define_method(rb_cCArray, "fill_copy", rb_ca_fill_copy, 1);
 
-  S_CAInfo = rb_struct_define("CAIndexInfo", "type", "index", NULL);
+  S_CAInfo = rb_struct_define_under(rb_cCArray, "IndexInfo", "type", "index", NULL);
 
   rb_define_singleton_method(rb_cCArray, "guess_array_shape",
                                           rb_ca_s_guess_array_shape, 1);
@@ -2529,23 +2543,6 @@ Init_carray_access (void)
   rb_define_singleton_method(rb_cCArray, "addr2index", rb_ca_s_addr2index, -1);
   rb_define_singleton_method(rb_cCArray, "index2addr", rb_ca_s_index2addr, -1);
 
-  rb_define_const(rb_cObject, "CA_REG_NONE",     INT2NUM(CA_REG_NONE));
-  rb_define_const(rb_cObject, "CA_REG_ALL",      INT2NUM(CA_REG_ALL));
-  rb_define_const(rb_cObject, "CA_REG_ADDRESS",  INT2NUM(CA_REG_ADDRESS));
-  rb_define_const(rb_cObject, "CA_REG_FLATTEN",  INT2NUM(CA_REG_FLATTEN));
-  rb_define_const(rb_cObject, "CA_REG_ADDRESS_COMPLEX",
-                                                 INT2NUM(CA_REG_ADDRESS_COMPLEX));
-  rb_define_const(rb_cObject, "CA_REG_POINT",    INT2NUM(CA_REG_POINT));
-  rb_define_const(rb_cObject, "CA_REG_BLOCK",    INT2NUM(CA_REG_BLOCK));
-  rb_define_const(rb_cObject, "CA_REG_SELECT",   INT2NUM(CA_REG_SELECT));
-  rb_define_const(rb_cObject, "CA_REG_ITERATOR", INT2NUM(CA_REG_ITERATOR));
-  rb_define_const(rb_cObject, "CA_REG_REPEAT",   INT2NUM(CA_REG_REPEAT));
-  rb_define_const(rb_cObject, "CA_REG_GRID",     INT2NUM(CA_REG_GRID));
-  rb_define_const(rb_cObject, "CA_REG_ADDRESS_ARRAY", INT2NUM(CA_REG_ADDRESS_ARRAY));
-  rb_define_const(rb_cObject, "CA_REG_METHOD_CALL",
-                                                 INT2NUM(CA_REG_METHOD_CALL));
-  rb_define_const(rb_cObject, "CA_REG_MEMBER",   INT2NUM(CA_REG_MEMBER));
-  rb_define_const(rb_cObject, "CA_REG_ATTRIBUTE",   INT2NUM(CA_REG_ATTRIBUTE));
 
 }
 

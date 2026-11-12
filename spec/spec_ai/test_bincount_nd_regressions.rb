@@ -37,8 +37,8 @@ class TestBincountNdRegressions < Test::Unit::TestCase
 
   def test_labels_past_the_length_in_a_narrow_type
     h = labels(:uint8, 200, 2).bincount_nd(lengths: [100, 100])
-    assert_equal 1, h.overflow(axis: 0)
-    assert_equal 0, h.overflow(axis: 1)
+    assert_equal 1, h.over(axis: 0)
+    assert_equal 0, h.over(axis: 1)
     assert_equal 1, h.full_counts[100, 2]
   end
 

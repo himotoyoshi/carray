@@ -96,7 +96,7 @@ class CAFrame
   # second) stay an object column of the elements.
   def self.build_duration_column(values, present, n)
     unit = begin
-      present.map(&:unit).reduce { |a, b| CATimeUnitAlgebra.finer(a, b) }
+      present.map(&:unit).reduce { |a, b| CATime::UnitAlgebra.finer(a, b) }
     rescue ArgumentError
       return mask_missing(CArray.object(n) { values })
     end

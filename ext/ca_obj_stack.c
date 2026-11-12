@@ -50,7 +50,7 @@ const rb_data_type_t castack_data_type = {
 
 const rb_data_type_t castack_mask_data_type = {
     .parent = &castack_data_type,
-    .wrap_struct_name = "CAStackMask",
+    .wrap_struct_name = "CAStack::Mask",
     .function = {
         .dmark = ca_mark,
         .dfree = ca_free_nop,
@@ -1586,7 +1586,7 @@ Init_ca_obj_stack (void)
   }
 
   rb_cCAStack     = rb_define_class("CAStack", rb_cCAView);
-  rb_cCAStackMask = rb_define_class("CAStackMask", rb_cCAStack);
+  rb_cCAStackMask = rb_define_class_under(rb_cCAStack, "Mask", rb_cCAStack);
 
   ca_stack_func.fill_addrs  = ca_stack_put_fill_addrs;
   ca_stack_func.fill_stride = ca_stack_put_fill_stride;
@@ -1596,7 +1596,6 @@ Init_ca_obj_stack (void)
                                      rb_cCAStackMask,
                                      &castack_mask_data_type, &ca_stack_func, sizeof(ca_stack_func));
   ca_register_cell_moving_view(CA_OBJ_STACK);
-  rb_define_const(rb_cObject, "CA_OBJ_STACK", INT2NUM(CA_OBJ_STACK));
 
   id_parents = rb_intern("parents");
 

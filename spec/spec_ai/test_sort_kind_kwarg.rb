@@ -63,7 +63,7 @@ class TestSortKindKwarg < Test::Unit::TestCase
   def test_sort_index_legacy_ki_still_arity_1
     # Existing callers (= spec_ai using .sort_index_ki(axis)) continue.
     assert_nothing_raised do
-      result = @arr_random.sort_index_ki(0)
+      result = @arr_random.send(:sort_index_ki, 0)
       assert_equal @arr_random.sort_index(axis: 0, kind: :quick).to_a,
                    result.to_a
     end
@@ -96,7 +96,7 @@ class TestSortKindKwarg < Test::Unit::TestCase
 
   def test_rank_index_legacy_ki_arity_1
     assert_equal @arr_random.rank_index(axis: 0, kind: :quick).to_a,
-                 @arr_random.rank_index_ki(0).to_a
+                 @arr_random.send(:rank_index_ki, 0).to_a
   end
 
   # ---- sort (= rb_ca_sorted_view) -------------------------------------

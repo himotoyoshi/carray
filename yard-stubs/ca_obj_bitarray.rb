@@ -26,20 +26,13 @@ class CArray
   # every parent cell as an individual boolean cell.  See
   # {CABitarray} for the axis layout and endian handling.
   #
-  # Aliased as `bits`.
-  #
   # @overload bitarray
   #   @return [CABitarray]
-  #   @raise [CADataTypeError] when `self.data_type` is a complex or
+  #   @raise [CArray::DataTypeError] when `self.data_type` is a complex or
   #     object type (bit-level access is not defined for those).
   #   @raise [ArgumentError] when `self` has a mask; use
   #     `value.bitarray` to read the bits without it.
   def bitarray; end
-
-  # Alias for {#bitarray}.
-  #
-  # @return [CABitarray]
-  def bits; end
 
   # @!endgroup
 end

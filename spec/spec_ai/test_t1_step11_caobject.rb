@@ -72,7 +72,7 @@ class TestT1Step11CAObject < Test::Unit::TestCase
   # ====================================================================
   def test_caobject_unmasked_returns_null_mask
     # CAObject mask creation requires a subclass-defined create_mask
-    # hook that wires up CAObjectMask backing — outside step 11 scope
+    # hook that wires up CAObject::Mask backing — outside step 11 scope
     # (= CAObject masks form their own ecosystem).  The kernel_iterator
     # mask delivery infrastructure (step 6 ca_copy_data) is generic and
     # was already pinned by step 9 (5 view + mask) and step 10 (CARefer

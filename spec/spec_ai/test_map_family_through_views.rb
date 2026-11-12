@@ -85,28 +85,28 @@ class TestMapFamilyThroughViews < Test::Unit::TestCase
 
   def test_undef_from_map_reaches_a_root_past_a_held_buffer
     x = CArray.int64(2, 3).seq!
-    over_a_reshaped_flip(x).reverse.map! { UNDEF }
+    over_a_reshaped_flip(x).flip.map! { UNDEF }
     assert_equal 6, x.count_masked
   end
 
   def test_undef_from_map_reaches_a_root_past_a_held_buffer_through_a_shift
     x = CArray.int64(2, 3).seq!
-    x.flip(0).reshape(6).shift(0).reverse.map! { UNDEF }
+    x.flip(0).reshape(6).shift(0).flip.map! { UNDEF }
     assert_equal 6, x.count_masked
   end
 
   def test_undef_in_a_ruby_array_reaches_a_root_past_a_held_buffer
     x = CArray.int64(2, 3).seq!
-    over_a_reshaped_flip(x).reverse[] = [1, UNDEF, 3, UNDEF, 5, UNDEF]
+    over_a_reshaped_flip(x).flip[] = [1, UNDEF, 3, UNDEF, 5, UNDEF]
     assert_equal 3, x.count_masked
   end
 
   def test_some_cells_of_a_map_stay_as_values_past_a_held_buffer
     x = CArray.int64(2, 3).seq!
-    v = over_a_reshaped_flip(x).reverse
+    v = over_a_reshaped_flip(x).flip
     v.map! { |e| e.even? ? UNDEF : e }
     e = CArray.int64(2, 3).seq!
-    w = over_a_reshaped_flip(e).reverse
+    w = over_a_reshaped_flip(e).flip
     w.to_a.each_with_index { |c, i| w[i] = UNDEF if c.even? }
     assert_equal e.to_a, x.to_a
   end

@@ -26,9 +26,9 @@ class TestCumsumCumcountRewire < Test::Unit::TestCase
   def test_cumsum_no_arg_1d
     a = CArray.int32(5).seq
     r = a.cumsum
-    assert_equal CA_FLOAT64, r.data_type
+    assert_equal CA_INT64, r.data_type
     assert_equal [5], r.shape
-    assert_equal [0.0, 1.0, 3.0, 6.0, 10.0], r.to_a
+    assert_equal [0, 1, 3, 6, 10], r.to_a
   end
 
   def test_cumsum_no_arg_2d_returns_1d_flatten

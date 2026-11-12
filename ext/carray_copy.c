@@ -200,7 +200,7 @@ ca_to_ca_writable_arg (int argc, VALUE *argv)
   }
   kw_ids[0] = rb_intern("writable");
   rb_get_kwargs(opts, kw_ids, 0, 1, kw_vals);
-  return ( kw_vals[0] == Qundef ) ? 0 : RTEST(kw_vals[0]);
+  return ( kw_vals[0] == Qundef ) ? 0 : ca_bool_arg(kw_vals[0], "writable");
 }
 
 /* Refusal an implementation raises when `writable: true` was asked of a
@@ -299,7 +299,8 @@ ca_template_safe2 (void *ap, int8_t data_type, ca_size_t bytes)
  * The arity dispatch matches `CArray.new` (ca_obj_array.c) so the two
  * factories behave the same for block-driven initialisation. */
 static VALUE
-rb_ca_template_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
+rb_ca_template_kw (int argc, VALUE *argv, VALUE ropt, VALUE self,
+                   int use_block)
 {
   volatile VALUE obj, rtype, rbytes = Qnil;
   CArray *ca, *co;
@@ -316,6 +317,10 @@ rb_ca_template_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
     obj = ca_wrap_struct(co);
   }
   else {
+    if ( use_block ) {             /* called from Ruby */
+      ca_refuse_type_number(rtype);
+      ca_refuse_data_class(rtype, "template");
+    }
     rb_ca_guess_type_and_bytes(rtype, rbytes, &data_type, &bytes);
     co  = ca_template_safe2(ca, data_type, bytes);
     obj = ca_wrap_struct(co);
@@ -334,7 +339,10 @@ rb_ca_template_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
     CA_FACE_LIFT_IF_FACE(obj, self, ca);
   }
 
-  if ( rb_block_given_p() ) {
+  /* Only the Ruby method `template` reads a block.  The C helpers below
+     are called from inside other methods, where rb_block_given_p sees the
+     caller's block (`a.sort { ... }` would fill sort's scratch with it). */
+  if ( use_block && rb_block_given_p() ) {
     if ( rb_proc_arity(rb_block_proc()) == 0 ) {
       volatile VALUE rval = rb_yield_values2(0, NULL);
       if ( rval != self ) {
@@ -363,13 +371,13 @@ static VALUE
 rb_ca_template_method (int argc, VALUE *argv, VALUE self)
 {
   volatile VALUE ropt = rb_pop_options(&argc, &argv);
-  return rb_ca_template_kw(argc, argv, ropt, self);
+  return rb_ca_template_kw(argc, argv, ropt, self, 1);
 }
 
 VALUE
 rb_ca_template (VALUE self)
 {
-  return rb_ca_template_method(0, NULL, self);
+  return rb_ca_template_kw(0, NULL, Qnil, self, 0);
 }
 
 VALUE
@@ -377,7 +385,7 @@ rb_ca_template_with_type (VALUE self, VALUE rtype, VALUE rbytes)
 {
   volatile VALUE ropt = rb_hash_new();
   rb_set_options(ropt, "bytes", rbytes);
-  return rb_ca_template_kw(1, &rtype, ropt, self);
+  return rb_ca_template_kw(1, &rtype, ropt, self, 0);
 }
 
 /* Returns `template` of the first non-scalar among `n` variadic CArray

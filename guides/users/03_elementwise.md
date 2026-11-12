@@ -149,11 +149,17 @@ d.div!(2)
 #       [ 3, 4, 5 ] ]
 ```
 
-An in-place form keeps the array's existing data type: it never widens the array to hold the result, so a float result assigned into an integer array is truncated, just as Ruby's own `Integer` arithmetic would truncate it. Widening is what the next section is about.
+An in-place form keeps the array's existing data type: it never widens the array to hold the result. An operand that would give another result type, such as a Float beside an integer array, is refused:
+
+```ruby
+d.div!(2.0)                    #  CArray::DataTypeError
+```
+
+To write such a result back, compute it and store it, `d[] = d / 2.0`. The store converts each value to the array's type, so a float result stored into an integer array loses its fraction. Which result type an operation gives is what the next section is about.
 
 ## Data type promotion
 
-When the two sides of an operation have different element types, CArray picks a result type that can hold both, and promotes the operands to it. The rule is the usual numeric one: a floating-point operand carries the result to floating point, a complex one to complex, and a wider integer takes a narrower one with it.
+When the two sides of an operation have different element types, CArray picks one result type from the two types, and promotes the operands to it. A floating-point operand carries the result to floating point, and a complex one to complex. Between two integer types, the result has the wider type. The values are not looked at, and the result is no wider than the operands' types make it, so it may not hold every value: a signed and an unsigned integer type of the same size give the unsigned type, and an integer type with `float32` gives `float32`.
 
 ```ruby
 i = CA_INT32([1, 2, 3])
@@ -163,10 +169,13 @@ f = CA_FLOAT64([0.5, 0.5, 0.5])
 (i + f).data_type              #  => :float64      the float operand wins
 ```
 
-A scalar counts the same way:
+A scalar takes the array's type when it is of the same kind (an Integer beside an integer array, a Float beside a float array), and carries the result to its own kind otherwise:
 
 ```ruby
+(CA_INT8([1, 2, 3]) + 1).data_type       #  => :int8
+(CA_INT8([100]) + 100)                   #  => [ -56 ]       int8 wraps around
 (CA_INT32([1, 2, 3]) / 2.0).data_type    #  => :float64
+(CA_FLOAT32([1]) + 0.5).data_type        #  => :float32
 ```
 
 `CArray.result_type` answers the same question without doing the work, which is useful when you want to know what an expression will land in:
@@ -463,7 +472,6 @@ Methods marked **!** also have an in-place bang form that writes the result back
 |---------------|---------------|-------|----------------------------------------------------|
 | `-a`          | `a.neg`       | ✓     | Unary minus                                        |
 |               | `a.abs`       | ✓     | Absolute value (returns same data type)                |
-|               | `a.abs_i`     | ✓     | Absolute value, keep the data type (for complex stays complex) |
 |               | `a.abs2`      | ✓ (real only) | Squared magnitude: `x*x` for real, `re²+im²` for complex (no sqrt). Same width rule as `abs` |
 |               | `a.arg`       | ✓ (real only) | Phase angle (`carg`): for real → 0 or π, for complex → argument. A float keeps its width, a complex gives its real component width, an integer gives `float64` |
 |               | `a.sign`      | ✓     | Sign: -1 / 0 / +1 for real (NaN-preserving on float), unit vector for complex, 0/1 for bool/uint |
@@ -529,11 +537,9 @@ All have a bang form.
 | `conj`   | Complex conjugate                                              |
 | `arg`    | Argument (phase angle, in radians) — real array                |
 | `abs`    | Modulus — real array                                           |
-| `abs_i`  | Modulus, kept as complex                                       |
 | `abs2`   | Squared modulus `re² + im²` — real array, no `sqrt`            |
-| `imag_i` | Imaginary part, kept as complex (real part zero)               |
 
-`conj`, `abs_i`, `imag_i` have bang forms.
+`conj` has a bang form.
 
 The methods that hand back a real array — `real`, `imag`, `abs`, `abs2`, `arg` — all give the width that complex type carries its real values in. A `cmplx64` is a pair of `float32`, so all five return `float32`; a `cmplx128` is a pair of `float64` and they all return `float64`. Choosing `cmplx64` is a choice about width, and taking a real part of it does not undo that choice.
 
@@ -565,9 +571,9 @@ For object arrays:
 
 | Operator | Named form     | **!**          | Notes                                  |
 |----------|----------------|----------------|----------------------------------------|
-| `a & b`  | `a.and(b)`     | `and!`, `bit_and_i!` | Element-wise AND                 |
-| `a \| b` | `a.or(b)`      | `or!`, `bit_or_i!`   | Element-wise OR                  |
-| `a ^ b`  | `a.xor(b)`     | `xor!`, `bit_xor_i!` | Element-wise XOR                 |
+| `a & b`  | `a.and(b)`     | `and!`               | Element-wise AND                 |
+| `a \| b` | `a.or(b)`      | `or!`                | Element-wise OR                  |
+| `a ^ b`  | `a.xor(b)`     | `xor!`               | Element-wise XOR                 |
 | `a << b` | —              | `bit_lshift!`        | Bit shift left (integer arrays)  |
 | `a >> b` | —              | `bit_rshift!`        | Bit shift right                  |
 | `~a`     | `a.not`, `a.bit_neg` | `not!`, `bit_neg!` | Element-wise NOT / bitwise complement |

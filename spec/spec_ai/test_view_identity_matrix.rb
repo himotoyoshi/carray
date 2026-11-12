@@ -233,9 +233,9 @@ class TestViewIdentityMatrix < Test::Unit::TestCase
     "CAReduce" => "built only inside C (the mask of a byte-reinterpreting " \
                   "CARefer, and kernel_iterator scratch); never wrapped " \
                   "into a Ruby object",
-    "CAMaskOfOperands" => "built only inside C as the mask of a lazy " \
+    "CArray::MaskOfOperands" => "built only inside C as the mask of a lazy " \
                           "operation over several operands; read from Ruby " \
-                          "as a CArrayMask, never wrapped as itself",
+                          "as a CArray::Mask, never wrapped as itself",
   }.freeze
 
   # spec_ai is required into one process and several files define view
@@ -260,8 +260,8 @@ class TestViewIdentityMatrix < Test::Unit::TestCase
   end
 
   def test_a_mask_class_sits_under_the_view_it_is_the_mask_of
-    in_tree_descendants_of(CAView).select { |n| n.end_with?("Mask") }.each do |name|
-      view = name.sub(/Mask\z/, "")
+    in_tree_descendants_of(CAView).select { |n| n.end_with?("::Mask") }.each do |name|
+      view = name.sub(/::Mask\z/, "")
       assert_equal view, Object.const_get(name).superclass.name,
                    "#{name} is not defined under #{view}"
     end

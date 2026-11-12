@@ -146,8 +146,8 @@ class TestSlidingWindows < Test::Unit::TestCase
     assert_raise(ArgumentError) { src.sliding_windows([2, 3], step: [1, 1, 1]) }
   end
 
-  # (CA_RANK_MAX boundary: parent ndim must be <= CA_RANK_MAX/2.
-  # With CA_RANK_MAX=16, max parent ndim is 8.  Hard to construct
+  # (CArray::RANK_MAX boundary: parent ndim must be <= CArray::RANK_MAX/2.
+  # With CArray::RANK_MAX=16, max parent ndim is 8.  Hard to construct
   # a 9-d CArray to exercise the guard, so skipped here.)
 
   # ---- data_type preservation ----

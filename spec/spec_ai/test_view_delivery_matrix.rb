@@ -120,7 +120,7 @@ class TestViewDeliveryMatrix < Test::Unit::TestCase
     "block step 3"   => ->(x) { x[(0..) % 3].to_a },
     "address list"   => ->(x) { x[CA_SIZE([2, 0, 1, 0])].to_a },
     "flatten"        => ->(x) { x.flatten.to_a },
-    "reverse"        => ->(x) { x.reverse.to_a },
+    "flip"           => ->(x) { x.flip.to_a },
     "each"           => ->(x) { r = []; x.each { |v| r << v }; r },
     "copy again"     => ->(x) { x.copy.to_a },
   }.freeze
@@ -185,9 +185,9 @@ class TestViewDeliveryMatrix < Test::Unit::TestCase
     "CAReduce" => "built only inside C (the mask of a byte-reinterpreting " \
                   "CARefer, and kernel_iterator scratch); never wrapped " \
                   "into a Ruby object",
-    "CAMaskOfOperands" => "built only inside C as the mask of a lazy " \
+    "CArray::MaskOfOperands" => "built only inside C as the mask of a lazy " \
                           "operation over several operands; read from Ruby " \
-                          "as a CArrayMask, never wrapped as itself",
+                          "as a CArray::Mask, never wrapped as itself",
   }.freeze
 
   IN_TREE_ROOTS = %w[lib ext].map { |d| File.expand_path("../../#{d}", __dir__) }

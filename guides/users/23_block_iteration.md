@@ -40,7 +40,7 @@ The arguments are one size per axis — `blocks(2, 2)` for a 2-D array, `blocks(
 
 ```ruby
 CArray.int32(6).seq.blocks(2).sum
-#  => [ 1.0, 5.0, 9.0 ]        three tiles: [0,1] [2,3] [4,5]
+#  => [ 1, 5, 9 ]              three tiles: [0,1] [2,3] [4,5]
 
 CArray.int32(6).seq.blocks(3).mean
 #  => [ 1.0, 4.0 ]             two tiles:  [0,1,2] [3,4,5]
@@ -241,7 +241,7 @@ CArray.int32(4, 4).seq.blocks(2, 2).reduce { |tile| tile.max - tile.min }
 #       [ 5, 5 ] ]              range of each tile
 ```
 
-`reduce(init) { |acc, x| … }` folds each tile element by element, like Ruby's `Enumerable#inject` (masked cells are skipped). `each { |tile| … }` runs the block for side-effects and returns `self`; without a block it returns an enumerator.
+`reduce(init) { |acc, x| … }` folds each tile element by element, like Ruby's `Enumerable#inject` (masked cells are skipped, and each tile starts from its own copy of `init`). `each { |tile| … }` runs the block for side-effects and returns `self`; without a block it returns an enumerator.
 
 At a partial edge tile these forms see a uniform full-shaped tile whose out-of-bounds cells are masked . The shape is never ragged, because the mask absorbs the remainder.
 

@@ -149,4 +149,17 @@ class TestCF70IsCloseEquiv < Test::Unit::TestCase
     assert_equal(2, a.is_close(1, 0).count(true))
     assert_equal(2, a.is_close(2, 0).count(true))
   end
+
+  # A negative or NaN tolerance is refused, eager and lazy, rather than
+  # read as its absolute value.
+  def test_negative_or_nan_tolerance_is_refused
+    a = CA_FLOAT64([1, 2, 3, 4])
+    [:is_close, :is_equiv].each do |m|
+      [-1, -0.5, Float::NAN].each do |t|
+        assert_raise(ArgumentError) { a.send(m, 3, t) }
+        assert_raise(ArgumentError) { a.lazy.send(m, 3, t) }
+      end
+      assert_equal [false, false, true, false], a.send(m, 3, 0).to_a
+    end
+  end
 end

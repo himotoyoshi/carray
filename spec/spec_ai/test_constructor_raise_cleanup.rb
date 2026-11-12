@@ -32,8 +32,8 @@ class TestConstructorRaiseCleanup < Test::Unit::TestCase
     fixlen_string_of_int:    ["a = CArray.int32(8)", "CAFixlenString.wrap(a)"],
     time_of_int32:           ["a = CArray.int32(8)", "CATime.wrap(a, unit: :s)"],
     endian_of_object:        ["a = CArray.object(3)", "a.endian(:big)"],
-    empty_negative_dim:      ["a = nil", "CArray.empty(:int32, [-1])"],
-    empty_too_large:         ["a = nil", "CArray.empty(:int32, [1<<40, 1<<40])"],
+    empty_negative_dim:      ["a = nil", "CArray.empty(-1, data_type: :int32)"],
+    empty_too_large:         ["a = nil", "CArray.empty(1<<40, 1<<40, data_type: :int32)"],
     template_too_large:      ["a = CArray.int32(8)", "a.template(:fixlen, bytes: 1<<62)"],
     new_rank_over_limit:     ["a = nil", "CArray.new(:int32, [1]*60)"],
   }

@@ -45,22 +45,22 @@ class TestFaceOperandDoors < Test::Unit::TestCase
   # ---- face_lift --------------------------------------------------------
 
   def test_face_lift_refuses_cells_of_another_type
-    assert_raise(ArgumentError) { CA_FLOAT64([1.0, 2.0]).face_lift(CArray.string(%w[a b])) }
-    assert_raise(ArgumentError) { CA_INT8([1, 2]).face_lift(days) }
+    assert_raise(ArgumentError) { CA_FLOAT64([1.0, 2.0]).send(:face_lift, CArray.string(%w[a b])) }
+    assert_raise(ArgumentError) { CA_INT8([1, 2]).send(:face_lift, days) }
   end
 
   def test_face_lift_refuses_a_face_of_another_cell_type
     names = CArray.string(%w[a b])
-    assert_raise(ArgumentError) { names.face_lift(CArray.fixlen_string(%w[s1 s2], bytes: 4)) }
-    assert_raise(ArgumentError) { names.face_lift(CArray.const_string(%w[x y])) }
+    assert_raise(ArgumentError) { names.send(:face_lift, CArray.fixlen_string(%w[s1 s2], bytes: 4)) }
+    assert_raise(ArgumentError) { names.send(:face_lift, CArray.const_string(%w[x y])) }
     assert_equal(:object, names.data_type)
     assert_equal(%w[a b], names.to_a)
   end
 
   def test_face_lift_takes_the_storage_type_and_a_face
-    lifted = CA_INT64([1, 2]).face_lift(CA_INT64([3, 4]).time(unit: :s))
+    lifted = CA_INT64([1, 2]).send(:face_lift, CA_INT64([3, 4]).time(unit: :s))
     assert_kind_of(CATime, lifted)
-    assert_kind_of(CATime, days.face_lift(days))
+    assert_kind_of(CATime, days.send(:face_lift, days))
   end
 
   # ---- then_else --------------------------------------------------------
@@ -238,7 +238,7 @@ class TestFaceOperandDoors < Test::Unit::TestCase
     assert_equal(%w[ab bb], a.minimum("bb").to_a)
     assert_equal(%w[abcd cd], a.pmax(fix(%w[abcd aaaa], 4)).to_a)
     assert_equal(4, a.pmax(fix(%w[abcd aaaa], 4)).bytes)
-    assert_equal(2, a.pmin(UNDEF).count_masked)
+    assert_raise(ArgumentError) { a.pmin(UNDEF) }
   end
 
   def test_extreme_by_a_fixlen_key

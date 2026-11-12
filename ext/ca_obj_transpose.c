@@ -155,14 +155,13 @@ void
 Init_ca_obj_transpose (void)
 {
   rb_cCATrans = rb_define_class("CATranspose", rb_cCAStride);
-  rb_cCATransMask = rb_define_class("CATransposeMask", rb_cCATrans);
+  rb_cCATransMask = rb_define_class_under(rb_cCATrans, "Mask", rb_cCATrans);
 
   CA_OBJ_TRANSPOSE = ca_install_obj_type(rb_cCATrans,
                                          &castride_data_type,
                                          rb_cCATransMask,
                                          &castride_mask_data_type,
                                          &ca_stride_func, sizeof(ca_stride_func));
-  rb_define_const(rb_cObject, "CA_OBJ_TRANSPOSE", INT2NUM(CA_OBJ_TRANSPOSE));
 
   rb_define_method(rb_cCArray, "transpose", rb_ca_trans, -1);
   rb_define_alias(rb_cCArray, "T", "transpose");

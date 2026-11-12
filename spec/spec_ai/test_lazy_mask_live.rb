@@ -13,7 +13,7 @@
 #   3. reading the mask leaves an unmasked operand without one,
 #   4. writing to the mask of a read-only expression raises and changes
 #      nothing,
-#   5. invert_mask refuses a frozen array, a view of one, and a lazy
+#   5. flipping the mask refuses a frozen array, a view of one, and a lazy
 #      expression, without changing the mask first.
 
 $LOAD_PATH.unshift File.expand_path("../../ext", __dir__)
@@ -58,7 +58,7 @@ class TestLazyMaskLive < Test::Unit::TestCase
   MUTATIONS = {
     "mask a"   => ->(a, b) { a[2, 1] = UNDEF },
     "mask b"   => ->(a, b) { b[0, 5] = UNDEF },
-    "unmask a" => ->(a, b) { a.unmask },
+    "clear a"  => ->(a, b) { a.mask = false },
     "both"     => ->(a, b) { a[2, 1] = UNDEF; b[0, 5] = UNDEF; a[1, 2] = 7.0 },
   }
 
@@ -128,13 +128,13 @@ class TestLazyMaskLive < Test::Unit::TestCase
     end
   end
 
-  def test_invert_mask_refuses_frozen_and_lazy
+  def test_mask_flip_refuses_frozen_and_lazy
     { "frozen"      => ->(a) { a.freeze; a },
       "frozen view" => ->(a) { a.freeze; a[0..3, 0..5] },
       "lazy"        => ->(a) { a.lazy.sqrt } }.each do |name, make|
       a, = operands(true, false)
       v = make.(a)
-      assert_raise_kind_of(RuntimeError, name) { v.invert_mask }
+      assert_raise_kind_of(RuntimeError, name) { v.mask = v.mask.not }
       assert_equal 1, a.count_masked, name
       assert_equal true, a.is_masked[1, 2], name
     end

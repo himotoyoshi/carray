@@ -247,7 +247,7 @@ class CAFrame
   # whitespace, and only those are read as Strings.
   def self.blank_value_in?(col)
     if col.is_a?(CAConstString)
-      lead = col.byte_length.eq(0)
+      lead = col.bytesize.eq(0)
       BLANK_LEADS.each { |c| lead = lead.or(col.start_with?(c)) }
       addrs = lead.strip_mask(false).where
       return addrs.to_a.any? { |i| col[i].strip.empty? }
@@ -345,6 +345,8 @@ class CAFrame
   # [names, rows, column_attrs]. Shared by the path and the IO source, so the
   # two cannot come to read a file differently.
   def self.parse_csv_io (io, sep:, quote:, strip:, layout:, read_text_as_const_string: false, &block)
+    strip = CArray.send(:bool_arg, strip, "strip", "from_csv")
+    read_text_as_const_string = CArray.send(:bool_arg, read_text_as_const_string, "read_text_as_const_string", "from_csv")
     reader = CSVReader.new(io, sep: sep, quote: quote, strip: strip,
                            read_text_as_const_string: read_text_as_const_string)
     reader.reporting do
@@ -451,6 +453,8 @@ class CAFrame
   #   csv = df.to_csv(sep: "\t", index: false)
   def to_csv(sep: ",", quote: '"', header: true, index: true,
              encoding: nil, missing: nil, attrs: [], precision: nil)
+    header = CArray.send(:bool_arg, header, "header", "to_csv")
+    index = CArray.send(:bool_arg, index, "index", "to_csv")
     unless precision.nil? || (precision.is_a?(Integer) && precision >= 0)
       raise ArgumentError, "to_csv: precision: is a number of decimal places, 0 or more (got #{precision.inspect})"
     end
@@ -579,7 +583,16 @@ class CAFrame
   # Long frames are truncated in the middle: +rows+ caps how many rows are
   # printed (default 20, split evenly around an ellipsis row), and
   # +rows: nil+ prints every row. +index: false+ drops the index column.
+  # +precision:+ and +rows:+ are an Integer, 0 or more, or nil; another
+  # value raises ArgumentError.
   def to_table(rows: 20, index: true, precision: 6)
+    index = CArray.send(:bool_arg, index, "index", "to_table")
+    unless precision.nil? || (precision.is_a?(Integer) && precision >= 0)
+      raise ArgumentError, "to_table: precision: is a number of decimal places, 0 or more (got #{precision.inspect})"
+    end
+    unless rows.nil? || (rows.is_a?(Integer) && rows >= 0)
+      raise ArgumentError, "to_table: rows: is a number of rows, 0 or more (got #{rows.inspect})"
+    end
     head = rows && (rows + 1) / 2
     render_table(head: head, tail: rows && rows - head,
                  index: index, precision: precision, footer: true)

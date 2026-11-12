@@ -26,18 +26,18 @@ class TestBsearchKi < Test::Unit::TestCase
     ALL_NUMERIC.each do |data_type|
       a = CArray.send(data_type, 20).seq!(0, 1)   # sorted [0..19]
       [0, 5, 10, 19].each do |v|
-        assert_equal a.bsearch(v), a.bsearch_ki(v, 0),
+        assert_equal a.bsearch(v), a.send(:bsearch_ki, v, 0),
                      "data_type=#{data_type} match v=#{v}"
       end
-      assert_equal a.bsearch(99), a.bsearch_ki(99, 0),
+      assert_equal a.bsearch(99), a.send(:bsearch_ki, 99, 0),
                    "data_type=#{data_type} no-match"
     end
   end
 
   def test_1d_returns_scalar_integer_or_nil
     a = CArray.float64(10).seq!(0, 1)
-    assert_kind_of Integer, a.bsearch_ki(5.0, 0)
-    assert_nil               a.bsearch_ki(99.0, 0)
+    assert_kind_of Integer, a.send(:bsearch_ki, 5.0, 0)
+    assert_nil               a.send(:bsearch_ki, 99.0, 0)
   end
 
   # ----------------------------------------------------------------
@@ -49,7 +49,7 @@ class TestBsearchKi < Test::Unit::TestCase
     b = CArray.float64(3, 4)
     3.times { |i| 4.times { |j| b[i, j] = (i*10 + j).to_f } }
     # Search val=12 per row: only row 1 has it at col 2
-    r = b.bsearch_ki(12.0, 1)
+    r = b.send(:bsearch_ki, 12.0, 1)
     assert_equal [3],          r.shape
     # S1 (PROPOSAL_SEARCH_SEMANTICS_UNIFY): per-fiber no-match -> UNDEF
     assert_equal [UNDEF, 2, UNDEF], r.to_a
@@ -61,7 +61,7 @@ class TestBsearchKi < Test::Unit::TestCase
     3.times { |i| 4.times { |j| b[i, j] = (i*10 + j).to_f } }
     # Per column, axis=0 values: col j = [j, 10+j, 20+j] -- sorted
     # Search val=10: col 0 = [0, 10, 20], match at row 1
-    r = b.bsearch_ki(10.0, 0)
+    r = b.send(:bsearch_ki, 10.0, 0)
     assert_equal [4],            r.shape
     assert_equal [1, UNDEF, UNDEF, UNDEF], r.to_a
   end
@@ -80,7 +80,7 @@ class TestBsearchKi < Test::Unit::TestCase
     # For each (i, k), a[i, :, k] = [i*100 + 0 + k*5, i*100 + 1 + k*5, i*100 + 2 + k*5]
     # = sorted ascending
     # Search val=101 in axis=1: at i=1, k=0, j=1 (= 100+1+0)
-    r = a.bsearch_ki(101.0, 1)
+    r = a.send(:bsearch_ki, 101.0, 1)
     assert_equal [2, 4], r.shape
     assert_equal [UNDEF, UNDEF, UNDEF, UNDEF], r[0, nil].to_a
     assert_equal [1, UNDEF, UNDEF, UNDEF],     r[1, nil].to_a
@@ -98,7 +98,7 @@ class TestBsearchKi < Test::Unit::TestCase
     3.times { |i| 4.times { |j| b[i, j] = (i*10 + j).to_f } }
     val = CArray.float64(3)
     val[0] = 2.0; val[1] = 12.0; val[2] = 23.0
-    r = b.bsearch_ki(val, 1)
+    r = b.send(:bsearch_ki, val, 1)
     assert_equal [3, 3], r.shape   # A2 shared (rev5)
   end
 
@@ -111,7 +111,7 @@ class TestBsearchKi < Test::Unit::TestCase
     3.times { |i| 4.times { |j| b[i, j] = (i*10 + j).to_f } }
     val = CArray.float64(5)
     val[0] = 0.0; val[1] = 5.0; val[2] = 12.0; val[3] = 22.0; val[4] = 99.0
-    r = b.bsearch_ki(val, 1)
+    r = b.send(:bsearch_ki, val, 1)
     assert_equal [3, 5], r.shape
     # S1: no-match cells -> UNDEF (case B array query)
     # row 0 = [0,1,2,3], search val [0,5,12,22,99] -> [0,x,x,x,x]
@@ -129,17 +129,17 @@ class TestBsearchKi < Test::Unit::TestCase
   def test_nan_query_returns_nil_or_undef
     a = CArray.float64(5).seq!(0, 1)
     nan = Float::NAN
-    assert_nil a.bsearch_ki(nan, 0)
+    assert_nil a.send(:bsearch_ki, nan, 0)
   end
 
   def test_nan_at_slab_end_still_searchable
     # NaN sorts to end (legacy qcmp_f_type semantic)
     fb = CArray.float64(5)
     fb[0] = 1.0; fb[1] = 2.0; fb[2] = 3.0; fb[3] = Float::NAN; fb[4] = Float::NAN
-    assert_equal 0, fb.bsearch_ki(1.0, 0)
-    assert_equal 1, fb.bsearch_ki(2.0, 0)
-    assert_equal 2, fb.bsearch_ki(3.0, 0)
-    assert_nil      fb.bsearch_ki(4.0, 0)   # not present
+    assert_equal 0, fb.send(:bsearch_ki, 1.0, 0)
+    assert_equal 1, fb.send(:bsearch_ki, 2.0, 0)
+    assert_equal 2, fb.send(:bsearch_ki, 3.0, 0)
+    assert_nil      fb.send(:bsearch_ki, 4.0, 0)   # not present
   end
 
   # ----------------------------------------------------------------
@@ -150,7 +150,7 @@ class TestBsearchKi < Test::Unit::TestCase
     a = CArray.float64(5).seq!(0, 1)
     a.mask = [0, 0, 1, 0, 0]
     assert_raise(ArgumentError) do
-      a.bsearch_ki(2.0, 0)
+      a.send(:bsearch_ki, 2.0, 0)
     end
   end
 
@@ -161,15 +161,15 @@ class TestBsearchKi < Test::Unit::TestCase
   def test_negative_axis
     b = CArray.float64(3, 4)
     3.times { |i| 4.times { |j| b[i, j] = (i*10 + j).to_f } }
-    r1 = b.bsearch_ki(12.0, -1)
-    r2 = b.bsearch_ki(12.0, 1)
+    r1 = b.send(:bsearch_ki, 12.0, -1)
+    r2 = b.send(:bsearch_ki, 12.0, 1)
     assert_equal r1.to_a, r2.to_a
   end
 
   def test_axis_out_of_range
     b = CArray.float64(3, 4).seq!(0, 1)
-    assert_raise(ArgumentError) { b.bsearch_ki(0.0, 2) }
-    assert_raise(ArgumentError) { b.bsearch_ki(0.0, -3) }
+    assert_raise(ArgumentError) { b.send(:bsearch_ki, 0.0, 2) }
+    assert_raise(ArgumentError) { b.send(:bsearch_ki, 0.0, -3) }
   end
 
   # ----------------------------------------------------------------
@@ -179,7 +179,7 @@ class TestBsearchKi < Test::Unit::TestCase
   def test_data_type_cast_int_val_on_float_self
     a = CArray.float64(10).seq!(0, 1)
     val = CArray.int32(3).seq!(1, 1)   # [1, 2, 3]
-    r = a.bsearch_ki(val, 0)
+    r = a.send(:bsearch_ki, val, 0)
     assert_equal [3],       r.shape
     assert_equal [1, 2, 3], r.to_a
   end

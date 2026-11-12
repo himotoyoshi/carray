@@ -42,7 +42,7 @@ class TestRactorSharedState < Test::Unit::TestCase
       require "carray/struct"    # loaded on first use, which only the main Ractor can do
       require "carray/serialize"
       # autoloaded on first use: a Ractor that triggers one can deadlock (Ruby 3.4)
-      [CAFrame, CArray::Fusion, CArray::FuseSource, CAStruct::Builder]
+      [CAFrame, CArray::Fusion, CArray.const_get(:FuseSource), CAStruct::Builder]
       CArray.expression_evaluator = ->(plan, out) { false } if ENV["CARRAY_TEST_EVALUATOR"]
       rs = 8.times.map { |id| Ractor.new(id) { |id| #{body} } }
       vals = rs.map { |r| r.respond_to?(:value) ? r.value : r.take }
@@ -198,7 +198,7 @@ class TestRactorSharedState < Test::Unit::TestCase
   # load it.
   def test_an_autoload_stub_names_its_library
     omit "Ractor not available" unless defined?(Ractor)
-    omit "Ruby 4.0 and later load from any Ractor" unless AutoloadMethodExtension::LOAD_IN_MAIN_RACTOR_ONLY
+    omit "Ruby 4.0 and later load from any Ractor" unless CArray::AutoloadMethodExtension::LOAD_IN_MAIN_RACTOR_ONLY
     src = <<~'RUBY'
       require "carray"
       Warning[:experimental] = false
@@ -214,7 +214,7 @@ class TestRactorSharedState < Test::Unit::TestCase
   # once load them and get the main Ractor's answers.
   def test_ractors_load_autoloaded_methods_at_once
     omit "Ractor not available" unless defined?(Ractor)
-    omit "Ruby 3.x loads only in the main Ractor" if AutoloadMethodExtension::LOAD_IN_MAIN_RACTOR_ONLY
+    omit "Ruby 3.x loads only in the main Ractor" if CArray::AutoloadMethodExtension::LOAD_IN_MAIN_RACTOR_ONLY
     src = <<~'RUBY'
       require "carray"
       Warning[:experimental] = false

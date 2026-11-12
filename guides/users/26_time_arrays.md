@@ -547,21 +547,21 @@ A step is "N of a unit", written the same way as a resolution: a String (`"3 hou
 
 ### The grid: a step and where it starts
 
-Every method below wants two things — how wide a bucket is, and where bucket 0 starts. `CATime::Grid` is that pair given a name, so it is built once and passed as one value:
+Every method below wants two things — how wide a bucket is, and where bucket 0 starts. `CATime::Grid` is that pair given a name, so it is built once and passed as one value, in `unit:`. The grid already holds its origin, so `origin:` cannot be given beside it:
 
 ```ruby
 g = CATime::Grid.parse("12 hours since 2017-11-30 09:00")
 six = g.range("2017-11-30 09:00", "2017-12-01 21:00")
 # => 11-30 09:00, 11-30 21:00, 12-01 09:00, 12-01 21:00
 
-six.timesteps(g)              # => [0, 1, 2, 3]
+six.timesteps(unit: g)              # => [0, 1, 2, 3]
 #   instead of (unit: "12 hours", origin: "2017-11-30 09:00")
-six.snap(g, direction: :floor)
+six.snap(unit: g, direction: :floor)
 g.at(CA_INT64([0, 1, 2]))     # and back
 g.on?(six)                    # => true   (every element on a bucket head?)
 ```
 
-That is shorter, and it removes the chance of handing `floor` one origin and `timesteps` another. The keyword forms below all still work, and every one of them takes a grid instead — positionally, or as `unit:`.
+That is shorter, and it removes the chance of handing `floor` one origin and `timesteps` another. The keyword forms below all still work, and every one of them takes a grid in `unit:` instead.
 
 The `"<unit> since <instant>"` string is the form udunits and CF write into a `units` attribute, so a time axis read from a NetCDF file goes straight in. Reading also accepts udunits' other origin-shift operators (`after`, `from`, `ref`, `@`); `to_s` emits `since`, so a grid round-trips.
 
@@ -608,8 +608,8 @@ dt.round(unit: "3 hours", origin: t0).strftime("%H:%M").to_a
 All three are `snap` with `direction:` fixed — the same shape `CArray#snap` (`step`, `offset:`, `direction:`) has for numbers, with a grid standing in for the step-and-offset pair:
 
 ```ruby
-dt.snap(g, direction: :floor)   # same as dt.floor(g)
-dt.snap(g)                      # :round is the default, as in CArray#snap
+dt.snap(unit: g, direction: :floor)   # same as dt.floor(unit: g)
+dt.snap(unit: g)                      # :round is the default, as in CArray#snap
 ```
 
 ### `is_righttime` — the on-grid guard

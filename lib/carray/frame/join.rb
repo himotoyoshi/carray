@@ -103,7 +103,7 @@ class CAFrame
   # locate_nearest_addr (the per-row, row-preserving counterpart of
   # align_nearest_addr); +direction:+ follows CArray (:floor = most recent
   # at-or-before, :ceil = next, :round = nearest), and rows with no match
-  # in that direction or beyond +tolerance:+ come back UNDEF. +tolerance:+
+  # in that direction or beyond +tol:+ come back UNDEF. +tol:+
   # is a number for a numeric key and a duration for a time key
   # ("10 minutes", or a CATimedelta value). Same wiring as the left join,
   # only the address primitive differs; +view: :full+ makes +other+'s
@@ -115,8 +115,8 @@ class CAFrame
   # +on:+ and +by:+ take a Hash of this frame's name to +other+'s for a key
   # named differently on the two sides, as +join+'s +on:+ does.
   #
-  #   obs.join_asof(radar, on: "time", by: "station", tolerance: "10 minutes")
-  def join_asof(other, on:, by: nil, direction: :floor, tolerance: nil, suffixes: DEFAULT_JOIN_SUFFIXES, view: nil)
+  #   obs.join_asof(radar, on: "time", by: "station", tol: "10 minutes")
+  def join_asof(other, on:, by: nil, direction: :floor, tol: nil, suffixes: DEFAULT_JOIN_SUFFIXES, view: nil)
     refuse_unknown_view(view, "join_asof")
     ons, ron = join_key_pairs(on, "join_asof", "on:")
     if ons.size != 1
@@ -137,16 +137,16 @@ class CAFrame
     end
     refuse_rounded_keys(lkey, rkey, "join_asof")
     if [:round, :floor, :ceil].include?(direction)
-      rkey.__send__(:nearest_refuse_distanceless, rkey, direction, tolerance, "join_asof")
+      rkey.__send__(:nearest_refuse_distanceless, rkey, direction, tol, "join_asof")
     end
     addr = if exact.empty?
-             lkey.locate_nearest_addr(rkey, direction: direction, tolerance: tolerance)
+             lkey.locate_nearest_addr(rkey, direction: direction, tol: tol)
            else
              lexact = exact.map { |name| key_column(name, "join_asof") }
              rexact = rexact_names.map { |name| other.__send__(:key_column, name, "join_asof") }
              join_check_key_widths(exact, lexact, rexact, "join_asof")
              _, lcode, rcode, k = join_codes(lexact, rexact, "join_asof")
-             join_asof_by(lkey, rkey, lcode, rcode, k, direction, tolerance)
+             join_asof_by(lkey, rkey, lcode, rcode, k, direction, tol)
            end
     join_by_addr(other, [on, *exact], [ron, *rexact_names], addr, plan, view)
   end
@@ -373,11 +373,11 @@ class CAFrame
   # key, row); sorting the left keys in among them by (code, key) counts,
   # for each left row, the right rows of its group below it, and the
   # nearest is one of the two right rows on either side of that count.
-  private def join_asof_by(lkey, rkey, lcode, rcode, k, direction, tolerance)
-    # direction: and tolerance: are checked here, on no rows, whether or
+  private def join_asof_by(lkey, rkey, lcode, rcode, k, direction, tol)
+    # direction: and tol: are checked here, on no rows, whether or
     # not any group is in both frames.
-    lkey[0...0].locate_nearest_addr(rkey[0...0], direction: direction, tolerance: tolerance)
-    limit = tolerance && CArray::DistanceLimit.read(tolerance, lkey, "tolerance:")
+    lkey[0...0].locate_nearest_addr(rkey[0...0], direction: direction, tol: tol)
+    limit = tol && CArray::DistanceLimit.read(tol, lkey, "tol:")
     addr = CArray.int64(lkey.elements).fill(UNDEF)
 
     # The right rows that can be found: a code, and a key that is present

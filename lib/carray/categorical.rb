@@ -72,6 +72,7 @@ class CACategorical < CAObject
     CA_INT64 => "q", CA_UINT64 => "Q",
   }.freeze
   Ractor.make_shareable(UNPACK_FORMAT)
+  private_constant :UNPACK_FORMAT
 
   # The exclusion sentinel per codes data_type: the all-ones bit pattern, read
   # as type-max for an unsigned data type and as -1 for a signed one. Either way it
@@ -258,15 +259,19 @@ class CACategorical < CAObject
   # @overload initialize(codes, labels)
   #   Allocates a READONLY {CACategorical} Face whose storage is
   #   `codes` and whose vocabulary is `labels`. The label list is
-  #   copied and frozen so codes always index a stable vocabulary.
+  #   copied and frozen, and each label that is not frozen is copied and
+  #   frozen, so codes always index a stable vocabulary.
   #   @param codes [CArray] integer code storage.
   #   @param labels [Array, CArray] category vocabulary.
   def initialize(codes, labels)
     # Own a frozen copy of the vocabulary: the categorical is READONLY and its
-    # codes index into labels, so the label list must not change under it. We
-    # copy first so a caller's array is never frozen as a side effect; the
-    # label objects themselves are left untouched (container-level freeze).
-    @labels = (labels.respond_to?(:to_a) ? labels.to_a : Array(labels)).dup.freeze
+    # codes index into labels, so neither the label list nor a label may
+    # change under it. A cell reads as its label object, so a label left
+    # mutable could be changed through any cell, for every cell of its code.
+    # A label that is not frozen is copied before it is frozen, so a caller's
+    # array and objects are never frozen as a side effect.
+    list = labels.respond_to?(:to_a) ? labels.to_a : Array(labels)
+    @labels = list.map { |label| label.frozen? ? label : label.dup.freeze }.freeze
     super(CA_FIXLEN, codes.shape,
           bytes:     codes.bytes,
           storage:   codes.data_type,
@@ -306,7 +311,7 @@ class CACategorical < CAObject
 
   # Face hook: carry the vocabulary across lifted views (slice / reshape / …).
   # The codes ride along automatically as the Face's parent.
-  def copy_state(src)
+  private def copy_state(src)
     @labels = src.labels
   end
 
@@ -323,13 +328,13 @@ class CACategorical < CAObject
   # so agreeing would mean silently materialising fresh codes inside what the
   # caller asked for as a view. Build the shared vocabulary up front instead:
   # `keys.categorize(labels: shared)`.
-  def face_state_compatible?(other)
+  private def face_state_compatible?(other)
     other.is_a?(CACategorical) && @labels == other.labels
   end
 
   # Face hook: decode a per-cell code into its category label, through the one
   # decode every code-to-label path shares (see #label_at).
-  def storage_to_element(raw)
+  private def storage_to_element(raw)
     code = raw.is_a?(String) ? raw.unpack1(UNPACK_FORMAT.fetch(face_storage.data_type)) : raw
     label_at(code)
   end
@@ -337,7 +342,7 @@ class CACategorical < CAObject
   # Face hook: a value written into a cell (a fill_value of shift and
   # window) is a label, and the cell holds its code.
   # @raise [ArgumentError] if the value is not one of the labels.
-  def element_to_storage (value)
+  private def element_to_storage (value)
     code_for_fill(value)
   end
 
@@ -461,6 +466,7 @@ class CACategorical < CAObject
   #   @param sort [Boolean] when true, sort the labels ascending.
   #   @return [CArray] object CArray of labels.
   def unique (sort: false)
+    sort = sort_flag(sort, "unique")
     u = labels_for(codes.unique)
     sort ? u.sort : u
   end
@@ -624,7 +630,7 @@ class CACategorical < CAObject
   #   / category_sizes). Optional — the plan is built lazily on first grouping
   #   access — but useful to pay the counting sort once ahead of a batch.
   #   @return [self]
-  def build_grouping
+  private def build_grouping
     group_addr       # pulls category_sizes; reduceat_index shares category_sizes
     reduceat_index
     self
@@ -666,7 +672,7 @@ class CACategorical < CAObject
   #   Returns an int64 CArray, one entry per {#labels}, of segment start
   #   offsets aligned to {#labels}. Pair with {#category_sizes} for lengths.
   #   @return [CArray]
-  def reduceat_index
+  private def reduceat_index
     return @reduceat_index if @reduceat_index
     # Every boundary but the last; the copy makes it an entity the
     # reduceat kernels can read directly.
@@ -681,6 +687,7 @@ class CACategorical < CAObject
   #   is excluded.
   #   @return [CACategorical]
   def categorize (labels: nil, sort_labels: false)
+    sort_labels = CArray.send(:bool_arg, sort_labels, "sort_labels", "categorize")
     if labels || sort_labels
       return label_values.categorize(labels: labels, sort_labels: sort_labels)
     end
@@ -722,6 +729,7 @@ class CACategorical < CAObject
   #     there are no labels to leave one out of, or when the categorical is
   #     not one-dimensional.
   def contrast (scheme = :dummy, base: nil, full: false)
+    full = CArray.send(:bool_arg, full, "full", "contrast")
     unless scheme == :dummy
       raise ArgumentError, "contrast: unknown scheme #{scheme.inspect} (only :dummy is defined)"
     end
@@ -769,6 +777,19 @@ end
 
 
 class CArray
+  # The order sort_labels: puts two labels in: the order sort puts the cells
+  # of an array in (object_order_cmp); two labels <=> cannot order are
+  # refused, by name.
+  private def label_order(a, b)
+    c = CArray.send(:object_order_cmp, a, b)
+    if c.nil?
+      raise ArgumentError,
+            "categorize(sort_labels: true): cannot order the labels " \
+            "#{a.inspect} and #{b.inspect}"
+    end
+    c
+  end
+
   # Build a CACategorical from self read as category keys (= the values whose
   # distinct levels become the categories). Codes are dense 0-based in the
   # order labels appear (first-appearance by default, or ascending sorted
@@ -786,29 +807,23 @@ class CArray
   #   vocabulary is fixed and keys outside it become masked
   #   (excluded). `sort_labels:` is ignored when an explicit `labels`
   #   is given (the caller has already chosen the order).
-  #   @param labels [Array, CArray, nil] fixed vocabulary; `nil`
+  #   @param labels [Array, CArray, Range, nil] fixed vocabulary; `nil`
   #     enables discovery.
   #   @param sort_labels [Boolean] when discovering (labels: nil), sort
   #     the discovered vocabulary ascending after collecting it.
   #   @return [CACategorical]
   #   @raise [ArgumentError] when explicit `labels` contain
   #     duplicates.
+  #   @raise [TypeError] when `labels` is not a list (a String, say).
   #   @raise [CArray::DataTypeError] when `sort_labels: true` discovers
   #     the labels of a complex array, which have no order.
-  # The order sort_labels: puts two labels in: the order sort puts the cells
-  # of an array in (object_order_cmp); two labels <=> cannot order are
-  # refused, by name.
-  private def label_order(a, b)
-    c = CArray.send(:object_order_cmp, a, b)
-    if c.nil?
-      raise ArgumentError,
-            "categorize(sort_labels: true): cannot order the labels " \
-            "#{a.inspect} and #{b.inspect}"
-    end
-    c
-  end
-
   def categorize(labels: nil, sort_labels: false)
+    sort_labels = CArray.send(:bool_arg, sort_labels, "sort_labels", "categorize")
+    unless labels.nil? || labels.is_a?(Array) || labels.is_a?(CArray) ||
+           labels.is_a?(Range) || labels.is_a?(Enumerator::ArithmeticSequence)
+      raise TypeError, "categorize: labels: is a list of labels (an Array, " \
+                       "a CArray or a Range), not a #{labels.class}"
+    end
     # Automatic appearance-order vocabulary: one linear pass (C
     # __factorize_appearance__) returns both codes and levels directly, over the
     # integer / float / object / fixlen / boolean lanes (boolean rides the uint8
@@ -883,6 +898,7 @@ end
 [CArray, CACategorical, CAConstString].each do |klass|
   klass.prepend(Module.new do
     def categorize (labels: nil, sort_labels: false)
+      sort_labels = CArray.send(:bool_arg, sort_labels, "sort_labels", "categorize")
       carry_attrs(super)
     end
   end)

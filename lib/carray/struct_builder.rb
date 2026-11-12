@@ -104,7 +104,7 @@ class CAStruct::Builder  # :nodoc:
   FAST_KIND_ENDIAN    = 2
 
   # @!visibility private
-  def self.build_fast_primitives (member_table, data_size = nil)
+  private_class_method def self.build_fast_primitives (member_table, data_size = nil)
     fast = {}
     host_endian = CArray.endian
     member_table.each do |name, entry|
@@ -162,8 +162,7 @@ class CAStruct::Builder  # :nodoc:
   def self.endian_needs_swap? (endian_sym, host_endian)
     case endian_sym
     when :preserve, :native then false
-    when :big    then host_endian != CA_BIG_ENDIAN
-    when :little then host_endian != CA_LITTLE_ENDIAN
+    when :big, :little then host_endian != endian_sym
     else false   # unknown sym — be conservative, defer to DISPATCH_TABLE
     end
   end
@@ -299,23 +298,12 @@ class CAStruct::Builder  # :nodoc:
     object.freeze
   end
 
-  ALIGN_TABLE = {
-    CA_FIXLEN   => CA_ALIGN_FIXLEN,
-    CA_BOOLEAN  => CA_ALIGN_INT8,
-    CA_INT8     => CA_ALIGN_INT8,
-    CA_UINT8    => CA_ALIGN_INT8,
-    CA_INT16    => CA_ALIGN_INT16,
-    CA_UINT16   => CA_ALIGN_INT16,
-    CA_INT32    => CA_ALIGN_INT32,
-    CA_UINT32   => CA_ALIGN_INT32,
-    CA_INT64    => CA_ALIGN_INT64,
-    CA_UINT64   => CA_ALIGN_INT64,
-    CA_FLOAT32  => CA_ALIGN_FLOAT32,
-    CA_FLOAT64  => CA_ALIGN_FLOAT64,
-    CA_CMPLX64  => CA_ALIGN_FLOAT32,
-    CA_CMPLX128 => CA_ALIGN_FLOAT64,
-  }
-  Ractor.make_shareable(ALIGN_TABLE)
+  # The alignment of each member type, as the C compiler lays it out
+  # (data type Symbol => bytes), and of a pointer.
+  ALIGN_TABLE = Ractor.make_shareable(
+    CArray.const_get(:STRUCT_ALIGNMENT).reject { |type, _| type == :voidp })
+  ALIGN_VOIDP = CArray.const_get(:STRUCT_ALIGNMENT)[:voidp]
+  private_constant :ALIGN_TABLE, :ALIGN_VOIDP
 
   # Raises ArgumentError when `opt` names a key outside `allowed`.  The
   # options are read one key at a time, so a misspelt key would otherwise
@@ -333,12 +321,15 @@ class CAStruct::Builder  # :nodoc:
 
   def initialize (type, opt = {})
     CAStruct::Builder.check_keys!(opt, BUILDER_KEYS, type.to_s)
-    if not opt[:pack].nil? and not opt[:pack].is_a?(Integer)
+    # pack: 1 places each member right after the previous one; nil aligns
+    # each member to its type. A packing bound other than 1 is not
+    # implemented, so it is refused rather than read as 1.
+    unless opt[:pack].nil? or opt[:pack].equal?(1)
       raise CAStruct::DefinitionError,
-            "invalid :pack value #{opt[:pack].inspect} (expected nil or Integer)"
+            "invalid :pack value #{opt[:pack].inspect} (expected nil or 1)"
     end
     @type       = type       ### :struct or :union
-    @align      = opt[:pack] ### nil for alignment, int for pack(n)
+    @align      = opt[:pack] ### nil aligns each member, 1 packs them
     @members    = []         ### array of CArray::Struct::Builder::Member
     @offset     = 0          ### offset of each member and size of struct
     @extent     = 0          ### furthest byte any member reaches
@@ -494,7 +485,7 @@ class CAStruct::Builder  # :nodoc:
     # members are absent here -- they stay on the DISPATCH_TABLE Proc
     # path.
     klass.const_set(:FAST_PRIMITIVES,
-                    self.class.build_fast_primitives(table, @offset).freeze)
+                    self.class.send(:build_fast_primitives, table, @offset).freeze)
     # ---
     # An accessor for each member, unless the name is already a method of
     # the element (hash, size, class, initialize, ...): the accessor would
@@ -523,7 +514,7 @@ class CAStruct::Builder  # :nodoc:
   private
 
   def alignment (addr, data_type, opt={})
-    # ALIGN_TABLE keys are CA_* constants, which are Symbols.  Dispatch on
+    # ALIGN_TABLE keys are data type Symbols.  Dispatch on
     # Symbol directly; the Integer path (= raw data_type code) maps via the
     # canonical Symbol name.
     case data_type
@@ -538,7 +529,7 @@ class CAStruct::Builder  # :nodoc:
     when Integer
       align = ALIGN_TABLE[CArray.data_type_name(data_type).to_sym]
     when CArray, Class
-      align = CA_ALIGN_VOIDP
+      align = ALIGN_VOIDP
     else
       data_type, bytes = CArray.guess_type_and_bytes(data_type, opt[:bytes])
       return alignment(addr, data_type, :bytes=>bytes)
@@ -795,15 +786,6 @@ class CAStruct::Builder  # :nodoc:
       end
     }
   end
-
-  alias char_p   fixlen
-  alias byte     uint8
-  alias short    int16
-  alias int      int32
-  alias float    float32
-  alias double   float64
-  alias complex  cmplx64
-  alias dcomplex cmplx128
 
 end
 

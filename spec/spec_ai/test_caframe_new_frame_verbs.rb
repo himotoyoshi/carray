@@ -51,11 +51,11 @@ class TestCAFrameNewFrameVerbs < Test::Unit::TestCase
     assert_equal 1.5, df["v"][0]
   end
 
-  def test_fill_and_mask_eq_still_edit_the_receiver
+  def test_unmask_and_mask_still_edit_the_receiver
     df = frame
-    assert_same df, df.mask_eq("v", 1.5)
+    assert_same df, df.mask("v", 1.5)
     assert_equal 1, df["v"].count_masked
-    assert_same df, df.fill("v", 0.0)
+    assert_same df, df.unmask("v", 0.0)
     assert_equal [0.0, 2.5], df["v"].to_a
   end
 end

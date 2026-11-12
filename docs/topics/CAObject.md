@@ -30,8 +30,7 @@ fills in. Writing a `CAObject` subclass is structurally the same
 exercise as writing a C subclass — only the language changes. This is
 deliberate: a working Ruby prototype maps slot-for-slot to a future C
 implementation, so when a `CAObject` subclass graduates to a C
-extension (as `CAPack` is expected to do once `CAStack` lands), the
-shape of the work is already known. Some of the apparent ceremony in
+extension, the shape of the work is already known. Some of the apparent ceremony in
 the Ruby surface — most notably the empty-bodied `create_mask`
 override (see §2) — exists to keep that mapping honest, by surfacing
 slots that would also need a counterpart in C.
@@ -581,25 +580,28 @@ Refused:
 For a NonNumeric Face, operations that *are* meaningful on the
 underlying storage (comparison, sort, count, domain-specific
 predicates) come back via Ruby method overrides that route through
-`parent`:
+`face_storage`:
 
 ```ruby
 class MyFace < CAObject
   # ... super(...) as above ...
 
   def sort(*a, **o)
-    sorted = parent.sort(*a, **o)
-    self.class.new(sorted)
+    self.class.new(face_storage.sort(*a, **o))
   end
 
-  def <(other);  parent < other.parent;  end
-  def ==(other); parent == other.parent; end
+  def <(other);  face_storage < other.parent;  end
+  def ==(other); face_storage == other.parent; end
 end
 ```
 
-The `parent` accessor is the storage escape hatch — the FIXLEN
-surface gates only the unconditional numeric-kernel dispatch, not
-Ruby-level delegation.
+`face_storage` (a private method) is the storage — the FIXLEN surface
+gates only the unconditional numeric-kernel dispatch, not Ruby-level
+delegation. The `parent` of a Face is a read-only view of the same
+storage: it reads the cells, but a Face built on a view of it is
+read-only, and a write through it is refused. Inside the class use
+`face_storage`; to let users write the storage, give it a method named
+for what the stored values are (as `CATime#ticks` does).
 
 #### Why this design
 
@@ -633,9 +635,11 @@ Reach for a different mechanism when:
 - the pattern is a true view of one parent — use `CARefer`, `CABlock`,
   `CAStride`, or one of the built-in subclasses, all of which run at
   C speed with no callback;
-- the pattern is multi-parent concatenation — `CAPack` is the Ruby
-  prototype that covers this case today; a C implementation
-  (`CAStack`) is planned and is expected to subsume it.
+- the pattern is joining several arrays along an axis — use
+  `CArray.stack` or `CArray.meld`, which return the C views `CAStack`
+  and `CAMeld`. `CAPack` in `examples/caobject/` does something
+  different: it packs several arrays into the members of a struct
+  array.
 
 `CAObject` is deliberately the slow, flexible end of the design.
 Built-in C views are deliberately the fast, constrained end. CArray
@@ -678,9 +682,8 @@ you actually need:
    swap because both subclasses share the same public CArray
    interface.
 
-The shipped `CAPack` is a Ruby-stage prototype of a future C-stage
-`CAStack`. The fact that you can stop at any rung without rewriting
-the surface is the whole point.
+You can stop at any rung without rewriting the surface, and that is
+the whole point.
 
 ---
 

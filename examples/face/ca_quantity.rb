@@ -86,13 +86,17 @@ class CAQuantity < CAObject
 
   def dimension = CAQuantity.dimension_of(@unit)
 
+  # The stored numbers in this array's unit, shared with the array: a write
+  # into them is a write into the quantities.
+  def magnitudes = face_storage
+
   # ---- Face callbacks ----
 
   def copy_state(src);         @unit = src.unit;               end
   def storage_to_element(raw); Value.new(raw, @unit);           end
 
-  # A bare number has no unit, so it is refused; write the storage
-  # directly (`q.parent[i] = x`) to store one in this array's unit.
+  # A bare number has no unit, so it is refused; write the magnitudes
+  # (`q.magnitudes[i] = x`) to store one in this array's unit.
   def element_to_storage(v)
     raise TypeError, "store a CAQuantity::Value, not #{v.class}" unless v.is_a?(Value)
     v.to(@unit).value

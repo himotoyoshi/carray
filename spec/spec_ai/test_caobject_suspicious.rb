@@ -6,7 +6,7 @@
 #
 # 焦点 (執筆中に判明した実装の実態を踏まえて pin):
 #   1. :parent option (2026-05-26 に inverted-check bug を修正、振る舞いを pin)
-#   2. CAObjectMask TypedData 配線 (X1 系 double-free pattern が残っていないか GC stress)
+#   2. CAObject::Mask TypedData 配線 (X1 系 double-free pattern が残っていないか GC stress)
 #   3. callback dispatch (fetch_addr / fetch_index 片方だけ定義した時の翻訳経路)
 #   4. UNDEF 返却 -> mask 自動生成の GC 安全性
 #   5. read_only / 書き込み禁止経路 (FrozenError 経路 + flag inheritance)
@@ -159,7 +159,7 @@ class TestParentOption < Test::Unit::TestCase
 end
 
 # ===========================================================================
-# 2. CAObjectMask / mask propagation
+# 2. CAObject::Mask / mask propagation
 #
 # 観察された事実 (= bug か設計判断か未確定、要調査):
 #   - bulk path (copy_data 内で `data[i] = UNDEF`) は data の内部 CArray に
@@ -197,7 +197,7 @@ class TestMaskBehavior < Test::Unit::TestCase
     v1 = a[1]
     assert_equal 0, v0
     # v1 は UNDEF object (== CA_UNDEF singleton)
-    assert v1.is_a?(Object.const_get(:UndefClass))
+    assert v1.is_a?(CArray::UndefClass)
   end
 
   # CAObject default の create_mask reject を pin

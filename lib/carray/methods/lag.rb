@@ -4,7 +4,11 @@ class CArray
   #   Returns the value `n` steps earlier along `axis`, cell by cell: cell
   #   `i` of the result is cell `i - n` of `self`. A cell with no value `n`
   #   steps back is UNDEF, so a difference against it is UNDEF rather than
-  #   a difference against a stand-in value:
+  #   a difference against a stand-in value. (`shift` is the view that
+  #   moves the cells, and its cells outside take `fill_value`, 0 by
+  #   default, for the uses that want 0 there; `lag` looks a value up, and
+  #   a value that is not there is UNDEF, as it is for `project` and
+  #   `windows`.)
   #
   #   ```
   #   x = CA_FLOAT64([1.0, 4.0, 9.0])

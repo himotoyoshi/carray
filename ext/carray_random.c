@@ -188,29 +188,34 @@ ca_random_bang_fill (VALUE arg)
     }
     break;
   }
+  /* The real part is drawn first.  Each draw goes into a local first: C
+     does not say which operand of `+` is evaluated first, and both
+     advance the state. */
   case CA_CMPLX128: {
     ca_u_cmplx128_t *p = (ca_u_cmplx128_t *)ca->ptr;
-    if (is_default) {
-      for (i = 0; i < n; i++)
-        p[i] = ca_random_real(&c->source) + ca_random_real(&c->source) * I;
-    } else {
-      double range = high_dbl - low_dbl;
-      for (i = 0; i < n; i++)
-        p[i] = (low_dbl + ca_random_real(&c->source) * range)
-             + (low_dbl + ca_random_real(&c->source) * range) * I;
+    double low = is_default ? 0.0 : low_dbl;
+    double range = is_default ? 1.0 : high_dbl - low_dbl;
+    for (i = 0; i < n; i++) {
+      double re = ca_random_real(&c->source);
+      double im = ca_random_real(&c->source);
+      if (is_default)
+        p[i] = re + im * I;
+      else
+        p[i] = (low + re * range) + (low + im * range) * I;
     }
     break;
   }
   case CA_CMPLX64: {
     ca_u_cmplx64_t *p = (ca_u_cmplx64_t *)ca->ptr;
-    if (is_default) {
-      for (i = 0; i < n; i++)
-        p[i] = (float)ca_random_real(&c->source) + (float)ca_random_real(&c->source) * I;
-    } else {
-      double range = high_dbl - low_dbl;
-      for (i = 0; i < n; i++)
-        p[i] = (float)(low_dbl + ca_random_real(&c->source) * range)
-             + (float)(low_dbl + ca_random_real(&c->source) * range) * I;
+    double low = is_default ? 0.0 : low_dbl;
+    double range = is_default ? 1.0 : high_dbl - low_dbl;
+    for (i = 0; i < n; i++) {
+      double re = ca_random_real(&c->source);
+      double im = ca_random_real(&c->source);
+      if (is_default)
+        p[i] = (float)re + (float)im * I;
+      else
+        p[i] = (float)(low + re * range) + (float)(low + im * range) * I;
     }
     break;
   }

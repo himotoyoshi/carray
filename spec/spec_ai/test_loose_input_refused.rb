@@ -17,10 +17,9 @@ class TestLooseInputRefused < Test::Unit::TestCase
   end
 
   def test_every_listed_type_name_still_reads
-    { int: :int32, float: :float32, double: :float64, complex: :cmplx64,
-      dcomplex: :cmplx128, byte: :uint8, short: :int16, cmplx128: :cmplx128,
-      boolean: :boolean, object: :object, uint64: :uint64 }.each do |name, type|
-      assert_equal CArray.data_type_name(type), CArray.new(name, [1]).data_type_name
+    %i[boolean int8 uint8 int16 uint16 int32 uint32 int64 uint64
+       float32 float64 cmplx64 cmplx128 object].each do |name|
+      assert_equal name.to_s, CArray.new(name, [1]).data_type_name
     end
     assert_equal "fixlen", CArray.new(:fixlen, [1], :bytes => 3).data_type_name
   end

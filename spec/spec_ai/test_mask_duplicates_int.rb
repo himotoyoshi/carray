@@ -20,7 +20,7 @@ class TestMaskDuplicatesInt < Test::Unit::TestCase
     vals   = a.value
     addrs  = vals.sort_addr(axis: k)
     sorted = a[addrs]
-    sorted_dup = sorted.uniq_scan_ki(axis: k)
+    sorted_dup = sorted.send(:uniq_scan_ki, axis: k)
     dup = CArray.boolean(*a.shape).fill(0)
     dup[addrs] = sorted_dup
     dup

@@ -91,7 +91,7 @@ Methods that change the table — `cast`, `set_index` and the others in the firs
 
 | method | reaches frames sharing the column? |
 |---|---|
-| writing a cell, `fill`, `mask_eq`, `df["c"] = UNDEF`, `df[rows] = UNDEF` | yes: the stored cells change |
+| writing a cell, `unmask`, `mask`, `df["c"] = UNDEF`, `df[rows] = UNDEF` | yes: the stored cells change |
 | `df["c"] = column` | no: the name now refers to a different column |
 | `df["c"] = nil` | no: only this frame's set of columns changes |
 
@@ -99,7 +99,7 @@ For example, filling a column fills it for every frame that shares it:
 
 ```ruby
 part = sales.select("shop", "visitors")
-part.group_by("shop").fill("visitors", :ffill)
+part.group_by("shop").unmask("visitors", :forward)
 sales["visitors"][7]   # => 102
 ```
 
@@ -120,7 +120,7 @@ When a frame should not change — a reference table that several parts are take
 |---|---|---|
 | add, remove or replace a column | refused | refused |
 | delete, mask or replace rows | refused | refused |
-| methods that change the frame (`fill`, `mask_eq`) | refused | refused |
+| methods that change the frame (`unmask`, `mask`) | refused | refused |
 | methods that give a new frame (`cast`, `set_index`, …) | allowed; the new frame is not frozen | allowed; the new frame is not frozen, and the columns it shares stay read-only |
 | write a cell through a column | **allowed** | refused |
 

@@ -752,7 +752,6 @@ Init_ca_obj_triop (void)
                                      &catriop_data_type,
                                      rb_cCArrayMask,
                                      &carray_mask_data_type, &ca_triop_func, sizeof(ca_triop_func));
-  rb_define_const(rb_cObject, "CA_OBJ_TRIOP", INT2NUM(CA_OBJ_TRIOP));
 
   /* op_id constants shared with lib/carray/lazy.rb. */
   rb_define_const(rb_cCATriOp, "OP_FMA",  INT2NUM(CA_TRIOP_FMA));

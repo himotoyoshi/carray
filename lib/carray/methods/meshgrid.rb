@@ -1,19 +1,19 @@
 class CArray
 
-  # @overload meshgrid(*axes, indexing: "xy", copy: true, sparse: false)
+  # @overload meshgrid(*axes, indexing: :xy, copy: true, sparse: false)
   #   Returns coordinate matrices built from 1-D coordinate vectors.
   #
   #   Given N 1-D vectors, produces N arrays each broadcasting one
   #   input axis across the others. Useful for evaluating a function
   #   on a grid.
   #
-  #   With `indexing: "xy"` (default) the first two axes are swapped
+  #   With `indexing: :xy` (default) the first two axes are swapped
   #   in the output shape (matrix-style convention): `meshgrid(x, y)`
   #   gives outputs of shape `[y.elements, x.elements]`. With
-  #   `indexing: "ij"` input order is preserved:
-  #   `meshgrid(x, y, indexing: "ij")` gives outputs of shape
+  #   `indexing: :ij` input order is preserved:
+  #   `meshgrid(x, y, indexing: :ij)` gives outputs of shape
   #   `[x.elements, y.elements]`. For more than two axes only the
-  #   first two are swapped under `"xy"`; the remaining axes follow
+  #   first two are swapped under `:xy`; the remaining axes follow
   #   input order in both modes.
   #
   #   When `copy` is true (default) each output is a materialised
@@ -31,24 +31,31 @@ class CArray
   #   you mean (`CA_FLOAT64([0.5, 1.5])`).
   #
   #   @param axes [Array<CArray, Object>] 1-D coordinate vectors.
-  #   @param indexing [String] `"xy"` or `"ij"`.
+  #   @param indexing [Symbol] `:xy` or `:ij`.
   #   @param copy [Boolean] materialise each output when true.
   #   @param sparse [Boolean] return broadcast-on-demand views when true.
   #   @yieldparam grids [Array<CArray>] the resulting coordinate arrays.
   #   @return [Array<CArray>] the coordinate arrays, or the block's
   #     return value.
-  #   @raise [ArgumentError] when `indexing` is neither `"xy"` nor `"ij"`,
+  #   @raise [ArgumentError] when `indexing` is neither `:xy` nor `:ij`,
   #     or when a coordinate vector is not 1-D.
-  #   @raise [TypeError] when a coordinate vector is a Ruby Array.
+  #   @raise [TypeError] when `indexing` is not a Symbol, or a coordinate
+  #     vector is a Ruby Array.
   #   @example
   #     x = CA_FLOAT64([1.0, 2.0, 3.0])
   #     y = CA_FLOAT64([10.0, 20.0])
   #     xx, yy = CArray.meshgrid(x, y)
   #     xx.shape        # => [2, 3]
   #     yy.to_a         # => [[10.0, 10.0, 10.0], [20.0, 20.0, 20.0]]
-  def self.meshgrid (*axes, indexing: "xy", copy: true, sparse: false, &block)
-    unless %w[xy ij].include?(indexing)
-      raise ArgumentError, %{indexing option should be one of "xy" and "ij"}
+  def self.meshgrid (*axes, indexing: :xy, copy: true, sparse: false, &block)
+    copy = CArray.send(:bool_arg, copy, "copy", "meshgrid")
+    sparse = CArray.send(:bool_arg, sparse, "sparse", "meshgrid")
+    unless indexing.is_a?(Symbol)
+      raise TypeError, "meshgrid: indexing must be a Symbol (got #{indexing.class})"
+    end
+    unless %i[xy ij].include?(indexing)
+      raise ArgumentError,
+            "meshgrid: unknown indexing #{indexing.inspect} (expected :xy or :ij)"
     end
 
     # Each axis is negotiable, so no target type is imposed here; a
@@ -71,9 +78,9 @@ class CArray
     ndim = axes.size
 
     # dest[k] = output axis position that input axis k populates.
-    # "xy" swaps the first two; everything else is in input order.
+    # :xy swaps the first two; everything else is in input order.
     dest = (0...ndim).to_a
-    dest[0], dest[1] = 1, 0 if indexing == "xy" && ndim >= 2
+    dest[0], dest[1] = 1, 0 if indexing == :xy && ndim >= 2
 
     # Output shape: each output axis i takes its size from the input
     # axis that maps there.

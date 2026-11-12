@@ -26,43 +26,43 @@ class TestBoundAwareViews < Test::Unit::TestCase
 
   def test_window_fill_below
     a = CArray.int32(5).seq
-    v = a.window(-2..2, bounds: "fill")
+    v = a.window(-2..2, bounds: :fill)
     assert_equal [0, 0, 0, 1, 2], v.to_a
   end
 
   def test_window_fill_above
     a = CArray.int32(5).seq
-    v = a.window(2..6, bounds: "fill")
+    v = a.window(2..6, bounds: :fill)
     assert_equal [2, 3, 4, 0, 0], v.to_a
   end
 
   def test_window_nearest_clamps
     a = CArray.int32(5).seq
     # window(-2..2) nearest clamps negatives to 0: [0,0,0,1,2]
-    assert_equal [0, 0, 0, 1, 2], a.window(-2..2, bounds: "nearest").to_a
+    assert_equal [0, 0, 0, 1, 2], a.window(-2..2, bounds: :nearest).to_a
     # window(3..7) nearest clamps above to 4: [3,4,4,4,4]
-    assert_equal [3, 4, 4, 4, 4], a.window(3..7, bounds: "nearest").to_a
+    assert_equal [3, 4, 4, 4, 4], a.window(3..7, bounds: :nearest).to_a
   end
 
   def test_window_strict_raises_on_oob
     a = CArray.int32(5).seq
-    assert_raise(IndexError) { a.window(-1..3, bounds: "strict").to_a }
+    assert_raise(IndexError) { a.window(-1..3, bounds: :strict).to_a }
   end
 
   # A "strict" or "ruby" window reaching outside the array is refused when
   # it is made, so no write can change part of it before raising.
   def test_window_strict_and_ruby_refuse_a_range_outside
     a = CArray.int32(5).seq
-    assert_raise(IndexError) { a.window(-1..3, bounds: "strict") }
-    assert_raise(IndexError) { a.window(3..5, bounds: "strict") }
-    assert_raise(IndexError) { a.window(3..5, bounds: "ruby") }
-    assert_raise(IndexError) { a.window(-6..-4, bounds: "ruby") }
-    assert_equal [4, 0, 1], a.window(-1..1, bounds: "ruby").to_a
-    assert_equal [1, 2, 3], a.window(1..3, bounds: "strict").to_a
+    assert_raise(IndexError) { a.window(-1..3, bounds: :strict) }
+    assert_raise(IndexError) { a.window(3..5, bounds: :strict) }
+    assert_raise(IndexError) { a.window(3..5, bounds: :ruby) }
+    assert_raise(IndexError) { a.window(-6..-4, bounds: :ruby) }
+    assert_equal [4, 0, 1], a.window(-1..1, bounds: :ruby).to_a
+    assert_equal [1, 2, 3], a.window(1..3, bounds: :strict).to_a
     assert_equal [0, 1, 2, 3, 4], a.to_a
     b = CArray.int32(2, 3).seq
-    assert_raise(IndexError) { b.window(0..1, 1..3, bounds: "strict") }
-    assert_equal [[1, 2], [4, 5]], b.window(0..1, 1..2, bounds: "strict").to_a
+    assert_raise(IndexError) { b.window(0..1, 1..3, bounds: :strict) }
+    assert_equal [[1, 2], [4, 5]], b.window(0..1, 1..2, bounds: :strict).to_a
   end
 
   # ------------------------------------------------------------------
@@ -88,7 +88,7 @@ class TestBoundAwareViews < Test::Unit::TestCase
 
   def test_window_2d_full_inner_partial_outer
     a = CArray.int32(3, 4).seq
-    v = a.window(-1..2, 0..3, bounds: "fill")
+    v = a.window(-1..2, 0..3, bounds: :fill)
     expected = [[0, 0, 0, 0], [0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]]
     assert_equal expected, v.to_a
   end
@@ -140,14 +140,14 @@ class TestBoundAwareViews < Test::Unit::TestCase
 
   def test_window_scatter_in_range
     a = CArray.int32(5).seq
-    v = a.window(1..3, bounds: "fill")
+    v = a.window(1..3, bounds: :fill)
     v[] = CArray.int32(3).tap { |__a| __a[] = [100, 200, 300] }
     assert_equal [0, 100, 200, 300, 4], a.to_a
   end
 
   def test_window_scatter_with_oob_skips
     a = CArray.int32(5).seq
-    v = a.window(-1..3, bounds: "fill")  # view position 0 is OOB
+    v = a.window(-1..3, bounds: :fill)  # view position 0 is OOB
     v[] = CArray.int32(5).tap { |__a| __a[] = [99, 100, 200, 300, 400] }
     # view positions 1..4 map to parent 0..3; OOB at view pos 0 is skipped
     assert_equal [100, 200, 300, 400, 4], a.to_a
@@ -192,7 +192,7 @@ class TestBoundAwareViews < Test::Unit::TestCase
   def test_data_type_variety_window
     [:int8, :int16, :int32, :int64, :float32, :float64].each do |dt|
       a = CArray.send(dt, 5).seq
-      assert_equal [0, 0, 0, 1, 2], a.window(-2..2, bounds: "fill").to_a,
+      assert_equal [0, 0, 0, 1, 2], a.window(-2..2, bounds: :fill).to_a,
                    "window fill, data_type #{dt}"
       assert_equal [4, 0, 1, 2, 3], a.roll(1).to_a,
                    "roll, data_type #{dt}"
@@ -205,7 +205,7 @@ class TestBoundAwareViews < Test::Unit::TestCase
 
   def test_window_gather_then_scatter_round_trip
     a = CArray.float64(5).seq
-    v = a.window(0..3, bounds: "fill")
+    v = a.window(0..3, bounds: :fill)
     gathered = v.to_ca
     transformed = gathered + 100.0
     v[] = transformed
@@ -242,7 +242,7 @@ class TestBoundAwareViews < Test::Unit::TestCase
     a = CArray.float64(7).seq
     n = 2
     assert_equal a.shift(n).to_a,
-                 a.window(-n..(a.shape[0] - n - 1), bounds: "fill").to_a
+                 a.window(-n..(a.shape[0] - n - 1), bounds: :fill).to_a
   end
 
 end

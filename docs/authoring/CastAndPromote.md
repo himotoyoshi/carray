@@ -122,8 +122,9 @@ for 64 bits, double precision for a wide integer beside `float32`); a Float
 query takes the type the operators give it; an Integer the reference's type
 cannot hold takes the type its value needs, where it matches nothing, as `eq`
 answers.  The reference is then read through a view of that type.  Joining
-arrays value for value (`promote_list`, and so `CArray.stack`) widens the same
-way.
+arrays value for value (`promote_list`, and so `CArray.stack`) does not widen:
+a pair whose common type differs from the widened one is refused, and the
+caller names the type with `data_type:`.
 
 **Checked by a lint.** `rake one_sided_cast_check`
 (`utils/check_one_sided_cast.rb`, run before `rake spec_ai`) finds every cast

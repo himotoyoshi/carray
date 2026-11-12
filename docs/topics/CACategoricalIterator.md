@@ -22,7 +22,7 @@ grp = values.group_by_category(cat)
 
 grp.labels        #  => ["b", "a", "c"]
 grp.elements      #  => [ 3, 2, 1 ]              cells per category
-grp.sum           #  => [ 100.0, 70.0, 40.0 ]    float64, as CArray#sum
+grp.sum           #  => [ 100, 70, 40 ]          int64, as CArray#sum
 grp.accumulate    #  => [ 100, 70, 40 ]          int32, the fold kept in type
 grp.mean          #  => [ 33.333…, 35.0, 40.0 ]  float64
 grp.median        #  => [ 30.0, 35.0, 40.0 ]
@@ -50,10 +50,10 @@ itself, not restated here.
 | `count_not_masked` | int64 | present (non-masked) cells — the denominator the value reductions divide by |
 | `count_masked` | int64 | masked cells in the category; `count(UNDEF)` is the same |
 | `count(v)` | int64 | cells whose value equals `v` |
-| `sum` | as `CArray#sum` | float64 for an integer value, cmplx128 for a complex one, object for an object one — see `accumulate` to stay in the value's type |
+| `sum` | as `CArray#sum` | int64 for a signed integer value (uint64 for an unsigned one; float64 where a sum is out of that range), cmplx128 for a complex one, object for an object one — see `accumulate` to stay in the value's type |
 | `accumulate` | value data type | the same fold kept in the value's own type, wrapping at its width (exact for a wide integer payload) |
-| `wsum(w)` / `wmean(w)` | float64 | weighted; `w` is a per-cell weight CArray in the source order (same elements as the value) |
-| `prod` | as `CArray#prod` | float64 for an integer value; empty / all-masked category is the identity `1` |
+| `wsum(w)` / `wmean(w)` | as `CArray#wsum` (an integer total for an integer value and integer weights) / float64 | weighted; `w` is a per-cell weight CArray in the source order (same elements as the value) |
+| `prod` | as `CArray#prod` | as `sum`: int64 / uint64 for an integer value, float64 past that range; empty / all-masked category is the identity `1` |
 | `min` / `max` | as `CArray#min` / `#max` | the value's own type (a boolean value widens to uint64, as in the core) |
 | `mean` | as `CArray#mean` | float64 for an integer value, exact for an object one |
 | `variance` / `stddev` | as `CArray#variance` / `#stddev` | sample (ddof = 1) |
@@ -283,7 +283,7 @@ grp.lag        #  => [UNDEF, UNDEF, 10.0, 20.0, 11.0]
 v - grp.lag    #  => the change since the previous member of the same category
 ```
 
-`strip_mask(method: :ffill)` / `strip_mask(method: :bfill)` fill each masked
+`strip_mask(method: :forward)` / `strip_mask(method: :backward)` fill each masked
 cell from its category's members (the last present one before it, or the next
 one after it), never from another category; a cell with nothing to carry
 stays masked, and the value itself is not modified.

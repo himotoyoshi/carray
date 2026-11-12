@@ -151,7 +151,7 @@ describe "TestCArray " do
     a = CArray.uint8(100).seq!
     b = a[-1..0].copy   # snapshot the reversed view before mutating a
     # 3.0: reverse! removed, use `ca[] = ca.reverse` idiom.
-    a[] = a.reverse
+    a[] = a.flip
     is_asserted_by { a == b }
   end
 

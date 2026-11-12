@@ -25,7 +25,7 @@ class TestProjectKeepsObjectValues < Test::Unit::TestCase
 
   def test_project_with_fill_from_lazy_object_source
     x = CA_OBJECT(["a", "b"]).lazy + "z"
-    got = with_stress { x.project(CA_INT64([1, 5, -1]), "lo", "hi") }
+    got = with_stress { x.project(CA_INT64([1, 5, -1]), lfill: "lo", ufill: "hi") }
     assert_equal ["bz", "hi", "lo"], got.to_a
   end
 

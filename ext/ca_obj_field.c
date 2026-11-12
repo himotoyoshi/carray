@@ -170,6 +170,7 @@ rb_ca_field (int argc, VALUE *argv, VALUE self)
     obj = rb_ca_refer_new(obj, ct->data_type, ndim, dim, ct->bytes, 0);
   }
   else {
+    ca_refuse_type_number(rtype);
     rb_ca_guess_type_and_bytes(rtype, rbytes, &data_type, &bytes);
     obj = rb_ca_field_new(self, offset, data_type, bytes);
     /* When rtype is a data_class, wrap the CAField in a CARecord so the
@@ -219,7 +220,6 @@ Init_ca_obj_field (void)
                                      rb_cCAFieldMask,
                                      &castride_mask_data_type,
                                      &ca_stride_func, sizeof(ca_stride_func));
-  rb_define_const(rb_cObject, "CA_OBJ_FIELD", INT2NUM(CA_OBJ_FIELD));
 
   rb_define_method(rb_cCArray, "field", rb_ca_field, -1);
 

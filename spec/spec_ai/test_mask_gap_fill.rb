@@ -33,12 +33,15 @@ class TestMaskGapFillHold < Test::Unit::TestCase
     assert_equal([false, false, false, false, true], c.is_masked.to_a)
   end
 
-  def test_ffill_bfill_aliases
+  # The fill methods are named :forward and :backward only; the short
+  # names :ffill / :bfill are refused, in the core, the iterators and CAFrame.
+  def test_ffill_bfill_are_refused
     a = CA_INT32([1, 0, 3]); a[1] = UNDEF
-    assert_equal(a.strip_mask(method: :forward).to_a,
-                 a.strip_mask(method: :ffill).to_a)
-    assert_equal(a.strip_mask(method: :backward).to_a,
-                 a.strip_mask(method: :bfill).to_a)
+    assert_raise(ArgumentError) { a.strip_mask(method: :ffill) }
+    assert_raise(ArgumentError) { a.copy.unmask(method: :bfill) }
+    assert_raise(ArgumentError) { a.segments(lengths: [3]).strip_mask(method: :ffill) }
+    assert_raise(ArgumentError) { CAFrame.new("a" => a.copy).unmask("a", :ffill) }
+    assert_equal [1, 1, 3], CAFrame.new("a" => a.copy).unmask("a", :forward)["a"].to_a
   end
 
   def test_leading_masked_stays_masked_forward
@@ -326,8 +329,9 @@ class TestMaskGapFillHold < Test::Unit::TestCase
     # The gate lets any Face through and the Face itself decides: a categorical
     # is not ORDERABLE, so interpolating its codes is refused there.
     keys = CArray.object(3) { |i| %w[a b c][i] }
-    cat = keys.categorize.copy
-    cat.parent[1] = UNDEF
+    keys[1] = UNDEF
+    cat = keys.categorize
+    assert_true cat.any_masked?
     assert_raise(ArgumentError) { cat.strip_mask(method: :linear) }
   end
 
@@ -373,10 +377,27 @@ class TestMaskGapFillHold < Test::Unit::TestCase
     assert_raise(ArgumentError) { a.strip_mask }
   end
 
-  def test_unmask_no_arg_clears_mask
+  # unmask takes a value or method:, as strip_mask does. The message points
+  # at mask = false, which clears the mask without a value.
+  def test_unmask_no_arg_raises
     a = CA_INT32([1, 0, 3]); a[1] = UNDEF
-    a.unmask
+    e = assert_raise(ArgumentError) { a.unmask }
+    assert_match(/mask = false/, e.message)
+    assert_equal [false, true, false], a.is_masked.to_a
+    e = assert_raise(ArgumentError) { a.send(:unmask) }
+    assert_match(/mask = false/, e.message)
+    a.mask = false
     refute(a.any_masked?)
+  end
+
+  # The C method behind the Ruby wrapper refuses too, so no path reaches it
+  # without a value.
+  def test_unmask_c_method_refuses_no_arg
+    a = CA_INT32([1, 0, 3]); a[1] = UNDEF
+    c_unmask = CArray.instance_method(:unmask).super_method
+    e = assert_raise(ArgumentError) { c_unmask.bind_call(a) }
+    assert_match(/mask = false/, e.message)
+    assert_equal [false, true, false], a.is_masked.to_a
   end
 
   def test_linear_keeps_present_cells_exact_and_unmasked_nan_alone

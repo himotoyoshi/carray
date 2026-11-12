@@ -178,7 +178,7 @@ A **Face** is an extended data type built on top of CArray — a way to give the
 | `transpose` (a view)  | `transpose` — a view, as expected                 |
 | `reshape` makes a copy (Numo) | `reshape` returns a **view** — a notable difference; writing through it updates the source |
 | fancy indexing makes a copy (index array / boolean array) | the same indexing returns a **view** in CArray; writing through it updates the source |
-| `sort` makes a copy   | `sort`, `reverse`, `flip`, `shift`, `roll` all return **views** — the original is unchanged; apply in place with `a[] = a.sort` |
+| `sort` makes a copy   | `sort`, `flip`, `shift`, `roll` all return **views** — the original is unchanged; apply in place with `a[] = a.sort` |
 | masked array (special)| the mask is built in to every array; mark with `UNDEF` |
 | `np.newaxis` / `None` | `:_`                                              |
 | implicit broadcasting | explicit only — size-1 axes stretch, axes are never added implicitly |

@@ -686,7 +686,7 @@ axes into *slab axes* (the inner ones the kernel reduces/scans over) and
 *outer axes* (the ones it iterates). A reduce kernel accepts **multiple**
 slab axes (`a.sum(1, 2)`); a scan kernel is **single-axis** (multi-axis
 cumsum is semantically ambiguous — the user chains
-`a.cumsum_ki(1).cumsum_ki(2)`). This is the mechanism behind the project
+`a.cumsum(axis: 1).cumsum(axis: 2)`). This is the mechanism behind the project
 goal of opening per-axis capability to every stat method, while keeping
 the flatten (no-arg) form.
 

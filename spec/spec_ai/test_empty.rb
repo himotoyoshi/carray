@@ -1,15 +1,14 @@
-# Smoke for CArray.empty (= uninit alloc), added in the
-# data_type_extension.rb 'empty' surface.  The point is shape /
-# dtype / class dispatch parity with CArray.zeros et al.; the
-# values are intentionally garbage, so we don't assert on contents
-# (other than the CA_OBJECT fallback which IS deterministic).
+# CArray.empty and CArray.new(..., raw: true): arrays allocated without
+# the zero fill.  The contents are undefined by contract, so they are not
+# asserted, except for :object arrays, which are set to 0 because the
+# garbage collector walks them.
 
 require "test/unit"
 require "carray"
 
 class TestCArrayEmpty < Test::Unit::TestCase
 
-  # --- shape forms
+  # --- CArray.empty takes the shape first, as zeros does
 
   def test_empty_splat_shape
     a = CArray.empty(2, 3)
@@ -27,113 +26,91 @@ class TestCArrayEmpty < Test::Unit::TestCase
     assert_equal [7], a.shape
   end
 
-  # --- CA_OBJECT fallback: silently zero-VALUE init (= GC safety),
-  # so reading garbage is impossible; we verify the cells are the
-  # canonical zero VALUE (= SIZE2NUM(0)).
-  def test_object_dtype_silent_zero_value_init
-    a = CArray.empty(:object, [3])
-    assert_equal [3], a.shape
-    assert_equal CA_OBJECT, a.data_type
-    a.each { |v| assert_equal 0, v }
-  end
-
-  # --- caller-fills-it round trip
-
-  def test_caller_fills_then_reads
-    a = CArray.empty(:int32, [5])
-    a[] = CA_INT32([10, 20, 30, 40, 50])
-    assert_equal [10, 20, 30, 40, 50], a.to_a
-  end
-
-  # ------------------------------------------------------------------
-  # CArray.empty(data_type, dim) -- carray's own spelling, = CArray.new
-  # without the fill.  Contents stay unasserted (undefined by contract);
-  # what is pinned is that every argument is read the way CArray.new
-  # reads it, down to the wording of the refusals.
-  # ------------------------------------------------------------------
-
-  def test_type_and_shape
-    a = CArray.empty(:int64, [3, 4])
+  def test_empty_data_type_keyword
+    a = CArray.empty(3, 4, data_type: :int64)
     assert_equal CA_INT64, a.data_type
     assert_equal [3, 4], a.shape
+    assert_equal CA_INT32, CArray.empty(4, data_type: "int32").data_type
   end
 
-  def test_type_spelled_as_constant_symbol_and_string
-    assert_equal CA_INT32, CArray.empty(CA_INT32, [4]).data_type
-    assert_equal CA_INT32, CArray.empty(:int32, [4]).data_type
-    assert_equal CA_INT32, CArray.empty("int32", [4]).data_type
+  def test_empty_reads_shape_as_zeros_does
+    [[2, 3], [[2, 3]], [7]].each do |args|
+      assert_equal CArray.zeros(*args, data_type: :int16).shape,
+                   CArray.empty(*args, data_type: :int16).shape
+    end
   end
 
-  def test_fixlen_takes_bytes
-    a = CArray.empty(:fixlen, [3], bytes: 8)
+  def test_empty_fixlen_takes_bytes
+    a = CArray.empty(3, data_type: :fixlen, bytes: 8)
     assert_equal CA_FIXLEN, a.data_type
     assert_equal 8, a.bytes
     assert_equal [3], a.shape
   end
 
-  # CA_OBJECT cannot be left undefined (the GC walks it), so it keeps
-  # the zero-VALUE init -- the one case whose contents are asserted.
-  def test_object_type_is_zero_value_init
-    a = CArray.empty(:object, [3])
+  def test_empty_object_is_zero_value_init
+    a = CArray.empty(3, data_type: :object)
     assert_equal CA_OBJECT, a.data_type
     a.each { |v| assert_equal 0, v }
   end
 
+  def test_caller_fills_then_reads
+    a = CArray.empty(5, data_type: :int32)
+    a[] = CA_INT32([10, 20, 30, 40, 50])
+    assert_equal [10, 20, 30, 40, 50], a.to_a
+  end
+
   # --- refusals
 
-  def test_class_first_argument_refused_in_the_words_of_new
-    from_new = assert_raise(ArgumentError) { CArray.new(String, [4]) }
-    from_empty = assert_raise(ArgumentError) { CArray.empty(String, [4]) }
-    assert_equal from_new.message, from_empty.message
+  def test_empty_refuses_the_data_type_first_form
+    assert_raise(TypeError) { CArray.empty(:int32, [3]) }
   end
 
-  def test_block_is_refused
-    assert_raise(ArgumentError) { CArray.empty(:int64, [3]) { 1 } }
-  end
-
-  def test_block_is_refused_on_the_compatibility_form_too
+  def test_empty_refuses_a_block
     assert_raise(ArgumentError) { CArray.empty(2, 3) { 1 } }
   end
 
-  # --- parity with CArray.new at the edges
-
-  # An Integer first argument reaches an internal numbering that is not
-  # part of the public API (the CA_* constants have been Symbols since
-  # 3.0), so what it yields is not pinned here -- only that empty reads
-  # it as new reads it, whichever way that falls.  Before this form
-  # existed the pair was read as a shape and raised TypeError.
-  def test_integer_first_argument_matches_new
-    from_new = begin
-                 CArray.new(3, [4])
-               rescue Exception => e
-                 e
-               end
-    from_empty = begin
-                   CArray.empty(3, [4])
-                 rescue Exception => e
-                   e
-                 end
-    if from_new.is_a?(Exception)
-      assert_equal from_new.class, from_empty.class
-      assert_equal from_new.message, from_empty.message
-    else
-      assert_equal from_new.data_type, from_empty.data_type
-      assert_equal from_new.shape, from_empty.shape
-    end
+  def test_empty_refuses_unknown_keyword
+    assert_raise(ArgumentError) { CArray.empty(3, type: :int32) }
   end
 
-  def test_empty_dim_refused_as_new_refuses_it
-    from_new = assert_raise(ArgumentError) { CArray.new(:int64, []) }
-    from_empty = assert_raise(ArgumentError) { CArray.empty(:int64, []) }
-    assert_equal from_new.message, from_empty.message
+  def test_empty_refuses_a_shape_that_new_refuses
+    assert_raise(ArgumentError) { CArray.empty(-1) }
+    assert_raise(ArgumentError) { CArray.empty([]) }
   end
 
-  # --- the compatibility form: shape only, float64
+  # --- CArray.new(..., raw: true)
 
-  def test_compatibility_forms_unchanged
-    assert_equal [2, 3], CArray.empty(2, 3).shape
-    assert_equal CA_FLOAT64, CArray.empty(2, 3).data_type
-    assert_equal [2, 3], CArray.empty([2, 3]).shape
+  def test_new_raw_shape_and_type
+    a = CArray.new(:int64, [3, 4], raw: true)
+    assert_equal CA_INT64, a.data_type
+    assert_equal [3, 4], a.shape
+  end
+
+  def test_new_raw_false_is_zero_filled
+    a = CArray.new(:int32, [5], raw: false)
+    assert_equal [0] * 5, a.to_a
+  end
+
+  def test_typed_constructor_takes_raw
+    a = CArray.int32(4, raw: true)
+    assert_equal CA_INT32, a.data_type
+    assert_equal [4], a.shape
+    assert_equal 6, CArray.fixlen(2, bytes: 6, raw: true).bytes
+  end
+
+  def test_new_raw_object_is_zero_value_init
+    a = CArray.new(:object, [3], raw: true)
+    a.each { |v| assert_equal 0, v }
+  end
+
+  def test_new_raw_with_block_fills_every_cell
+    assert_equal [1, 1, 1], CArray.new(:int32, [3], raw: true) { 1 }.to_a
+    assert_equal [0, 1, 2], CArray.int32(3, raw: true) { |i| i }.to_a
+  end
+
+  def test_new_raw_takes_only_true_or_false
+    assert_raise(TypeError) { CArray.new(:int32, [3], raw: 1) }
+    assert_raise(TypeError) { CArray.int32(3, raw: "yes") }
   end
 
 end

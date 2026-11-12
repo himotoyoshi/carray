@@ -80,8 +80,8 @@ puts "=== what the INPUT is decides whether it is gathered ==="
 {
   "entity"          => big_a,
   "src[nil]"        => big_a[nil],
-  "reverse"         => big_a.reverse,
-  "gather src[idx]" => big_a[CArray.int32(n).seq.reverse],
+  "flip"            => big_a.flip,
+  "gather src[idx]" => big_a[CArray.int32(n).seq.flip],
 }.each do |label, input|
   _, _, _, gathered = CArray.demo_cslab_3_r(big_out, input, big_b, 2.0)
   correct = big_out.to_a == (input.to_ca + big_b * 2.0).to_a

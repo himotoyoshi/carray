@@ -479,15 +479,15 @@ a
 #  => [ 1, 1, 2, 3, 4, 5, 6, 9 ]
 ```
 
-The pattern works for any view-returning rearranger — `reverse`, `flip`, `roll`, `shift`. See [Views](06_views.md).
+The pattern works for any view-returning rearranger — `flip`, `roll`, `shift`. See [Views](06_views.md).
 
-### In-place reverse, roll, flip
+### In-place flip, roll
 
 Same idiom, different rearranger.
 
 ```ruby
 v = CA_INT32([1, 2, 3, 4, 5])
-v[] = v.reverse
+v[] = v.flip
 v
 #  => [ 5, 4, 3, 2, 1 ]
 
@@ -505,7 +505,7 @@ Reshape, transpose, slice, reverse — these all return views and cost nothing t
 a = CArray.int32(100, 100).seq
 
 # Three view layers; no data copied yet.
-chain = a.transpose.reverse[0..10, 0..10]
+chain = a.transpose.flip[0..10, 0..10]
 chain.class             #  => CABlock     still a view chain
 chain.entity?           #  => false
 
@@ -578,7 +578,7 @@ Each tip above points to the chapter that explains the mechanism in full:
 * [Element-wise operations](03_elementwise.md) — operators, math functions, predicates like `is_invalid`.
 * [Reduction and statistics](04_reduction_and_statistics.md) — `axis:`, `keep_axis:`, and the position / counting reductions.
 * [Masks and missing values](05_masks.md) — `UNDEF`, `mask_invalid`, `strip_mask`, and how reductions skip masked cells.
-* [Views](06_views.md) — why `sort`, `reverse`, and slices are views, and why `dup` does not make a copy.
+* [Views](06_views.md) — why `sort`, `flip`, and slices are views, and why `dup` does not make a copy.
 * [Broadcasting](07_broadcasting.md) — the size-1 axis rule, `:_`, and the outer-product idiom.
 * [Composition](10_composition.md) — chaining view operations.
 * [Slab iteration](11_slab_iteration.md) — `each_slab`, `map_slab`, `reduce_slab`, and the slab-reuse rule.

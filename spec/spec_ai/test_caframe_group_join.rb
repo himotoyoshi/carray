@@ -21,7 +21,7 @@ class TestCAFrameGroupBy < Test::Unit::TestCase
 
   def test_group_by_returns_grouped_frame
     grp = @df.group_by("station")
-    assert_kind_of GroupedFrame, grp
+    assert_kind_of CAGroupedFrame, grp
     assert_equal 3, grp.ngroups
     refute grp.respond_to?(:ngroup)
     assert_equal ["tokyo", "osaka", "kyoto"], grp.labels
@@ -88,7 +88,7 @@ class TestCAFrameGroupBy < Test::Unit::TestCase
     grp = df.group_by("g")
     df[3...3] = CAFrame.new("g" => CA_INT32([2, 3]), "v" => CA_FLOAT64([4, 5]))
     [-> { grp.mean }, -> { grp.to_frame }, -> { grp.lag }, -> { grp["v"] },
-     -> { grp.filter { |x| x.mean("v").gt(0) } }, -> { grp.fill("v", :ffill) },
+     -> { grp.filter { |x| x.mean("v").gt(0) } }, -> { grp.unmask("v", :forward) },
      -> { grp.table { |_| { "n" => 1 } } }].each do |call|
       err = assert_raise(ArgumentError) { call.() }
       assert_match(/the frame has 5 rows, 3 when it was grouped; group it again/, err.message)
@@ -1226,7 +1226,7 @@ class TestCAFrameJoinNDKey < Test::Unit::TestCase
   end
 end
 
-# join_asof's tolerance: is a duration for a time key.
+# join_asof's tol: is a duration for a time key.
 class TestCAFrameJoinAsofBy < Test::Unit::TestCase
   def setup
     t = ->(a) { CArray.time(a, unit: :s) }
@@ -1249,7 +1249,7 @@ class TestCAFrameJoinAsofBy < Test::Unit::TestCase
     assert_equal [30, UNDEF, UNDEF, 10],
                  @obs.join_asof(@radar, on: "time", by: "st", direction: :ceil)["y"].to_a
     assert_equal [20, UNDEF, 30, UNDEF],
-                 @obs.join_asof(@radar, on: "time", by: "st", tolerance: "3 minutes")["y"].to_a
+                 @obs.join_asof(@radar, on: "time", by: "st", tol: "3 minutes")["y"].to_a
   end
 
   def test_several_by_columns_and_a_masked_by_cell
@@ -1278,43 +1278,43 @@ class TestCAFrameJoinAsofTimeTolerance < Test::Unit::TestCase
   end
 
   def test_string_duration
-    assert_equal [30, 10, 20], @obs.join_asof(@radar, on: "time", tolerance: "10 minutes")["y"].to_a
-    assert_equal [30, UNDEF, 20], @obs.join_asof(@radar, on: "time", tolerance: "5 minutes")["y"].to_a
-    assert_equal [30, UNDEF, UNDEF], @obs.join_asof(@radar, on: "time", tolerance: "1 minute")["y"].to_a
+    assert_equal [30, 10, 20], @obs.join_asof(@radar, on: "time", tol: "10 minutes")["y"].to_a
+    assert_equal [30, UNDEF, 20], @obs.join_asof(@radar, on: "time", tol: "5 minutes")["y"].to_a
+    assert_equal [30, UNDEF, UNDEF], @obs.join_asof(@radar, on: "time", tol: "1 minute")["y"].to_a
   end
 
   def test_timedelta_value_matches_the_string
     td = CATimedelta::Element.new(300, :s)
-    assert_equal @obs.join_asof(@radar, on: "time", tolerance: "5 minutes")["y"].to_a,
-                 @obs.join_asof(@radar, on: "time", tolerance: td)["y"].to_a
+    assert_equal @obs.join_asof(@radar, on: "time", tol: "5 minutes")["y"].to_a,
+                 @obs.join_asof(@radar, on: "time", tol: td)["y"].to_a
   end
 
   def test_duration_does_not_depend_on_the_key_unit
     coarse = CAFrame.new("time" => CArray.time(["2024-01-01 00:10", "2024-01-01 00:30"], unit: :m),
                          "x" => CA_INT64([1, 2]))
-    assert_equal [30, 10], coarse.join_asof(@radar, on: "time", tolerance: "10 minutes")["y"].to_a
-    assert_equal [30, UNDEF], coarse.join_asof(@radar, on: "time", tolerance: "1 minute")["y"].to_a
+    assert_equal [30, 10], coarse.join_asof(@radar, on: "time", tol: "10 minutes")["y"].to_a
+    assert_equal [30, UNDEF], coarse.join_asof(@radar, on: "time", tol: "1 minute")["y"].to_a
   end
 
   def test_bare_number_refused_for_a_time_key
-    e = assert_raise(ArgumentError) { @obs.join_asof(@radar, on: "time", tolerance: 600) }
+    e = assert_raise(ArgumentError) { @obs.join_asof(@radar, on: "time", tol: 600) }
     assert_match(/time key needs a duration such as "10 minutes"/, e.message)
-    assert_raise(ArgumentError) { @obs.join_asof(@radar, on: "time", tolerance: "soon") }
+    assert_raise(ArgumentError) { @obs.join_asof(@radar, on: "time", tol: "soon") }
   end
 
   def test_numeric_key_takes_a_number_and_refuses_a_duration
     l = CAFrame.new("k" => CA_FLOAT64([5, 1.2]))
     r = CAFrame.new("k" => CA_FLOAT64([4, 0, 1]), "y" => CA_INT64([1, 2, 3]))
-    assert_equal [UNDEF, 3], l.join_asof(r, on: "k", tolerance: 0.5)["y"].to_a
-    e = assert_raise(ArgumentError) { l.join_asof(r, on: "k", tolerance: "10 minutes") }
+    assert_equal [UNDEF, 3], l.join_asof(r, on: "k", tol: 0.5)["y"].to_a
+    e = assert_raise(ArgumentError) { l.join_asof(r, on: "k", tol: "10 minutes") }
     assert_match(/is a duration, but the key is float64; give a number/, e.message)
   end
 
   def test_locate_nearest_addr_takes_the_duration_too
     a = CArray.time(["2024-01-01 00:10"], unit: :s)
     ref = CArray.time(["2024-01-01 00:00", "2024-01-01 00:20"], unit: :s)
-    assert_equal [UNDEF], a.locate_nearest_addr(ref, tolerance: "5 minutes").to_a
-    assert_equal [0], a.locate_nearest_addr(ref, direction: :floor, tolerance: "10 minutes").to_a
+    assert_equal [UNDEF], a.locate_nearest_addr(ref, tol: "5 minutes").to_a
+    assert_equal [0], a.locate_nearest_addr(ref, direction: :floor, tol: "10 minutes").to_a
   end
 end
 

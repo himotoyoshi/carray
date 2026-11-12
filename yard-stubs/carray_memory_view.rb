@@ -63,7 +63,7 @@ class CArray
     #   The result is a plain `CArray` whatever the receiver; a
     #   receiver other than `CArray` or a `CAWrap` raises `TypeError`.
     #   @param src [Object] any MemoryView producer.
-    #   @param data_type [Symbol, Integer, Class, nil] target data
+    #   @param data_type [Symbol, nil] target data
     #     type. Required for typeless producers; optional (must match
     #     producer format) for typed ones.
     #   @param mask [Object, nil] optional paired mask MemoryView
@@ -143,7 +143,7 @@ class CArray
     #   algebra. For semantic identity that does survive it, see
     #   {file:docs/topics/CAFace.md CAFace}.
     #   @param src [Object] any MemoryView producer.
-    #   @param data_type [Symbol, Integer, Class, nil] target data
+    #   @param data_type [Symbol, nil] target data
     #     type, same rules as {.from_memory_view}.
     #   @param mask [Object, nil] optional paired mask MemoryView
     #     source.

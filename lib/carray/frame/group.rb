@@ -20,7 +20,7 @@ class CAFrame
   #   df.value_counts("station")
   #   df.value_counts("station", "weather", sort: :value)
   #
-  # The columns are given as +select+ takes them. +group_by(...).size+ is the
+  # The columns are given as +select+ takes them. +group_by(...).group_sizes+ is the
   # same count in the order of the groups.
   #
   # @return [CAFrame]
@@ -40,7 +40,7 @@ class CAFrame
             "value_counts: a counted column is named #{name.inspect}; name the count " \
             "otherwise, as in value_counts(..., name: \"n\")"
     end
-    out = group_by(*keys).size(name: name)
+    out = group_by(*keys).group_sizes(name: name)
     case sort
     when :count then out.sort_by_key(name, descending: true)
     when :value
@@ -54,11 +54,11 @@ class CAFrame
     else             out
     end
   rescue ArgumentError, KeyError, TypeError, CArray::DataTypeError => e
-    raise e.class, e.message.sub(/\A(group_by|size|sort_by_key):/, "value_counts:"), e.backtrace
+    raise e.class, e.message.sub(/\A(group_by|group_sizes|sort_by_key):/, "value_counts:"), e.backtrace
   end
 
   # Group rows by one or more keys. Each key is a column name (String) or an
-  # external length-N CArray. Returns a GroupedFrame.
+  # external length-N CArray. Returns a CAGroupedFrame.
   #
   # With one key, a summary's index is the key's value of each group. With
   # several, each key is a column of a summary, holding its part of each
@@ -70,11 +70,11 @@ class CAFrame
     cat  = grouping_categorical(keys)
     if keys.size == 1
       axis = keys.first.is_a?(String) ? keys.first : "group"
-      return GroupedFrame.new(self, cat, axis, keys.grep(String), key: key_column(keys.first))
+      return CAGroupedFrame.new(self, cat, axis, keys.grep(String), key: key_column(keys.first))
     end
     names = keys.each_with_index.map { |k, i| k.is_a?(String) ? k : "key#{i}" }
     CAFrame.__send__(:refuse_repeated_names, names, "group_by")
-    GroupedFrame.new(self, cat, "group", keys.grep(String),
+    CAGroupedFrame.new(self, cat, "group", keys.grep(String),
                      key_columns: names.zip(keys.map { |k| key_column(k) }).to_h)
   end
 
@@ -128,10 +128,10 @@ class CAFrame
   end
 
   # Group rows into time bins of length +unit+ along the time column (or the
-  # time index) +name+, for the reductions GroupedFrame offers:
+  # time index) +name+, for the reductions CAGroupedFrame offers:
   #
   #   df.resample("time", "1 hour").mean
-  #   df.resample("time", "1 day", fill: true).aggregate("rain" => ["rain", :sum])
+  #   df.resample("time", "1 day", keep_empty: true).aggregate("rain" => ["rain", :sum])
   #
   # The result's index is the bin labels as a CATime, in time order, and its
   # row axis is named after +name+.
@@ -143,16 +143,16 @@ class CAFrame
   # describes the hour before it. +origin:+ shifts the bins as +CATime#floor+
   # does ("1 hour" with origin 00:30 gives 00:30, 01:30, ...).
   #
-  # Without +fill:+, a bin with no rows does not appear. With +fill: true+
-  # every bin from the first to the last is a row, and an empty one reduces
-  # as an empty reduction does: UNDEF for +mean+, 0 for +count+ and +sum+.
+  # Without +keep_empty:+, a bin with no rows does not appear. With
+  # +keep_empty: true+ every bin from the first to the last is a row, and an
+  # empty one reduces as an empty reduction does: UNDEF for +mean+, 0 for +count+ and +sum+.
   # A row whose time is masked belongs to no bin.
   #
   # +by:+ (a column name, a CArray key or an Array of them) bins each group of rows on its
   # own: a group is the rows sharing the +by:+ values and a bin. The result
   # then has no index: the +by:+ columns and the bin times (named +name+)
   # are its first columns, the groups in the order their +by:+ values first
-  # appear and the bins of each in time order. With +fill: true+ every group
+  # appear and the bins of each in time order. With +keep_empty: true+ every group
   # has every bin from the first to the last of the whole frame. A row whose
   # +by:+ value is masked belongs to no group.
   #
@@ -162,14 +162,16 @@ class CAFrame
   # @param unit [String, Symbol, CATime::Resolution] the bin length.
   # @param origin [nil, Time, String, CATime::Element] where bins start.
   # @param label [:left, :right] which end of a bin names it and is closed.
-  # @param fill [Boolean] whether bins with no rows are rows of the result.
+  # @param keep_empty [Boolean] whether bins with no rows are rows of the
+  #   result.
   # @param by [nil, String, CArray, Array<String, CArray>] columns whose groups
   #   are binned apart; a CArray key (one value per row, as group_by takes it)
   #   is labelled "key0", "key1", ... by its place.
-  # @return [GroupedFrame]
+  # @return [CAGroupedFrame]
   # @raise [ArgumentError] when the column is not a CATime, or +label:+ is
   #   neither :left nor :right, or +by:+ names the time column.
-  def resample(name, unit, origin: nil, label: :left, fill: false, by: nil)
+  def resample(name, unit, origin: nil, label: :left, keep_empty: false, by: nil)
+    keep_empty = CArray.send(:bool_arg, keep_empty, "keep_empty", "resample")
     name = column_key(name, "resample")
     time = key_column(name, "resample")
     unless time.is_a?(CATime)
@@ -183,10 +185,10 @@ class CAFrame
         raise ArgumentError, "resample: label: must be :left or :right (got #{label.inspect})"
       end
     # key-labels: the bins are the index, given the column's attributes below.
-    grid = fill && bins.count_not_masked > 0 ? resample_grid(bins, unit) : bins.unique(sort: true)
-    return resample_by(name, time, bins, grid, by, fill) unless by.nil?
+    grid = keep_empty && bins.count_not_masked > 0 ? resample_grid(bins, unit) : bins.unique(sort: true)
+    return resample_by(name, time, bins, grid, by, keep_empty) unless by.nil?
     cat = CACategorical.from_codes(bins.locate_addr(grid), grid.to_a)
-    GroupedFrame.new(self, cat, name, @columns.key?(name) ? [name] : [],
+    CAGroupedFrame.new(self, cat, name, @columns.key?(name) ? [name] : [],
                      index: CAFrame.__send__(:key_labels, time, grid))
   end
 
@@ -195,7 +197,7 @@ class CAFrame
   # by values first appear and through each group's bins in time order.
   # A by: key is a column name or, as group_by takes it, a CArray of one
   # value per row; a CArray key is labelled "key0", "key1", ... by its place.
-  private def resample_by(name, time, bins, grid, by, fill)
+  private def resample_by(name, time, bins, grid, by, keep_empty)
     keys = by.is_a?(Array) ? by : [by]
     raise ArgumentError, "resample: by: names no column" if keys.empty?
     keys.each { |k| column_key(k, "resample") unless k.is_a?(CArray) }
@@ -210,8 +212,8 @@ class CAFrame
     nb   = grid.elements
     comb = gcat.codes.int64 * nb + bins.locate_addr(grid).int64
     # key-labels: the used (group, bin) codes, not labels; those go through key_labels below
-    occupied = fill ? CArray.int64(ng * nb).seq! : comb.unique(sort: true)
-    codes = fill ? comb : comb.locate_addr(occupied)
+    occupied = keep_empty ? CArray.int64(ng * nb).seq! : comb.unique(sort: true)
+    codes = keep_empty ? comb : comb.locate_addr(occupied)
     g_of = nb > 0 ? occupied / nb : occupied
     b_of = nb > 0 ? occupied % nb : occupied
     # Each group's by values, from its first row.
@@ -231,14 +233,14 @@ class CAFrame
     end
     cat = CACategorical.from_codes(codes, labels)
     key_names = keys.grep(String) + (@columns.key?(name) ? [name] : [])
-    GroupedFrame.new(self, cat, "group", key_names, label_columns: columns)
+    CAGroupedFrame.new(self, cat, "group", key_names, label_columns: columns)
   end
 
   # Every bin from the first occupied one to the last, stepped from the
   # first bin so an origin's phase (or label: :right) is kept. A month or a
   # year cannot be stepped on a finer grid, so it is stepped on the one-month
   # or one-year grid and then given the bins' unit, as the labels without
-  # fill: are.
+  # keep_empty: are.
   private def resample_grid(bins, unit)
     res = CATime::Resolution.parse(unit)
     if %i[Y M].include?(res.base)
@@ -247,7 +249,7 @@ class CAFrame
       # A key coarser than the bins holds one bin for several grid points.
       # key-labels: the bins of a grid, labelled by the caller
       grid.to_unit(bins.unit).unique(sort: true)
-    elsif CATimeUnitAlgebra.ratio(res, bins.unit).denominator != 1
+    elsif CATime::UnitAlgebra.ratio(res, bins.unit).denominator != 1
       # A step finer than the key is stepped in its own unit; the key holds
       # one bin for several of its points.
       grid = CArray.time_range(bins.min, bins.max, unit: res.base, step: unit)
@@ -303,7 +305,7 @@ class CAFrame
   end
 
   # Each column reduced over all the rows, as a frame of one row: the
-  # reductions of +GroupedFrame+ with every row in one group. Given names, the
+  # reductions of +CAGroupedFrame+ with every row in one group. Given names, the
   # frame of those columns; without, of every column whose type has the
   # reduction. A column keeps its type where the reduction keeps it (the
   # earliest time of a time column is a time), and +min_count:+ /
@@ -346,10 +348,12 @@ class CAFrame
   #   @return [CAFrame] one row: each column's number of distinct present values.
   # @!method count(*names, keep_rows: false)
   #   @return [CAFrame] one row: each column's number of present values.
-  # @!method all(*names, keep_rows: false)
-  #   @return [CAFrame] one row, for the boolean columns.
-  # @!method any(*names, keep_rows: false)
-  #   @return [CAFrame] one row, for the boolean columns.
+  # @!method all(*names, keep_rows: false, skip_masked: true)
+  #   @return [CAFrame] one row, for the boolean columns; +skip_masked:+ as
+  #     +CArray#all+ takes it.
+  # @!method any(*names, keep_rows: false, skip_masked: true)
+  #   @return [CAFrame] one row, for the boolean columns; +skip_masked:+ as
+  #     +CArray#any+ takes it.
   CArray.send(:define_named_methods, self,
               [:sum, :mean, :min, :max, :prod, :accumulate, :median,
                :variance, :stddev, :variancep, :stddevp], :reduce_all_rows)
@@ -369,6 +373,7 @@ class CAFrame
   # @return [CAFrame, CArray] one row; with +keep_rows: true+ the frame's
   #   rows, one name giving the CArray.
   def percentile (p, *names, min_count: nil, fill_value: nil, keep_rows: false)
+    keep_rows = CArray.send(:bool_arg, keep_rows, "keep_rows", "percentile")
     p = CAFrame.__send__(:check_percentage, p)
     reduce_all_rows(:percentile, *names, min_count: min_count, fill_value: fill_value,
                     keep_rows: keep_rows, args: [p])
@@ -385,6 +390,7 @@ class CAFrame
   #   a quantile.
   # @return [CAFrame]
   def quantile (*names, keep_rows: false)
+    keep_rows = CArray.send(:bool_arg, keep_rows, "keep_rows", "quantile")
     named = {}
     ColumnWalk.new(self).over(:quantile, names) do |col, name|
       named[name] = col.quantile(axis: 0, keep_axis: true).map do |q|
@@ -418,8 +424,9 @@ class CAFrame
     end
   end
 
-  private def reduce_all_rows_to_a_value (reduction, *names, keep_rows: false)
-    return reduce_down_the_rows(reduction, names, keep_rows) { |_| {} }
+  private def reduce_all_rows_to_a_value (reduction, *names, keep_rows: false, **keywords)
+    keywords = ColumnWalk.new(self).__send__(:value_reduction_keywords, reduction, keywords)
+    return reduce_down_the_rows(reduction, names, keep_rows) { |_| keywords }
   end
 
   # Each named column, or every column whose type has the reduction,
@@ -442,7 +449,7 @@ class CAFrame
     return CAFrame.new(named, axis_name: @axis_name, index: @index&.copy)
   end
 
-  # Values computed down the rows, one per row, as +GroupedFrame+ computes
+  # Values computed down the rows, one per row, as +CAGroupedFrame+ computes
   # them within each group, with every row in one group: each row's rank
   # (+order+, int64, 0 the smallest) and the running values up to and
   # including it. Given names, one name gives the CArray and several a frame
@@ -508,7 +515,7 @@ class CAFrame
   #   df["dtemp"] = df["temp"] - df.lag("temp", before: "1 hour")
   #   df.lag("temp", n: 1)               # the previous row
   #
-  # +GroupedFrame#lag+ does the same within each group. Given names, one
+  # +CAGroupedFrame#lag+ does the same within each group. Given names, one
   # name gives the CArray and several a frame of those columns; without
   # names, a frame of every column (the +on:+ column left out). A frame is
   # on the frame's rows and index. A result shows the column's attributes, as +CArray#lag+'s
@@ -600,8 +607,8 @@ class CAFrame
   # the width's, so that an hour back from a day is not rounded onto the day.
   private def lag_target (keys, sign, width)
     if width.is_a?(CATimedelta::Element) &&
-       CATimeUnitAlgebra.same_group?(keys.unit.base, width.unit.base)
-      keys = keys.to_unit(CATimeUnitAlgebra.finer(keys.unit, width.unit))
+       CATime::UnitAlgebra.same_group?(keys.unit.base, width.unit.base)
+      keys = keys.to_unit(CATime::UnitAlgebra.finer(keys.unit, width.unit))
     end
     return lag_integer_target(keys, sign, width) if keys.integer?
     return keys.public_send(sign, width)
@@ -645,7 +652,7 @@ class CAFrame
 
 end
 
-# GroupedFrame — the result of +CAFrame#group_by+ (memo §11.6, §16).
+# CAGroupedFrame — the result of +CAFrame#group_by+ (memo §11.6, §16).
 #
 # Holds the grouping categorical once (grouping is per-key, computed once
 # and shared across every column). The surfaces:
@@ -653,7 +660,7 @@ end
 #   aggregate(spec)        -> declarative per-column reductions into a new frame
 #   aggregate { |grp| }    -> columns built from iterators, run once
 #   table { |g| }          -> Ruby escape, g is a per-group view-frame
-class GroupedFrame
+class CAGroupedFrame
   include CAFrame::ColumnVerbs
   # +key_names+ are the frame columns the grouping was keyed on. They become
   # the result's index, so the reduction shortcuts must not also return them as
@@ -668,7 +675,7 @@ class GroupedFrame
   # key, one value per row) become its first columns, each holding the key's
   # value at each group's first row; +label_columns:+ (name => one value per
   # group, in code order) give them directly, for groups that may have no
-  # rows (resample with fill: true).
+  # rows (resample with keep_empty: true).
   #
   # The grouping and the index are taken here, so a later change to the key
   # does not rename the groups; the values are read when a reduction is.
@@ -692,18 +699,18 @@ class GroupedFrame
 
   # The number of rows in each group, as a frame of one column, "size"
   # unless +name:+ says otherwise, labelled as a reduction's result is. A row
-  # whose key is masked is in no group, so the sizes need not add up to the
-  # frame's nrow.
+  # counts whatever its values are, masked or not; a row whose key is masked
+  # is in no group, so the sizes need not add up to the frame's nrow.
   #
   # @param name [String] the result column's name.
   # @return [CAFrame]
   # @raise [ArgumentError] when a key has that name.
-  def size (name: "size")
-    refuse_changed_rows("size")
-    name = @frame.__send__(:column_name_arg, name, "size")
+  def group_sizes (name: "size")
+    refuse_changed_rows("group_sizes")
+    name = @frame.__send__(:column_name_arg, name, "group_sizes")
     if @key_names.include?(name) || @axis_name == name
       raise ArgumentError,
-            "size: a key is named #{name.inspect}; name the result otherwise, as in size(name: \"n\")"
+            "group_sizes: a key is named #{name.inspect}; name the result otherwise, as in group_sizes(name: \"n\")"
     end
     return result_frame({ name => @cat.category_sizes.int64 }, false)
   end
@@ -716,7 +723,7 @@ class GroupedFrame
   #
   # @yieldparam label [Object, Array] the group's key value(s).
   # @yieldparam rows [CAFrame] the group's rows.
-  # @return [GroupedFrame] self
+  # @return [CAGroupedFrame] self
   def each
     return enum_for(:each) { ngroups } unless block_given?
     refuse_changed_rows("each")
@@ -799,6 +806,7 @@ class GroupedFrame
   # @raise [ArgumentError] when both a spec and a block are given, or the
   #   block returns something other than a Hash of per-group CArrays.
   def aggregate(spec = nil, keep_rows: false, **named, &block)
+    keep_rows = CArray.send(:bool_arg, keep_rows, "keep_rows", "aggregate")
     refuse_changed_rows("aggregate")
     if block
       unless spec.nil? && named.empty?
@@ -844,6 +852,7 @@ class GroupedFrame
   # first appear; a group whose Hash lacks a name is UNDEF there, as
   # +from_records+ reads a record that lacks a key.
   def table(keep_rows: false)
+    keep_rows = CArray.send(:bool_arg, keep_rows, "keep_rows", "table")
     raise ArgumentError, "table: give a block" unless block_given?
     refuse_changed_rows("table")
     outs = []
@@ -947,6 +956,7 @@ class GroupedFrame
   #   a percentile.
   # @return [CAFrame, CArray] one row per group, as {#sum} returns.
   def percentile (p, *names, min_count: nil, fill_value: nil, keep_rows: false)
+    keep_rows = CArray.send(:bool_arg, keep_rows, "keep_rows", "percentile")
     p = CAFrame.__send__(:check_percentage, p)
     refuse_changed_rows(:percentile)
     reduce_columns(:percentile, names, keep_rows, args: [p], min_count: min_count, fill_value: fill_value)
@@ -963,6 +973,7 @@ class GroupedFrame
   #   a quantile.
   # @return [CAFrame]
   def quantile (*names, keep_rows: false)
+    keep_rows = CArray.send(:bool_arg, keep_rows, "keep_rows", "quantile")
     refuse_changed_rows(:quantile)
     refuse_key_as_result(:quantile, names) unless keep_rows
     named = {}
@@ -992,20 +1003,22 @@ class GroupedFrame
   #   Returns each group's number of present values (int64), a masked cell
   #   left out.
   #   @return [CAFrame] one row per group.
-  # @!method all(*names, keep_rows: false)
+  # @!method all(*names, keep_rows: false, skip_masked: true)
   #   Returns whether every present value of the group is true, for the
-  #   boolean columns.
+  #   boolean columns. With +skip_masked: false+ a group is UNDEF when a
+  #   masked cell could change it, as +CArray#all+ folds it.
   #   @return [CAFrame] one row per group.
-  # @!method any(*names, keep_rows: false)
+  # @!method any(*names, keep_rows: false, skip_masked: true)
   #   Returns whether any present value of the group is true, for the
-  #   boolean columns.
+  #   boolean columns; +skip_masked:+ as for +all+.
   #   @return [CAFrame] one row per group.
   CArray.send(:define_named_methods, self,
               [:first, :last, :nunique, :count, :all, :any], :group_value)
 
-  private def group_value (red, *names, keep_rows: false)
+  private def group_value (red, *names, keep_rows: false, **keywords)
+    keywords = value_reduction_keywords(red, keywords)
     refuse_changed_rows(red)
-    reduce_columns(red, names, keep_rows)
+    reduce_columns(red, names, keep_rows, **keywords)
   end
 
   # Values computed within each group and kept on the frame's rows, in row
@@ -1063,6 +1076,7 @@ class GroupedFrame
   end
 
   def rank_index (*names, descending: false, method: :ordinal, kind: :quick)
+    descending = CArray.send(:bool_arg, descending, "descending", "rank_index")
     transform_columns(:rank_index, names, [], { descending: descending, method: method, kind: kind })
   end
 
@@ -1074,74 +1088,74 @@ class GroupedFrame
   end
 
   # Fill the masked cells of a column from the rows of the same group, in
-  # place, as +CAFrame#fill+ does for the whole column: +:ffill+ carries the
-  # group's last present value forward in row order, +:bfill+ its next one
+  # place, as +CAFrame#unmask+ does for the whole column: +:forward+ carries the
+  # group's last present value forward in row order, +:backward+ its next one
   # back, and +:linear+ interpolates between the group's present values
   # against the frame's index (against the row position within the group
   # when the frame has no index). A fill never reaches across into another
   # group, so a cell with nothing to carry or interpolate from in its group
   # stays masked, and a row whose key is masked (in no group) is left as it
-  # is. A constant fills every masked cell, as +CAFrame#fill+ does. Returns
+  # is. A constant fills every masked cell, as +CAFrame#unmask+ does. Returns
   # self.
   #
-  #   df.group_by("station").fill("temp", :ffill)
-  #   df.group_by("station").fill("temp", :linear)
-  #   df.group_by("station").fill("temp" => :linear, "rain" => 0.0)
-  #   df.group_by("station").fill("temp", "rain", :linear)
-  #   df.group_by("station").fill(:ffill)    # every column with a masked cell
+  #   df.group_by("station").unmask("temp", :forward)
+  #   df.group_by("station").unmask("temp", :linear)
+  #   df.group_by("station").unmask("temp" => :linear, "rain" => 0.0)
+  #   df.group_by("station").unmask("temp", "rain", :linear)
+  #   df.group_by("station").unmask(:forward)    # every column with a masked cell
   #
-  # +:ffill+ and +:bfill+ follow the row order: sort the frame first
+  # +:forward+ and +:backward+ follow the row order: sort the frame first
   # (+sort_by_key("time")+) when its rows are not in time order. +:linear+
-  # reads each group in the order of the index, as +CAFrame#fill+ does.
+  # reads each group in the order of the index, as +CAFrame#unmask+ does.
   #
-  # @param args [Array] the columns, as +CAFrame#fill+ takes them, then
-  #   +:ffill+, +:bfill+, +:linear+, or a constant; or one Hash of them.
-  # @return [GroupedFrame] self
+  # @param args [Array] the columns, as +CAFrame#unmask+ takes them, then
+  #   +:forward+, +:backward+, +:linear+, or a constant; or one Hash of them.
+  # @return [CAGroupedFrame] self
   # @raise [ArgumentError] for another Symbol, or for +:linear+ on a column
-  #   or index +CAFrame#fill+ cannot interpolate.
-  def fill (*args)
+  #   or index +CAFrame#unmask+ cannot interpolate.
+  def unmask (*args)
     plan = @frame.__send__(:fill_arguments, args, @key_names)
     return self if plan.nil?
     refuse_key_on_rows(:fill, plan.is_a?(Hash) ? plan.keys : [plan.first])
     if plan.is_a?(Hash)
-      @frame.__send__(:fill_by_map, plan, "fill") do |frame, key, how|
+      @frame.__send__(:fill_by_map, plan, "unmask") do |frame, key, how|
         grouped = if frame.equal?(@frame)
                     self
                   else
                     # key-labels: the groups' index as it is, on a copy of the frame
-                    GroupedFrame.new(frame, @cat, @axis_name, @key_names, index: @index,
+                    CAGroupedFrame.new(frame, @cat, @axis_name, @key_names, index: @index,
                                      label_columns: @label_columns)
                   end
-        grouped.fill(key, how)
+        grouped.unmask(key, how)
       end
       return self
     end
     name, method_or_value = plan
-    refuse_changed_rows("fill")
+    refuse_changed_rows("unmask")
     case method_or_value
-    when :ffill, :bfill
+    when :forward, :backward
       @frame.__send__(:refuse_if_frozen)
-      key = @frame.__send__(:column_key, name, "fill")
-      col = @frame.__send__(:named_column, key, "fill")
+      key = @frame.__send__(:column_key, name, "unmask")
+      col = @frame.__send__(:named_column, key, "unmask")
       # A row in no group is UNDEF in the fill, so writing it changes nothing.
       held = group_transform(col, :strip_mask, [], { method: method_or_value })
       @frame.__send__(:write_filled_cells, col, held)
     when :linear
       @frame.__send__(:refuse_if_frozen)
-      key = @frame.__send__(:column_key, name, "fill")
-      # The column and the index are checked as CAFrame#fill checks them,
+      key = @frame.__send__(:column_key, name, "unmask")
+      # The column and the index are checked as CAFrame#unmask checks them,
       # on no rows, so a call without groups is refused as one with groups.
-      @frame.__send__(:select_rows, CA_INT64([])).fill(key, :linear)
+      @frame.__send__(:select_rows, CA_INT64([])).unmask(key, :linear)
       # Each group's rows as a frame of views, so its fill writes through.
       ngroups.times do |k|
-        @frame.__send__(:select_rows, group_address(k)).fill(key, :linear)
+        @frame.__send__(:select_rows, group_address(k)).unmask(key, :linear)
       end
     when Symbol
       raise ArgumentError,
-            "fill: unknown method #{method_or_value.inspect} " \
-            "(:ffill | :bfill | :linear, or a constant fill value)"
+            "unmask: unknown method #{method_or_value.inspect} " \
+            "(:forward | :backward | :linear, or a constant fill value)"
     else
-      @frame.fill(name, method_or_value)
+      @frame.unmask(name, method_or_value)
     end
     self
   end
@@ -1240,7 +1254,7 @@ class GroupedFrame
   # undetermined, as is a row whose key is masked (it belongs to no group):
   # such rows are not kept, as +CAFrame#filter+ does not keep them.
   #
-  # @yieldparam grouped [GroupedFrame] self.
+  # @yieldparam grouped [CAGroupedFrame] self.
   # @yieldreturn [CArray] boolean, one value per group.
   # @return [CAFrame]
   # @raise [ArgumentError] when the block does not return a boolean CArray of
@@ -1282,7 +1296,7 @@ class GroupedFrame
 
   # @return [String]
   def inspect
-    "#<GroupedFrame ngroups=#{ngroups} by=#{@axis_name.inspect}>"
+    "#<CAGroupedFrame ngroups=#{ngroups} by=#{@axis_name.inspect}>"
   end
 
   # A within-group transform of the named columns, or of every column whose
@@ -1355,7 +1369,7 @@ class GroupedFrame
   private def refuse_key_as_result(reduction, names)
     named = names.map { |n| n.is_a?(String) ? n : nil }.compact & @key_names
     return if named.empty?
-    hint = reduction == :count ? "; the number of rows of each group is size" : ""
+    hint = reduction == :count ? "; the number of rows of each group is group_sizes" : ""
     raise ArgumentError,
           "#{reduction}: #{named.first.inspect} is the group key, already in the result#{hint}"
   end

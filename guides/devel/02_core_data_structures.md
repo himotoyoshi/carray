@@ -192,7 +192,7 @@ typedef struct {
   **`fill_addrs` / `fill_stride`** do the same for part of it, so a partial fill
   reaches the parent as a region instead of borrowing its pointer.
 - **`create_mask`** — build this type's mask sibling (so a CABlock yields a
-  `CABlockMask`, not a generic mask — [ch. 5](05_mask_and_undef.md)).
+  `CABlock::Mask`, not a generic mask — [ch. 5](05_mask_and_undef.md)).
 - **the `xfer_*` family** — the unifying transfer protocol. `xfer_all` is the
   whole-view gather/scatter that is replacing the historical `copy_data` /
   `sync_data`; `xfer_stride` delivers one region — the region itself need not be

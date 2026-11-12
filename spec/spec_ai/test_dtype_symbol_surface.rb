@@ -79,33 +79,37 @@ class TestDtypeSymbolSurface < Test::Unit::TestCase
   end
 
   # --------------------------------------------------------------
-  # (3) alias constants share canonical Symbol (AC3, Q4 = β)
+  # (3) the C type names are not data type names
   # --------------------------------------------------------------
-
-  def test_alias_constants_equal_canonical
-    assert_equal CA_FLOAT64, CA_DOUBLE
-    assert_equal :float64, CA_DOUBLE
-
-    assert_equal CA_FLOAT32, CA_FLOAT
-    assert_equal :float32, CA_FLOAT
-
-    assert_equal CA_INT32, CA_INT
-    assert_equal :int32, CA_INT
-
-    assert_equal CA_UINT8, CA_BYTE
-    assert_equal :uint8, CA_BYTE
-
-    assert_equal CA_INT16, CA_SHORT
-    assert_equal :int16, CA_SHORT
+  
+  LEGACY = { byte: :uint8, short: :int16, int: :int32, float: :float32,
+             double: :float64, complex: :cmplx64, dcomplex: :cmplx128 }
+  
+  def test_the_c_type_names_are_not_defined
+    LEGACY.each do |old, width|
+      up = old.to_s.upcase
+      assert_false Object.const_defined?("CA_#{up}"), "CA_#{up}"
+      assert_false Kernel.private_method_defined?("CA_#{up}"), "CA_#{up}()"
+      assert_false CArray.respond_to?(old), "CArray.#{old}"
+      assert_false CScalar.respond_to?(old), "CScalar.#{old}"
+      assert_false CArray.method_defined?(old), "CArray##{old}"
+      assert_false CArray.method_defined?("as_#{old}"), "CArray#as_#{old}"
+      assert_true CArray.method_defined?(width)
+    end
   end
-
-  def test_alias_constants_share_object_identity
-    # canonical Symbol path: same Symbol object (interned)
-    assert_same CA_FLOAT64, CA_DOUBLE
-    assert_same CA_FLOAT32, CA_FLOAT
-    assert_same CA_INT32,   CA_INT
-    assert_same CA_UINT8,   CA_BYTE
-    assert_same CA_INT16,   CA_SHORT
+  
+  def test_the_c_type_names_are_refused_as_data_types
+    LEGACY.each_key do |old|
+      assert_raise(ArgumentError, old.inspect) { CArray.new(old, [2]) }
+      assert_raise(ArgumentError, old.to_s) { CArray.new(old.to_s, [2]) }
+      assert_raise(ArgumentError) { CArray.int32(2).to_type(old) }
+    end
+  end
+  
+  def test_the_struct_builder_takes_only_the_width_names
+    assert_raise(NoMethodError) { CArray.struct { double :x } }
+    assert_raise(NoMethodError) { CArray.struct { char_p :s, bytes: 3 } }
+    assert_equal 8, CArray.struct { float64 :x }.size
   end
 
   # --------------------------------------------------------------
@@ -187,8 +191,9 @@ class TestDtypeSymbolSurface < Test::Unit::TestCase
     ALL_NUMERIC_DTYPES.each do |const, _sym|
       code = CArray.data_type_code(const)
       assert_kind_of Integer, code
-      ca = CArray.new(code, [3])
-      assert_equal const, ca.data_type
+      assert_equal const, CArray.data_type_name(code).to_sym
+      # The number is not a data_type a constructor takes.
+      assert_raise(ArgumentError) { CArray.new(code, [3]) }
     end
   end
 

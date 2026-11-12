@@ -58,8 +58,8 @@ class TestCAFrameFrameAttrs < Test::Unit::TestCase
 
   # Verbs that change the frame itself and return it.
   RETURNS_SELF = {
-    :mask_eq       => ->(df) { df.mask_eq("k", 2) },
-    :fill          => ->(df) { df.fill("v", 0.0) },
+    :mask          => ->(df) { df.mask("k", 2) },
+    :unmask        => ->(df) { df.unmask("v", 0.0) },
     :protect       => ->(df) { df.protect },
     :set_column_attrs => ->(df) { df.set_column_attrs(df.attrs) },
   }.freeze

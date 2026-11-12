@@ -84,10 +84,10 @@ class TestTimeOperandDoors < Test::Unit::TestCase
 
   def test_the_reference_is_not_converted_when_the_operand_is_on_its_grid
     d = days
-    ref, op = d.comparable_pair("2024-01-03")
+    ref, op = d.send(:comparable_pair, "2024-01-03")
     assert_same d, ref
     assert_equal :D, op.unit.base
-    ref, op = d.comparable_pair("2024-01-03T05:00")
+    ref, op = d.send(:comparable_pair, "2024-01-03T05:00")
     assert_equal :s, ref.unit.base
     assert_equal :s, op.unit.base
   end
@@ -103,10 +103,10 @@ class TestTimeOperandDoors < Test::Unit::TestCase
     assert_equal [false, false, true, false, false], s.is_in(s[2]).to_a
     assert_equal [false, false, true, false, false], s.is_in(CA_OBJECT([s[2]])).to_a
     assert_equal [UNDEF, UNDEF, 0, UNDEF, UNDEF], s.locate_addr([s[2]]).to_a
-    assert_equal ["2D", "UNDEF"], s.to_comparable([s[2], UNDEF]).to_a.map(&:to_s)
-    assert_equal ["2D"], s.to_comparable(CA_OBJECT([s[2]])).to_a.map(&:to_s)
+    assert_equal ["2D", "UNDEF"], s.send(:to_comparable, [s[2], UNDEF]).to_a.map(&:to_s)
+    assert_equal ["2D"], s.send(:to_comparable, CA_OBJECT([s[2]])).to_a.map(&:to_s)
     d = days
-    assert_equal ["2024-01-03", "UNDEF"], d.to_comparable(["2024-01-03", UNDEF]).to_a.map(&:to_s)
+    assert_equal ["2024-01-03", "UNDEF"], d.send(:to_comparable, ["2024-01-03", UNDEF]).to_a.map(&:to_s)
   end
 
   def test_undef_answers_as_for_a_plain_array
@@ -138,13 +138,13 @@ class TestTimeOperandDoors < Test::Unit::TestCase
                  d.pmax(Time.utc(2024, 1, 3)).to_a.map(&:to_s)
     assert_equal %w[2024-01-01 2024-01-02 2024-01-03 2024-01-03 2024-01-03],
                  d.pmin("2024-01-03").to_a.map(&:to_s)
-    r = d.pmax(d.reverse)
+    r = d.pmax(d.flip)
     assert_kind_of CATime, r
     assert_equal %w[2024-01-05 2024-01-04 2024-01-03 2024-01-04 2024-01-05], r.to_a.map(&:to_s)
     r = d.pmax("2024-01-03T05:00")
     assert_equal :s, r.unit.base
     assert_equal "2024-01-03T05:00:00Z", r[0].to_s
-    assert_equal [UNDEF] * 5, d.pmax(UNDEF).to_a
+    assert_raise(ArgumentError) { d.pmax(UNDEF) }
     m = d.copy
     m[0] = UNDEF
     assert_equal UNDEF, m.pmax("2024-01-03")[0]

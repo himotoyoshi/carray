@@ -12,8 +12,6 @@ class TestCAStride < Test::Unit::TestCase
   def test_class_registered
     assert(defined?(CAStride))
     assert_equal(CAView, CAStride.superclass)
-    assert(defined?(CA_OBJ_STRIDE))
-    assert_kind_of(Integer, CA_OBJ_STRIDE)
   end
 
   def test_wrap_strided_cablock_returns_castride

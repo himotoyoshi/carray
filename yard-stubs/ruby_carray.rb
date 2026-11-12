@@ -10,11 +10,8 @@ class CArray < Object
   # Library semantic version, e.g. `"3.0.0.dev"`.
   VERSION = ""
 
-  # Sentinel marking "the caller did not give this argument", used by
-  # C entry points whose fill value may legitimately be `nil` (so `nil`
-  # itself cannot mark absence). Never pass it in.
-  # @api private
-  UNSPECIFIED = nil
+  # The largest `ndim` an array can have.
+  RANK_MAX = nil
 
   # `true` when the build links `<complex.h>`; `false` otherwise.
   # Complex array types (`:cmplx64`, `:cmplx128`) require this to be
@@ -34,8 +31,10 @@ end
 class CAWrap < CArray
 end
 
-# Zero-dimensional CArray. One element, broadcasts like a scalar in
-# elementwise ops.
+# A scalar: one value with a CArray data type. It operates with an array
+# of any shape, and can be assigned to any selection, as a single value.
+# It is not an array of one element: `CA_INT32(3) + a` works for any `a`,
+# while `CA_INT32([3]) + a` follows the shape rules of two arrays.
 class CScalar < CArray
 end
 
@@ -116,14 +115,10 @@ end
 
 # --- Top-level constants (defined on Object in ext/ruby_carray.c) ---
 
-# Maximum supported `ndim`.
-CA_RANK_MAX = nil
-
 # @!group Data type symbols
 #
 # Each constant is a `Symbol` matching the canonical `data_type`
-# name. The C type names (`CA_BYTE`, `CA_DOUBLE`, ...) are deprecated
-# aliases and hold the same Symbol (`CA_DOUBLE == CA_FLOAT64`).
+# name.
 
 # `:fixlen` — fixed-length opaque byte blob; element byte size set
 # per array.
@@ -157,37 +152,9 @@ CA_CMPLX128 = :cmplx128
 # `:object` — boxed Ruby object slot.
 CA_OBJECT = :object
 
-# @deprecated Use {CA_UINT8}.
-CA_BYTE = :uint8
-# @deprecated Use {CA_INT16}.
-CA_SHORT = :int16
-# @deprecated Use {CA_INT32}.
-CA_INT = :int32
-# @deprecated Use {CA_FLOAT32}.
-CA_FLOAT = :float32
-# @deprecated Use {CA_FLOAT64}.
-CA_DOUBLE = :float64
-# @deprecated Use {CA_CMPLX64}.
-CA_COMPLEX = :cmplx64
-# @deprecated Use {CA_CMPLX128}.
-CA_DCOMPLEX = :cmplx128
 # Platform-native size type alias; resolves to `:int64` on 64-bit
 # builds and `:int32` on 32-bit builds.
 CA_SIZE = :int64
 
 # @!endgroup
 
-# Byte alignment of each element type, used by `CArray.wrap` and
-# MemoryView interop helpers. Internal, not part of the user surface.
-CA_ALIGN_VOIDP = nil # :nodoc:
-CA_ALIGN_FIXLEN = nil # :nodoc:
-CA_ALIGN_BOOLEAN = nil # :nodoc:
-CA_ALIGN_INT8 = nil # :nodoc:
-CA_ALIGN_INT16 = nil # :nodoc:
-CA_ALIGN_INT32 = nil # :nodoc:
-CA_ALIGN_INT64 = nil # :nodoc:
-CA_ALIGN_FLOAT32 = nil # :nodoc:
-CA_ALIGN_FLOAT64 = nil # :nodoc:
-CA_ALIGN_CMPLX64 = nil # :nodoc:
-CA_ALIGN_CMPLX128 = nil # :nodoc:
-CA_ALIGN_OBJECT = nil # :nodoc:

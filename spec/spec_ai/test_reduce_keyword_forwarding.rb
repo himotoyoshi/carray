@@ -115,7 +115,7 @@ class TestReduceKeywordForwarding < Test::Unit::TestCase
       r = ob.group_by_category(c).send(op, axis: 1)
       assert_equal ob[nil, 0..1].send(op, axis: 1).data_type, r.data_type, op.to_s
     end
-    assert_equal [[1/18r, 1], [18/49r, 1]],
+    assert_equal [[1/18r, 1/2r], [18/49r, 1/2r]],
                  ob.group_by_category(c).variance(axis: 1).to_a
   end
 

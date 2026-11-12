@@ -2,8 +2,8 @@
 #
 # A value stored into a bit field keeps its low bits (modulo 2 ** bits),
 # whether it is written through a struct element, the member's column view,
-# a view over that column, or CArray#bitfield.  A String is read as a
-# decimal number on every one of these paths.
+# a view over that column, or CArray#bitfield.  A String is refused on
+# every one of these paths: a number cell takes a Numeric.
 
 require "test/unit"
 require "carray"
@@ -11,11 +11,10 @@ require "carray"
 class TestBitfieldStoreWraps < Test::Unit::TestCase
   S = CArray.struct { bit :w, bits: 64; bit :f, bits: 3; bit :h, bits: 12; float64 :x; int16 :i }
 
-  VALUES = [-1, 7, 8, 200, 300, 5000, -4097, 2**70 + 3, 2.5, "3", "300", "-1"]
+  VALUES = [-1, 7, 8, 200, 300, 5000, -4097, 2**70 + 3, 2.5]
 
   def wrap(v, bits)
-    i = v.is_a?(String) ? Integer(v, 10) : Integer(v)
-    i % (2**bits)
+    Integer(v) % (2**bits)
   end
 
   def test_element_and_column_agree_and_wrap
@@ -35,8 +34,9 @@ class TestBitfieldStoreWraps < Test::Unit::TestCase
     r = CARecord.new(S, 3)
     r["f"][] = [-1, 300, 9]
     assert_equal [7, 4, 1], r["f"].to_a
-    r["f"][] = %w[-2 301 10]
+    r["f"][] = [-2, 301, 10]
     assert_equal [6, 5, 2], r["f"].to_a
+    assert_raise(TypeError) { r["f"][] = %w[-2 301 10] }
     r["f"].fill(-1)
     assert_equal [7, 7, 7], r["f"].to_a
     r["f"][] = 300
@@ -68,29 +68,29 @@ class TestBitfieldStoreWraps < Test::Unit::TestCase
     assert_raise(RangeError) { r["i"][0] = 2**20 }
     assert_raise(RangeError) { CA_UINT8([0])[0] = 300 }
     assert_raise(RangeError) { CA_UINT8([0])[] = [300] }
-    assert_raise(ArgumentError) { e.f = "1.5" }
-    assert_raise(ArgumentError) { r["f"][0] = "1.5" }
+    assert_raise(TypeError) { e.f = "3" }
+    assert_raise(TypeError) { r["f"][0] = "3" }
   end
 
-  def test_a_string_member_value_is_read_as_a_decimal
+  def test_a_string_member_value_is_refused
     e = S.new
     r = CARecord.new(S, 1)
-    e.x = "1.5"
-    r["x"][0] = "1.5"
+    assert_raise(TypeError) { e.x = "1.5" }
+    assert_raise(TypeError) { r["x"][0] = "1.5" }
+    assert_raise(TypeError) { e.i = "-7" }
+    assert_raise(TypeError) { r["i"][0] = "-7" }
+    e.x = 1.5
     assert_equal 1.5, e.x
-    assert_equal 1.5, r["x"][0]
-    e.i = "-7"
-    assert_equal(-7, e.i)
-    assert_raise(ArgumentError) { e.i = "1.5" }
-    assert_raise(ArgumentError) { r["i"][0] = "1.5" }
   end
 
-  def test_an_endian_member_reads_a_string
+  def test_an_endian_member_refuses_a_string
     big = [1].pack("s") == [1].pack("s>") ? :little : :big
     t = CArray.struct { int16 :a, endian: big; float64 :b, endian: big }
     e = t.new
-    e.a = "-300"
-    e.b = "2.25"
+    assert_raise(TypeError) { e.a = "-300" }
+    assert_raise(TypeError) { e.b = "2.25" }
+    e.a = -300
+    e.b = 2.25
     assert_equal(-300, e.a)
     assert_equal 2.25, e.b
   end

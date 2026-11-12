@@ -382,19 +382,24 @@ n.any                      # => false
 n.any(skip_masked: false)  # => UNDEF
 ```
 
-### ⚠️ Scalar `UNDEF` operators are not (fully) supported
+### `UNDEF` is not an operand
 
-Kleene logic is implemented for **array** operands. A bare scalar `UNDEF` on
-either side of `&` / `|` is a known rough edge:
+Kleene logic works on arrays, and on a masked scalar. `UNDEF` itself is no
+operand of a boolean array: `b & UNDEF`, `b | UNDEF` and `b ^ UNDEF` raise
+`TypeError`, as `b & nil` does. For "an unknown value", use a masked scalar:
 
 ```ruby
-UNDEF | true    # NoMethodError   (loud — at least it fails visibly)
-true  & UNDEF   # => true         (SILENTLY WRONG: Ruby's `true & x` treats any
-                #                   non-nil/false x as true; Kleene would say UNDEF)
+b = CA_BOOLEAN([true, false])
+s = CScalar.new(:boolean); s[0] = UNDEF
+b & s           # => [UNDEF, false]
+b | s           # => [true, UNDEF]
+b & UNDEF       # TypeError
 ```
 
-Do Kleene logic on **arrays**, where it is correct, not on scalar `UNDEF`
-values. (Full scalar three-valued operators are deferred.)
+Ruby's own operators cannot be told about `UNDEF`: `UNDEF | true` raises
+`NoMethodError`, but `true & UNDEF` answers `true`, since Ruby's `true & x`
+reads any `x` other than `nil` and `false` as true. Keep three-valued logic on
+arrays.
 
 ### Masked arithmetic just propagates
 

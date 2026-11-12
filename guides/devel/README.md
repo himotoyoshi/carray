@@ -102,8 +102,8 @@ that, the parts are independent; jump to whichever subsystem you are working on.
 - [16 Indexing and access](16_indexing_and_access.md) — `carray_access.c`, the
   indexer decision tree, which view each index form produces.
 - [16a The iterator family](16a_iterator_family.md) — the `CAIterator`
-  form-only base and its six engines (slab / window / block / categorical /
-  group / segment): where each engine lives (Ruby composition vs dedicated C kernels),
+  form-only base and its seven engines (slab / window / key window / block /
+  categorical / group / segment): where each engine lives (Ruby composition vs dedicated C kernels),
   the counting-sort scatter, the axis-group compute kernel, the contract
   invariants.
 - [16b The `fz_hash` discovery engine](16b_fz_hash_discovery.md) — the
@@ -157,7 +157,7 @@ update its row. Statuses:
 | 05 | 05_mask_and_undef.md | draft | mask surface methods verified present; Part I (foundational) |
 | 06 | 06_view_algebra_and_castride.md | draft | verified vs ca_obj_stride.c fast-path ladder + CAStride.md |
 | 07 | 07_axis_descriptor_framework.md | draft | verified vs ca_axis_descriptor.h + ca_axis_dispatch.c |
-| 08 | 08_view_catalog.md | draft | view list vs ext/; MV col partly pending (see chapter footer) |
+| 08 | 08_view_catalog.md | draft | view list vs ext/; MV col re-run on a live build against the alias-only export (2026-11-12) |
 | 09 | 09_faces.md | draft | verified vs ca_obj_face.c + CAFace.md; Part II (a Face is a view/obj_type) |
 | 10 | 10_author_surface_overview.md | draft | four-surface table + 6 principles + bench discipline |
 | 11 | 11_kernel_iterator.md | draft | verified vs ca_kernel_iterator.h freeze contract + HOW_TO sum example |
@@ -207,10 +207,6 @@ through the items below and update its status row.
   `CARRAY_DEV=1 rake build_ext`, then execute each Ruby/C snippet (or its
   equivalent) and confirm it behaves as written. This is the main draft→done gate
   for all chapters.
-- [ ] **ch08 — fill the MemoryView-strategy gaps.** Confirm the MV strategy
-  (direct / strided / attach / reject) for the views not in
-  `carray_memory_view.c`'s explicit table: CAByteSwap, CASelectAxis, CARemap,
-  CARoll, CATile, CAStack, and the Faces. (See the chapter footer.)
 - [ ] **Re-audit for user-guide drift** once content settles: no `# =>` REPL
   output, no Ruby-method catalogues (the C-internals convention above).
 - [ ] **Track the in-flight reorgs** so chapters don't go stale: the `carray.h`

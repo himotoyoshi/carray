@@ -168,16 +168,17 @@ class TestReduceSlabBeta3 < Test::Unit::TestCase
     assert_equal [6.0, 16.0, 38.0], r.to_a
   end
 
-  def test_per_element_form_yields_UNDEF_for_masked
+  def test_per_element_form_skips_masked
     a = CArray.float64(2, 3).seq!
     a[0, 1] = UNDEF
     seen = []
-    a.reduce_slab(axis: 1, init: 0.0) do |acc, x|
+    r = a.reduce_slab(axis: 1, init: 0.0) do |acc, x|
       seen << x
-      x.equal?(UNDEF) ? acc : acc + x
+      acc + x
     end
-    # Row 0 yields [0.0, UNDEF, 2.0]; row 1 yields [3.0, 4.0, 5.0]
-    assert_equal [0.0, UNDEF, 2.0, 3.0, 4.0, 5.0], seen
+    # Row 0 folds [0.0, 2.0]; row 1 folds [3.0, 4.0, 5.0]
+    assert_equal [0.0, 2.0, 3.0, 4.0, 5.0], seen
+    assert_equal [2.0, 12.0], r.to_a
   end
 
   # ---- dispatch correctness: init nil treated as fiber form, not slab form

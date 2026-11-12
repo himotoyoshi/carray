@@ -628,12 +628,12 @@ class TestPhaseDKernelMacros < Test::Unit::TestCase
 
   def test_cumsum_ki_1d
     a = CA_FLOAT64([1.0, 2.0, 3.0, 4.0, 5.0])
-    assert_equal([1.0, 3.0, 6.0, 10.0, 15.0], a.cumsum_ki(axis: 0).to_a)
+    assert_equal([1.0, 3.0, 6.0, 10.0, 15.0], a.cumsum(axis: 0).to_a)
   end
 
   def test_cumsum_ki_2d_axis0
     a = CArray.float64(3, 4).seq + 1  # rows = [1..4, 5..8, 9..12]
-    result = a.cumsum_ki(axis: 0)
+    result = a.cumsum(axis: 0)
     # axis=0 cumsum: per-column running sum
     assert_equal([1, 2, 3, 4],         result[0, nil].to_a)
     assert_equal([6, 8, 10, 12],       result[1, nil].to_a)
@@ -642,64 +642,64 @@ class TestPhaseDKernelMacros < Test::Unit::TestCase
 
   def test_cumsum_ki_2d_axis1
     a = CArray.float64(2, 4).seq + 1   # [[1,2,3,4], [5,6,7,8]]
-    result = a.cumsum_ki(axis: 1)
+    result = a.cumsum(axis: 1)
     assert_equal([1.0, 3.0, 6.0, 10.0],  result[0, nil].to_a)
     assert_equal([5.0, 11.0, 18.0, 26.0], result[1, nil].to_a)
   end
 
-  def test_cumsum_ki_int32_widens_to_f64
+  def test_cumsum_ki_int32_answers_in_int64
     a = CArray.int32(5).seq + 1
-    result = a.cumsum_ki(axis: 0)
-    assert_equal(CA_FLOAT64, result.data_type)
-    assert_equal([1.0, 3.0, 6.0, 10.0, 15.0], result.to_a)
+    result = a.cumsum(axis: 0)
+    assert_equal(CA_INT64, result.data_type)
+    assert_equal([1, 3, 6, 10, 15], result.to_a)
   end
 
   def test_cumsum_ki_negative_axis_normalised
     a = CArray.float64(2, 3).seq + 1
     # axis -1 == axis 1 for ndim=2
-    assert_equal(a.cumsum_ki(axis: 1).to_a, a.cumsum_ki(axis: -1).to_a)
+    assert_equal(a.cumsum(axis: 1).to_a, a.cumsum(axis: -1).to_a)
   end
 
   def test_cumsum_ki_invalid_axis_raises
     a = CArray.float64(5).seq
-    assert_raise(ArgumentError) { a.cumsum_ki(axis: 5) }
-    assert_raise(ArgumentError) { a.cumsum_ki(axis: -10) }
+    assert_raise(ArgumentError) { a.cumsum(axis: 5) }
+    assert_raise(ArgumentError) { a.cumsum(axis: -10) }
   end
 
   def test_cumprod_ki
     a = CA_FLOAT64([1.0, 2.0, 3.0, 4.0, 5.0])
-    assert_equal([1.0, 2.0, 6.0, 24.0, 120.0], a.cumprod_ki(axis: 0).to_a)
+    assert_equal([1.0, 2.0, 6.0, 24.0, 120.0], a.cumprod(axis: 0).to_a)
   end
 
   def test_cumprod_ki_2d_axis1
     a = CArray.float64(2, 3).seq + 1  # [[1,2,3],[4,5,6]]
     expected = [[1, 2, 6], [4, 20, 120]]
-    assert_equal(expected.flatten, a.cumprod_ki(axis: 1).to_a.flatten)
+    assert_equal(expected.flatten, a.cumprod(axis: 1).to_a.flatten)
   end
 
   def test_cummax_ki_preserves_data_type
     a = CA_INT32([3, 1, 4, 1, 5, 9, 2, 6])
-    result = a.cummax_ki(axis: 0)
+    result = a.cummax(axis: 0)
     assert_equal(CA_INT32, result.data_type)
     assert_equal([3, 3, 4, 4, 5, 9, 9, 9], result.to_a)
   end
 
   def test_cummin_ki_preserves_data_type
     a = CA_INT32([5, 3, 4, 1, 2, 0, 6])
-    result = a.cummin_ki(axis: 0)
+    result = a.cummin(axis: 0)
     assert_equal(CA_INT32, result.data_type)
     assert_equal([5, 3, 3, 1, 1, 0, 0], result.to_a)
   end
 
   def test_cummin_ki_float
     a = CA_FLOAT64([5.0, 3.0, 4.0, 1.0, 2.0, 0.0, 6.0])
-    assert_equal([5.0, 3.0, 3.0, 1.0, 1.0, 0.0, 0.0], a.cummin_ki(axis: 0).to_a)
+    assert_equal([5.0, 3.0, 3.0, 1.0, 1.0, 0.0, 0.0], a.cummin(axis: 0).to_a)
   end
 
   def test_cumcount_ki_data_type_is_int64
     omit "removed when the _ki kernel iterator was retired; awaiting reimplementation"
     a = CArray.float64(5).seq
-    result = a.cumcount_ki(axis: 0)
+    result = a.cumcount(axis: 0)
     assert_equal(CA_INT64, result.data_type)
     assert_equal([1, 2, 3, 4, 5], result.to_a)
   end
@@ -707,7 +707,7 @@ class TestPhaseDKernelMacros < Test::Unit::TestCase
   def test_cumcount_ki_2d
     omit "removed when the _ki kernel iterator was retired; awaiting reimplementation"
     a = CArray.float64(3, 4).seq
-    result = a.cumcount_ki(axis: 0)
+    result = a.cumcount(axis: 0)
     # Each column counts independently up to 3.
     assert_equal([1, 1, 1, 1], result[0, nil].to_a)
     assert_equal([2, 2, 2, 2], result[1, nil].to_a)
@@ -727,7 +727,7 @@ class TestPhaseDKernelMacros < Test::Unit::TestCase
     # Cell 2 masked: acc=3 (unchanged), write acc=3
     # After cell 3: acc=3+4=7, write 7
     # After cell 4: acc=7+5=12, write 12
-    assert_equal([1.0, 3.0, 3.0, 7.0, 12.0], a.cumsum_ki(axis: 0).to_a)
+    assert_equal([1.0, 3.0, 3.0, 7.0, 12.0], a.cumsum(axis: 0).to_a)
   end
 
   def test_cumcount_ki_masked
@@ -735,22 +735,21 @@ class TestPhaseDKernelMacros < Test::Unit::TestCase
     a = CA_FLOAT64([10.0, 20.0, 30.0, 40.0, 50.0])
     a[2] = UNDEF
     # acc: 0, 1, 2 (skipped at idx 2), 3, 4; written: 1,2,sentinel(0),3,4
-    assert_equal([1, 2, 0, 3, 4], a.cumcount_ki(axis: 0).to_a)
+    assert_equal([1, 2, 0, 3, 4], a.cumcount(axis: 0).to_a)
   end
 
   def test_cummax_ki_boolean_numeric
     # 3.0: boolean cummax / cummin run on the 0/1 numeric storage
     # (u64 output), not rejected.
     a = CArray.boolean(5) { |i| i == 2 }   # [0, 0, 1, 0, 0]
-    assert_equal [0, 0, 1, 1, 1], a.cummax_ki(axis: 0).to_a
-    assert_equal [0, 0, 0, 0, 0], a.cummin_ki(axis: 0).to_a
+    assert_equal [0, 0, 1, 1, 1], a.cummax(axis: 0).to_a
+    assert_equal [0, 0, 0, 0, 0], a.cummin(axis: 0).to_a
   end
 
-  def test_cumsum_ki_int16_falls_through_to_wrap
-    # cumsum / cumprod / cumcount fall through to f64.
+  def test_cumsum_ki_int16_answers_in_int64
     a = CArray.int16(5).seq + 1
-    assert_equal(CA_FLOAT64, a.cumsum_ki(axis: 0).data_type)
-    assert_equal([1.0, 3.0, 6.0, 10.0, 15.0], a.cumsum_ki(axis: 0).to_a)
+    assert_equal(CA_INT64, a.cumsum(axis: 0).data_type)
+    assert_equal([1, 3, 6, 10, 15], a.cumsum(axis: 0).to_a)
   end
 
   def test_cumsum_ki_view_chain
@@ -758,8 +757,8 @@ class TestPhaseDKernelMacros < Test::Unit::TestCase
     # column) cumulates independently.
     a = CArray.float64(3, 4).seq + 1   # 3x4
     tv = a.transpose                   # 4x3
-    # tv.cumsum_ki(axis: 1): per row (= original col) cumsum.
-    result = tv.cumsum_ki(axis: 1)
+    # tv.cumsum(axis: 1): per row (= original col) cumsum.
+    result = tv.cumsum(axis: 1)
     expected_col0 = [1.0, 1+5, 1+5+9]
     assert_equal(expected_col0, result[0, nil].to_a)
   end
@@ -767,7 +766,7 @@ class TestPhaseDKernelMacros < Test::Unit::TestCase
   def test_cumsum_ki_3d
     # Verify K-D outer carry works on 3D.
     a = CArray.float64(2, 3, 4).seq + 1
-    result = a.cumsum_ki(axis: 2)   # along the innermost
+    result = a.cumsum(axis: 2)   # along the innermost
     # Each (i, j) row of 4 cells cumulates independently.
     2.times do |i|
       3.times do |j|
@@ -784,7 +783,7 @@ class TestPhaseDKernelMacros < Test::Unit::TestCase
   def test_cumprod_ki_zero_propagates
     a = CA_FLOAT64([2.0, 3.0, 0.0, 4.0, 5.0])
     # 2, 6, 0, 0, 0
-    assert_equal([2.0, 6.0, 0.0, 0.0, 0.0], a.cumprod_ki(axis: 0).to_a)
+    assert_equal([2.0, 6.0, 0.0, 0.0, 0.0], a.cumprod(axis: 0).to_a)
   end
 
   # ---- expanded data_type coverage (§N1: i8/u8/i16/u16/u32/u64 native) ----
@@ -848,17 +847,16 @@ class TestPhaseDKernelMacros < Test::Unit::TestCase
     assert_equal(3, a.argmin_ki(0))
   end
 
-  def test_cumsum_ki_uint8_widens
+  def test_cumsum_ki_uint8_answers_in_uint64
     a = CArray.uint8(5).seq + 10  # [10, 11, 12, 13, 14]
-    # Output is f64 (cumsum uses :f64), values [10, 21, 33, 46, 60]
-    assert_equal(CA_FLOAT64, a.cumsum_ki(axis: 0).data_type)
-    assert_equal([10.0, 21.0, 33.0, 46.0, 60.0], a.cumsum_ki(axis: 0).to_a)
+    assert_equal(CA_UINT64, a.cumsum(axis: 0).data_type)
+    assert_equal([10, 21, 33, 46, 60], a.cumsum(axis: 0).to_a)
   end
 
   def test_cummax_ki_int16_preserves_data_type
     a = CArray.int16(5)
     a[0] = 3; a[1] = -1; a[2] = 4; a[3] = -1; a[4] = 5
-    result = a.cummax_ki(axis: 0)
+    result = a.cummax(axis: 0)
     assert_equal(CA_INT16, result.data_type)
     assert_equal([3, 3, 4, 4, 5], result.to_a)
   end
@@ -866,7 +864,7 @@ class TestPhaseDKernelMacros < Test::Unit::TestCase
   def test_cummin_ki_uint32_preserves_data_type
     a = CArray.uint32(4)
     a[0] = 5; a[1] = 3; a[2] = 4; a[3] = 1
-    result = a.cummin_ki(axis: 0)
+    result = a.cummin(axis: 0)
     assert_equal(CA_UINT32, result.data_type)
     assert_equal([5, 3, 3, 1], result.to_a)
   end

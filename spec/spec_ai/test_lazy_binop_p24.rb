@@ -158,7 +158,7 @@ class TestLazyBinopP24 < Test::Unit::TestCase
     assert_true out.has_mask?
     # Cell (1,2) is masked (from a), cells in row 2 are masked (from
     # broadcasted b[2,0])
-    assert_kind_of UndefClass, out[1, 2]
-    4.times { |j| assert_kind_of UndefClass, out[2, j], "row 2 col #{j}" }
+    assert_kind_of CArray::UndefClass, out[1, 2]
+    4.times { |j| assert_kind_of CArray::UndefClass, out[2, j], "row 2 col #{j}" }
   end
 end

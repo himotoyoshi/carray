@@ -11,7 +11,7 @@ require "carray"
 
 class TestCAByteSwap < Test::Unit::TestCase
 
-  HOST_ENDIAN = (CArray.endian == CA_LITTLE_ENDIAN) ? :little : :big
+  HOST_ENDIAN = CArray.endian
   HOST_LE     = HOST_ENDIAN == :little
 
   # --- Primitive types ----------------------------------------------------

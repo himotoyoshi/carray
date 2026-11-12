@@ -199,7 +199,7 @@ rb_ca_histbin_ki (VALUE self, VALUE redges, VALUE rinclude_max)
   ep = ALLOCV_N(double, hedges, ce->elements);
   ca_xfer_all(ce, ep, CA_XFER_GET);
   histbin_check_edge_order(ep, ce->elements, "bin_to");
-  histbin_axis_setup(&ax, ep, ce->elements, RTEST(rinclude_max));
+  histbin_axis_setup(&ax, ep, ce->elements, ca_bool_arg(rinclude_max, "include_max"));
   RB_GC_GUARD(redges);   /* a view made by histbin_resolve_edges is read through ce */
 
   /* output: fresh contiguous int64, same shape as self. */

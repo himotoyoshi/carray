@@ -56,7 +56,7 @@ class TestViewMaskSecondPass < Test::Unit::TestCase
 
     t = CArray.float64(4, 5).seq!
     u = t.shift(1, 1, fill_value: UNDEF)
-    u.invert_mask
+    u.mask = u.is_not_masked
     assert_equal 12, t.count_masked
 
     x = CArray.float64(4, 5).seq!

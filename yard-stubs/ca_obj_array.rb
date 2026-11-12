@@ -7,10 +7,22 @@ class CArray
 
   # @overload initialize(data_type, shape)
   #   Allocates a CArray of the given `data_type` and `shape`, with
-  #   storage left uninitialized (caller is expected to fill it).
-  #   @param data_type [Symbol, Integer, Class, String] element type.
+  #   every cell set to 0.
+  #   @param data_type [Symbol, String] element type.
   #   @param shape [Array<Integer>] one extent per axis.
   #   @return [self]
+  # @overload initialize(data_type, shape, raw: true)
+  #   Allocates without the zero fill: the contents are undefined until
+  #   written. Use it when every cell is written before it is read.
+  #   `:object` arrays are set to 0 anyway, because the garbage
+  #   collector walks them. The typed constructors take it too
+  #   (`CArray.int32(n, raw: true)`); {CArray.empty} is the same with
+  #   the shape first.
+  #   @param data_type [Symbol, String]
+  #   @param shape [Array<Integer>]
+  #   @param raw [Boolean] true to leave out the zero fill (default false).
+  #   @return [self]
+  #   @raise [TypeError] if `raw` is not true or false.
   # @overload initialize(data_type, shape, bytes:)
   #   For `data_type == :fixlen`, sets the per-element byte size.
   #   Ignored for numeric types.
@@ -142,38 +154,6 @@ class CArray
 
     # @!endgroup
 
-    # @!group Construction (deprecated C type names)
-
-    # @overload byte(*shape)
-    #   @deprecated Use {.uint8}.
-    def byte(*shape); end
-
-    # @overload short(*shape)
-    #   @deprecated Use {.int16}.
-    def short(*shape); end
-
-    # @overload int(*shape)
-    #   @deprecated Use {.int32}.
-    def int(*shape); end
-
-    # @overload float(*shape)
-    #   @deprecated Use {.float32}.
-    def float(*shape); end
-
-    # @overload double(*shape)
-    #   @deprecated Use {.float64}.
-    def double(*shape); end
-
-    # @overload complex(*shape)
-    #   @deprecated Use {.cmplx64}.
-    def complex(*shape); end
-
-    # @overload dcomplex(*shape)
-    #   @deprecated Use {.cmplx128}.
-    def dcomplex(*shape); end
-
-    # @!endgroup
-
     # @!group External memory wrapping
 
     # @overload wrap(data_type, shape) { target }
@@ -201,7 +181,7 @@ class CScalar
   # @overload initialize(data_type)
   #   Allocates a CScalar of the given `data_type`: one cell on one axis
   #   (`ndim` 1, `shape` `[1]`).
-  #   @param data_type [Symbol, Integer, Class, String]
+  #   @param data_type [Symbol, Class, String]
   #   @return [self]
   # @overload initialize(data_type, bytes:)
   #   For `data_type == :fixlen`, sets the per-element byte size.
@@ -330,36 +310,5 @@ class CScalar
 
     # @!endgroup
 
-    # @!group Construction (deprecated C type names)
-
-    # @overload byte
-    #   @deprecated Use {.uint8}.
-    def byte; end
-
-    # @overload short
-    #   @deprecated Use {.int16}.
-    def short; end
-
-    # @overload int
-    #   @deprecated Use {.int32}.
-    def int; end
-
-    # @overload float
-    #   @deprecated Use {.float32}.
-    def float; end
-
-    # @overload double
-    #   @deprecated Use {.float64}.
-    def double; end
-
-    # @overload complex
-    #   @deprecated Use {.cmplx64}.
-    def complex; end
-
-    # @overload dcomplex
-    #   @deprecated Use {.cmplx128}.
-    def dcomplex; end
-
-    # @!endgroup
   end
 end

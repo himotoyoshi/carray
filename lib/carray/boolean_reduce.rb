@@ -36,6 +36,7 @@ class CArray
   #   `keep_axis:`, ...).
   # @return [Boolean, CArray] a scalar, or an array when an axis is given.
   def any (skip_masked: true, **opts)
+    skip_masked = CArray.send(:bool_arg, skip_masked, "skip_masked", "any")
     return any_skipping_masked(**opts) if skip_masked
     kleene_fold(:any, opts)
   end
@@ -52,6 +53,7 @@ class CArray
   #   `keep_axis:`, ...).
   # @return [Boolean, CArray] a scalar, or an array when an axis is given.
   def all (skip_masked: true, **opts)
+    skip_masked = CArray.send(:bool_arg, skip_masked, "skip_masked", "all")
     return all_skipping_masked(**opts) if skip_masked
     kleene_fold(:all, opts)
   end
@@ -68,6 +70,7 @@ class CArray
   #   `keep_axis:`, ...).
   # @return [Boolean, CArray] a scalar, or an array when an axis is given.
   def none (skip_masked: true, **opts)
+    skip_masked = CArray.send(:bool_arg, skip_masked, "skip_masked", "none")
     return none_skipping_masked(**opts) if skip_masked
     kleene_fold(:none, opts)
   end

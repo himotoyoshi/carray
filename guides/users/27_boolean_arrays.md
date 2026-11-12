@@ -101,6 +101,19 @@ b ^ c       #  => [ 0, 1, 1, 0, 0 ]
 b.not       #  => [ 0, 1, 0, 0, 1 ]   (same result, spelled as a method)
 ```
 
+The other operand is `true` / `false`, a boolean array, or the integer `1` / `0`, which these operators read as `true` / `false`, as a store into a boolean array does. Any other number, and an array of numbers, has no truth value for them, so the operator raises `CArray::DataTypeError`. To combine with a number array, say which meaning you want: compare it for its truth, or cast the boolean array for integer bits.
+
+```ruby
+b | 1                     #  => [ 1, 1, 1, 1, 1 ]   1 is true
+b & 0                     #  => [ 0, 0, 0, 0, 0 ]   0 is false
+b | 2                     #  raises CArray::DataTypeError
+
+n = CA_INT32([0, 1, 2, 3, 0])
+b & n                     #  raises CArray::DataTypeError
+b & n.ne(0)               #  => [ 0, 0, 1, 1, 0 ]               truth of n
+b.to_type(:int32) | n     #  => int32 [ 1, 1, 3, 3, 0 ]         integer bits
+```
+
 ### `!b` and `b == c` are *not* element-wise
 
 Two Ruby operators look like they should be element-wise but are not:
@@ -295,17 +308,20 @@ n.any                      #  => false
 n.any(skip_masked: false)  #  => UNDEF
 ```
 
-### Scalar `UNDEF` operators are not (fully) supported
+### `UNDEF` is not an operand
 
-Kleene logic is implemented for **array** operands. A bare scalar `UNDEF` on either side of `&` / `|` is a known rough edge:
+Kleene logic works on arrays, and on a masked scalar. `UNDEF` itself is no operand of a boolean array: `b & UNDEF`, `b | UNDEF` and `b ^ UNDEF` raise `TypeError`, as `b & nil` does. When you mean "an unknown value", use a masked scalar:
 
 ```ruby
-UNDEF | true    #  NoMethodError   (loud — at least it fails visibly)
-true  & UNDEF   #  => true         (SILENTLY WRONG: Ruby's `true & x` treats
-                #     any non-nil/false x as true; Kleene would say UNDEF)
+b = CA_BOOLEAN([true, false])
+s = CScalar.new(:boolean)
+s[0] = UNDEF
+b & s           #  => [ UNDEF, false ]
+b | s           #  => [ true, UNDEF ]
+b & UNDEF       #  TypeError
 ```
 
-Do Kleene logic on **arrays**, where it is correct, not on scalar `UNDEF` values.
+Ruby's own operators cannot be told about `UNDEF`. `UNDEF | true` raises `NoMethodError`, but `true & UNDEF` answers `true`, since Ruby's `true & x` reads any `x` other than `nil` and `false` as true. Keep three-valued logic on arrays.
 
 ### Masked arithmetic propagates the mask
 

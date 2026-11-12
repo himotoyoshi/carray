@@ -34,21 +34,21 @@ class TestFixlenSearchFamily < Test::Unit::TestCase
 
   def test_bsearch_1d_scalar
     f = sorted_1d
-    assert_equal 2, f.bsearch_ki("cat", 0)
-    assert_equal 0, f.bsearch_ki("ant", 0)
-    assert_nil      f.bsearch_ki("zzz", 0)   # no-match -> nil (scalar path)
+    assert_equal 2, f.send(:bsearch_ki, "cat", 0)
+    assert_equal 0, f.send(:bsearch_ki, "ant", 0)
+    assert_nil      f.send(:bsearch_ki, "zzz", 0)   # no-match -> nil (scalar path)
   end
 
   def test_search_1d_scalar
     f = sorted_1d
-    assert_equal 1, f.search_ki("bee", 0)
-    assert_nil      f.search_ki("xyz", 0)
+    assert_equal 1, f.send(:search_ki, "bee", 0)
+    assert_nil      f.send(:search_ki, "xyz", 0)
   end
 
   def test_find_value_index_1d_scalar
     f = sorted_1d
-    assert_equal 3, f.find_value_index_ki("dog", 0)
-    assert_nil      f.find_value_index_ki("zzz", 0)
+    assert_equal 3, f.send(:find_value_index_ki, "dog", 0)
+    assert_nil      f.send(:find_value_index_ki, "zzz", 0)
   end
 
   # ---- per-axis (array output, no-match -> UNDEF, S1 unified) ----------
@@ -87,8 +87,8 @@ class TestFixlenSearchFamily < Test::Unit::TestCase
   def test_ordering_matches_bincmp
     f = sorted_1d
     # "cat" < "dog" lexicographically; bsearch must find the right slot.
-    assert_equal 2, f.bsearch_ki("cat", 0)
-    assert_equal 3, f.bsearch_ki("dog", 0)
+    assert_equal 2, f.send(:bsearch_ki, "cat", 0)
+    assert_equal 3, f.send(:bsearch_ki, "dog", 0)
   end
 
   # ---- parity: legacy flat (no-axis) vs new fixlen _ki path ------------
@@ -96,7 +96,7 @@ class TestFixlenSearchFamily < Test::Unit::TestCase
   def test_parity_flat_scalar_matches_ki_1d
     f = sorted_1d
     %w[ant bee cat dog zzz aaa].each do |q|
-      assert_equal f.bsearch(q), f.bsearch_ki(q, 0), "query=#{q}"
+      assert_equal f.bsearch(q), f.send(:bsearch_ki, q, 0), "query=#{q}"
     end
   end
 
@@ -155,6 +155,6 @@ class TestFixlenSearchFamily < Test::Unit::TestCase
   def test_bsearch_raises_on_masked_self
     f = sorted_1d
     f.mask = [0, 1, 0, 0]
-    assert_raise(ArgumentError) { f.bsearch_ki("cat", 0) }
+    assert_raise(ArgumentError) { f.send(:bsearch_ki, "cat", 0) }
   end
 end

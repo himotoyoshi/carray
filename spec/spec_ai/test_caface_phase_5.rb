@@ -16,15 +16,15 @@ class TestCAFacePhase5 < Test::Unit::TestCase
   def test_datetime_same_unit_compatible
     a = CArray.int64(3).time(unit: :ns)
     b = CArray.int64(3).time(unit: :ns)
-    assert_equal true,  a.face_state_compatible?(b)
-    assert_equal true,  b.face_state_compatible?(a)
+    assert_equal true,  a.send(:face_state_compatible?, b)
+    assert_equal true,  b.send(:face_state_compatible?, a)
   end
 
   def test_datetime_different_unit_incompatible
     a = CArray.int64(3).time(unit: :ns)
     b = CArray.int64(3).time(unit: :s)
-    assert_equal false, a.face_state_compatible?(b)
-    assert_equal false, b.face_state_compatible?(a)
+    assert_equal false, a.send(:face_state_compatible?, b)
+    assert_equal false, b.send(:face_state_compatible?, a)
   end
 
   def test_datetime_various_units
@@ -33,7 +33,7 @@ class TestCAFacePhase5 < Test::Unit::TestCase
         a = CArray.int64(2).time(unit: u1)
         b = CArray.int64(2).time(unit: u2)
         expected = (u1 == u2)
-        assert_equal expected, a.face_state_compatible?(b),
+        assert_equal expected, a.send(:face_state_compatible?, b),
                      "#{u1} vs #{u2}"
       end
     end
@@ -44,13 +44,13 @@ class TestCAFacePhase5 < Test::Unit::TestCase
   def test_timedelta_same_unit_compatible
     a = CArray.int64(3).timedelta(unit: :ns)
     b = CArray.int64(3).timedelta(unit: :ns)
-    assert_equal true,  a.face_state_compatible?(b)
+    assert_equal true,  a.send(:face_state_compatible?, b)
   end
 
   def test_timedelta_different_unit_incompatible
     a = CArray.int64(3).timedelta(unit: :ns)
     b = CArray.int64(3).timedelta(unit: :us)
-    assert_equal false, a.face_state_compatible?(b)
+    assert_equal false, a.send(:face_state_compatible?, b)
   end
 
   # ---- AC1: class mismatch → ArgumentError ----
@@ -58,8 +58,8 @@ class TestCAFacePhase5 < Test::Unit::TestCase
   def test_class_mismatch_raises
     a = CArray.int64(3).time(unit: :ns)
     b = CArray.int64(3).timedelta(unit: :ns)
-    assert_raise(ArgumentError) { a.face_state_compatible?(b) }
-    assert_raise(ArgumentError) { b.face_state_compatible?(a) }
+    assert_raise(ArgumentError) { a.send(:face_state_compatible?, b) }
+    assert_raise(ArgumentError) { b.send(:face_state_compatible?, a) }
   end
 
   # ---- AC1: non-Face arg → ArgumentError ----
@@ -67,19 +67,19 @@ class TestCAFacePhase5 < Test::Unit::TestCase
   def test_non_face_receiver_raises
     a = CArray.int64(3)                            # plain CArray
     b = CArray.int64(3).time(unit: :ns)
-    assert_raise(ArgumentError) { a.face_state_compatible?(b) }
+    assert_raise(ArgumentError) { a.send(:face_state_compatible?, b) }
   end
 
   def test_non_face_argument_raises
     a = CArray.int64(3).time(unit: :ns)
     b = CArray.int64(3)                            # plain CArray
-    assert_raise(ArgumentError) { a.face_state_compatible?(b) }
+    assert_raise(ArgumentError) { a.send(:face_state_compatible?, b) }
   end
 
   def test_non_carray_argument_raises
     a = CArray.int64(3).time(unit: :ns)
-    assert_raise(ArgumentError) { a.face_state_compatible?(42) }
-    assert_raise(ArgumentError) { a.face_state_compatible?("foo") }
+    assert_raise(ArgumentError) { a.send(:face_state_compatible?, 42) }
+    assert_raise(ArgumentError) { a.send(:face_state_compatible?, "foo") }
   end
 
   # ---- AC2: C hook is consulted before Ruby fallback ----
@@ -96,8 +96,8 @@ class TestCAFacePhase5 < Test::Unit::TestCase
     b = CArray.int64(2).time(unit: :ns)
     c = CArray.int64(2).time(unit: :us)
     # Hook returns 1 iff units match — drives both directions.
-    assert_equal true,  a.face_state_compatible?(b)
-    assert_equal false, a.face_state_compatible?(c)
+    assert_equal true,  a.send(:face_state_compatible?, b)
+    assert_equal false, a.send(:face_state_compatible?, c)
   end
 
   # ---- AC3: Ruby method path for Face subclass without C hook ----
@@ -123,8 +123,8 @@ class TestCAFacePhase5 < Test::Unit::TestCase
     a = klass.new(p1, tag: :alpha)
     b = klass.new(p2, tag: :alpha)
     c = klass.new(p2, tag: :beta)
-    assert_equal true,  a.face_state_compatible?(b)
-    assert_equal false, a.face_state_compatible?(c)
+    assert_equal true,  a.send(:face_state_compatible?, b)
+    assert_equal false, a.send(:face_state_compatible?, c)
   end
 
   # ---- AC4: default compatible (no hook, no override) ----
@@ -141,7 +141,7 @@ class TestCAFacePhase5 < Test::Unit::TestCase
     p2 = CArray.float64(3) { 0.0 }
     a = klass.new(p1)
     b = klass.new(p2)
-    assert_equal true, a.face_state_compatible?(b)
+    assert_equal true, a.send(:face_state_compatible?, b)
   end
 
 end

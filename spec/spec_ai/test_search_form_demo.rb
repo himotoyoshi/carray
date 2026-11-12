@@ -32,16 +32,16 @@ class TestSearchFormDemo < Test::Unit::TestCase
   def test_case_a_scalar_1d_match_all_data_types
     ALL_NUMERIC.each do |data_type|
       a = CArray.send(data_type, 5).seq!(0, 1)   # [0, 1, 2, 3, 4]
-      assert_equal 2, a.find_value_index_ki(2, 0), "data_type=#{data_type} match"
-      assert_equal 0, a.find_value_index_ki(0, 0), "data_type=#{data_type} first"
-      assert_equal 4, a.find_value_index_ki(4, 0), "data_type=#{data_type} last"
+      assert_equal 2, a.send(:find_value_index_ki, 2, 0), "data_type=#{data_type} match"
+      assert_equal 0, a.send(:find_value_index_ki, 0, 0), "data_type=#{data_type} first"
+      assert_equal 4, a.send(:find_value_index_ki, 4, 0), "data_type=#{data_type} last"
     end
   end
 
   def test_case_a_scalar_1d_no_match
     ALL_NUMERIC.each do |data_type|
       a = CArray.send(data_type, 5).seq!(0, 1)
-      assert_nil a.find_value_index_ki(99, 0), "data_type=#{data_type}"
+      assert_nil a.send(:find_value_index_ki, 99, 0), "data_type=#{data_type}"
     end
   end
 
@@ -49,7 +49,7 @@ class TestSearchFormDemo < Test::Unit::TestCase
     a = CArray.float64(3, 4).seq!(0, 1)
     # a = [[0,1,2,3], [4,5,6,7], [8,9,10,11]]
     # axis=0 search for 6.0: col 2, row 1
-    r = a.find_value_index_ki(6.0, 0)
+    r = a.send(:find_value_index_ki, 6.0, 0)
     assert_equal [4],            r.shape
     assert_equal [UNDEF, UNDEF, 1, UNDEF], r.to_a   # S1: no-match -> UNDEF
   end
@@ -57,7 +57,7 @@ class TestSearchFormDemo < Test::Unit::TestCase
   def test_case_a_scalar_2d_axis_1
     a = CArray.float64(3, 4).seq!(0, 1)
     # axis=1 search for 6.0: row 1 at col 2
-    r = a.find_value_index_ki(6.0, 1)
+    r = a.send(:find_value_index_ki, 6.0, 1)
     assert_equal [3],          r.shape
     assert_equal [UNDEF, 2, UNDEF],  r.to_a
   end
@@ -67,7 +67,7 @@ class TestSearchFormDemo < Test::Unit::TestCase
     # a[i,j,k] = i*12 + j*4 + k -> a[1,2,3] = 23
     # axis=1 search for 14.0: at (i=1, k=2), j=0 gives 12, j=1 gives 16, j=2 gives 20
     # Actually 14 = 1*12 + j*4 + 2 -> j = 0 → 14? 12+0+2=14. Yes j=0 for (1,_,2)
-    r = a.find_value_index_ki(14.0, 1)
+    r = a.send(:find_value_index_ki, 14.0, 1)
     assert_equal [2, 4], r.shape
     # i=0, k=*: a[0, j, k] = j*4 + k, search 14 -> 14 - k = 4*j -> j must be int
     #   k=0: 14 = 4*j -> j=3.5 no
@@ -100,8 +100,8 @@ class TestSearchFormDemo < Test::Unit::TestCase
   def test_case_a_scalar_full_reduction_returns_scalar_or_nil
     a = CArray.float64(5).seq!(0, 1)
     # 1-D self -> full reduction, returns Ruby Integer
-    assert_kind_of Integer, a.find_value_index_ki(3.0, 0)
-    assert_nil               a.find_value_index_ki(99.0, 0)
+    assert_kind_of Integer, a.send(:find_value_index_ki, 3.0, 0)
+    assert_nil               a.send(:find_value_index_ki, 99.0, 0)
   end
 
   # ----------------------------------------------------------------
@@ -114,7 +114,7 @@ class TestSearchFormDemo < Test::Unit::TestCase
     a = CArray.float64(3, 4).seq!(0, 1)
     val = CArray.float64(3)
     val[0] = 1.0; val[1] = 5.0; val[2] = 9.0
-    r = a.find_value_index_ki(val, 1)
+    r = a.send(:find_value_index_ki, val, 1)
     assert_equal [3, 3], r.shape
   end
 
@@ -123,7 +123,7 @@ class TestSearchFormDemo < Test::Unit::TestCase
     a = CArray.float64(3, 4).seq!(0, 1)
     val = CArray.float64(4)
     val[0] = 0.0; val[1] = 5.0; val[2] = 10.0; val[3] = 11.0
-    r = a.find_value_index_ki(val, 0)
+    r = a.send(:find_value_index_ki, val, 0)
     assert_equal [4, 4], r.shape
   end
 
@@ -133,7 +133,7 @@ class TestSearchFormDemo < Test::Unit::TestCase
     a = CArray.float64(3, 4).seq!(0, 1)
     val_pf = CArray.float64(3, 1)
     val_pf[0, 0] = 1.0; val_pf[1, 0] = 5.0; val_pf[2, 0] = 9.0
-    r = a.find_value_index_ki(val_pf, 1)
+    r = a.send(:find_value_index_ki, val_pf, 1)
     assert_equal [3, 1], r.shape
     assert_equal [[1], [1], [1]], r.to_a
   end
@@ -150,7 +150,7 @@ class TestSearchFormDemo < Test::Unit::TestCase
     # base_shape = (3, 4), val = (1, 4) -> rev4 では size-1 broadcast 廃止
     # -> R4 reject (implicit broadcast 全 surface reject)
     assert_raise(ArgumentError) do
-      a.find_value_index_ki(val, 2)
+      a.send(:find_value_index_ki, val, 2)
     end
   end
 
@@ -164,7 +164,7 @@ class TestSearchFormDemo < Test::Unit::TestCase
     val = CArray.float64(5).seq!(0, 1)   # [0, 1, 2, 3, 4]
     # base_shape = (3,), val = (5,) -- can't broadcast (3 vs 5)
     # -> output = (3, 5), per (i, k) search a[i, :] for val[k]
-    r = a.find_value_index_ki(val, 1)
+    r = a.send(:find_value_index_ki, val, 1)
     assert_equal [3, 5], r.shape
     # i=0: a[0]=[0,1,2,3], val=[0,1,2,3,4]
     #   k=0: 0 -> idx 0; k=1: 1 -> 1; k=2: 2 -> 2; k=3: 3 -> 3; k=4: 4 -> no -> -1
@@ -185,7 +185,7 @@ class TestSearchFormDemo < Test::Unit::TestCase
     val[0, 0] = 0.0;  val[0, 1] = 5.0
     val[1, 0] = 10.0; val[1, 1] = 99.0
     assert_raise(ArgumentError) do
-      a.find_value_index_ki(val, 1)
+      a.send(:find_value_index_ki, val, 1)
     end
   end
 
@@ -197,7 +197,7 @@ class TestSearchFormDemo < Test::Unit::TestCase
     a = CArray.float64(5).seq!(0, 1)   # [0, 1, 2, 3, 4]
     val = CArray.float64(3).seq!(0, 2)  # [0, 2, 4]
     # base_ndim = 0, val.ndim = 1 -> broadcast OK -> output = (3,)
-    r = a.find_value_index_ki(val, 0)
+    r = a.send(:find_value_index_ki, val, 0)
     assert_equal [3],       r.shape
     assert_equal [0, 2, 4], r.to_a
   end
@@ -209,7 +209,7 @@ class TestSearchFormDemo < Test::Unit::TestCase
   def test_data_type_cast_int_val_on_float_self
     a = CArray.float64(5).seq!(0, 1)
     val = CArray.int32(3).seq!(1, 1)   # [1, 2, 3]
-    r = a.find_value_index_ki(val, 0)
+    r = a.send(:find_value_index_ki, val, 0)
     assert_equal [3],       r.shape
     assert_equal [1, 2, 3], r.to_a
   end
@@ -217,7 +217,7 @@ class TestSearchFormDemo < Test::Unit::TestCase
   def test_data_type_cast_float_val_on_int_self
     a = CArray.int32(5).seq!(0, 1)
     val = CArray.float64(3).seq!(2.0, 1.0)  # [2.0, 3.0, 4.0] -> cast to int32 [2,3,4]
-    r = a.find_value_index_ki(val, 0)
+    r = a.send(:find_value_index_ki, val, 0)
     assert_equal [3],       r.shape
     assert_equal [2, 3, 4], r.to_a
   end
@@ -230,7 +230,7 @@ class TestSearchFormDemo < Test::Unit::TestCase
     a = CArray.float64(5).seq!(0, 1)
     a.mask = [0, 0, 1, 0, 0]
     assert_raise(ArgumentError) do
-      a.find_value_index_ki(2.0, 0)
+      a.send(:find_value_index_ki, 2.0, 0)
     end
   end
 
@@ -240,7 +240,7 @@ class TestSearchFormDemo < Test::Unit::TestCase
     a[0, 0] = UNDEF
     val = CArray.float64(3).seq!(0, 1)
     assert_raise(ArgumentError) do
-      a.find_value_index_ki(val, 1)
+      a.send(:find_value_index_ki, val, 1)
     end
   end
 
@@ -251,18 +251,18 @@ class TestSearchFormDemo < Test::Unit::TestCase
   def test_negative_axis
     a = CArray.float64(3, 4).seq!(0, 1)
     # axis=-1 should be normalized to axis=1
-    r1 = a.find_value_index_ki(6.0, -1)
-    r2 = a.find_value_index_ki(6.0, 1)
+    r1 = a.send(:find_value_index_ki, 6.0, -1)
+    r2 = a.send(:find_value_index_ki, 6.0, 1)
     assert_equal r1.to_a, r2.to_a
   end
 
   def test_axis_out_of_range
     a = CArray.float64(3, 4).seq!(0, 1)
     assert_raise(ArgumentError) do
-      a.find_value_index_ki(0.0, 2)
+      a.send(:find_value_index_ki, 0.0, 2)
     end
     assert_raise(ArgumentError) do
-      a.find_value_index_ki(0.0, -3)
+      a.send(:find_value_index_ki, 0.0, -3)
     end
   end
 
@@ -277,7 +277,7 @@ class TestSearchFormDemo < Test::Unit::TestCase
     a = CArray.float64(5).seq!(0, 1)
     cs = CScalar.float64
     cs[0] = 2.0
-    r = a.find_value_index_ki(cs, 0)
+    r = a.send(:find_value_index_ki, cs, 0)
     assert_kind_of Integer, r
     assert_equal 2, r
   end
@@ -288,9 +288,9 @@ class TestSearchFormDemo < Test::Unit::TestCase
 
   def test_case_a_regression_after_case_bc_landing
     a = CArray.float64(5).seq!(0, 1)
-    assert_equal 2,    a.find_value_index_ki(2.0, 0)
-    assert_nil          a.find_value_index_ki(99.0, 0)
+    assert_equal 2,    a.send(:find_value_index_ki, 2.0, 0)
+    assert_nil          a.send(:find_value_index_ki, 99.0, 0)
     b = CArray.float64(3, 4).seq!(0, 1)
-    assert_equal [UNDEF, UNDEF, 1, UNDEF], b.find_value_index_ki(6.0, 0).to_a
+    assert_equal [UNDEF, UNDEF, 1, UNDEF], b.send(:find_value_index_ki, 6.0, 0).to_a
   end
 end

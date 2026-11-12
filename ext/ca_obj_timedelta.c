@@ -411,7 +411,6 @@ Init_ca_obj_timedelta (void)
                                           rb_cCArrayMask,
                                           &carray_mask_data_type,
                                           &ca_timedelta_func, sizeof(ca_timedelta_func));
-  rb_define_const(rb_cObject, "CA_OBJ_TIMEDELTA", INT2NUM(CA_OBJ_TIMEDELTA));
 
   rb_define_alloc_func(rb_cCATimedelta, rb_ca_timedelta_s_allocate);
   rb_define_method(rb_cCATimedelta, "initialize_copy",
@@ -420,7 +419,7 @@ Init_ca_obj_timedelta (void)
   rb_define_private_method(rb_singleton_class(rb_cCATimedelta), "wrap_storage",
                            rb_ca_timedelta_wrap_method, 2);
   rb_define_method(rb_cCATimedelta, "unit", rb_ca_timedelta_unit, 0);
-  rb_define_method(rb_cCATimedelta, "storage_to_element",
+  rb_define_private_method(rb_cCATimedelta, "storage_to_element",
                                     rb_ca_timedelta_storage_to_element, 1);
   /* Registers the state-compatibility predicate so CA_FACE_STORAGE_TO_ELEMENT_IF_FACE
      can skip rb_funcall on the hot path. */

@@ -120,10 +120,13 @@ class TestAtFamily < Test::Unit::TestCase
 
   # ---- §3.8 (axis 8): silent data_type cast ----
 
-  def test_scatter_add_silent_truncate_float_to_int
+  # The values meet the receiver as add! meets its operand: a float value
+  # into an integer array is refused rather than cut.
+  def test_scatter_add_refuses_float_into_int
     a = CA_INT32([0, 0, 0])
-    a.scatter_add!(CA_SIZE([0, 1, 2]), CA_FLOAT64([1.5, 2.7, 3.9]))
-    assert_equal([1, 2, 3], a.to_a)
+    assert_raise(CArray::DataTypeError) { a.scatter_add!(CA_SIZE([0, 1, 2]), CA_FLOAT64([1.5, 2.7, 3.9])) }
+    assert_raise(CArray::DataTypeError) { a.scatter_add!(CA_SIZE([0]), 1.5) }
+    assert_equal([0, 0, 0], a.to_a)
   end
 
   # scatter_add! keeps its answer modulo 2 ** bits, as add! does, so an
@@ -433,11 +436,10 @@ class TestAtFamily < Test::Unit::TestCase
     }
   end
 
-  def test_scatter_mul_silent_truncate_float_to_int
+  def test_scatter_mul_refuses_float_into_int
     a = CA_INT32([10, 10, 10])
-    a.scatter_mul!(CA_SIZE([0, 1, 2]), CA_FLOAT64([1.7, 2.3, 3.9]))
-    # vals cast to int32: 1, 2, 3
-    assert_equal([10, 20, 30], a.to_a)
+    assert_raise(CArray::DataTypeError) { a.scatter_mul!(CA_SIZE([0, 1, 2]), CA_FLOAT64([1.7, 2.3, 3.9])) }
+    assert_equal([10, 10, 10], a.to_a)
   end
 
 

@@ -151,6 +151,8 @@ slab_state_init (ca_slab_iter_state_t *st, volatile VALUE source, int8_t form,
     else {
       int8_t dt;
       ca_size_t bytes;
+      ca_refuse_type_number(data_type);
+      ca_refuse_data_class(data_type, ca_calling_method_name());
       rb_ca_guess_type_and_bytes(data_type, Qnil, &dt, &bytes);
       st->out_data_type = dt;
       st->out_bytes     = bytes;
@@ -1097,7 +1099,9 @@ ca_slab_run_reduce_fiber (ca_slab_iter_state_t *st)
     ca_slab_advance_slab_view(st, slab_cs, carrier_cw,
                               src, p_in, m_in, in_alias);
 
-    acc = st->init_val;
+    /* Each fiber folds into its own copy of init, so a block that
+       changes acc in place (acc << e) does not carry into the next. */
+    acc = rb_obj_dup(st->init_val);
     {
       /* K-D row-major walk over the slab.  For single-axis (slab_ndim=1)
          this collapses to a 1-D fiber loop; for multi-axis it visits
@@ -1108,7 +1112,10 @@ ca_slab_run_reduce_fiber (ca_slab_iter_state_t *st)
       for ( i = 0; i < total; i++ ) {
         VALUE x;
         x = rb_ca_fetch_index(piece, kidx);
-        acc = rb_yield_values(2, acc, x);
+        /* A masked cell (and a cell outside a window) adds nothing. */
+        if ( x != CA_UNDEF ) {
+          acc = rb_yield_values(2, acc, x);
+        }
         /* Increment kidx[] row-major. */
         for ( k = slab_cs->ndim - 1; k >= 0; k-- ) {
           if ( ++kidx[k] < slab_cs->dim[k] ) break;

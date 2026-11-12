@@ -45,11 +45,18 @@ class TestW2Wsum < Test::Unit::TestCase
     assert_in_delta(385.0, a.wsum(w), 1e-12)
   end
 
-  def test_returns_float_for_full_reduction
+  def test_integer_weights_give_integer_total
     a = CArray.int32(5) { |i| (i + 1) }
     w = CArray.int32(5) { 1 }
     r = a.wsum(w)
-    assert_kind_of(Float, r)
+    assert_kind_of(Integer, r)
+    assert_equal 15, r
+  end
+
+  def test_float_weights_give_float
+    a = CArray.int32(5) { |i| (i + 1) }
+    assert_kind_of(Float, a.wsum(CArray.float64(5) { 1.0 }))
+    assert_kind_of(Float, a.wsum(1.0))
   end
 
   # ---- per-axis (W.2 newly supported) ----------------------------------

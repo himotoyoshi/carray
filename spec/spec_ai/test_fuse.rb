@@ -205,7 +205,7 @@ class TestFuse < Test::Unit::TestCase
   end
 
   COMPILES = []
-  CArray::FuseSource.singleton_class.prepend(Module.new {
+  CArray.const_get(:FuseSource).singleton_class.prepend(Module.new {
     def compile (block)
       COMPILES << block.source_location
       super
@@ -237,7 +237,7 @@ class TestFuse < Test::Unit::TestCase
   # plain Hash.  The rest of this file is run again that way.
   def test_the_same_holds_without_weak_keys
     if ENV["CARRAY_FUSE_PLAIN_SITES"]
-      assert_kind_of Hash, CArray::FuseSource::SITES
+      assert_kind_of Hash, CArray.const_get(:FuseSource)::SITES
       return
     end
     omit "this Ruby has no ObjectSpace::WeakKeyMap" unless defined?(ObjectSpace::WeakKeyMap)

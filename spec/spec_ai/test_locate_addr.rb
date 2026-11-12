@@ -94,7 +94,7 @@ class TestMatchup < Test::Unit::TestCase
   def test_locate_nearest_addr_tolerance_refuses_a_far_end
     ref = CA_FLOAT64([0.0, 10.0])
     s = CA_FLOAT64([12.0, 999.0])
-    assert_equal [1, UNDEF], s.locate_nearest_addr(ref, direction: :floor, tolerance: 5.0).to_a
+    assert_equal [1, UNDEF], s.locate_nearest_addr(ref, direction: :floor, tol: 5.0).to_a
   end
 
   def test_locate_nearest_addr_nan_query_matches_nothing
@@ -125,11 +125,11 @@ class TestMatchup < Test::Unit::TestCase
     assert_raise(ArgumentError) { s.locate_nearest_addr(ref, direction: nil) }
   end
 
-  # tolerance: masks cells whose |ref[addr] - self| exceeds the bound.
+  # tol: masks cells whose |ref[addr] - self| exceeds the bound.
   def test_locate_nearest_addr_tolerance_accepts_within
     ref = CA_FLOAT64([10.0, 20.0, 30.0, 40.0, 50.0])
     s = CA_FLOAT64([15.0, 33.0])  # dist to nearest = 5, 3
-    r = s.locate_nearest_addr(ref, tolerance: 5.0)
+    r = s.locate_nearest_addr(ref, tol: 5.0)
     assert_equal [1, 2], r.to_a
     assert_equal false, r.has_mask? && r.mask.to_a.any? { |m| m != 0 }
   end
@@ -137,7 +137,7 @@ class TestMatchup < Test::Unit::TestCase
   def test_locate_nearest_addr_tolerance_rejects_beyond
     ref = CA_FLOAT64([10.0, 20.0, 30.0, 40.0, 50.0])
     s = CA_FLOAT64([15.0, 33.0])  # dist to nearest = 5, 3
-    r = s.locate_nearest_addr(ref, tolerance: 4.0)
+    r = s.locate_nearest_addr(ref, tol: 4.0)
     assert_equal true, r.has_mask?
     assert_equal [true, false], r.mask.to_a
     assert_equal 2, r[1]  # 33 → 30, dist 3 ≤ 4, kept
@@ -146,7 +146,7 @@ class TestMatchup < Test::Unit::TestCase
   def test_locate_nearest_addr_tolerance_zero_only_exact
     ref = CA_FLOAT64([10.0, 20.0, 30.0, 40.0, 50.0])
     s = CA_FLOAT64([20.0, 25.0, 40.0])
-    r = s.locate_nearest_addr(ref, tolerance: 0.0)
+    r = s.locate_nearest_addr(ref, tol: 0.0)
     assert_equal true, r.has_mask?
     assert_equal [false, true, false], r.mask.to_a
     assert_equal 1, r[0]  # 20 exact
@@ -156,7 +156,7 @@ class TestMatchup < Test::Unit::TestCase
   def test_locate_nearest_addr_tolerance_preserves_oob_mask
     ref = CA_FLOAT64([10.0, 20.0, 30.0])
     s = CA_FLOAT64([15.0, 100.0])
-    r = s.locate_nearest_addr(ref, tolerance: 3.0)
+    r = s.locate_nearest_addr(ref, tol: 3.0)
     assert_equal true, r.has_mask?
     # 15 → 10 or 20 (dist 5), > tolerance 3 → masked
     # 100 → OOB → masked
@@ -166,13 +166,13 @@ class TestMatchup < Test::Unit::TestCase
   def test_locate_nearest_addr_tolerance_composes_with_direction
     ref = CA_FLOAT64([10.0, 20.0, 30.0, 40.0, 50.0])
     s = CA_FLOAT64([15.0, 25.0])   # 15→10 (:floor), 25→20 (:floor)
-    r_floor = s.locate_nearest_addr(ref, direction: :floor, tolerance: 6.0)
+    r_floor = s.locate_nearest_addr(ref, direction: :floor, tol: 6.0)
     assert_equal [0, 1], r_floor.to_a
     # tolerance 4 rejects 15→10 (dist 5) but keeps 25→20 (dist 5)? both dist 5 → both rejected
-    r_floor_strict = s.locate_nearest_addr(ref, direction: :floor, tolerance: 4.0)
+    r_floor_strict = s.locate_nearest_addr(ref, direction: :floor, tol: 4.0)
     assert_equal [true, true], r_floor_strict.mask.to_a
     # :ceil snaps 15→20 (dist 5), 25→30 (dist 5)
-    r_ceil = s.locate_nearest_addr(ref, direction: :ceil, tolerance: 6.0)
+    r_ceil = s.locate_nearest_addr(ref, direction: :ceil, tol: 6.0)
     assert_equal [1, 2], r_ceil.to_a
   end
 
@@ -282,9 +282,9 @@ class TestMatchup < Test::Unit::TestCase
   # Length-1 self with a tolerance too tight drops the match to UNDEF.
   def test_locate_nearest_addr_length1_tolerance
     ref = CA_FLOAT64([0.0, 10.0, 20.0, 30.0])
-    kept = CA_FLOAT64([9.0]).locate_nearest_addr(ref, tolerance: 2.0)
+    kept = CA_FLOAT64([9.0]).locate_nearest_addr(ref, tol: 2.0)
     assert_equal [1], kept.to_a            # 9.0 -> addr 1 (dist 1 <= 2)
-    dropped = CA_FLOAT64([9.0]).locate_nearest_addr(ref, tolerance: 0.5)
+    dropped = CA_FLOAT64([9.0]).locate_nearest_addr(ref, tol: 0.5)
     assert_equal true, dropped.mask[0]     # dist 1 > 0.5 -> UNDEF
   end
 

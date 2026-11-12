@@ -200,7 +200,7 @@ class TestT1KernelIterator < Test::Unit::TestCase
   def test_cawindow_with_bounds_fill
     # CAWindow with fill bounds → SHIFT axes, materialise via engine.
     a = CArray.float64(5).seq
-    v = a.window(-1..3, bounds: "fill")
+    v = a.window(-1..3, bounds: :fill)
     assert_equal CAWindow,   v.class
     r = CArray.t1_smoke(v)
     assert_equal OK,         r[:rc]
@@ -423,7 +423,7 @@ class TestT1KernelIterator < Test::Unit::TestCase
 
   def test_l2_cawindow_materialise
     a = CArray.float64(5).seq
-    v = a.window(-1..3, bounds: "fill")
+    v = a.window(-1..3, bounds: :fill)
     r = CArray.t1_smoke_strided(v)
     assert_equal OK,         r[:rc]
     assert_equal v.elements, r[:total_elems]
@@ -503,7 +503,7 @@ class TestT1KernelIterator < Test::Unit::TestCase
     # them — parent has no destination cell there.  Result: only the
     # interior of the window propagates back.
     a = CArray.float64(5).seq          # [0, 1, 2, 3, 4]
-    v = a.window(-1..3, bounds: "fill")  # window covers -1..3 of parent
+    v = a.window(-1..3, bounds: :fill)  # window covers -1..3 of parent
     # view: [fill, 0, 1, 2, 3]  (index 0 is OOB at -1)
     rc = CArray.t1_smoke_write_fill_f64(v, 99.0)
     assert_equal CArray::T1_ITER_OK, rc

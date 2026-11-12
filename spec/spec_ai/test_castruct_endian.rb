@@ -13,7 +13,7 @@ require "test/unit"
 
 class TestCAStructEndian < Test::Unit::TestCase
 
-  HOST_LE = (CArray.endian == CA_LITTLE_ENDIAN)
+  HOST_LE = (CArray.endian == :little)
 
   def test_int32_big_endian_on_wire_layout
     s = CArray.struct { int32 :v, endian: :big }

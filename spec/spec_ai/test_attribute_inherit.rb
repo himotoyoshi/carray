@@ -248,7 +248,7 @@ class TestAttributeInherit < Test::Unit::TestCase
     assert_equal "C", read.().cast("c" => :categorical)["c"].attr(:units)
     assert_equal "T", read.().parse_time("t")["t"].attr(:units)
     assert_equal "I", read.().cast("i" => :int64).to_time("i", unit: :h, origin: "2000-01-01")["i"].attr(:units)
-    assert_equal "I", read.().cast("i" => :int64).to_time("i", CATime::Grid.parse("hours since 1990-01-01"))["i"].attr(:units)
+    assert_equal "I", read.().cast("i" => :int64).to_time("i", unit: CATime::Grid.parse("hours since 1990-01-01"))["i"].attr(:units)
   end
 
   def test_reductions_that_pick_a_value_carry_no_attributes

@@ -340,14 +340,8 @@ VALUE
 ca_integer_wrap_bits (VALUE v, int bits, int sign_extend)
 {
   VALUE integer, modulus;
-  if ( RB_TYPE_P(v, T_STRING) ) {
-    int64_t x;
-    ca_decimal_string_store(v, CA_INT64, &x);
-    integer = LL2NUM(x);
-  }
-  else {
-    integer = RB_INTEGER_TYPE_P(v) ? v : rb_Integer(v);
-  }
+  ca_refuse_non_number_value(CA_INT64, v);
+  integer = RB_INTEGER_TYPE_P(v) ? v : rb_Integer(v);
   if ( FIXNUM_P(integer) && bits < 62 ) {
     long x = FIX2LONG(integer);
     long m = 1L << bits;
@@ -780,6 +774,7 @@ rb_ca_bitfield (int argc, VALUE *argv, VALUE self)
     }
   }
 
+  ca_refuse_type_number(rtype);
   return rb_ca_bitfield_new(self, offset, bitlen,
                             NIL_P(rtype) ? CA_NONE : rb_ca_guess_type(rtype));
 }
@@ -823,7 +818,6 @@ Init_ca_obj_bitfield (void)
   	                                &cabitfield_data_type,
 					rb_cCArrayMask,
 					&carray_mask_data_type, &ca_bitfield_func, sizeof(ca_bitfield_func));
-  rb_define_const(rb_cObject, "CA_OBJ_BITFIELD", INT2NUM(CA_OBJ_BITFIELD));
 
   rb_define_method(rb_cCArray, "bitfield", rb_ca_bitfield, -1);
 

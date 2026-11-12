@@ -113,15 +113,12 @@ ca_struct_read_primitive_fast (const char *p, int type_code)
   }
 }
 
-/* A String is read as a decimal number, as a store into the member's
-   field view reads it. */
+/* A number member takes a Numeric, as a store into the member's field
+   view does (ca_refuse_non_number_value). */
 static void
 ca_struct_write_primitive_fast (char *p, int type_code, VALUE val)
 {
-  if ( type_code != CA_BOOLEAN && RB_TYPE_P(val, T_STRING) ) {
-    ca_decimal_string_store(val, (int8_t) type_code, p);
-    return;
-  }
+  ca_refuse_non_number_value((int8_t) type_code, val);
   switch (type_code) {
   case CA_BOOLEAN: {
     /* The values a boolean array takes: true / false / 1 / 0. */
@@ -330,15 +327,7 @@ ca_struct_read_endian_swapped_fast (const char *p, int type_code)
 static void
 ca_struct_write_endian_swapped_fast (char *p, int type_code, VALUE val)
 {
-  if ( RB_TYPE_P(val, T_STRING) ) {
-    char host[8];
-    ca_decimal_string_store(val, (int8_t) type_code, host);
-    switch ( ca_sizeof[type_code] ) {
-    case 2: { uint16_t v; memcpy(&v, host, 2); v = CA_BSWAP16(v); memcpy(p, &v, 2); return; }
-    case 4: { uint32_t v; memcpy(&v, host, 4); v = CA_BSWAP32(v); memcpy(p, &v, 4); return; }
-    case 8: { uint64_t v; memcpy(&v, host, 8); v = CA_BSWAP64(v); memcpy(p, &v, 8); return; }
-    }
-  }
+  ca_refuse_non_number_value((int8_t) type_code, val);
   switch (type_code) {
   case CA_INT16: {
     uint16_t v = (uint16_t) NUM2LL(ca_obj2integer_fitting(val, CA_INT16));

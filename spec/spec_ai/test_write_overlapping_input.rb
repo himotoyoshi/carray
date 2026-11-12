@@ -109,8 +109,8 @@ class TestWriteOverlappingInputAuthorSurface < Test::Unit::TestCase
 
     x = CArray.float64(n).seq!
     e = CArray.float64(n).seq!
-    CArray.send(m, e, e.reverse.copy, CArray.float64(n))
-    CArray.send(m, x, x.reverse, CArray.float64(n))
+    CArray.send(m, e, e.flip.copy, CArray.float64(n))
+    CArray.send(m, x, x.flip, CArray.float64(n))
     assert_equal e.to_a, x.to_a, "#{m} reverse n=#{n}"
   end
 

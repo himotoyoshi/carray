@@ -202,8 +202,9 @@ class Price < CAObject
     @currency = src.currency
   end
 
+  # the amounts underneath, shared with the Price
   def amounts
-    parent
+    face_storage
   end
 
   def total

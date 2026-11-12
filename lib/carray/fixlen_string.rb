@@ -31,12 +31,14 @@ class CArray
   # ({CArray.string_face_of}): a raw CA_FIXLEN of matching width wraps
   # zero-copy, other string-bearing arrays materialise, numeric is rejected.
   # @overload fixlen_string(values, bytes: nil, truncate: :error)
-  #   @param values [Array<String, nil>] source values.
+  #   @param values [Array<String, nil>] source values; nil and UNDEF are
+  #     masked cells.
   #   @param bytes [Integer, nil] slot width, 1 or more; defaults to the
   #     max bytesize (1 when every string is empty).
   #   @param truncate [Symbol] `:error` or `:silent`.
   #   @return [CAFixlenString]
   #   @raise [ArgumentError] when `bytes` is given below 1.
+  #   @raise [TypeError] when a value is not a String, nil or UNDEF.
   # @overload fixlen_string(ca, bytes: nil, truncate: :error)
   #   @param ca [CArray] a String Face, CA_OBJECT, or raw CA_FIXLEN array.
   #   @return [CAFixlenString]
@@ -64,17 +66,18 @@ class CArray
     else
       values = arg.to_a
     end
+    values = CArray.send(:string_cells, values, "CAFixlenString")
 
     unless bytes.nil? || (bytes.is_a?(Integer) && bytes >= 1)
       raise ArgumentError, "CArray.fixlen_string: invalid bytes: #{bytes.inspect} (a cell needs bytes: of 1 or more)"
     end
-    width = bytes || values.compact.map { |s| s.to_s.bytesize }.max || 1
+    width = bytes || values.compact.map(&:bytesize).max || 1
     width = 1 if width < 1   # every string empty: the narrowest cell
 
     if truncate == :error
       values.each_with_index do |s, i|
         next if s.nil?
-        b = s.to_s.bytesize
+        b = s.bytesize
         if b > width
           raise ArgumentError,
                 "CArray.fixlen_string: value at #{i} is #{b} bytes, exceeds slot width #{width} " \
@@ -85,7 +88,7 @@ class CArray
 
     entity = CArray.new(CA_FIXLEN, [values.size], :bytes => width)
     values.each_with_index do |s, i|
-      entity[i] = s.nil? ? UNDEF : s.to_s
+      entity[i] = s.nil? ? UNDEF : s
     end
     CAFixlenString.wrap(entity, encoding: CAFixlenString.__send__(:encoding_of_strings, values))
   end
@@ -102,14 +105,14 @@ class CAFixlenString
   # @return [CAFixlenString]
   def pmax (other)
     refuse_unordered_operands(__callee__, other)
-    pick_by_order(other) { |a, b| a.lt(b) }
+    pick_by_order(__callee__, other) { |a, b| a.lt(b) }
   end
 
   # The lesser String of each cell and `other`; see {#pmax}.
   # @return [CAFixlenString]
   def pmin (other)
     refuse_unordered_operands(__callee__, other)
-    pick_by_order(other) { |a, b| a.gt(b) }
+    pick_by_order(__callee__, other) { |a, b| a.gt(b) }
   end
 
   # A String has no NaN to let win, so these are other names of pmax / pmin.
@@ -144,8 +147,8 @@ class CAFixlenString
   # `other` where the block says self's cell loses to it, else self's cell.
   # Another array of Strings (a CAString, a CAConstString, an object array)
   # is taken as fixed-length strings, so the result is one.
-  private def pick_by_order (other)
-    return copy.tap { |out| out[] = UNDEF } if UNDEF.equal?(other)
+  private def pick_by_order (verb, other)
+    raise ArgumentError, "#{verb}: comparison of String with UNDEF failed" if UNDEF.equal?(other)
     if other.is_a?(CArray) && !other.is_a?(CAFixlenString)
       other = CArray.string(other) if other.data_type == CA_OBJECT && !other.face?
       other = other.to_fixlen_string if other.respond_to?(:to_fixlen_string)

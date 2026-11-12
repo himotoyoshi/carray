@@ -385,10 +385,9 @@ class TestCAFacePhase2 < Test::Unit::TestCase
     assert_equal [2, 3], r.shape
   end
 
-  def test_flip_reverse_roll_preserve_face
+  def test_flip_roll_preserve_face
     dt = CArray.int64(5) {|i| i*10}.time(unit: :ns)
     assert_kind_of CATime, dt.flip
-    assert_kind_of CATime, dt.reverse
     assert_kind_of CATime, dt.roll(1)
     assert_equal :ns, dt.flip.unit.base
     assert_equal [40, 30, 20, 10, 0], dt.flip.parent.to_a

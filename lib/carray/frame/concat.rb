@@ -207,8 +207,8 @@ class CAFrame
     first = pieces.first
     return pieces unless first.face? && pieces.all? { |p| p.class == first.class }
     # names-check: units, not names
-    if first.respond_to?(:in_common_unit_with) && pieces.map(&:unit).uniq.size > 1
-      common = pieces.drop(1).reduce(first) { |acc, p| acc.in_common_unit_with(p).first }
+    if first.respond_to?(:in_common_unit_with, true) && pieces.map(&:unit).uniq.size > 1
+      common = pieces.drop(1).reduce(first) { |acc, p| acc.send(:in_common_unit_with, p).first }
       return pieces.map { |p| p.unit == common.unit ? p : p.to_unit(common.unit) }
     end
     # names-check: label lists, not names

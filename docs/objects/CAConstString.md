@@ -94,7 +94,7 @@ ct.str_len           # => :int32 per-cell character length  (#length = element c
   on the mutable Faces (`CAString`, `CAFixlenString`).  A transform returns a
   fresh `CAString`; chain [`.to_const_string`](#conversions) to re-compact it.
 - **The byte-level operations run natively** (`eq`, `count`, `start_with?`,
-  `end_with?`, `include?`, `byte_length`) — comparing record bytes directly, with
+  `end_with?`, `include?`, `bytesize`) — comparing record bytes directly, with
   no per-cell Ruby `String`.  They override the generic path transparently; you
   call the same method.
 - **Naming.** Methods use the bare `String` name where it does not collide with a

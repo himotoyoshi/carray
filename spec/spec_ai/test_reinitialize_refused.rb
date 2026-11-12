@@ -59,7 +59,7 @@ class TestReinitializeRefused < Test::Unit::TestCase
     views = [
       a[0..1, nil], a.transpose, a.reshape(16), a[a > 5], a[i, nil],
       a.flatten[i], a.shift(1, 0), a.window(0..1, 0..1), a.tile(2, 1),
-      a.roll(1, 0), a.fake(:float64), a.bitarray, a.bitfield(0, 3),
+      a.roll(1, 0), a.fake(:float64), a.bitarray, a.bitfield(0, :uint8),
       a.swap_bytes, a.lazy, a.lazy + 1, a.lazy > 1, -a.lazy,
       a[2, :%, :%],
     ].compact
@@ -107,8 +107,8 @@ class TestReinitializeRefused < Test::Unit::TestCase
 
   def test_axis_group_class_registration_adds_no_root
     bytes = LeakMeter.bytes_per_call(
-      "CArray.send(:register_axis_group_classes, CACategorical, AxisGroup)",
-      setup: "CACategorical ; AxisGroup", calls: 20000)
+      "CArray.send(:register_axis_group_classes, CACategorical, CAAxisGroup)",
+      setup: "CACategorical ; CAAxisGroup", calls: 20000)
     omit "measurement unavailable" if bytes.nil?
     assert_operator bytes, :<, 8
   end

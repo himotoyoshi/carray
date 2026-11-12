@@ -40,22 +40,25 @@ CA_FLOAT64([3]).variancep   #  => 0.0
 
 ## The type of the answer
 
-Most reductions answer in `float64` whatever the array's own type is. That is why the results above print with a `.0`, and it holds for integer input too: the sum of an `int32` array is a Float, not an Integer. A total does not fit in the type of the things being totalled — widening is what keeps it from wrapping. `min` and `max` are the exceptions, since the answer is one of the elements and comes back in the array's own type.
+The type of the answer depends on the reduction. `sum` and `prod` of an integer array are integers: int64 for a signed type, and uint64 for an unsigned type and for boolean (where the sum counts the true cells). A total that does not fit in that type comes back as a float64 instead, near the exact value; with `axis:`, the whole result is float64 when any one cell does not fit. `min` and `max` answer in the array's own type, since the answer is one of the elements. `mean`, `variance` and the other statistics that divide answer in `float64`.
 
 ```ruby
 i = CA_INT32([1000000, 2000000, 3000000])
 
-i.sum                #  => 6000000.0    a Float
-i.sum.class          #  => Float
+i.sum                #  => 6000000      an Integer
+i.sum.class          #  => Integer
+i.mean               #  => 2000000.0    a Float
 i.min                #  => 1000000      an Integer, from the array
+
+CA_INT64([2**62, 2**62]).sum     #  => 9.223372036854776e+18   past int64: a Float
 ```
 
-`accumulate` is the sum without that widening: it answers in the array's own type. The total then has nowhere to overflow into, so it wraps, and nothing says that it did.
+`accumulate` is the sum kept in the array's own type. The total then has nowhere to overflow into, so it wraps, and nothing says that it did.
 
 ```ruby
 a = CArray.int8(300).fill(1)     #  three hundred 1s
 
-a.sum                            #  => 300.0
+a.sum                            #  => 300
 a.accumulate                     #  => 44       300 % 256
 ```
 
@@ -179,8 +182,8 @@ m = CArray.int32(2, 3).seq!
 #  => [ [ 0, 1, 2 ],
 #       [ 3, 4, 5 ] ]
 
-m.sum(axis: 0)    #  => [ 3.0, 5.0, 7.0 ]   sum down each column
-m.sum(axis: 1)    #  => [ 3.0, 12.0 ]       sum across each row
+m.sum(axis: 0)    #  => [ 3, 5, 7 ]   sum down each column
+m.sum(axis: 1)    #  => [ 3, 12 ]     sum across each row
 ```
 
 The same `axis:` works for every reduction:
@@ -189,7 +192,7 @@ The same `axis:` works for every reduction:
 m.mean(axis: 0)   #  => [ 1.5, 2.5, 3.5 ]
 m.max(axis: 1)    #  => [ 2, 5 ]
 m.min(axis: 0)    #  => [ 0, 1, 2 ]
-m.prod(axis: 1)   #  => [ 0.0, 60.0 ]
+m.prod(axis: 1)   #  => [ 0, 60 ]
 m.stddev(axis: 0) #  => [ 2.1213203435596424, 2.1213203435596424, 2.1213203435596424 ]
 ```
 
@@ -307,22 +310,33 @@ data.mean                      #  => 1.0952380952380953   the same, computed dir
 
 ```ruby
 v = CA_INT32([1, 2, 3, 4])
-v.cumsum            #  => [ 1.0, 3.0, 6.0, 10.0 ]
+v.cumsum            #  => [ 1, 3, 6, 10 ]   (int64, as sum is)
 
 m = CArray.int32(2, 3).seq!
 #  => [ [ 0, 1, 2 ],
 #       [ 3, 4, 5 ] ]
 
 m.cumsum            #  flatten first, then run
-#  => [ 0.0, 1.0, 3.0, 6.0, 10.0, 15.0 ]
+#  => [ 0, 1, 3, 6, 10, 15 ]
 
 m.cumsum(axis: 0)   #  run down each column
-#  => [ [ 0.0, 1.0, 2.0 ],
-#       [ 3.0, 5.0, 7.0 ] ]
+#  => [ [ 0, 1, 2 ],
+#       [ 3, 5, 7 ] ]
 
 m.cumsum(axis: 1)   #  run across each row
-#  => [ [ 0.0, 1.0, 3.0 ],
-#       [ 3.0, 7.0, 12.0 ] ]
+#  => [ [ 0, 1, 3 ],
+#       [ 3, 7, 12 ] ]
+```
+
+A masked cell adds nothing to the running value: its place holds the value so far, and the result has no mask, as a reduction leaves masked cells out. `cummax` and `cummin` have nothing to hold before the first present cell, so a run of masked cells at the start is `UNDEF`. To keep the masked places in the result, take the mask over:
+
+```ruby
+a = CA_FLOAT64([1, 2, 3, 4])
+a[1] = UNDEF
+a.cumsum            #  => [ 1.0, 1.0, 4.0, 8.0 ]
+c = a.cumsum
+c.inherit_mask(a)
+c                   #  => [ 1.0, _, 4.0, 8.0 ]
 ```
 
 Multi-axis cumulative is not supported directly because it is ambiguous (a flattened running sum, or a 2-D summed-area table?). Chain instead when you mean the latter: `m.cumsum(axis: 0).cumsum(axis: 1)`.
@@ -426,8 +440,8 @@ The reduction and statistics methods covered above, with their argument forms. E
 
 | Method                | Argument form                        | Returns                                       |
 |-----------------------|--------------------------------------|-----------------------------------------------|
-| `sum`                 | `sum(axis: k)` or `sum(axis: [k, …])`| Sum; widens to `float64`                      |
-| `prod`                | `prod(axis: k)`                      | Product; widens to `float64`                  |
+| `sum`                 | `sum(axis: k)` or `sum(axis: [k, …])`| Sum; int64 or uint64 for integers, float64 past that range |
+| `prod`                | `prod(axis: k)`                      | Product; same type rule as `sum`              |
 | `min`                 | `min(axis: k)`                       | Minimum, in the input type                    |
 | `max`                 | `max(axis: k)`                       | Maximum, in the input type                    |
 | `mean`                | `mean(axis: k)`                      | Arithmetic mean as `float64`                  |
@@ -435,7 +449,7 @@ The reduction and statistics methods covered above, with their argument forms. E
 | `stddev`              | `stddev(axis: k)`                    | Sample standard deviation as `float64`        |
 | `variancep`           | `variancep(axis: k)`                 | Population variance as `float64`              |
 | `stddevp`             | `stddevp(axis: k)`                   | Population standard deviation as `float64`    |
-| `wsum`                | `wsum(weights, axis: k)`             | Weighted sum as `float64`; `weights` is a scalar, the shape of the reduced axes, or the shape of the array |
+| `wsum`                | `wsum(weights, axis: k)`             | Weighted sum; an integer array with integer weights gives an integer total as `sum` does, other operands `float64`. `weights` is a scalar, the shape of the reduced axes, or the shape of the array |
 | `wmean`               | `wmean(weights, axis: k)`            | Weighted mean `sum(v*w)/sum(w)` as `float64`  |
 | `accumulate`          | `accumulate(axis: k)`                | Sum that keeps the input data type; wraps at that type's width |
 | `median`              | `median(axis: k)`                    | Middle value as `float64`                     |

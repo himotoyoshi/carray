@@ -53,7 +53,7 @@ const rb_data_type_t cashift_data_type = {
    double-free that explodes under GC stress. */
 const rb_data_type_t cashift_mask_data_type = {
     .parent = &cashift_data_type,
-    .wrap_struct_name = "CAShiftMask",
+    .wrap_struct_name = "CAShift::Mask",
     .function = {
         .dmark = ca_mark,
         .dfree = ca_free_nop,
@@ -337,14 +337,13 @@ Init_ca_obj_shift (void)
   ca_shift_func.clone       = ca_shift_func_clone;
 
   rb_cCAShift = rb_define_class("CAShift", rb_cCAWindow);
-  rb_cCAShiftMask = rb_define_class("CAShiftMask", rb_cCAShift);
+  rb_cCAShiftMask = rb_define_class_under(rb_cCAShift, "Mask", rb_cCAShift);
 
   CA_OBJ_SHIFT = ca_install_obj_type(rb_cCAShift,
                                      &cashift_data_type,
                                      rb_cCAShiftMask,
                                      &cashift_mask_data_type, &ca_shift_func, sizeof(ca_shift_func));
   ca_register_cell_moving_view(CA_OBJ_SHIFT);
-  rb_define_const(rb_cObject, "CA_OBJ_SHIFT", INT2NUM(CA_OBJ_SHIFT));
 
   rb_define_method(rb_cCArray, "shift", rb_ca_shift, -1);
   /* "shift!" removed in 3.0; "roll" defined in Init_ca_obj_roll. */

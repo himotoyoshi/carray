@@ -49,7 +49,7 @@ class TestAnyMaskedWordBulkM33 < Test::Unit::TestCase
     c = a + b
     assert(c.has_mask?, "c should have mask after binop")
     # Now clear all mask bits
-    c.unmask
+    c.mask = false
     # After unmask, has_mask? should reflect... let's check both API forms
     # The mask buffer might still exist with all-0 content.
     assert_equal(false, c.any_masked?, "all-zero mask must not report any masked")
@@ -60,7 +60,7 @@ class TestAnyMaskedWordBulkM33 < Test::Unit::TestCase
     b = CArray.int32(100).seq
     b[0] = UNDEF
     c = a + b
-    c.unmask
+    c.mask = false
     assert_equal(false, c.all_masked?, "all-zero mask must not report all masked")
   end
 
@@ -164,7 +164,7 @@ class TestAnyMaskedWordBulkM33 < Test::Unit::TestCase
       b = CArray.int32(n).seq
       b[0] = UNDEF
       c = a + b
-      c.unmask  # clear
+      c.mask = false  # clear
       assert_equal(c.count_masked > 0, c.any_masked?, "n=#{n}, after unmask")
 
       c2 = a + b  # re-create with mask

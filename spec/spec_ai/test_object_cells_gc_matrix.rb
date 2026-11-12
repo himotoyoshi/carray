@@ -68,7 +68,7 @@ class TestObjectCellsGCMatrix < Test::Unit::TestCase
     CAField          => "refuses CA_OBJECT as its data type",
     CABinCmp         => "its cells are boolean",
     CAMonCmp         => "its cells are boolean",
-    CAMaskOfOperands => "its cells are boolean",
+    CArray::MaskOfOperands => "its cells are boolean",
     CAReduce         => "its cells are boolean",
     CACategorical    => "a CAObject whose cells are codes; the CAObject recipe covers its buffer",
   }
