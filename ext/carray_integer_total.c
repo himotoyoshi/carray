@@ -36,7 +36,6 @@
 --------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"
 #include <math.h>
 #include <string.h>
 

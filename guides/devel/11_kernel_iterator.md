@@ -40,11 +40,11 @@ mechanically pins the frozen names.
   raise) and `ca_iter_register_source_kind` (an externally installed view
   class);
 - the tokens authors write literally — `CA_SLAB_AXES`, `CA_SLAB_WHOLE`,
-  `CA_KERNEL_WRITE`, `CA_KERNEL_NO_MASK`, `CA_ITER_OK`,
+  `CA_KERNEL_READ`, `CA_KERNEL_WRITE`, `CA_KERNEL_NO_MASK`,
+  `CA_KERNEL_FIBER_CONTIG`, `CA_ITER_SRC_ATTACH`, `CA_ITER_OK`,
   `CA_ITER_ERR_NOT_CHEAP`, `CA_ITER_ERR_POLICY`, `CA_ITER_ERR_FLAGS`,
   `CA_ITER_ERR_READONLY`, `CA_ITER_ERR_MASK`, `CA_ITER_ERR_MASK_NOT_ALLOWED`
-  (`CA_SLAB_FREE`, `CA_KERNEL_FIBER_CONTIG` and the routing tokens are
-  internal; `CA_KERNEL_CHUNK_HINT` is reserved and refused);
+  (`CA_SLAB_FREE` and the routing tokens are internal);
 - the slab-delivery state fields a kernel reads — `slab_ndim`, `slab_dims`,
   `slab_strides`, `slab_mask_strides`, `slab_elements`, `outer_ndim`,
   `outer_axes`, `outer_dims`;
@@ -52,18 +52,7 @@ mechanically pins the frozen names.
   element), `r` (output cell), `w` (parallel-array weight), `acc`
   (accumulator), `idx` (flat slab index), `first` (first-unmasked flag).
 
-**Internal** (refactor freely): the bodies of the state-machine functions
-(their names and signatures are frozen, above) and `ca_iter_can_alias`;
-the macros only the kernel generator (`ext/mkkernel.rb`) emits —
-`CA_SLAB_REDUCE_SUM8_EX` / `MIN8_EX` / `MAX8_EX` / `STAR8_EX`,
-`CA_SLAB_REDUCE_T_MIN_EX` / `_MAX_EX` / `_STAR_EX`,
-`CA_SLAB_REDUCE_SUM8_NARROW_EX` / `M2_NARROW_EX`,
-`CA_SLAB_REDUCE_T_SETTLE` with `CA_SLAB_SETTLE_BLOCK`,
-`CA_SLAB_SCAN_T_GATED` and `CA_SLAB_REDUCE_T_VAR_EX`; the `alias_mode` / `src_kind` routing
-constants (`CA_ITER_ALIAS_*` / `CA_ITER_SRC_*`, with
-`CA_KERNEL_FIBER_CONTIG` and `CA_SLAB_FREE`); and every non-frozen
-`ca_iter_state` field (scratch, fiber-cache, descriptor cache, stack-tile
-cache, …).
+**Internal** (refactor freely): the bodies of the state-machine functions (their names and signatures are frozen, above) and the engine's own functions such as `ca_iter_can_alias`; the macros only the kernel generator (`ext/mkkernel.rb`) emits — `CA_SLAB_REDUCE_SUM8_EX` / `MIN8_EX` / `MAX8_EX` / `STAR8_EX`, `CA_SLAB_REDUCE_T_MIN_EX` / `_MAX_EX` / `_STAR_EX`, `CA_SLAB_REDUCE_SUM8_NARROW_EX` / `M2_NARROW_EX`, `CA_SLAB_REDUCE_T_SETTLE` with `CA_SLAB_SETTLE_BLOCK`, and `CA_SLAB_SCAN_T_GATED`; the `alias_mode` / `src_kind` routing constants (`CA_ITER_ALIAS_*`, the `CA_ITER_SRC_*` kinds other than `CA_ITER_SRC_ATTACH`, `CA_KERNEL_CHUNK_HINT` and `CA_SLAB_FREE`); and every non-frozen `ca_iter_state` field (scratch, fiber-cache, descriptor cache, stack-tile cache, …). Except `CA_SLAB_FREE`, which stays visible as a value of `ca_slab_policy_t`, the installed headers do not declare these, so an extension cannot use them. An extension sees the non-frozen part of `ca_iter_state` as one opaque array, `_carray_private`; the struct keeps its fixed size, `CA_ITER_STATE_SIZE`.
 
 Adding new surface is fine and expected (a new flag bit, a new `_EX`
 macro variant, a new catalog macro). Changing a frozen name is a 3.x
@@ -262,12 +251,7 @@ void ca_iter_state_sync_slab         (ca_iter_state *st);
 void ca_iter_state_finish            (ca_iter_state *st);
 ```
 
-Plus the alias-eligibility predicate, which is internal (not part of the
-freeze contract):
-
-```c
-int  ca_iter_can_alias (void *ap, int level);   /* level = 1 | 2 | 3 */
-```
+The engine also has an alias-eligibility predicate, `ca_iter_can_alias(ap, level)`. It is internal to carray: the installed headers do not declare it, and a kernel does not call it (the walk decides for itself; see "`ca_iter_can_alias` and the level-aware decision" below).
 
 ### `init_l1` vs `init_l2` — picking a level
 
@@ -374,6 +358,11 @@ When `init_l2(... CA_SLAB_AXES ...)` succeeds, the kernel reads:
 The same fields are populated by the FIBER family with `slab_ndim == 1`
 and `slab_dims[0] = n` (the fiber length).
 
+The slabs are handed out in row-major order over `outer_dims`, the last
+outer axis fastest. A kernel that writes one output per slab keeps its own
+position over `outer_dims` and advances it the same way; the engine's own
+position is in the private part of the state.
+
 ### Walking a K-D slab
 
 Within the body of one `next_slab_axes` call, the kernel walks the slab
@@ -431,9 +420,11 @@ a chunk-hinted walk; init returns `CA_ITER_ERR_POLICY` for it.
 #define CA_KERNEL_READ          0x0   /* default; no flag = READ */
 #define CA_KERNEL_WRITE         0x1   /* kernel scatters back; sync timed */
 #define CA_KERNEL_NO_MASK       0x2   /* reject masked source */
-#define CA_KERNEL_CHUNK_HINT    0x4   /* T2 reserve */
 #define CA_KERNEL_FIBER_CONTIG  0x8   /* gather strided fibers into scratch */
 ```
+
+(`0x4` is reserved; carray declares it only for its own build, and init
+refuses it with `CA_ITER_ERR_FLAGS`.)
 
 Choose them based on what the kernel needs:
 
@@ -533,10 +524,7 @@ CA_SLAB_REDUCE_T_PLUS_EX(T, st, p, m, acc, INIT, REDUCE, masked_cnt);
 Pass a throwaway `ca_size_t` for `masked_cnt` when the count is not
 needed. The min / max / product counterparts (`_MIN_EX` / `_MAX_EX` /
 `_STAR_EX`) are emitted by the kernel generator for kernels that do not
-take its 8-way form, and are not part of the author surface. There is a
-`CA_SLAB_REDUCE_T_VAR_EX` stub for future multi-accumulator output-buffered
-work; currently it forwards to PLUS_EX (clang recognises sumsq as a
-derived reduction).
+take its 8-way form, and are not part of the author surface.
 
 The macros apply the SIMD pragma **only in the no-mask + innermost-contig
 branch**. Masked or strided branches keep the byte-identical non-reassoc
@@ -619,6 +607,8 @@ callback. The surface itself stays universal.
 
 ### `ca_iter_can_alias` and the level-aware decision
 
+How the engine decides whether a walk can read the source's memory in place. `ca_iter_can_alias` is internal to carray (the installed headers do not declare it); a kernel does not call it.
+
 ```c
 int ca_iter_can_alias (void *ap, int level);
 ```
@@ -632,8 +622,8 @@ int ca_iter_can_alias (void *ap, int level);
 - `level == 3` — currently falls back to level-1 semantics.
 
 `ca_attach_is_alias` (in [ch. 15](15_carray_h_helper_reference.md)) is the
-level-1 oracle used by Tier-A delegate paths; new code in the
-kernel_iterator path should call `ca_iter_can_alias` with an explicit
+level-1 oracle used by Tier-A delegate paths; inside carray, new code in
+the kernel_iterator path calls `ca_iter_can_alias` with an explicit
 level.
 
 ## Masks: propagated by default
@@ -677,7 +667,8 @@ A kernel that writes back declares `CA_KERNEL_WRITE`. The engine then:
 
 The CA_KERNEL_FIBER_CONTIG path additionally caches a per-fiber data
 offset (`last_data_off`) so `sync_slab` can compute the right scatter
-destination without re-deriving it from `outer_idx`.
+destination without re-deriving it from `outer_idx` (both are fields in
+the engine's private part of the state).
 
 ## Per-axis (`axis:`) computation — the project goal
 
@@ -703,8 +694,7 @@ result, so a kernel never sees a Face ([ch. 9](09_faces.md)).
 
 ## Internal routing (free-to-refactor)
 
-These constants are **not** part of the freeze contract — they exist as
-INTERNAL routing keys you might see in the engine and in `ca_iter_state`:
+These constants are **not** part of the freeze contract — they are INTERNAL routing keys of the engine and of the internal fields of `ca_iter_state`. Apart from `CA_ITER_SRC_ATTACH`, the installed headers do not declare them, so an extension cannot name them:
 
 `src_kind`:
 
@@ -741,9 +731,9 @@ CA_ITER_ALIAS_PER_FIBER_FUSED   /* per-fiber fused xfer dispatch */
 ```
 
 A kernel author never inspects these — they exist for the engine's own
-routing decisions. If you find yourself comparing `st.alias_mode`
-against a constant in kernel code, you have crossed into engine
-territory; the right knob is almost certainly a higher-level flag (set
+routing decisions, and an extension sees `alias_mode` only as part of the
+opaque `_carray_private` bytes of the state. If a kernel seems to need
+the route, the right knob is almost certainly a higher-level flag (set
 `CA_KERNEL_FIBER_CONTIG`, use `CA_L2_FOR_EACH`, …).
 
 ## Block-form macros (one-screen kernels)

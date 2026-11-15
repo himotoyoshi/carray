@@ -165,8 +165,7 @@ fill_value is a degenerate scatter that broadcasts one value.
 
 ### Engine helpers (substrate-level)
 
-Declared in `ext/ca_iter_substrate.h` (non-static so the kernel
-iterator can share them):
+Declared in `ext/ca_iter_substrate.h` (non-static so the kernel iterator can share them). The types `ca_op_prefix_axis_t` and `ca_op_axis_kind_t`, which `ca_axis_dispatch_classify_prefix` fills, are declared in `ext/ca_axis_descriptor.h`:
 
 ```c
 void ca_axis_dispatch_merge          (ca_axis_desc_t *axes,

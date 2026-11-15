@@ -20,21 +20,11 @@
 --------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"
 #include "ca_obj_face.h"
 
 typedef struct {
   /* === CAView prefix === */
-  int16_t    obj_type;
-  int8_t     data_type;        /* CA_OBJECT (== storage, no gate) */
-  int8_t     ndim;
-  int32_t    flags;            /* CA_FLAG_IS_FACE set */
-  ca_size_t  bytes;            /* sizeof(VALUE) */
-  ca_size_t  elements;
-  ca_size_t *dim;
-  char      *ptr;
-  CArray    *mask;
-  char      *_pool;            /* framework-managed pool buffer */
+  CA_ARRAY_HEADER
   CArray    *parent;
   uint32_t   attach;
   uint8_t    nosync;
@@ -76,7 +66,7 @@ const rb_data_type_t castring_data_type = {
     .flags = RUBY_TYPED_FREE_IMMEDIATELY
 };
 
-int8_t CA_OBJ_STRING;     /* non-static: read by the store path in carray_access.c */
+int16_t CA_OBJ_STRING;     /* non-static: read by the store path in carray_access.c */
 static VALUE rb_cCAString;
 
 /* ------------------------------------------------------------------- */

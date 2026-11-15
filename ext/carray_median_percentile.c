@@ -41,7 +41,6 @@
 
 #include "ruby.h"
 #include "carray.h"
-#include "carray_internal.h"   /* ca_integer_arg, ca_calling_method_name */
 #include "ca_obj_face.h"       /* ca_face_refuse_numeric */
 #include <math.h>
 

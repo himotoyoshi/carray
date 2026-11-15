@@ -197,7 +197,6 @@ puts %{
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_decimal_string_to / _store */
 
 static void __attribute__((noreturn))
 ca_cast_not_implemented(ca_size_t n, CArray *a1, void *ptr1, CArray *a2, void *ptr2, boolean8_t *m)

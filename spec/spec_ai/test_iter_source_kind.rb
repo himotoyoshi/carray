@@ -118,20 +118,28 @@ end
 class TestIterSourceKindRegistration < Test::Unit::TestCase
 
   # CA_ITER_SRC_ATTACH is the only kind an external class can honour on
-  # its own.  SRC_DESCRIPTOR needs a describe_axes function the engine
-  # looks up in its own table; SRC_CASTRIDE asserts the struct is one.
-  # Both are refused rather than accepted and then not honoured.
+  # its own, and the only one an extension can name.  carray's other
+  # kinds (a descriptor view needs a describe_axes function the engine
+  # looks up in its own table; a CAStride-family kind asserts the struct
+  # is one) are refused rather than accepted and then not honoured, as is
+  # every other value of the kind's uint8_t.
+  OTHER_KINDS = (0..255).to_a - [CA_ITER_SRC_ATTACH]
+
   def test_only_src_attach_may_be_registered
-    err = assert_raise(ArgumentError) do
-      CAIterOffset.register(CA_OBJ_ITER_OFFSET_UNREG, CA_ITER_SRC_DESCRIPTOR)
+    OTHER_KINDS.each do |kind|
+      err = assert_raise(ArgumentError, "kind #{kind}") do
+        CAIterOffset.register(CA_OBJ_ITER_OFFSET_UNREG, kind)
+      end
+      assert_match(/only CA_ITER_SRC_ATTACH/, err.message)
     end
-    assert_match(/only CA_ITER_SRC_ATTACH/, err.message)
   end
 
   def test_a_refused_registration_does_not_take_effect
-    begin
-      CAIterOffset.register(CA_OBJ_ITER_OFFSET_UNREG, CA_ITER_SRC_DESCRIPTOR)
-    rescue ArgumentError
+    OTHER_KINDS.each do |kind|
+      begin
+        CAIterOffset.register(CA_OBJ_ITER_OFFSET_UNREG, kind)
+      rescue ArgumentError
+      end
     end
     view = CAIterOffsetUnregistered.wrap(CA_INT32([1, 2, 3]), 100)
     assert_equal 306, view.sum

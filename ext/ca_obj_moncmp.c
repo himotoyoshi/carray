@@ -28,32 +28,22 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_lazy_arena_* */
 #include "ca_moncmp_dispatch.h"
 
 extern void *ca_lazy_arena_acquire (ca_size_t bytes);
 extern void  ca_lazy_arena_release (void *ptr);
 
-int8_t CA_OBJ_MONCMP;
+int16_t CA_OBJ_MONCMP;
 VALUE rb_cCAMonCmp;
 
-extern int8_t CA_OBJ_LAZY_MARKER;
+extern int16_t CA_OBJ_LAZY_MARKER;
 
 /* ------------------------------------------------------------------- */
 /* CAMonCmp struct                                                      */
 /* ------------------------------------------------------------------- */
 
 typedef struct CAMonCmp {
-  int16_t   obj_type;
-  int8_t    data_type;        /* always CA_BOOLEAN */
-  int8_t    ndim;
-  int32_t   flags;
-  ca_size_t bytes;            /* always 1 */
-  ca_size_t elements;
-  ca_size_t *dim;
-  char     *ptr;
-  CArray   *mask;
-  char     *_pool;         /* framework-managed pool buffer (NULL = legacy ALLOC_N path). */
+  CA_ARRAY_HEADER
   CArray   *parent;
   uint32_t  attach;
   uint8_t   nosync;

@@ -48,8 +48,8 @@ the metadata pointers are set to offsets within it. The primitives live in
 `ext/ca_array_pool.c`:
 
 ```c
-void * ca_array_alloc      (int8_t obj_type, int8_t ndim);  /* C construction path */
-void   ca_array_pool_alloc (void *ap, int8_t obj_type, int8_t ndim);  /* initialize_copy path */
+void * ca_array_alloc      (int16_t obj_type, int8_t ndim);  /* C construction path */
+void   ca_array_pool_alloc (void *ap, int16_t obj_type, int8_t ndim);  /* initialize_copy path */
 void   ca_array_free       (void *ap);  /* xfree(_pool) + xfree(struct) */
 ```
 
@@ -59,14 +59,18 @@ void   ca_array_free       (void *ap);  /* xfree(_pool) + xfree(struct) */
   `pool_init` — used by `initialize_copy`, where the struct is already allocated.
 - `ca_array_free` = `xfree(ca->_pool)` + `xfree(ca)`.
 
-A type opts in by populating three `ca_func` hooks (set in its `Init_ca_obj_*`,
-[ch. 2](02_core_data_structures.md)):
+A type opts in by populating three slots of its operation table (set in its
+`Init_ca_obj_*` before the table is installed, [ch. 2](02_core_data_structures.md)):
 
 ```c
-ca_func[T].struct_size = sizeof(CA<T>);
-ca_func[T].pool_bytes  = ca_<t>_pool_bytes;   /* (int8_t ndim) -> size_t */
-ca_func[T].pool_init   = ca_<t>_pool_init;    /* (void *ap, int8_t ndim) */
+ca_<t>_func.struct_size = sizeof(CA<T>);
+ca_<t>_func.pool_bytes  = ca_<t>_pool_bytes;   /* (int8_t ndim) -> size_t */
+ca_<t>_func.pool_init   = ca_<t>_pool_init;    /* (void *ap, int8_t ndim) */
 ```
+
+`ca_<t>_func` is the type's own `ca_operation_function_t`, the one it then
+passes to `ca_install_obj_type`; an extension sets the same three fields in
+its own table.
 
 `pool_bytes` returns the total `_pool` size for a given ndim (= dim bytes +
 strides bytes + tail bytes); `pool_init` then wires the per-field pointers into
@@ -162,7 +166,9 @@ published, even if the code that fills it never calls Ruby today:
 - a buffer for an array's cells is allocated with `ca_alloc_cells(ca)`,
   or with `ca_alloc_cells_of(data_type, elements, bytes)` when there is no
   array yet (both in `carray_internal.h`); either starts object cells as
-  `nil`. `rake cell_buffer_check` (`utils/check_cell_buffers.rb`) reports
+  `nil`; an extension, which does not see them, fills an object buffer
+  with valid `VALUE`s (for example `Qnil`) itself before it publishes the
+  pointer. `rake cell_buffer_check` (`utils/check_cell_buffers.rb`) reports
   a `ptr` assigned from an allocator, directly or through a variable
   assigned in the same function, unless it carries a `/* cells: ... */`
   note saying why its cells are valid;
@@ -284,6 +290,16 @@ asking an array for its mask (`ca_has_mask`, `ca_create_mask`,
   instead of its root. `rake attach_then_alloc_check`
   (`utils/check_attach_then_alloc.rb`) reports a slot that allocates after
   attaching, unless an `/* attach: ... */` note says why.
+
+The parts named in this list (`ca_fill_or_free`, `ca_fill_or_xfree`,
+`ca_fill_or_detach`, `ca_view_inherit_mask`, `ca_stride_setup_view`,
+`ca_alloc_cells_then_attach`) and the `rake` checks are carray's own: they
+are declared in `carray_internal.h` and run over carray's sources. An
+extension keeps the same order with public names. It wraps a new struct
+with `ca_wrap_struct` before the step that can raise, so that the Ruby
+object frees it, and then asks for the parent's mask
+(`if ( ca_has_mask(parent) ) ca_create_mask(ca);`). For a buffer that
+belongs to no struct yet, it uses `ALLOCV` or its own `rb_protect`.
 
 `rake leak_matrix` (`utils/leak_matrix.rb`, macOS) runs every public
 method over a `CAObject` source whose hooks raise and reports the calls

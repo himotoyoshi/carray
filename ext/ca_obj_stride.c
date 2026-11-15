@@ -20,7 +20,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_normalize_axis_arg */
 #include "ca_iter_substrate.h"
 #include "ca_obj_face.h"  /* ca_is_face, used by the compose-fold walk */
 
@@ -83,7 +82,7 @@ const rb_data_type_t castride_mask_data_type = {
 
 VALUE rb_cCAStride;
 VALUE rb_cCAStrideMask;
-int8_t CA_OBJ_STRIDE;       /* assigned at Init time via ca_install_obj_type */
+int16_t CA_OBJ_STRIDE;       /* assigned at Init time via ca_install_obj_type */
 
 /* ------------------------------------------------------------------- */
 
@@ -94,7 +93,7 @@ int8_t CA_OBJ_STRIDE;       /* assigned at Init time via ca_install_obj_type */
    override pattern and makes the C-level dispatch wire up correctly
    on the first try. */
 int
-ca_stride_setup_view (CAStride *ca, int8_t obj_type, CArray *parent,
+ca_stride_setup_view (CAStride *ca, int16_t obj_type, CArray *parent,
                       int8_t data_type, ca_size_t bytes,
                       int8_t ndim, ca_size_t *dim,
                       ca_size_t *strides, ca_size_t base_offset)
@@ -149,7 +148,7 @@ ca_stride_setup_view (CAStride *ca, int8_t obj_type, CArray *parent,
    object owns yet is lost if the parent's answer raises; the in-tree
    constructors use ca_stride_setup_view and ca_view_inherit_mask. */
 int
-ca_stride_setup (CAStride *ca, int8_t obj_type, CArray *parent,
+ca_stride_setup (CAStride *ca, int16_t obj_type, CArray *parent,
                  int8_t data_type, ca_size_t bytes,
                  int8_t ndim, ca_size_t *dim,
                  ca_size_t *strides, ca_size_t base_offset)
@@ -163,7 +162,7 @@ ca_stride_setup (CAStride *ca, int8_t obj_type, CArray *parent,
 }
 
 CAStride *
-ca_stride_new (int8_t obj_type, CArray *parent,
+ca_stride_new (int16_t obj_type, CArray *parent,
                int8_t data_type, ca_size_t bytes,
                int8_t ndim, ca_size_t *dim,
                ca_size_t *strides, ca_size_t base_offset)

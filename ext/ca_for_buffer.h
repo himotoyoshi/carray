@@ -3,6 +3,12 @@
  *  ca_for_buffer.h -- whole contig buffer handed to author / third-party
  *                     library
  *
+ *  Everything this header declares is for extensions, and stays as it is
+ *  for the rest of 3.x: rb_ca_call_with_buffer and its body type
+ *  ca_with_buffer_body_fn.  An extension includes this header itself,
+ *  after carray.h; carray.h does not include it.  The engine that delivers
+ *  the buffer is carray's own and is not declared to an extension.
+ *
  *  C-side counterpart of Ruby's `ca.attach! { |a| ... }` block: the
  *  attach / sync / detach lifecycle is scoped to a body function, which
  *  receives a contig buffer ptr and element count and may do whatever
@@ -35,7 +41,6 @@
 #define CA_FOR_BUFFER_H
 
 #include "carray.h"
-#include "ca_sweep_engine.h"
 
 /*   body_fn(user_data, ptr, n_elements) -> may raise
  *

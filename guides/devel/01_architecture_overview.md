@@ -83,7 +83,7 @@ enum {
 Everything else — `CAStride`, `CATranspose`, `CAFarray`, `CAGrid`, `CAWindow`,
 `CAShift`, `CASelectAxis`, `CARemap`, every Face — is assigned a slot **at
 runtime** by `ca_install_obj_type()` during initialisation. The ceiling is
-`CA_OBJ_TYPE_MAX == 256`. This runtime-install mechanism is exactly what lets an
+`CA_OBJ_TYPE_MAX == 1024`. This runtime-install mechanism is exactly what lets an
 external gem add a new view or Face without recompiling the core: it installs a
 new obj_type, registers its row in the dispatch tables, and the rest of CArray
 treats it uniformly. (This is the implementation root of "a Face can be authored

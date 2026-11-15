@@ -271,6 +271,37 @@ class TestCAMeld < Test::Unit::TestCase
     assert_in_delta eager.mean, m.mean, 1e-10
   end
 
+  # An integer sum is int64 (uint64 when unsigned) while it fits and
+  # float64 past that range, as it is on the copy; the parents' sums are not
+  # added with a wrapping `+`.
+  def test_integer_sum_and_mean_past_int64_match_eager
+    melds = [
+      CArray.meld(*3.times.map { CA_INT64([[2**62, 1]]) }),
+      CArray.meld(CA_UINT64([[2**63, 1]]), CA_UINT64([[2**63, 1]])),
+      CArray.meld(CA_INT64([[2**62, 1], [2**62, 1]]), CA_INT64([[-2**62, 5]])),
+      CArray.meld(CA_INT64([2**62, 2**62]), CA_INT64([-2**62, 5])),
+      CArray.meld(CA_INT32([[1, 2]]), CA_INT32([[3, 4], [5, 6]])),
+      CArray.meld(CA_BOOLEAN([[1, 0]]), CA_BOOLEAN([[1, 1]])),
+    ]
+    melds.each do |m|
+      e = m.copy
+      [nil, 0].each do |axis|
+        next if axis && m.ndim == 1
+        kw = axis ? { axis: axis } : {}
+        got, want = m.sum(**kw), e.sum(**kw)
+        if want.is_a?(CArray)
+          assert_equal want.data_type, got.data_type, "sum(#{kw}) of #{m.shape}"
+          assert_equal want.to_a, got.to_a, "sum(#{kw}) of #{m.shape}"
+          assert_equal e.mean(**kw).to_a, m.mean(**kw).to_a, "mean(#{kw}) of #{m.shape}"
+        else
+          assert_equal want.class, got.class, "sum(#{kw}) of #{m.shape}"
+          assert_equal want, got, "sum(#{kw}) of #{m.shape}"
+          assert_equal e.mean(**kw), m.mean(**kw), "mean(#{kw}) of #{m.shape}"
+        end
+      end
+    end
+  end
+
   def test_negative_axis_kwarg_dispatches_to_fast_path
     m, eager = build_float_meld
     # -2 on shape [9, 4] == 0 == meld_axis, should hit fast path and match

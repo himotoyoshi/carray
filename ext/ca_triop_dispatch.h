@@ -1,18 +1,25 @@
 /* ---------------------------------------------------------------------------
 
-  ca_triop_dispatch.h
+  ca_triop_dispatch.h -- the triop kernel tables and op ids
 
-  CATriOp dispatch API — sibling of ca_binop_dispatch.h.  Routes a
-  triop op id (`CA_TRIOP_*`) to the per-data_type kernel and computes
-  the 3-way input promotion.
+  carray.h includes this header through carray_math_kernel.h, which
+  declares the kernel type ca_triop_func_t.
 
-  Kernel signature: fn(n, mask, src1, i1, src2, i2, src3, i3, dst, i4)
-  All 3 operands are cast to the common data_type before the kernel
-  runs (cast-before invariant, mirrors CABinOp).  Output data_type is
-  always the common data_type (preserve).
+  Kernel signature: fn(n, mask, src1, i1, src2, i2, src3, i3, dst, i4).
+  All three operands are cast to their common data type before the kernel
+  runs, and the output has that data type.  The operations are fma / fms
+  / clip / select (see ext/mkkernel.rb); none of them traps on an integer
+  zero divisor.
 
-  Scope: fma / fms / clip / select (see ext/mkkernel.rb).
-  None of the currently-defined triops trap on integer zero divisor.
+  For extensions, and fixed for the rest of 3.x: the op-id values
+  (CA_TRIOP_*) and the per-operation kernel tables (ca_triop_fma[] ...).  A
+  table holds one kernel per data type, indexed by the data type code
+  (CA_FLOAT64 ...) below CA_NTYPE, which is fixed within 3.x.  An extension
+  may assign its own ca_triop_func_t to a slot at load time, e.g.
+  `ca_triop_fma[CA_FLOAT64] = my_fma;`, and the operation then uses it for
+  arrays of that data type.
+  The lookup and promotion helpers are carray's own and are declared in
+  carray_internal.h, which is not installed.
 
 ---------------------------------------------------------------------------- */
 
@@ -42,24 +49,5 @@ extern ca_triop_func_t ca_triop_fma        [CA_NTYPE];
 extern ca_triop_func_t ca_triop_fms        [CA_NTYPE];
 extern ca_triop_func_t ca_triop_clip       [CA_NTYPE];
 extern ca_triop_func_t ca_triop_select     [CA_NTYPE];
-
-/* ------------------------------------------------------------------- */
-/* Dispatch API                                                         */
-/* ------------------------------------------------------------------- */
-
-/* Look up the triop kernel for (op_id, common_dt).  Returns NULL if
-   not implemented at the requested data_type. */
-ca_triop_func_t ca_triop_kernel_lookup_vvv (uint16_t op_id, int8_t common_dt);
-
-/* 3-way promotion: common data_type of (dt1, dt2, dt3).  For select it is
-   that of the two branches (dt2, dt3); the condition is converted to it. */
-int8_t ca_lazy_promote_triop (uint16_t op_id, int8_t dt1, int8_t dt2, int8_t dt3);
-
-/* Each operand's cast-target data_type (= common data_type for all three,
-   the cast-before invariant).                                           */
-void ca_triop_kernel_input_data_types (uint16_t op_id,
-                                       int8_t dt1, int8_t dt2, int8_t dt3,
-                                       int8_t *out_dt1, int8_t *out_dt2,
-                                       int8_t *out_dt3);
 
 #endif /* CA_TRIOP_DISPATCH_H */

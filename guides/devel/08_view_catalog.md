@@ -138,6 +138,15 @@ The tables above are the bird's-eye view; the entries below give the
 details that don't fit in a table row — the constructor signature, the
 struct tail (if any), and the subtleties an ext author will hit.
 
+The constructors named for the entities (`rb_carray_new`, `carray_new`,
+`rb_cscalar_new`, `rb_carray_wrap_ptr`) and `ca_refer_new` are public. The
+other constructors below (`rb_ca_block_new`, `rb_ca_repeat_new`,
+`rb_ca_field_new`, `rb_ca_select_new`, `rb_ca_fake_new`, …), the helpers they
+use and the view structs other than `CAView`, `CARefer` and `CAStride` are
+carray's own and are declared only when carray itself is built. An extension
+makes those views by calling the Ruby method (`[]`, `repeat`, `field`,
+`fake`, …) with `rb_funcall`, and reads the result as a `CArray *`.
+
 ### Entities
 
 **CArray (`CA_OBJ_ARRAY` = 0)** — the ordinary entity. Constructed via
@@ -149,8 +158,8 @@ the struct and the buffer. `bytes = 0` means "use the natural width";
 **CScalar (`CA_OBJ_SCALAR` = 2)** — rank-0 entity. Layout = CArray
 prefix + an inline `_dim` field that `dim` points at. **Never
 xfree(ca->dim)** on a CScalar — `dim` is not separately allocated.
-`rb_cscalar_new(data_type, bytes, mask)` /
-`rb_cscalar_new_with_value(data_type, bytes, rval)`.
+`rb_cscalar_new(data_type, bytes, mask)`; set its value with
+`rb_ca_store_addr(obj, 0, val)`.
 
 **CAWrap (`CA_OBJ_ARRAY_WRAP` = 1)** — `typedef CArray CAWrap`. Owns no
 data buffer (its `ptr` is foreign); `free_object` xfrees the struct
@@ -166,7 +175,7 @@ subclass-specific notes:
 **CARefer (`CA_OBJ_REFER` = 3)** — reshape (when
 `ca->bytes == parent->bytes`) or byte-reinterpret (when they differ).
 The `mask0` tail owns a CARepeat or CAReduce mask intermediate for the
-byte-reinterpret modes; NULL otherwise. `rb_ca_refer_new(self,
+byte-reinterpret modes; NULL otherwise. `ca_refer_new(parent,
 data_type, ndim, dim, bytes, offset)`. The `.value` view (mask-
 dropping) is a CARefer with `mask` left NULL.
 
@@ -183,7 +192,7 @@ repeated axes; no separate code path. `rb_ca_repeat_new(cary, ndim,
 count)` builds the view.
 
 **CATranspose** (runtime), **CAFarray** (runtime), **CAField**
-(runtime) — pure typedefs. `rb_ca_farray(self)` flips to column-major
+(runtime) — pure typedefs. `farray` flips to column-major
 without copy; `rb_ca_field_new(cary, offset, data_type, bytes)` builds
 a fixlen field view (this is zero-copy strided).
 
@@ -199,8 +208,8 @@ storage; attach materialises into a fresh contig buffer.
 framework via `ca_grid_describe_axes`. The internal model is
 `cag_axis_t *axes`, a per-axis tagged kind (INDEX / STRIDE / nil) —
 a Range-typed axis emits a STRIDE
-descriptor, so a `nil`-only axis costs no ALLOC. `rb_ca_grid(*args)` is
-the Ruby method.
+descriptor, so a `nil`-only axis costs no ALLOC. `CArray#grid` builds
+it.
 
 A masked cell of an index array selects nothing and keeps its position: it
 becomes a **hole** of the INDEX axis (`cag_axis_t.holes`). A hole reads as
@@ -216,8 +225,8 @@ answers the same way: the read gives `UNDEF` at the masked position, the
 write leaves it alone, as `project` and `gather_nd` do.
 
 **CASelectAxis** (runtime) — per-axis selection. Drives the descriptor
-framework via `ca_select_axis_describe_axes`. `rb_ca_select_axis(*args)`
-/ `rb_ca_select_axis_eligible_p` (predicate).
+framework via `ca_select_axis_describe_axes`. Indexing builds it
+(`a[mask, nil]` and the like).
 
 **CARemap** (runtime) — flat-address remap. Consumed by the sort /
 partition family (`sort_addr` emits CARemap addresses); its access
@@ -371,6 +380,8 @@ typedef struct {
 } CASelect;
 ```
 
+An extension writes the prefix as `CA_ARRAY_HEADER` followed by `CArray *parent; uint32_t attach; uint8_t nosync;`, which is the layout of the public `CAView` struct; `CAVIEW(x)` casts a pointer to `CAView *` to reach `parent`.
+
 **2 — Fill the op table.** A standalone view supplies the op-table slots itself
 ([ch. 2](02_core_data_structures.md), `ca_operation_function_t`) — this is where
 "a standalone view implements its own gather/scatter" lives. CASelect's table
@@ -405,6 +416,13 @@ routes its attach / sync / xfer through the shared `ca_axis_dispatch_*` engine
 via a one-axis `describe_axes` producer, whereas CAObject routes them through
 `rb_funcall` per cell — either way the op table is the seam.
 
+`ca_select_func` and the descriptor engine are carray's own. An extension fills its table with these public parts:
+
+- It starts from a copy of the entity's table, `ca_operation_table_copy(CA_OBJ_ARRAY, &f, sizeof(f))`, and replaces the slots. `ca_install_obj_type` refuses a table without `allocate` / `attach` / `sync` / `detach`, and `xfer_index`, `xfer_addrs` and `xfer_all` have no default.
+- `create_mask` builds the view's mask over the parent's mask with `ca_create_mask(ca->parent)` and then `ca->mask = (CArray *) ca_refer_new(ca->parent->mask, CA_BOOLEAN, ca->ndim, ca->dim, 0, 0)`, when the view's cells correspond one to one to the parent's. A view that moves cells builds a mask view with the same geometry as itself, as CASelect does.
+- An `xfer_stride` slot that takes a structural shortcut for an axis-aligned request calls `ca_xfer_stride_request_is_axis_box(ca, starts, counts, strides)` first. The request is given over the view's linear addresses, so request axis k need not be view axis k; the function returns 1 only when every request axis advances the matching view axis and stays inside it, and the slot takes its per-cell path otherwise. A slot without a shortcut hands the request on with `ca_xfer_stride` / `ca_xfer_addrs`.
+- `fill_addrs` and `fill_stride` may be left NULL: the view then gets a per-cell default that goes through `xfer_index`, so only the region is touched. A view that maps one to one onto its parent forwards with `ca_fill_addrs(ca->parent, ...)` / `ca_fill_stride(ca->parent, ...)`. A view that resolves a buffer of its own fills it with `ca_fill_addrs_buffer` / `ca_fill_stride_buffer`, which write into a pointer the caller passes rather than into `ca->ptr`.
+
 **3 — Write the setup and constructors.** `ca_select_setup` validates the
 selector, snapshots it, computes `indices[]`, and wires the scalar fields
 (`obj_type`, `data_type`, `ndim`, `bytes`, `ptr = NULL`, `parent`). `ca_select_new`
@@ -413,18 +431,22 @@ it `TypedData_Get_Struct`s the parent, calls `ca_wrap_struct`, sets the Ruby-sid
 parent anchor with `rb_ca_set_parent`, and lifts a Face if the parent is one
 (`CA_FACE_LIFT_IF_FACE`).
 
+An extension's constructor has the same shape. A struct taken from `ALLOC` must have `_pool = NULL` before its setup runs; a type that fills the pool slots (`struct_size` / `pool_bytes` / `pool_init`) allocates with `ca_array_alloc(obj_type, ndim)` instead. `ca_wrap_struct` wraps the struct under the class registered for its obj_type, and `ca_wrap_struct_as(ca, klass)` wraps it under a subclass of that class that shares its TypedData. `rb_ca_set_parent(obj, parent_obj)` is called once on the new view, and `rb_ca_parent(obj)` reads the parent VALUE back later. When the view's mask comes from the parent, the constructor calls `ca_create_mask` after `ca_wrap_struct`: asking whether the parent has a mask (`ca_has_mask`) can call Ruby and raise, and after the wrap the struct belongs to the Ruby object.
+
 **4 — Register the obj_type and TypedData.** A *new* view is runtime-installed:
 call `ca_install_obj_type` from your `Init_ca_obj_<mine>`, which returns the
-assigned id (stash it in an `extern int8_t CA_OBJ_<MINE>;` global). The CAGrid
-`Init_` is the pattern to copy:
+assigned id (keep it in an `int16_t`; carray's own views keep it in a global,
+an extension in a `static int16_t CA_OBJ_<MINE>;`). The CAGrid `Init_` in
+carray is the pattern:
 
 ```c
 CA_OBJ_GRID = ca_install_obj_type(rb_cCAGrid,
                                   &cagrid_data_type,
-                                  rb_cCAGridMask, &cagrid_mask_data_type,
-                                  ca_grid_func);
-rb_define_const(rb_cObject, "CA_OBJ_GRID", INT2NUM(CA_OBJ_GRID));
+                                  rb_cCAGridMask,
+                                  &cagrid_mask_data_type, &ca_grid_func, sizeof(ca_grid_func));
 ```
+
+The table is passed by pointer with its size as the caller sees it, so a table built against an older header leaves the later slots NULL instead of being read past its end.
 
 The two `rb_data_type_t`s follow the standard split: the view's own TypedData
 uses `dfree = ca_free` (dispatches to `free_object`); its **mask** TypedData
@@ -465,20 +487,24 @@ that routing in your `Init_`; it changes nothing but makes the choice explicit:
 ```c
 CA_OBJ_MINE = ca_install_obj_type(rb_cCAMine, &camine_data_type,
                                   rb_cCAMineMask, &camine_mask_data_type,
-                                  ca_mine_func);
+                                  &ca_mine_func, sizeof(ca_mine_func));
 ca_iter_register_source_kind(CA_OBJ_MINE, CA_ITER_SRC_ATTACH);
 ```
 
 `CA_ITER_SRC_ATTACH` is the only kind you may register, and it asks for nothing
-you have not already written: the iterator calls `ca_attach` on your view, reads
-`ptr` as a flat contiguous slab, and on a writing kernel calls `ca_sync` to let
-your `sync` slot scatter back. That is the same contract as CAFake and CAReduce.
-The other kinds are not open to registration — `CA_ITER_SRC_CASTRIDE` asserts the
-struct *is* a CAStride (and a view that really is one is already classified by its
-inherited op table, ahead of this table, so a registration for it is ignored), and
-`CA_ITER_SRC_DESCRIPTOR` needs a `describe_axes` the engine looks up in a table of
-its own. Passing either raises rather than accepting a routing the iterator cannot
-honour.
+you have not already written: the iterator reads the cells with your view's
+transfer (`ca_xfer_all` GET) and, on a writing kernel, sends back the cells the
+kernel changed with `ca_xfer_addrs`, so your `xfer_*` slots are all it needs. It
+does not call your `attach` / `sync` slots; `ca_install_obj_type` still requires
+them, because the paths that take a view's buffer (a bang operator, for one)
+call them. That is the same contract as CAFake and CAReduce.
+The other kinds are carray's own routing values, declared only when carray itself
+is built, and the registration refuses every value but `CA_ITER_SRC_ATTACH`.
+Inside carray, `CA_ITER_SRC_CASTRIDE` asserts the struct *is* a CAStride (and a
+view that really is one is already classified by its inherited op table, ahead of
+this table, so a registration for it is ignored), and `CA_ITER_SRC_DESCRIPTOR`
+needs a `describe_axes` the engine looks up in a table of its own. Refusing them
+is better than accepting a routing the iterator cannot honour.
 
 A `CA_REAL_ARRAY` source needs no registration: `ca_is_entity` is checked ahead of
 everything else, so it already passes on the entity path.
@@ -500,7 +526,8 @@ of, and no buffer CArray allocated to be an ordinary entity. These subclass
 `CASource`.
 
 `CASource` (`ca_obj_source.c`) is a marker and nothing more: a class under
-CArray, an allocator that raises, and a TypedData chain entry. No op table, no
+CArray (`rb_cCASource`), an allocator that raises, and a TypedData chain entry
+(`casource_data_type`, the `.parent` of the subclass's TypedData). No op table, no
 dispatch, no shared helper, no state — and it stays that way, because nothing in
 the core asks "is this a CASource". Everything a source does, the subclass
 writes. The steps are the standalone-view recipe above with three differences,
@@ -524,9 +551,18 @@ through the engine on the entity path and the parentless question never arises.
 
 **1 — The op table is yours, all of it.** Same as a standalone view: every slot,
 with `fold_stride = NULL` (a source is always a fold boundary — it *is* the
-root). Write the xfer slots against your own buffer rather than delegating to
-`ca_array_func_*`; the delegation would work for a contiguous buffer, but the
-point of a source is that its access pattern is its own business.
+root). Write the xfer slots against your own buffer (carray's own entity slots,
+`ca_array_func_*`, are not declared to an extension). For the fill slots,
+`ca_fill_stride_buffer` and `ca_fill_addrs_buffer` run the entity's fill walk
+against a pointer the slot resolved for itself, so the slot fills a region
+without publishing that pointer into `ca->ptr`.
+
+A `CA_REAL_ARRAY` source sets up its CArray prefix with
+`ca_wrap_setup_null(ca, data_type, ndim, dim, bytes, mask)`, which checks the
+arguments and fills `data_type`, `ndim`, `dim`, `bytes` and `elements` without
+allocating a buffer (`ptr` stays NULL). It stamps `obj_type = CA_OBJ_ARRAY_WRAP`,
+so the source writes its own obj_type back afterwards. A struct taken from
+`ALLOC` has `_pool = NULL` before this call.
 
 **2 — Stay cold at rest if the backend can move the buffer.** This is the one
 that bites, and it runs opposite to the intuition. `ca->ptr` is not what makes

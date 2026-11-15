@@ -25,7 +25,9 @@ ext/carray_core.c:  ca_cast_table  [17][17]     /* ARRAY -> ARRAY  */
                     ca_cast_table2 [17][17]     /* SCALAR -> ARRAY */
 ```
 
-Two `int8_t` matrices indexed by data_type code:
+Two `int` matrices indexed by data_type code. They are carray's own and
+are declared only when carray itself is built; an extension asks
+`ca_promote_type` (below) for the common type:
 
 ```
 test = ca_cast_table[a][b]
@@ -54,6 +56,8 @@ type names. **The lazy view layer's `CABinOp` constructor uses the same
 function** to decide its output_data_type, so eager `a * b` and lazy
 `a.lazy * b.lazy` cannot disagree about promotion — the discipline is
 enforced by shared code, not by convention.
+
+The two tables are carray's own: `carray.h` declares them only to carray's sources. An extension asks `ca_promote_type` for the common type of two data types.
 
 The one classifier that turns "an argument" into "a dtype":
 

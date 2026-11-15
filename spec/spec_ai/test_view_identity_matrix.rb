@@ -107,8 +107,12 @@ class TestViewIdentityMatrix < Test::Unit::TestCase
     { name: "CAFake",
       build: -> { a = base; [a, a.fake(CA_INT32)] } },
     { name: "CAByteSwap",
-      # numeric byte swap is a monop; CAByteSwap keeps the fixlen cases
-      build: -> { a = CArray.fixlen(4, bytes: 8); [a, a.swap_bytes] } },
+      # numeric byte swap is a monop and a fixlen cell has no byte order, so
+      # a CAByteSwap is the storage under a record's swap_bytes
+      build: -> {
+        r = CARecord.new(CArray.struct(pack: 1) { int16 :x; int32 :y }, 4)
+        [r.send(:face_storage), r.swap_bytes.send(:face_storage)]
+      } },
     { name: "CABitfield",
       build: -> { a = CArray.int32(4).seq!; [a, a.bitfield(0..1)] } },
     { name: "CABitarray",

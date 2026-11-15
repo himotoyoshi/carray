@@ -39,7 +39,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_attach_all / ca_sync_all */
 #include "ca_obj_face.h"       /* ca_face_state_portable */
 
 /* ------------------------------------------------------------------- */
@@ -80,7 +79,7 @@ const rb_data_type_t cameld_mask_data_type = {
     .flags = RUBY_TYPED_FREE_IMMEDIATELY
 };
 
-int8_t CA_OBJ_MELD;
+int16_t CA_OBJ_MELD;
 
 VALUE rb_cCAMeld;
 VALUE rb_cCAMeldMask;

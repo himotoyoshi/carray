@@ -18,7 +18,6 @@
 #include "ruby.h"
 #include "carray.h"
 #include "ca_obj_face.h"
-#include "carray_internal.h"   /* ca_obj_extremum_replaces */
 
 /* An element index is read as `[]` reads a key: an Integer, or a Float
    with no fraction. */

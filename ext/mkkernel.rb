@@ -1838,7 +1838,6 @@ module MkKernel
       #include "carray.h"
       #include "ca_kernel_iterator.h"
       #include "ca_sort_kernels.h"   /* sort kernels: internal, not via the carray.h umbrella */
-      #include "carray_internal.h"   /* ca_lazy_arena_*, ca_is_lazy_view (streaming reduce) */
       #include "ca_obj_face.h"       /* rb_ca_strip_face_value (Face ordering gate) */
       #include <math.h>
       #include <stdint.h>

@@ -70,17 +70,18 @@ CArray *ca_strip_face   (CArray *ca);
            underlying storage. Returns the underlying CArray (= ca
            unchanged when ca is not a Face). Idempotent. */
 
+VALUE   rb_ca_strip_face_value (VALUE v);
+        /* The same walk over VALUEs: the storage array under a Face,
+           or v itself when it is not a Face. */
+
 VALUE   ca_face_lift    (VALUE storage_result, VALUE original_face);
         /* Wrap the result of a view-creating method so the Face
            stays on top of the chain (property 3 — "outermost"). */
 
-VALUE   rb_ca_face_template (VALUE original_face, CArray *new_parent,
-                             ca_size_t *new_dim);
-        /* Build a new Face instance from `original_face`, replacing
-           its storage parent with `new_parent` and its shape with
-           `new_dim`.  This is the one
-           core path that raw-memcpys a CArray struct and must reset
-           the CAView prefix including _pool ([ch. 3]). */
+#define CA_FACE_LIFT_IF_FACE(obj, self, ca)
+        /* Calls ca_face_lift when the receiver ca is a Face and obj is
+           a CArray.  An extension's view-making method puts it
+           immediately before its return. */
 ```
 
 The kernel author never sees a Face: it is stripped on entry (`ca_strip_face`)
@@ -106,13 +107,57 @@ void  ca_face_xfer_stride(void *ca, ca_size_t *starts, ca_size_t *counts,
 void  ca_face_xfer_all   (void *ca, void *data, int dir);
 ```
 
+The remaining slots — `free_object`, `clone`, `allocate`, `create_mask` and the
+pool slots — are the Face's own. An extension writes them with public names:
+`allocate` attaches the parent and aliases `parent->ptr`, and `create_mask` calls
+`ca_create_mask(ca->parent)` and makes the Face's mask with
+`ca_refer_new(ca->parent->mask, CA_BOOLEAN, ca->ndim, ca->dim, 0, 0)`, a view of
+the parent's mask. carray's own Faces put the generic view slot
+`ca_view_func_create_mask` there, which does the same and is declared only
+inside carray.
+
+### The element and state hooks
+
+A Face registers its per-cell conversions and its state answers from `Init_`,
+keyed by its obj_type:
+
+```c
+typedef VALUE (*ca_face_storage_to_element_fn)(VALUE self, VALUE raw);
+typedef VALUE (*ca_face_element_to_storage_fn)(VALUE self, VALUE surface);
+typedef int   (*ca_face_state_compatible_fn)(CArray *a, CArray *b);
+
+void ca_face_register_storage_to_element (int16_t obj_type,
+                                          ca_face_storage_to_element_fn fn);
+void ca_face_register_element_to_storage (int16_t obj_type,
+                                          ca_face_element_to_storage_fn fn);
+void ca_face_register_state_compatible   (int16_t obj_type,
+                                          ca_face_state_compatible_fn fn);
+void ca_face_register_state_portable     (int16_t obj_type, int portable);
+```
+
+The read hook turns one cell into the surface value; under a `CA_FIXLEN` surface
+a registered C function receives the cell as a `String` of its storage bytes,
+and a Ruby `storage_to_element` receives the storage value (an Integer for an
+integer storage). The write hook turns a
+surface value into a storage-domain value that the storage cast stores. A Face
+that registers no C function may define the Ruby methods `storage_to_element` /
+`element_to_storage` instead. The state hooks are described below.
+
+`CA_FACE_STORAGE_TO_ELEMENT_IF_FACE(obj, self, ca)` is the return-path macro for a
+method that hands back one cell of a Face as a Ruby value: it applies the read
+hook. It expands to the hook table (`ca_face_storage_to_element_table`) and to
+`ca_face_storage_value`, which are declared only so that the macro compiles; an
+author fills the table through `ca_face_register_storage_to_element` and does not
+touch either directly.
+
 ### Identity carry: where `face_template` is used
 
 Every view-creating method on a CArray (`reshape`, `transpose`, `flip`, `[]`
 slice, …) ends with a `ca_face_lift` when the original was a Face. The lift
-internally calls `rb_ca_face_template` to build the new Face instance — and that
-is the one place in core that raw-copies a CArray struct, hence the load-bearing
-**`_pool` reset invariant** ([ch. 3](03_memory_management.md), "the reset
+internally calls `rb_ca_face_template` (carray's own, not declared to an
+extension) to build the new Face instance from the original, replacing its
+storage parent and its shape — and that is the one place in core that
+raw-copies a CArray struct, hence the load-bearing **`_pool` reset invariant** ([ch. 3](03_memory_management.md), "the reset
 invariant").
 
 ## Surface vs storage data_type (the FIXLEN gate)
@@ -138,19 +183,33 @@ to specific operations on its own terms).
 ## The ordering gate (ORDERABLE)
 
 A family that orders, compares, searches or hashes the cells of a Face reads
-its storage only when the Face declares `CA_FLAG_FACE_ORDERABLE_STORAGE`
-(`docs/authoring/FaceOrderingSearch.md`). A fixlen storage is no exception:
-its bytes are an order only when the Face says so. A new entry calls the part
-in `ext/ca_obj_face.c` rather than testing the flag:
+its storage only when the Face declares `CA_FLAG_FACE_ORDERABLE_STORAGE`. A
+second flag, `CA_FLAG_FACE_COMPARABLE_STORAGE`, says that an external value
+may be compared against the storage as it stands; a Face with a unit sets only
+ORDERABLE and defines `to_comparable(operand)` in Ruby, which brings an operand
+into its own space. A fixlen storage is no exception: its bytes are an order
+only when the Face says so. A new entry calls the parts declared in
+`ca_obj_face.h` rather than testing the flags, and an extension that writes its
+own ordering or search kernel calls them at the entry of that kernel in the
+same way:
 
 - `ca_face_require_orderable(face, name, verb)` returns for an ORDERABLE Face
-  and refuses any other, naming the method.
+  and refuses any other with `ArgumentError`, naming the method.
 - `ca_face_orders_by_itself(face)` is true for a Face that is not ORDERABLE
   but defines `#rank_index` (CAConstString, CARecord). Only a family that orders
-  by a key may take that order instead; `ca_order_key` does.
+  by a key may take that order instead; carray's own `ca_order_key` does.
+- `ca_face_refuse_order(name, face, verb)` raises the refusal itself, naming the
+  conversion that gives the Face's values. It does not return.
+- `ca_face_reconcile_operand(reference, operand, name)` returns an operand in
+  the storage space of the Face `reference`. A COMPARABLE reference takes a
+  plain operand as it is and brings a Face operand to its values or its
+  storage (a time Face operand is refused); any other reference returns the
+  storage of `reference.to_comparable(operand)` after the ORDERABLE check. It
+  raises when the reference has no way to read the operand.
 
-`rake face_parts_check` refuses a flag test or a direct `ca_face_refuse_order`
-outside `ext/ca_obj_face.c`.
+A kernel then works on `rb_ca_strip_face_value(face)`, the storage. Inside
+carray, `rake face_parts_check` refuses a flag test or a direct
+`ca_face_refuse_order` written outside `ext/ca_obj_face.c`.
 
 ## Two authoring paths
 
@@ -161,9 +220,14 @@ The same substrate supports two implementation styles:
   face-specific tail), pick the storage `data_type`, fill the op table (mostly
   with the `ca_face_*` forwarders, substituting your own only where the Face
   genuinely needs custom behaviour — typically the constructor, the per-cell
-  `rb_ca_ptr2obj` / `_obj2ptr`, and the Ruby class surface), write a setup and
-  `Init_`, register the obj_type via `ca_install_obj_type`, and add the Ruby
-  surface.
+  element hooks, and the Ruby class surface), write a setup and `Init_`,
+  register the obj_type via `ca_install_obj_type` (with a pointer to the table
+  and its size), and add the Ruby surface. An extension can take this path with
+  the public names alone: its table starts from
+  `ca_operation_table_copy(CA_OBJ_ARRAY, ...)`, its struct is allocated with
+  `ca_array_alloc` once the table names `struct_size` and the pool hooks, and
+  its class is defined under `rb_cCAFace` with `caface_data_type` as the
+  TypedData parent.
 - **Ruby-level `CAObject` subclass** — for user-defined Faces. Requires **zero
   storage callbacks**: a complete Face is roughly six lines of `initialize`, with
   all per-cell I/O delegated to the parent CArray at native C speed. This is
@@ -178,10 +242,16 @@ an external gem add a Face without recompiling the core.
 ## The portable-state table
 
 ```c
-extern int8_t ca_face_state_portable_table[CA_OBJ_TYPE_MAX];
+void ca_face_register_state_portable (int16_t obj_type, int portable);
 ```
 
-`ca_face_state_portable_table[obj_type] == 1` means the Face's state can be carried
+`ca_face_register_state_compatible` is its companion: it registers a function
+that answers whether two Faces of the obj_type have state that agrees (the same
+unit, the same encoding), and carray calls it only with two Faces of the same
+obj_type before it combines them.
+
+A Face registers its portable answer at `Init_` time; carray keeps it in a table with
+one entry per obj_type (carray's own). `1` means the Face's state can be carried
 over several parents — the multi-parent constructors (CAStack, `concatenate`,
 `stack`, `meld`) read it, and nothing else does. A `0` means the state is tied to
 a specific parent buffer and those constructors must reject it. A `CAString` is

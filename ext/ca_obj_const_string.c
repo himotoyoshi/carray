@@ -32,23 +32,13 @@
 
 #include "carray.h"
 #include "ruby/util.h"
-#include "carray_internal.h"
 #include "ca_obj_face.h"
 #include <ruby/encoding.h>
 
 /* === struct layout (identical to the CATime prefix + tail) === */
 typedef struct {
   /* === CAView prefix === */
-  int16_t    obj_type;
-  int8_t     data_type;        /* CA_FIXLEN surface (numeric gate); storage is fixlen-16 */
-  int8_t     ndim;
-  int32_t    flags;            /* CA_FLAG_IS_FACE set */
-  ca_size_t  bytes;            /* 2 * sizeof(int64_t) = 16 (one (start,end) pair per element) */
-  ca_size_t  elements;
-  ca_size_t *dim;
-  char      *ptr;
-  CArray    *mask;
-  char     *_pool;         /* framework-managed pool buffer (NULL = legacy ALLOC_N path). */
+  CA_ARRAY_HEADER
   CArray    *parent;           /* fixlen-16 (start,end) pair entity (offset-source) */
   uint32_t   attach;
   uint8_t    nosync;
@@ -104,7 +94,7 @@ const rb_data_type_t catext_data_type = {
     .flags = RUBY_TYPED_FREE_IMMEDIATELY
 };
 
-static int8_t CA_OBJ_CONST_STRING;
+static int16_t CA_OBJ_CONST_STRING;
 static VALUE rb_cCAConstString;
 
 /* yard:

@@ -35,6 +35,7 @@ binding, …) are its main consumers, and a few in-tree functions use it
 - [The typed dispatcher `ca_call_cfunc_M_N`](#the-typed-dispatcher-ca_call_cfunc_m_n)
 - [The raw layer `ca_call_cfunc_N` + fsync](#the-raw-layer-ca_call_cfunc_n--fsync)
 - [Reentrant `_r` variants (userdata)](#reentrant-_r-variants-userdata)
+- [The per-chunk family `ca_call_cslab_*`](#the-per-chunk-family-ca_call_cslab_)
 - [What the bridge handles for you](#what-the-bridge-handles-for-you)
 - [Arity matrix](#arity-matrix)
 - [Discipline](#discipline)
@@ -88,8 +89,8 @@ rb_camath_lgamma (VALUE mod, VALUE rx1)
 
 If `rx1` is an `int32` array it
 is auto-cast to `float64` on read; the result is a fresh `float64` array
-shaped like `rx1`. If `rx1` is a scalar (rank-0), the return is a Ruby
-Float rather than a CArray (`M == 1` outputs scalar-fold; see below).
+shaped like `rx1`. If `rx1` is a scalar (a CScalar, or a Ruby number, which becomes
+one), the return is a Ruby Float rather than a CArray (see below).
 
 ### Example: 3 outputs, 3 inputs (spherical → cartesian)
 
@@ -113,9 +114,10 @@ rb_camath_sph_to_xyz (VALUE mod, VALUE rx1, VALUE rx2, VALUE rx3)
 }
 ```
 
-**Return value:** `M == 1` returns the single output CArray (or a scalar
-Ruby value when rank-0). `M > 1` returns a Ruby Array of the `M` outputs
-(`[x, y, z]` above), each scalar-folded if rank-0.
+**Return value:** `M == 1` returns the single output CArray (or a Ruby
+value when the output is a CScalar, which happens when every input is a
+scalar). `M > 1` returns a Ruby Array of the `M` outputs (`[x, y, z]`
+above), each given as a Ruby value in that case.
 
 **What the dispatcher does**, per output:
 - each input is wrapped to its declared `dtx` via `rb_ca_wrap_readonly`
@@ -194,6 +196,65 @@ The full runnable example is `examples/c-extensions/cfunc_r/cfunc_r.c`
 > passthrough covers the outer-state need; richer per-operand mask policy
 > belongs in the kernel_iterator surface, not here.
 
+## The per-chunk family `ca_call_cslab_*`
+
+Beside the per-cell family there is a per-chunk family with the same layers and the same arities. Its callback is called once for a chunk of cells rather than once for a cell, so the loop over the cells is yours and the compiler can vectorise it. All of its forms take one of two callback types:
+
+```c
+typedef void (*ca_cslab_t)   (char **base, ca_size_t *stride, ca_size_t n,
+                              const boolean8_t *m0);
+typedef void (*ca_cslab_r_t) (char **base, ca_size_t *stride, ca_size_t n,
+                              const boolean8_t *m0, void *userdata);
+```
+
+- `base[i]` points at the chunk's first cell of operand `i`, and `stride[i]` is the distance between its cells in bytes, in the order the operands were passed (for the typed forms: outputs first, then inputs). Cell `k` of operand `i` is at `base[i] + k * stride[i]`.
+- `n` is the number of cells in the chunk.
+- `m0` is the chunk's part of the mask of the inputs, one byte per cell (`m0[k]`), or `NULL` when no input carries a mask. The callback is called for masked cells too: skipping them is the callback's work. The outputs get the inputs' mask as in the per-cell family.
+- A non-contiguous input is copied into a scratch buffer one chunk at a time, so its `stride` is then the cell size.
+
+The forms:
+
+```c
+/* raw: N operands in fsync order */
+VALUE ca_call_cslab_N   (ca_cslab_t func, const char *fsync,
+                         VALUE rcx0, …, VALUE rcx_{N-1});
+VALUE ca_call_cslab_N_r (ca_cslab_r_t func, const char *fsync,
+                         VALUE rcx0, …, VALUE rcx_{N-1}, void *userdata);
+
+/* typed: M outputs, N inputs */
+VALUE ca_call_cslab_M_N   (int8_t dty1, …, int8_t dtyM,
+                           int8_t dtx1, …, int8_t dtxN,
+                           ca_cslab_t slabfunc,
+                           VALUE rx1, …, VALUE rxN);
+VALUE ca_call_cslab_M_N_r (int8_t dty1, …, int8_t dtyM,
+                           int8_t dtx1, …, int8_t dtxN,
+                           ca_cslab_r_t slabfunc,
+                           VALUE rx1, …, VALUE rxN, void *userdata);
+```
+
+The typed forms wrap the inputs, allocate the outputs and return them as the typed per-cell forms do. For example, one output and one input:
+
+```c
+static void
+add_one (char **base, ca_size_t *stride, ca_size_t n, const boolean8_t *m0)
+{
+  ca_size_t k;
+  for (k = 0; k < n; k++) {
+    if (m0 && m0[k]) continue;
+    *(double *) (base[0] + k * stride[0]) =
+      *(const double *) (base[1] + k * stride[1]) + 1.0;
+  }
+}
+
+static VALUE
+rb_add_one (VALUE self, VALUE rx)
+{
+  return ca_call_cslab_1_1(CA_FLOAT64, CA_FLOAT64, add_one, rx);
+}
+```
+
+`examples/c-extensions/cslab/cslab.c` is a runnable example of the raw and the typed `_r` forms.
+
 ## What the bridge handles for you
 
 - **Data-type adaptation** — inputs are wrapped to their declared type
@@ -222,20 +283,23 @@ The full runnable example is `examples/c-extensions/cfunc_r/cfunc_r.c`
   then detaches and frees what it holds before the exception propagates;
   so does a raise while reading an input (a conversion that fails). The
   outputs are left partly written: treat them as undefined.
-- **Scalar fold-back** — rank-0 outputs are returned as plain Ruby
-  scalars, matching CArray's scalar surface.
+- **Scalar fold-back** — CScalar outputs are returned as plain Ruby
+  values, matching CArray's scalar surface.
 
 The per-operand acquire/broadcast/mask/release lifecycle lives in
-`ext/ca_sweep_engine.{c,h}`; each `ca_call_cfunc_N` keeps only the
-arity-specific inner loop.
+`ext/ca_sweep_engine.{c,h}`, which is carray's own and is not declared
+to an extension; each `ca_call_cfunc_N` keeps only the arity-specific
+inner loop.
 
 ## Arity matrix
 
 Generated by `ext/mk_call_cfunc.rb`:
 
 - **Raw**: `ca_call_cfunc_1` … `ca_call_cfunc_7` (+ `_r`). Total operands
-  1–7.
-- **Typed** `ca_call_cfunc_M_N` (+ `_r`), `M` outputs × `N` inputs:
+  1–7. The per-chunk `ca_call_cslab_1` … `ca_call_cslab_7` (+ `_r`) have
+  the same range.
+- **Typed** `ca_call_cfunc_M_N` (+ `_r`), `M` outputs × `N` inputs, and
+  the per-chunk `ca_call_cslab_M_N` (+ `_r`) for the same pairs:
 
   | outputs `M` | available inputs `N` |
   |---|---|

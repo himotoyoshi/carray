@@ -12,7 +12,6 @@
 
 #include "ruby.h"
 #include "carray.h"
-#include "carray_internal.h"   /* ca_attach_window */
 #include "ca_obj_face.h"
 #include <math.h>
 #include <float.h>

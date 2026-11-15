@@ -126,28 +126,52 @@ For a pure typedef (≈ 9/10 cases):
    raised after the allocation would leave the struct behind. Put your own
    checks before the `ca_stride_setup` call, and write to `ca` only after it
    (returning early when `ca` is `NULL`).
-4. **Register the obj_type**. Built-in obj_types (CARefer, CABlock, CARepeat) are
-   installed in `carray_core.c:Init_carray_core`; runtime obj_types (CATranspose,
-   CAFarray, …) via `ca_install_obj_type` in your `Init_ca_obj_<mine>`. The
-   install function returns the assigned id and you typically stash it in an
-   `extern int8_t CA_OBJ_<MINE>;` global.
-5. **Register the Ruby class** as a subclass of `CAStride` in `ruby_carray.c` —
-   **after** `CAStride` itself is defined (the `Init_carray_ext` ordering
-   constraint).
+4. **Register the obj_type**. carray's own built-in obj_types (CARefer, CABlock,
+   CARepeat) are installed in `carray_core.c:ca_init_obj_type`; its runtime
+   obj_types (CATranspose, CAFarray, …) via `ca_install_obj_type` in their
+   `Init_ca_obj_<mine>`. An extension installs its obj_type the same way from
+   its own `Init_`. The install function returns the assigned id, which is
+   kept in an `int16_t` (`static int16_t CA_OBJ_<MINE>;` in an extension).
+5. **Register the Ruby class** as a subclass of `CAStride`. carray's own classes
+   are defined in `ruby_carray.c`, **after** `CAStride` itself (the
+   `Init_carray_ext` ordering constraint). An extension's `Init_` runs after
+   carray is loaded, so `rb_cCAStride` already exists there.
 
 `ca_install_obj_type` signature:
 
 ```c
-int ca_install_obj_type (VALUE klass,
-                         const rb_data_type_t *typeddata,
-                         VALUE mask_klass,
-                         const rb_data_type_t *mask_typeddata,
-                         ca_operation_function_t func);
-        /* Returns the assigned obj_type id. The `func` argument is
-           passed by value — the function sets func.obj_type = id on
-           the stored copy, so you can pass `ca_stride_func` directly
-           under several obj_types without making a local copy first. */
+int16_t ca_install_obj_type (VALUE klass,
+                             const rb_data_type_t *typeddata,
+                             VALUE mask_klass,
+                             const rb_data_type_t *mask_typeddata,
+                             const ca_operation_function_t *func,
+                             size_t func_size);
+        /* Returns the assigned obj_type id.  The table is copied by
+           func_size bytes (pass sizeof of the table as the caller sees
+           it) and sets obj_type in the stored copy, so one table can be
+           installed under several obj_types. */
 ```
+
+carray's own pure typedefs pass `&ca_stride_func, sizeof(ca_stride_func)`. `ca_stride_func` is carray's own and is not declared to an extension; an extension starts its table from a copy of the installed CAStride table, `CA_OBJ_STRIDE` being public:
+
+```c
+static int16_t CA_OBJ_MYFLIP;
+static VALUE   rb_cCAMyFlip, rb_cCAMyFlipMask;
+static ca_operation_function_t myflip_func;
+
+void
+Init_myflip (void)
+{
+  rb_cCAMyFlip     = rb_define_class("CAMyFlip", rb_cCAStride);
+  rb_cCAMyFlipMask = rb_define_class("CAMyFlipMask", rb_cCAMyFlip);
+  ca_operation_table_copy(CA_OBJ_STRIDE, &myflip_func, sizeof(myflip_func));
+  CA_OBJ_MYFLIP = ca_install_obj_type(rb_cCAMyFlip, &castride_data_type,
+                                      rb_cCAMyFlipMask, &castride_mask_data_type,
+                                      &myflip_func, sizeof(myflip_func));
+}
+```
+
+The view is then made with `ca_stride_new(CA_OBJ_MYFLIP, parent, ...)`, wrapped with `ca_wrap_struct`, and given its parent with `rb_ca_set_parent`. Because the table is a copy of the CAStride table, `ca_is_stride_family` answers true for the view, and the CAStride allocator, `clone`, `create_mask` and fast paths serve it. `castride_data_type` and `castride_mask_data_type` are the TypedData tags of the CAStride family; a pure typedef uses them as they are.
 
 For a **tail-bearing** subclass, also override `clone`, the allocator, `dsize`,
 and `create_mask`, and maintain the prefix-resync invariant:
@@ -177,7 +201,7 @@ read the surface without flipping back to [ch. 15](15_carray_h_helper_reference.
 ### Construction
 
 ```c
-int       ca_stride_setup (CAStride *ca, int8_t obj_type, CArray *parent,
+int       ca_stride_setup (CAStride *ca, int16_t obj_type, CArray *parent,
                            int8_t data_type, ca_size_t bytes,
                            int8_t ndim, ca_size_t *dim,
                            ca_size_t *strides, ca_size_t base_offset);
@@ -186,7 +210,7 @@ int       ca_stride_setup (CAStride *ca, int8_t obj_type, CArray *parent,
            CAStride-subclass setup function. With ca == NULL it runs
            the validation only and returns 0. */
 
-CAStride *ca_stride_new   (int8_t obj_type, CArray *parent,
+CAStride *ca_stride_new   (int16_t obj_type, CArray *parent,
                            int8_t data_type, ca_size_t bytes,
                            int8_t ndim, ca_size_t *dim,
                            ca_size_t *strides, ca_size_t base_offset);
@@ -207,14 +231,12 @@ the base class, or the subclass's installed id for typedef descendants.
 
 Nothing in the struct says "I am a CAStride". Membership is a property
 of the operation table an `obj_type` was installed with: every member
-was installed with a copy of `ca_stride_func`, and the engine tests
+was installed with a copy of `ca_stride_func`, and the engine, inside
+carray, tests whether the `attach` slot of `ca_func[ca->obj_type]` is the
+one of `ca_stride_func`.
 
-```c
-ca_func[ca->obj_type].attach == ca_stride_func.attach
-```
-
-`ca_stride_func` is not declared in `carray.h`, so callers outside the
-core use the public form:
+`ca_func[]` and `ca_stride_func` are carray's own and are declared only
+when carray itself is built, so an extension uses the public form:
 
 ```c
 int ca_is_stride_family (const void *ca);
@@ -235,19 +257,18 @@ void ca_stride_compose_to_root (CAStride *leaf,
         /* Walk leaf -> parent -> ... -> root (the first non-CAStride
            ancestor or the entity), composing strides and base
            down the chain. Used by attach to skip per-link materialise. */
-
-int       ca_stride_compose_through (CAStride *leaf, CAStride *parent,
-                                     ca_size_t *out_strides,
-                                     ca_size_t *out_base);
-        /* One compose hop. Non-static so non-CAStride participants
-           (CAWindow::fold_stride) can compose through a synthetic
-           CAStride layer. */
 ```
+
+Inside carray, one compose hop is `ca_stride_compose_through`, which
+carray's sometimes-fold views (`CAWindow`'s `fold_stride`) use to compose
+through a synthetic CAStride layer. It is carray's own; an extension
+composes a whole chain with `ca_stride_compose_to_root`.
 
 ### Subclass-tail helpers
 
 For tail-bearing CAStride subclasses, the tail must be kept consistent
-with the prefix. CABlock provides:
+with the prefix. carray's own CABlock provides (declared in
+`carray_internal.h`, inside carray only):
 
 ```c
 void ca_block_sync_base_offset (CABlock *cb);
@@ -274,32 +295,51 @@ void ca_stride_merge_axes (ca_size_t *strides,
            CAStride-side counterpart to ca_axis_dispatch_merge. */
 ```
 
-The full signatures are in `ext/ca_iter_substrate.h` (= the non-static
-"substrate" exported for the kernel iterator and descriptor engine to
-share).
+The full signatures are in `ext/ca_iter_substrate.h`, the "substrate"
+that carray's kernel iterator and descriptor engine share. That header
+is carray's own: it is not installed, carray's headers include it only
+when carray itself is built, and an extension does not call these functions.
 
 ## The xfer slot hookup (per CAStride subclass)
 
 A CAStride descendant inherits the entire `xfer_*` family from
-`ca_stride_func` — the base op table installed in
-`carray_core.c:Init_ca_obj_stride`:
+`ca_stride_func` — the base op table that `Init_ca_obj_stride` installs
+in `ca_obj_stride.c` (carray's own source):
 
 ```c
-ca_func[CA_OBJ_STRIDE].xfer_index  = ca_stride_func_xfer_index;
-ca_func[CA_OBJ_STRIDE].xfer_addrs  = ca_stride_func_xfer_addrs;
-ca_func[CA_OBJ_STRIDE].xfer_stride = ca_stride_func_xfer_stride;
-ca_func[CA_OBJ_STRIDE].xfer_all    = ca_stride_func_xfer_all;
-ca_func[CA_OBJ_STRIDE].fill_data   = ca_stride_func_fill_data;
-ca_func[CA_OBJ_STRIDE].create_mask = ca_stride_func_create_mask;
-/* attach / sync / detach forward to the same fast-path ladder via
-   the alias / P1 / P2 / P3 / naive branch inside ca_stride_*. */
+ca_operation_function_t ca_stride_func = {
+  -1,                       /* CA_OBJ_STRIDE: assigned at Init time */
+  CA_VIEW_ARRAY,
+  free_ca_stride,
+  ca_stride_func_clone,
+  ca_stride_func_allocate,
+  ca_stride_func_attach,
+  ca_stride_func_sync,
+  ca_stride_func_detach,
+  ca_stride_func_fill_data,
+  ca_stride_func_create_mask,
+  ca_stride_func_xfer_index,
+  ca_stride_func_xfer_addrs,
+  NULL,                       /* fold_stride: CAStride family is open-inline */
+  ca_stride_func_xfer_stride,
+  ca_stride_func_xfer_all,
+  sizeof(CAStride),           /* struct_size: pool framework */
+  ca_stride_pool_bytes,       /* pool_bytes  */
+  ca_stride_pool_init,        /* pool_init   */
+  .fill_addrs   = ca_stride_func_fill_addrs,
+  .fill_stride  = ca_stride_func_fill_stride,
+};
 ```
 
-A pure-typedef subclass installs the **same** `ca_stride_func` under
-its own obj_type — no overrides needed. A tail-bearing subclass
-copies the table, overrides `clone` / `allocate` / `free_object` /
-`dsize` (the four lifecycle slots that touch the tail), and installs
-that. The xfer slots stay inherited because the tail does not affect
+attach / sync / detach run the same fast-path ladder (the alias / P1 /
+P2 / P3 / naive branches inside `ca_stride_*`).
+
+A pure-typedef subclass installs the **same** table under its own
+obj_type — no overrides needed (an extension gets it with
+`ca_operation_table_copy(CA_OBJ_STRIDE, ...)`). A tail-bearing subclass
+copies the table, overrides `clone` / `allocate` / `free_object` (the
+lifecycle slots that touch the tail) and the pool slots, gives its
+TypedData a `dsize` that counts the tail, and installs that. The xfer slots stay inherited because the tail does not affect
 how data is gathered — only how the public Ruby accessors read the
 view's parameters.
 
@@ -333,11 +373,16 @@ static int
 ca_flip_setup (CAStride *ca, CArray *parent)
 {
   ca_size_t strides[CA_RANK_MAX];
-  ca_size_t base_offset = 0;
-  /* CAStride parent's row-major strides; we'll override axis 0. */
-  ca_stride_compute_row_major_strides(parent, strides);
+  ca_size_t base_offset, s;
+  int8_t    i;
+  /* The parent's row-major byte strides; axis 0 is then reversed. */
+  s = parent->bytes;
+  for (i = parent->ndim - 1; i >= 0; i--) {
+    strides[i] = s;
+    s *= parent->dim[i];
+  }
+  base_offset = strides[0] * (parent->dim[0] - 1);
   strides[0]  = -strides[0];
-  base_offset = -strides[0] * (parent->dim[0] - 1);
   return ca_stride_setup(ca, CA_OBJ_FLIP, parent,
                          parent->data_type, parent->bytes,
                          parent->ndim, parent->dim,
@@ -435,8 +480,8 @@ These are the six pitfalls in full; the ones most often missed:
 - The full per-view reference → [ch. 8](08_view_catalog.md).
 - The attach fast path and compose-fold these paths build on →
   [ch. 4](04_attach_lifecycle.md).
-- The kernel-iterator routing that uses `ca_attach_is_alias` /
-  `ca_iter_can_alias` to pick its dispatch level →
+- The kernel-iterator routing that uses `ca_attach_is_alias` (public) and
+  carray's own `ca_iter_can_alias` to pick its dispatch level →
   [ch. 11](11_kernel_iterator.md).
 
 ---

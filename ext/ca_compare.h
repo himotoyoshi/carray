@@ -1,5 +1,11 @@
 /* ---------------------------------------------------------------------------
 
+  ca_compare.h
+
+  This header is internal to carray and carries no contract.  It is not
+  installed; it ships in the gem's ext/ directory only because carray is
+  built from it there.
+
   Element comparators by data_type: a 3-way compare (-1 / 0 / +1) of two
   same-typed cells, with the (const void *, const void *) prototype that
   libc qsort / bsearch expect.  This is a shared *ordering primitive*, not
@@ -20,7 +26,8 @@
 typedef int (*ca_cmp_func)(const void *, const void *);
 
 /* Per-data_type element comparators, indexed by data_type (CA_NTYPE wide).
-   FIXLEN / retired / unused slots hold an unsupported stub that raises. */
+   The CA_FIXLEN slot, the complex slots and the reserved CA_FLOAT128 /
+   CA_CMPLX256 slots hold an unsupported stub that raises. */
 extern ca_cmp_func ca_elem_cmp[CA_NTYPE];
 
 #endif /* CA_COMPARE_H */

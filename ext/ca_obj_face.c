@@ -30,7 +30,6 @@
 #include "ruby.h"
 #include "carray.h"
 #include "ca_obj_face.h"
-#include "carray_internal.h"
 
 /* ---- shared op helpers (thin-forward) ---- */
 
@@ -528,7 +527,7 @@ ca_face_storage_value (CArray *ca, VALUE raw)
 ca_face_storage_to_element_fn ca_face_storage_to_element_table[CA_OBJ_TYPE_MAX];
 
 void
-ca_face_register_storage_to_element (int obj_type, ca_face_storage_to_element_fn fn)
+ca_face_register_storage_to_element (int16_t obj_type, ca_face_storage_to_element_fn fn)
 {
   if ( obj_type < 0 || obj_type >= CA_OBJ_TYPE_MAX ) {
     rb_raise(rb_eArgError,
@@ -545,7 +544,7 @@ ca_face_register_storage_to_element (int obj_type, ca_face_storage_to_element_fn
 ca_face_element_to_storage_fn ca_face_element_to_storage_table[CA_OBJ_TYPE_MAX];
 
 void
-ca_face_register_element_to_storage (int obj_type, ca_face_element_to_storage_fn fn)
+ca_face_register_element_to_storage (int16_t obj_type, ca_face_element_to_storage_fn fn)
 {
   if ( obj_type < 0 || obj_type >= CA_OBJ_TYPE_MAX ) {
     rb_raise(rb_eArgError,
@@ -560,7 +559,7 @@ ca_face_register_element_to_storage (int obj_type, ca_face_element_to_storage_fn
 ca_face_state_compatible_fn ca_face_state_compatible_table[CA_OBJ_TYPE_MAX];
 
 void
-ca_face_register_state_compatible (int obj_type, ca_face_state_compatible_fn fn)
+ca_face_register_state_compatible (int16_t obj_type, ca_face_state_compatible_fn fn)
 {
   if ( obj_type < 0 || obj_type >= CA_OBJ_TYPE_MAX ) {
     rb_raise(rb_eArgError,
@@ -631,7 +630,7 @@ rb_ca_face_state_compatible_p (VALUE self, VALUE other)
 static int8_t ca_face_memory_view_table[CA_OBJ_TYPE_MAX];
 
 void
-ca_face_register_memory_view (int obj_type, int exportable)
+ca_face_register_memory_view (int16_t obj_type, int exportable)
 {
   if ( obj_type < 0 || obj_type >= CA_OBJ_TYPE_MAX ) {
     rb_raise(rb_eArgError,
@@ -671,7 +670,7 @@ rb_ca_s_face_state_portable_false (VALUE klass)
 }
 
 void
-ca_face_register_state_portable (int obj_type, int portable)
+ca_face_register_state_portable (int16_t obj_type, int portable)
 {
   if ( obj_type < 0 || obj_type >= CA_OBJ_TYPE_MAX ) {
     rb_raise(rb_eArgError,
@@ -1054,7 +1053,7 @@ ca_face_reconcile_pair (volatile VALUE *pref, volatile VALUE *poperand,
 }
 
 int
-ca_face_state_portable (int obj_type, VALUE klass)
+ca_face_state_portable (int16_t obj_type, VALUE klass)
 {
   int8_t entry;
   if ( obj_type < 0 || obj_type >= CA_OBJ_TYPE_MAX ) return 1;

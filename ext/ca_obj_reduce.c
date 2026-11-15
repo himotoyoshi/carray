@@ -1,5 +1,4 @@
 #include "carray.h"
-#include "carray_internal.h"   /* per-obj_type view constructors */
 
 static size_t
 ca_reduce_dsize (const void *ap)
@@ -32,7 +31,7 @@ const rb_data_type_t careduce_mask_data_type = {
     .flags = RUBY_TYPED_FREE_IMMEDIATELY
 };
 
-static int8_t CA_OBJ_REDUCE;
+static int16_t CA_OBJ_REDUCE;
 
 VALUE rb_cCAReduce;
 VALUE rb_cCAReduceMask;

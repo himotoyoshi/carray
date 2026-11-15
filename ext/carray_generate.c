@@ -9,7 +9,6 @@
 
 #include "ruby.h"
 #include "carray.h"
-#include "carray_internal.h"   /* ca_attach_window, ca_normalize_axis_arg */
 #include "ca_obj_face.h"      /* ca_face_element_to_storage */
 
 /* ----------------------------------------------------------------- */

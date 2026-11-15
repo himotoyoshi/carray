@@ -13,7 +13,6 @@
 
 #include "carray.h"
 #include "ca_obj_face.h"   /* CA_OBJ_RECORD + rb_ca_record_get_data_class */
-#include "carray_internal.h"   /* rb_ca_inherit_attr */
 
 /* ------------------------------------------------------------------- */
 

@@ -3,6 +3,10 @@
    ca_op_cmplx64.h -- the cmplx64 products and quotients, computed in
                       double and rounded once
 
+   This header is internal to carray and carries no contract.  It is not
+   installed; it ships in the gem's ext/ directory only because carray is
+   built from it there.
+
    Used by:
      - ext/carray_kernels_binop.c and ext/carray_kernels_monop.c
        (generated from ext/mkkernel.rb): the `*`, `/`, `rcp` and

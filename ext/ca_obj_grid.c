@@ -14,7 +14,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_attach_window */
 #include "ca_obj_face.h"       /* CA_WRAPPER_LIFT */
 
 /* Per-axis tagged kind.  Each axis is either STRIDE (start/step/count,
@@ -44,16 +43,7 @@ typedef struct {
 } cag_axis_t;
 
 typedef struct _CAGrid {
-  int16_t   obj_type;
-  int8_t    data_type;
-  int8_t    ndim;
-  int32_t   flags;
-  ca_size_t   bytes;
-  ca_size_t   elements;
-  ca_size_t  *dim;
-  char     *ptr;
-  CArray   *mask;
-  char     *_pool;         /* framework-managed pool buffer (NULL = legacy ALLOC_N path). */
+  CA_ARRAY_HEADER
   CArray   *parent;
   uint32_t  attach;
   uint8_t   nosync;
@@ -142,7 +132,7 @@ const rb_data_type_t cagrid_mask_data_type = {
 static VALUE rb_cCAGrid;
 static VALUE rb_cCAGridMask;
 
-static int8_t CA_OBJ_GRID;
+static int16_t CA_OBJ_GRID;
 
 /* Raises when protos cannot describe a view of parent: an ndim that is
    not parent's, a negative count, a byte length over the limit, or a

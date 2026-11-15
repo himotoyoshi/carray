@@ -8,7 +8,9 @@ it acts as an **umbrella**: at the bottom it pulls in
 `carray_math_kernel.h` (the kernel dispatch tables), `ca_kernel_iterator.h`
 (the kernel-iterator surface), and `carray_call_cfunc.h` (the call_cfunc
 prototypes). Once you include `carray.h`, every primitive listed in this
-chapter is in scope.
+chapter is in scope. Two headers are not pulled in and are included by the
+extension that uses them: `ca_obj_face.h` (the Face authoring surface) and
+`ca_for_buffer.h` (`rb_ca_call_with_buffer`).
 
 The purpose of this chapter is twofold: (a) keep you from re-inventing
 primitives that already exist, and (b) keep new helper names from
@@ -18,7 +20,7 @@ see [the closing section](#the-discipline-dont-grow-the-vocabulary).
 ## Naming conventions are a contract
 
 The prefix tells you the input type. Read it and you know how to call the
-function without reading the body (memory: prefix-decides-input-type):
+function without reading the body:
 
 | Prefix | Takes | Returns | Where to use it |
 |--------|-------|---------|-----------------|
@@ -60,14 +62,17 @@ struct _CArray {
   char     *ptr;          /* data buffer; NULL iff not attached */
   CArray   *mask;         /* child CArray (CA_BOOLEAN) or NULL */
   char     *_pool;        /* framework-managed, do NOT touch */
+  void     *_reserved[2]; /* kept for carray within 3.x, do NOT touch */
 };
 ```
 
 The relatives — `CScalar`, `CAWrap` (`typedef CArray CAWrap`), `CAView`,
 `CAStride`, `CARefer`, `CABlock`, `CAWindow`, `CAStack`, `CAObject`, … —
 all start with this same prefix so a `(CArray *)` cast lets you read the
-shape uniformly. See [ch. 2](02_core_data_structures.md) for the full
-layout.
+shape uniformly. An extension sees the structs of `CAWrap`, `CAView`,
+`CARefer` and `CAStride`; the structs of the other views are declared only
+to carray's own sources, so an extension reads such an array as a
+`CArray *`. See [ch. 2](02_core_data_structures.md) for the full layout.
 
 ### Element-size and length helpers
 
@@ -125,7 +130,7 @@ int8_t rb_ca_parse_reduce_axes_kw (VALUE axis_val,
 ```
 
 Accept Integer args, an `Array` of Integers, or `Qnil/Qundef` (= full
-reduction). Normalises negative axes Python-style, checks for duplicates,
+reduction). Counts negative axes from the end, checks for duplicates,
 range, and overflow; raises `ArgumentError` on any violation.
 
 ## Copy / transfer primitives
@@ -144,8 +149,8 @@ void ca_fill_data  (void *ca, void *value);     /* broadcast a scalar */
 ```
 
 `ca_xfer_all` is the protocol-level entry point ([ch. 4](04_attach_lifecycle.md)
-"xfer protocol"); the legacy `ca_copy_data` / `ca_sync_data` are kept as
-thin forwarders for compatibility but will eventually be removed.
+"xfer protocol"); `ca_copy_data` / `ca_sync_data` are the same transfer in
+one direction each. All four are public and keep their signatures within 3.x.
 
 ### Indexed / strided transfer
 
@@ -176,7 +181,6 @@ CArray *ca_template (void *ca);   /* same shape/type, fresh allocation */
 CArray *ca_template_safe2 (void *ca, int8_t data_type, ca_size_t bytes);
 
 VALUE   rb_ca_copy              (VALUE self);
-VALUE   rb_ca_to_ca             (VALUE self);  /* always self for CArrays */
 VALUE   rb_ca_template          (VALUE self);
 VALUE   rb_ca_template_with_type(VALUE self, VALUE rtype, VALUE rbytes);
 VALUE   rb_ca_template_n        (int n, ...);  /* broadcast template */
@@ -184,8 +188,9 @@ VALUE   rb_ca_template_n        (int n, ...);  /* broadcast template */
 
 Semantics nuance:
 `rb_ca_copy` always allocates a fresh entity (the "I want an independent
-buffer" path); `rb_ca_to_ca` returns `self` for any CArray (= the "give me
-a CArray, no work needed" path, with lazy views forced via Ruby override).
+buffer" path); the Ruby method `to_ca`, called with `rb_funcall`, returns
+`self` for any CArray (= the "give me a CArray, no work needed" path, with
+lazy views forced via Ruby override).
 Use `rb_ca_copy` whenever you intend to mutate.
 
 `rb_ca_template_n` is the broadcasted-template entry point — use it when
@@ -219,12 +224,9 @@ boundary that genuinely needs whole-view materialisation.
 
 ```c
 int ca_attach_is_alias (void *ca);          /* level 1, contig-only */
-int ca_iter_can_alias  (void *ca, int level);/* level-aware (1/2/3) */
 ```
 
-`ca_attach_is_alias` is true iff `ca_attach` would be `O(1)` (entity /
-CAWrap / row-major-contiguous CAStride). The kernel iterator uses
-`ca_iter_can_alias(ca, 2)` for the L2-strided alias decision.
+`ca_attach_is_alias` is true iff `ca_attach` would be `O(1)` (entity / CAWrap / row-major-contiguous CAStride). The kernel iterator makes its own, level-aware decision inside carray (`ca_iter_can_alias`, which the installed headers do not declare); a kernel does not call it.
 
 ## Coerce / wrap
 
@@ -262,7 +264,7 @@ ca_size_t   ca_count_not_masked(void *ca);
 void        ca_create_mask     (void *ca);   /* allocate ca->mask, all 0 */
 void        ca_clear_mask      (void *ca);   /* zero an existing mask */
 void        ca_setup_mask      (void *ca, CArray *mask);
-void        ca_update_mask     (void *ca);   /* re-gather from parent */
+void        ca_update_mask     (void *ca);   /* create ca->mask if an ancestor has one */
 void        ca_copy_mask       (void *ca, void *other);
 
 /* OR-merge masks from N sources into ca's mask */
@@ -274,7 +276,7 @@ void ca_mask_overlay_safe   (CArray *ca_out, int n, ...);
 
 /* Unmask in place (fill masked cells with fill_value, drop the mask) */
 void    ca_unmask        (void *ca, char *fill_value);
-CArray *ca_unmasked_copy (void *ca, char *fill_value);
+CArray *ca_unmask_copy   (void *ca, char *fill_value);
 ```
 
 The `*_overlay` variants are the workhorse for kernel mask propagation:
@@ -295,7 +297,6 @@ passed in from Ruby, so both sides of every comparison read the same C global.
 ```c
 int8_t ca_promote_type        (int8_t a, int8_t b);
 int8_t ca_value_to_data_type  (VALUE obj);
-VALUE  ca_data_type_class     (int8_t data_type);
 VALUE  rb_ca_data_type_to_sym (int8_t data_type);
 
 int    ca_is_fixlen_type   (void *ca);
@@ -347,13 +348,7 @@ section).
 
 ## Cast / type conversion
 
-The cast table is shared across all element-wise conversion:
-
 ```c
-typedef void (*ca_cast_func_t)(ca_size_t, CArray *, void *, CArray *,
-                               void *, boolean8_t *);
-extern ca_cast_func_t ca_cast_func_table[CA_NTYPE][CA_NTYPE];
-
 void ca_cast_block           (ca_size_t n, void *ap1, void *ptr1,
                               void *ap2, void *ptr2);
 void ca_cast_block_with_mask (ca_size_t n, void *ap1, void *ptr1,
@@ -363,21 +358,17 @@ void ca_ptr2ptr (void *ca1, void *ptr1, void *ca2, void *ptr2);
 void ca_ptr2val (void *ap1, void *ptr1, int8_t data_type2, void *ptr2);
 void ca_val2ptr (int8_t data_type1, void *ptr1, void *ap2, void *ptr2);
 void ca_val2val (int8_t data_type1, void *ptr1, int8_t data_type2, void *ptr2);
-VALUE ca_ptr2obj (void *ca, void *ptr);
-void  ca_obj2ptr (void *ca, VALUE obj, void *ptr);
+VALUE rb_ca_ptr2obj (VALUE self, void *ptr);
+VALUE rb_ca_obj2ptr (VALUE self, VALUE val, void *ptr);
 ```
 
-The full `CArray#to_<type>` family wraps `rb_ca_to_type` (which inspects
-the cast table); to do an inline conversion of a single buffer use
-`ca_cast_block_with_mask`.
+The full `CArray#to_<type>` family wraps `rb_ca_to_type`; to do an inline conversion of a single buffer use `ca_cast_block_with_mask`. `rb_ca_ptr2obj` and `rb_ca_obj2ptr` convert one cell's bytes to and from the Ruby value `ca[i]` gives and `ca[i] = v` takes, a Face's element included.
 
 ## Address arithmetic
 
 ```c
 void      ca_addr2index (void *ca, ca_size_t addr, ca_size_t *idx);
 ca_size_t ca_index2addr (void *ca, ca_size_t *idx);
-
-VALUE     rb_ca_addr2index (VALUE self, VALUE raddr);
 ```
 
 `addr` is the flat row-major index `0..elements-1`; `idx` is the
@@ -456,7 +447,7 @@ int   rb_ca_normalize_axis_for_ndim(long raw, int ndim, const char *name);
 
 `rb_pop_options` detects and removes a trailing Hash from `(argc, argv)`;
 combined with `rb_scan_options` it's how mkkernel-generated dispatchers
-read `axis:` / `keepdims:` / similar kwargs.
+read `axis:` / `keep_axis:` / similar kwargs.
 
 An axis taken from Ruby is read by one part. Inside the library that is
 `ca_normalize_axis_arg(raxis, ndim, name)` (`carray_internal.h`); an
@@ -488,17 +479,18 @@ When you implement a Ruby method by hand (rather than via the DSL), these
 fold common boilerplate:
 
 ```c
-VALUE   rb_ca_freeze     (VALUE self);
-void    rb_check_frozen  (VALUE self);     /* preferred over rb_ca_modify */
-VALUE   rb_ca_to_a       (VALUE self);
+void    rb_ca_modify     (VALUE self);     /* frozen or read-only -> raise */
 VALUE   rb_ca_to_type    (VALUE self, VALUE rtype, VALUE rbytes);
-
-/* Construction-time index walks (used by initialize-with-block) */
-#define CA_LOOP_WITH_VALUE 1
-#define CA_LOOP_STORE      2
-VALUE   rb_ca_index_walk (VALUE self, CArray *ca, int8_t level,
-                          ca_size_t *idx, VALUE ridx, int mode);
 ```
+
+`rb_ca_modify` is the guard to call before writing into an array: it calls
+Ruby's `rb_check_frozen(self)`, which raises `FrozenError` for a frozen
+object, and also raises when the array is read-only (`ca_is_readonly`). Ruby's
+`rb_check_frozen` alone checks only the frozen state, so it lets a write into a
+read-only view through.
+
+Other Ruby methods, such as `freeze` and `to_a`, are called with
+`rb_funcall`.
 
 ## What the umbrella `#include "carray.h"` actually brings in
 
@@ -506,7 +498,7 @@ At the bottom of the header you'll find:
 
 ```c
 #include "carray_math_kernel.h"   /* monop / binop / triop / moncmp / bincmp
-                                     typedefs, rb_ca_call_* drivers,
+                                     typedefs, *_not_implement,
                                      per-data_type dispatch tables */
 #include "ca_kernel_iterator.h"   /* CA_FOR_EACH_SLAB / _FIBER families,
                                      CA_SLAB_REDUCE_T_* macros,
@@ -514,10 +506,12 @@ At the bottom of the header you'll find:
 #include "carray_call_cfunc.h"    /* ca_call_cfunc_M_N + raw + _r          */
 ```
 
-So `#include "carray.h"` alone gives you the full ext-author surface — the
-data structure, the lifecycle, the kernel iterator, the sweep family
-(transitively), call_cfunc, and the math kernel dispatch tables. A
-companion C extension never needs to include anything else.
+So `#include "carray.h"` gives you the data structure, the lifecycle, the
+kernel iterator, call_cfunc / cslab, and the math kernel dispatch tables.
+A Face author also includes `ca_obj_face.h`, and an extension that hands a
+whole buffer to a library also includes `ca_for_buffer.h`.
+
+It does not bring in carray's per-axis descriptor engine (`ca_axis_descriptor.h`), the iterator's substrate (`ca_iter_substrate.h`) or the kernel iterator's own declarations (`ca_kernel_iterator_internal.h`, `ca_iter_state_fields.h`): carray's headers include those only when carray itself is built, and none of them is installed. Nor does it bring in the sweep engine under call_cfunc and `rb_ca_call_with_buffer` (`ca_sweep_engine.h`), which only carray's own sources include. In `ca_iter_state` an extension sees the frozen fields a kernel reads; the rest of the struct is one opaque array, `_carray_private`, and the struct keeps its fixed size, `CA_ITER_STATE_SIZE`.
 
 ## The discipline: don't grow the vocabulary
 
@@ -557,17 +551,15 @@ gem. Adding a thin `mygem_*` wrapper around a CArray primitive only
 inflates the vocabulary; the precedent is the carray-numerics `cn_*`
 wrappers, which were deleted for exactly this reason.
 
-## The reorg in flight
+## Which headers an extension includes
 
-`ext/carray.h` is being split: a public API surface, an `internal.h` for
-internals, and the ext-author surface (attach contract, the monop dispatch
-table, the kernel iterator) kept on the public side. The litmus test for
-the split is whether a companion gem like carray-vmath compiles against the
-public header alone (memory: carray_h_public_internal_split). Until that
-lands, treat `carray.h` as the single grep target; once it lands, update
-this chapter to point at the right header per concern. The internal sort
-kernels (`ca_sort_kernels.h`) are already explicitly *not* pulled into the
-umbrella — a hint of what's coming.
+An extension includes `carray.h`, and in addition `ca_obj_face.h` when it
+defines a Face and `ca_for_buffer.h` when it calls `rb_ca_call_with_buffer`.
+These headers declare what an extension may use, with signatures fixed
+within 3.x. `carray_internal.h`, `ca_sort_kernels.h` and the other headers
+that are not installed are carray's own: they ship in the gem's `ext/`
+directory only because carray is built from it, and an extension does not
+include them even when that directory is on its include path.
 
 ## Where to go next
 

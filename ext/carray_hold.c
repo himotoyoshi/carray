@@ -20,7 +20,6 @@
 #include "carray.h"
 #include "ca_kernel_iterator.h"
 #include "ca_obj_face.h"
-#include "carray_internal.h"   /* ca_normalize_axis_arg */
 
 /* Forward hold along `axis`.  Per fiber along the scan axis:
      - present cell         -> output = cell value, becomes the held value;

@@ -12,19 +12,9 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_bit_pack / ca_bit_unpack */
 
 typedef struct {
-  int16_t   obj_type;
-  int8_t    data_type;
-  int8_t    ndim;
-  int32_t   flags;
-  ca_size_t   bytes;
-  ca_size_t   elements;
-  ca_size_t  *dim;
-  char     *ptr;
-  CArray   *mask;
-  char     *_pool;         /* framework-managed pool buffer (NULL = legacy ALLOC_N path). */
+  CA_ARRAY_HEADER
   CArray   *parent;
   uint32_t  attach;
   uint8_t   nosync;
@@ -69,7 +59,7 @@ const rb_data_type_t cabitarray_data_type = {
     .flags = RUBY_TYPED_FREE_IMMEDIATELY
 };
 
-static int8_t CA_OBJ_BITARRAY;
+static int16_t CA_OBJ_BITARRAY;
 
 static VALUE rb_cCABitarray;
 

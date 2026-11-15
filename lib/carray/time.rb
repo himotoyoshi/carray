@@ -108,11 +108,27 @@ module CATime::UnitAlgebra
   # under another CArray method (scatter_replace! stores through []=), so the
   # name is that of the outermost frame in the run of CArray methods above
   # the hook.
+  #
+  # A frame is in the run when its label names a CArray class (Ruby 3.4 and
+  # later write labels as "CArray#[]="), when it runs carray's own Ruby code,
+  # or when it is a method written in C: before Ruby 3.4 a label has no class
+  # name, and a C method's frame has the path and line of its caller.
   def method_called_by_user
     frames = caller_locations(2)
-    run = frames.take_while { |f| f.label.to_s.match?(/\ACA\w*[#.]/) }
+    run = []
+    frames.each_with_index do |f, i|
+      outer = frames[i + 1]
+      ours = f.label.to_s.match?(/\ACA\w*[#.]/) ||
+             f.path.to_s.start_with?(CARRAY_LIB_DIR) ||
+             (outer && f.path == outer.path && f.lineno == outer.lineno)
+      break unless ours
+      run << f
+    end
     (run.last || frames.first).base_label
   end
+
+  # The directory that holds carray's Ruby code.
+  CARRAY_LIB_DIR = File.expand_path("..", __dir__) + File::SEPARATOR
 
   # An operand of a time or duration operator, taken through its to_ca when
   # it exports MemoryView and defines one (an Apache Arrow duration array, given

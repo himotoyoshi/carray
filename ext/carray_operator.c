@@ -11,7 +11,6 @@
 #include <stdarg.h>
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_lazy_arena_* */
 #include "ca_binop_dispatch.h"  /* ca_binop_op_id_of_table */
 #include "ca_monop_dispatch.h"  /* ca_monop_op_id_of_table */
 #include "ca_triop_dispatch.h"  /* ca_triop_fma, ca_triop_fms */

@@ -29,7 +29,6 @@
 
 #include "carray.h"
 #include "ca_obj_face.h"   /* ca_strip_face for Face producers */
-#include "carray_internal.h"
 #include "ruby/memory_view.h"
 #include "ruby/st.h"
 #include "ruby/thread_native.h"

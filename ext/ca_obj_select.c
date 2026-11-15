@@ -15,20 +15,10 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* per-obj_type view constructors */
 #include "ca_obj_face.h"
 
 typedef struct {
-  int16_t   obj_type;
-  int8_t    data_type;
-  int8_t    ndim;
-  int32_t   flags;
-  ca_size_t   bytes;
-  ca_size_t   elements;
-  ca_size_t  *dim;  /* point to _dim */
-  char     *ptr;
-  CArray   *mask;
-  char     *_pool;         /* framework-managed pool buffer (NULL = legacy ALLOC_N path). */
+  CA_ARRAY_HEADER
   CArray   *parent;
   uint32_t  attach;
   uint8_t   nosync;

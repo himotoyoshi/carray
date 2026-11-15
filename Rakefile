@@ -376,9 +376,9 @@ end
 # user-facing documentation, not a test dependency).
 def build_spec_ai_smoke (dirname, basename)
   dir = "spec/spec_ai/#{dirname}"
-  src = "#{dir}/#{basename}.c"
+  srcs = Dir["#{dir}/*.c"]   # a fixture may have more than one source
   bundle = Dir["#{dir}/#{basename}.{bundle,so}"].first
-  if fixture_stale?(bundle, src)
+  if srcs.any? { |src| fixture_stale?(bundle, src) }
     Dir.chdir(dir) do
       sh "make distclean" if File.exist?("Makefile")
       sh "ruby extconf.rb"

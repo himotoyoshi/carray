@@ -18,7 +18,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_attach_all / ca_sync_all */
 #include <ruby/ractor.h>
 #include "ca_composite_dispatch.h"
 #include "ca_obj_face.h"
@@ -60,7 +59,7 @@ const rb_data_type_t castack_mask_data_type = {
     .flags = RUBY_TYPED_FREE_IMMEDIATELY
 };
 
-int8_t CA_OBJ_STACK;
+int16_t CA_OBJ_STACK;
 
 VALUE rb_cCAStack;
 VALUE rb_cCAStackMask;
@@ -1024,7 +1023,7 @@ ca_stack_func_fold_stride (void *ap, ca_fold_t *f, void **next_parent)
 /* operation table                                                      */
 /* ------------------------------------------------------------------- */
 
-extern int8_t CA_OBJ_MELD;
+extern int16_t CA_OBJ_MELD;
 CAMeld *ca_meld_new (int32_t n_parents, CArray **parents, int8_t meld_axis);
 
 /* For a stack or meld holding data (not the mask of one): its parts. */

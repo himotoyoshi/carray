@@ -84,9 +84,7 @@ The single source of truth for "is this a Face?" is the
 `kernel_iterator` entry — reads the flag, not the class hierarchy.
 
 ```c
-static inline int ca_is_face(const CArray *ca) {
-    return ca_test_flag(ca, CA_FLAG_IS_FACE);
-}
+#define ca_is_face(ca) ( ca_test_flag((ca), CA_FLAG_IS_FACE) )
 ```
 
 The Ruby-side equivalent is `ca.face?`, which reads the same bit. Test a
@@ -284,67 +282,74 @@ that consumes a Face cannot tell which path it came from.
 
 ## 4. Writing a C-level Face subclass
 
-This section walks through what `CATime` does. The exact source
-lives in `ext/ca_obj_time.c`; the structure is the same for any
-new C-level Face.
+This section builds a small C-level Face, `CAMilli`: its storage is `int32` and holds thousandths, and its element is the value as a Float (`1500` reads as `1.5`). Every name it uses is declared by `carray.h` or `ca_obj_face.h` to an extension, so the code compiles without `CARRAY_BUILD`. The extension includes the two headers in this order:
+
+```c
+#include "ruby.h"
+#include "carray.h"
+#include "ca_obj_face.h"
+```
+
+carray's own C Faces (`CATime` in `ext/ca_obj_time.c`, `CAFixlenString` in `ext/ca_obj_fixlen_string.c`) have the same structure. In a few places they call carray's own parts, which an extension cannot see; this section shows the public part that an extension calls in each of those places.
 
 ### 4.1 The struct
 
 ```c
 typedef struct {
-  /* === CAView prefix (must match field-for-field) === */
-  int16_t    obj_type;
-  int8_t     data_type;      /* the surface data_type: CA_FIXLEN (§2.5) */
-  int8_t     ndim;
-  int32_t    flags;          /* CA_FLAG_IS_FACE is set in setup */
-  ca_size_t  bytes;
-  ca_size_t  elements;
-  ca_size_t *dim;
-  char      *ptr;
-  CArray    *mask;
-  char      *_pool;          /* pool-framework buffer; NULL = legacy path */
+  CA_ARRAY_HEADER
   CArray    *parent;
   uint32_t   attach;
   uint8_t    nosync;
-  /* === Face tail (subclass-specific state) === */
-  int8_t     unit;           /* the tick base (CATime-specific) */
-  int64_t    count;          /* tick multiplier N: tick = count * base */
-} CATime;
+  /* Face tail */
+  int32_t    scale;          /* storage units per surface unit */
+} CAMilli;
+
+static int16_t CA_OBJ_MILLI;
+static VALUE   rb_cCAMilli;
 ```
 
-The prefix up to `nosync` is dictated by `CAView`. The tail holds
-whatever per-instance semantic state the Face needs. CATime
-keeps a unit byte plus an int64 tick multiplier; CATimedelta likewise;
-a CARecord-style Face puts a `data_class` reference here.
+The fields up to `nosync` are the `CAView` prefix: `CA_ARRAY_HEADER` (which also holds `_pool` and `_reserved`) followed by `parent`, `attach` and `nosync`, in this order. The tail holds whatever per-instance semantic state the Face needs. `CAMilli` keeps its scale there; `CATime` keeps a unit byte and an int64 tick multiplier.
 
-The tail is included in `dsize`:
+The dim array lives in the pool buffer of the pool framework, so the Face supplies the two pool hooks:
 
 ```c
 static size_t
-ca_time_dsize (const void *ap)
+milli_pool_bytes (int8_t ndim)
 {
-  const CATime *ca = (const CATime *) ap;
-  return sizeof(CATime) + ca->ndim * sizeof(ca_size_t);
+  ca_size_t n = (ndim > 0) ? ndim : 1;
+  return (size_t) n * sizeof(ca_size_t);
+}
+
+static void
+milli_pool_init (void *ap, int8_t ndim)
+{
+  CAMilli *ca = (CAMilli *) ap;
+  (void) ndim;
+  ca->dim = (ca_size_t *) ca->_pool;
 }
 ```
 
-`dsize` is what the lift mechanism uses to memcpy the struct
-(including the tail) when a derived view inherits the Face's identity
-— see §6.
+Its `struct_size` slot is `sizeof(CAMilli)` (§4.3). When a derived view takes over the Face's identity, the lift copies `struct_size` bytes of the struct, tail included (§6), so the tail is carried without any code of the Face's own.
 
 ### 4.2 The `data_type`
 
 ```c
-const rb_data_type_t catime_data_type = {
-    .parent           = &caface_data_type,
-    .wrap_struct_name = "CATime",
-    .function = {
-        .dmark  = ca_mark,
-        .dfree  = ca_free,
-        .dsize  = ca_time_dsize,
-        .dcompact = NULL,
-    },
-    .flags = RUBY_TYPED_FREE_IMMEDIATELY,
+static size_t
+milli_dsize (const void *ap)
+{
+  const CAMilli *ca = (const CAMilli *) ap;
+  return sizeof(CAMilli) + ca->ndim * sizeof(ca_size_t);
+}
+
+static const rb_data_type_t camilli_data_type = {
+  .wrap_struct_name = "CAMilli",
+  .parent = &caface_data_type,
+  .function = {
+    .dmark = ca_mark,
+    .dfree = ca_free,
+    .dsize = milli_dsize,
+  },
+  .flags = RUBY_TYPED_FREE_IMMEDIATELY,
 };
 ```
 
@@ -359,68 +364,111 @@ inheritance. The chain is purely a type-tag-relationship marker.
 
 ### 4.3 The op table
 
+The table starts from a copy of the entity's table, `ca_operation_table_copy(CA_OBJ_ARRAY, ...)`, and every slot that matters is then replaced. This runs in the `Init_` function (§4.5):
+
 ```c
-ca_operation_function_t ca_time_func = {
-  -1,                              /* obj_type, filled by ca_install_obj_type */
-  CA_VIEW_ARRAY,
-  free_ca_time,                    /* subclass-specific (frees tail) */
-  ca_time_func_clone,              /* subclass-specific (knows tail size) */
-  ca_time_func_allocate,           /* subclass-specific (alias parent->ptr) */
-  ca_face_attach,                  /* shared helper */
-  ca_face_sync,                    /* shared helper */
-  ca_face_detach,                  /* shared helper */
-  ca_face_fill_data,               /* shared helper */
-  ca_view_func_create_mask,        /* generic view mask (over the parent's) */
-  ca_face_xfer_index,              /* shared helper */
-  ca_face_xfer_addrs,              /* shared helper */
-  NULL,                            /* fold_stride: identity Face is not foldable */
-  ca_face_xfer_stride,             /* shared helper */
-  ca_face_xfer_all,                /* shared helper */
-  .fill_addrs  = ca_face_fill_addrs,   /* shared helper */
-  .fill_stride = ca_face_fill_stride,  /* shared helper */
-};
+static ca_operation_function_t milli_func;
+
+  /* in Init_milli */
+  ca_operation_table_copy(CA_OBJ_ARRAY, &milli_func, sizeof(milli_func));
+  milli_func.entity_type = CA_VIEW_ARRAY;
+  milli_func.free_object = milli_free;
+  milli_func.clone       = milli_func_clone;
+  milli_func.allocate    = milli_func_allocate;
+  milli_func.attach      = ca_face_attach;
+  milli_func.sync        = ca_face_sync;
+  milli_func.detach      = ca_face_detach;
+  milli_func.fill_data   = ca_face_fill_data;
+  milli_func.create_mask = milli_func_create_mask;
+  milli_func.xfer_index  = ca_face_xfer_index;
+  milli_func.xfer_addrs  = ca_face_xfer_addrs;
+  milli_func.fold_stride = NULL;     /* an identity Face is not foldable */
+  milli_func.xfer_stride = ca_face_xfer_stride;
+  milli_func.xfer_all    = ca_face_xfer_all;
+  milli_func.fill_addrs  = ca_face_fill_addrs;
+  milli_func.fill_stride = ca_face_fill_stride;
+  milli_func.struct_size = sizeof(CAMilli);
+  milli_func.pool_bytes  = milli_pool_bytes;
+  milli_func.pool_init   = milli_pool_init;
 ```
 
-Ten of the fifteen slots are shared `ca_face_*` helpers declared
-in `ext/ca_obj_face.h`. They implement the storage-transparent
-default: attach forwards to the parent and aliases `parent->ptr`,
-sync forwards, detach releases the alias and detaches the parent,
-xfer slots delegate to the parent's xfer routines, and the three fill
-slots delegate to the parent's fill. `create_mask` is the generic view
-slot `ca_view_func_create_mask`, which builds the Face's mask over the
-parent's, and `fold_stride` is `NULL`.
+Ten slots are the shared `ca_face_*` helpers declared in `ca_obj_face.h`. They implement the storage-transparent default: attach forwards to the parent and aliases `parent->ptr`, sync forwards, detach releases the alias and detaches the parent, the xfer slots delegate to the parent's xfer routines, and the three fill slots delegate to the parent's fill. `fold_stride` is `NULL`.
 
-The three subclass-specific slots cover the things that must know about
-the tail:
+The Face writes four slots itself. `create_mask` builds the Face's mask as a view over the parent's mask, with `ca_create_mask` and `ca_refer_new`:
 
-- `free_object` — frees the tail.
-- `clone` — duplicates with the correct tail size.
-- `allocate` — establishes the alias to `parent->ptr`. The alias is
+```c
+static void
+milli_func_create_mask (void *ap)
+{
+  CAMilli *ca = (CAMilli *) ap;
+  ca_create_mask(ca->parent);
+  ca->mask = (CArray *) ca_refer_new(ca->parent->mask,
+                                     CA_BOOLEAN, ca->ndim, ca->dim, 0, 0);
+}
+```
+
+Because the mask is a view of the parent's mask, a mask set on the Face is the storage's mask, and a mask set on the storage is visible on the Face.
+
+The other three cover the things that must know about the tail:
+
+```c
+static void
+milli_free (void *ap)
+{
+  CAMilli *ca = (CAMilli *) ap;
+  if ( ca != NULL ) {
+    ca_free(ca->mask);
+    if ( ca->_pool ) {
+      ca_array_free(ca);
+    }
+    else {
+      xfree(ca->dim);
+      xfree(ca);
+    }
+  }
+}
+
+static void *
+milli_func_clone (void *ap)
+{
+  CAMilli *ca = (CAMilli *) ap;
+  return milli_new(ca->parent, ca->scale);
+}
+
+static void
+milli_func_allocate (void *ap)
+{
+  CAMilli *ca = (CAMilli *) ap;
+  ca_attach(ca->parent);
+  ca->ptr = ca->parent->ptr;
+}
+```
+
+- `free_object` frees the mask, the pool and the struct.
+- `clone` duplicates with the correct tail.
+- `allocate` establishes the alias to `parent->ptr`. The alias is
   the entire reason Face is "free": no buffer is malloced, no bytes
-  are copied; the Face just sees the parent's buffer as its own.
+  are copied; the Face sees the parent's buffer as its own.
 
 ### 4.4 The setup function
 
 ```c
-int
-ca_time_setup (CATime *ca, CArray *parent, int8_t unit, int64_t count)
+static int
+milli_setup (CAMilli *ca, CArray *parent, int32_t scale)
 {
-  if ( parent->data_type != CA_INT64 ) {
-    rb_raise(rb_eTypeError,
-             "CATime requires int64 storage (parent.data_type != CA_INT64)");
+  if ( parent->data_type != CA_INT32 ) {
+    rb_raise(rb_eTypeError, "CAMilli requires int32 storage");
   }
-  /* ca == NULL asks for the checks above only, so that a constructor can
-     run them before it allocates. */
   if ( ca == NULL ) {
     return 0;
   }
-  ca->obj_type  = CA_OBJ_TIME;
-  ca->data_type = CA_FIXLEN;           /* NonNumeric surface (§2.5) */
+  ca->obj_type  = CA_OBJ_MILLI;
+  ca->data_type = CA_FIXLEN;                 /* NonNumeric surface (§2.5) */
   ca->flags     = CA_FLAG_IS_FACE | CA_FLAG_FACE_ORDERABLE_STORAGE;
   ca->ndim      = parent->ndim;
-  ca->bytes     = sizeof(int64_t);     /* FIXLEN needs bytes set explicitly */
+  ca->bytes     = sizeof(int32_t);           /* FIXLEN needs bytes set explicitly */
   ca->elements  = parent->elements;
-  ca->ptr       = NULL;                /* alias is set in allocate */
+  ca->ptr       = NULL;                      /* the alias is set in allocate */
   ca->mask      = NULL;
   if ( ! ca->_pool ) {
     ca->dim     = ALLOC_N(ca_size_t, parent->ndim);
@@ -429,39 +477,88 @@ ca_time_setup (CATime *ca, CArray *parent, int8_t unit, int64_t count)
   ca->parent    = parent;
   ca->attach    = 0;
   ca->nosync    = 0;
-  ca->unit      = unit;
-  ca->count     = count;
-  if ( ca_has_mask(parent) ) ca_create_mask((CArray *) ca);
-  if ( ca_is_scalar(parent) ) ca_set_flag(ca, CA_FLAG_SCALAR);
-  if ( ca_test_flag(parent, CA_FLAG_READ_ONLY) )
+  ca->scale     = scale;
+  if ( ca_is_scalar(parent) ) {
+    ca_set_flag(ca, CA_FLAG_SCALAR);
+  }
+  if ( ca_test_flag(parent, CA_FLAG_READ_ONLY) ) {
     ca_set_flag(ca, CA_FLAG_READ_ONLY);
+  }
   return 0;
 }
 ```
 
 The critical bit is `CA_FLAG_IS_FACE` in `ca->flags`. Every Face
 subclass sets this flag in setup; downstream Face-aware machinery
-detects Face-ness from the flag alone. The other flags on the same line
-open operation families (§6.3): CATime adds
-`CA_FLAG_FACE_ORDERABLE_STORAGE` because its int64 storage sorts in the
-same order as the instants it encodes. A Numeric Face writes
+detects Face-ness from the flag alone. The other flag on the same line
+opens operation families (§6.3): `CAMilli` adds
+`CA_FLAG_FACE_ORDERABLE_STORAGE` because its int32 storage sorts in the
+same order as the values it encodes. A Numeric Face writes
 `ca->data_type = parent->data_type` (= the storage type); a NonNumeric
-Face — `CATime` and `CATimedelta` both — writes
+Face — `CAMilli`, `CATime` and `CATimedelta` — writes
 `ca->data_type = CA_FIXLEN` to opt into the mkkernel gate.
 
-The constructor calls setup twice: first with `ca == NULL`, which runs
-the checks before anything is allocated, then on the struct returned by
-`ca_array_alloc`:
+The constructor calls setup twice: first with `ca == NULL`, which runs the checks before anything is allocated, then on the struct returned by `ca_array_alloc`, which allocates the struct and its pool from the table's `struct_size` and pool hooks:
 
 ```c
-CATime *
-ca_time_new (CArray *parent, int8_t unit, int64_t count)
+static CAMilli *
+milli_new (CArray *parent, int32_t scale)
 {
-  CATime *ca;
-  ca_time_setup(NULL, parent, unit, count);
-  ca = (CATime *) ca_array_alloc(CA_OBJ_TIME, parent->ndim);
-  ca_time_setup(ca, parent, unit, count);
+  CAMilli *ca;
+  milli_setup(NULL, parent, scale);
+  ca = (CAMilli *) ca_array_alloc(CA_OBJ_MILLI, parent->ndim);
+  milli_setup(ca, parent, scale);
   return ca;
+}
+```
+
+The Ruby constructor wraps the struct, records the storage as the Ruby-level parent with `rb_ca_set_parent`, and only then gives the Face a mask when the storage has one. Asking `ca_has_mask` can call Ruby (a `CAObject` parent answers in Ruby and can raise); after `ca_wrap_struct` the struct belongs to the Ruby object, so a raise there leaves nothing behind:
+
+```c
+static VALUE
+rb_milli_s_wrap (VALUE klass, VALUE parent_val)
+{
+  volatile VALUE obj;
+  CArray *parent;
+  CAMilli *ca;
+  (void) klass;
+  rb_check_carray_object(parent_val);
+  TypedData_Get_Struct(parent_val, CArray, &carray_data_type, parent);
+  ca  = milli_new(parent, 1000);
+  obj = ca_wrap_struct(ca);
+  rb_ca_set_parent(obj, parent_val);
+  if ( ca_has_mask(parent) ) {
+    ca_create_mask((CArray *) ca);
+  }
+  return obj;
+}
+```
+
+`dup` and `clone` need an allocator and an `initialize_copy`. The allocator zeroes the struct, so `dim` is `NULL` until the copy sets it up:
+
+```c
+static VALUE
+rb_milli_s_allocate (VALUE klass)
+{
+  CAMilli *ca;
+  return TypedData_Make_Struct(klass, CAMilli, &camilli_data_type, ca);
+}
+
+static VALUE
+rb_milli_initialize_copy (VALUE self, VALUE other)
+{
+  CAMilli *ca, *cs;
+  TypedData_Get_Struct(self,  CAMilli, &camilli_data_type, ca);
+  TypedData_Get_Struct(other, CAMilli, &camilli_data_type, cs);
+  if ( ca->dim != NULL ) {
+    rb_raise(rb_eTypeError, "already initialized array");
+  }
+  ca_array_pool_alloc(ca, CA_OBJ_MILLI, cs->parent->ndim);
+  milli_setup(ca, cs->parent, cs->scale);
+  if ( ca_has_mask(cs->parent) ) {
+    ca_create_mask((CArray *) ca);
+  }
+  return self;
 }
 ```
 
@@ -469,34 +566,103 @@ ca_time_new (CArray *parent, int8_t unit, int64_t count)
 
 ```c
 void
-Init_ca_obj_time ()
+Init_milli (void)
 {
-  rb_cCATime = rb_define_class("CATime", rb_cCAFace);
-  CA_OBJ_TIME = ca_install_obj_type(rb_cCATime,
-                                          &catime_data_type,
-                                          rb_cCArrayMask,
-                                          &carray_mask_data_type,
-                                          ca_time_func);
-  rb_define_alloc_func(rb_cCATime, rb_ca_time_s_allocate);
-  rb_define_method(rb_cCATime, "initialize_copy",
-                                     rb_ca_time_initialize_copy, 1);
-  /* ... domain methods (unit, wrap, etc.) ... */
+  rb_cCAMilli = rb_define_class("CAMilli", rb_cCAFace);
+
+  /* ... the table, as in §4.3 ... */
+
+  CA_OBJ_MILLI = ca_install_obj_type(rb_cCAMilli, &camilli_data_type,
+                                     rb_cCArrayMask, &carray_mask_data_type,
+                                     &milli_func, sizeof(milli_func));
+
+  rb_define_alloc_func(rb_cCAMilli, rb_milli_s_allocate);
+  rb_define_method(rb_cCAMilli, "initialize_copy", rb_milli_initialize_copy, 1);
+  rb_define_singleton_method(rb_cCAMilli, "wrap", rb_milli_s_wrap, 1);
+  rb_define_method(rb_cCAMilli, "scale", rb_milli_scale, 0);
+  rb_define_private_method(rb_cCAMilli, "storage_to_element",
+                           milli_storage_to_element, 1);
+  rb_define_private_method(rb_cCAMilli, "element_to_storage",
+                           milli_element_to_storage, 1);
+
+  ca_face_register_storage_to_element(CA_OBJ_MILLI, milli_storage_to_element);
+  ca_face_register_element_to_storage(CA_OBJ_MILLI, milli_element_to_storage);
+  ca_face_register_state_compatible(CA_OBJ_MILLI, milli_state_compatible);
+  ca_face_register_state_portable(CA_OBJ_MILLI, 1);
 }
 ```
 
-The class is registered under `rb_cCAFace` (not `rb_cCAView`),
-so its Ruby class hierarchy reads `CATime < CAFace <
-CAView < CArray`. The `Init_` must be called *after* `Init_ca_face`
-(which defines `rb_cCAFace`); `ext/ruby_carray.c` orders these
-correctly.
+`ca_install_obj_type` takes a pointer to the table and its size as the extension sees it, and returns the new obj_type number, which the extension keeps in an `int16_t`. The mask class is `rb_cCArrayMask` with `carray_mask_data_type`, which carray's own Faces also use.
+
+The class is registered under `rb_cCAFace` (not `rb_cCAView`), so its Ruby class hierarchy reads `CAMilli < CAFace < CAView < CArray`. `rb_cCAFace` must exist when the `Init_` runs: carray defines it when it loads, before its own Face subclasses, and an extension's `Init_` runs after carray is loaded.
+
+The two element hooks convert one cell in each direction (§6.1, §6.2). Because the surface is `CA_FIXLEN`, the read hook receives the cell as a `String` of its 4 storage bytes; the write hook returns an Integer in storage units, which the storage cast stores:
+
+```c
+static VALUE
+milli_storage_to_element (VALUE self, VALUE raw)
+{
+  CAMilli *ca;
+  int32_t v;
+  TypedData_Get_Struct(self, CAMilli, &camilli_data_type, ca);
+  if ( TYPE(raw) == T_STRING ) {
+    if ( RSTRING_LEN(raw) != (long) sizeof(int32_t) ) {
+      rb_raise(rb_eArgError, "CAMilli: expected 4 bytes");
+    }
+    memcpy(&v, RSTRING_PTR(raw), sizeof(int32_t));
+  }
+  else {
+    v = NUM2INT(raw);
+  }
+  return DBL2NUM((double) v / ca->scale);
+}
+
+static VALUE
+milli_element_to_storage (VALUE self, VALUE surface)
+{
+  CAMilli *ca;
+  TypedData_Get_Struct(self, CAMilli, &camilli_data_type, ca);
+  if ( ! rb_obj_is_kind_of(surface, rb_cNumeric) ) {
+    return surface;
+  }
+  return rb_funcall(rb_funcall(surface, rb_intern("*"), 1, INT2NUM(ca->scale)),
+                    rb_intern("round"), 0);
+}
+```
+
+The state hooks answer the questions of §5.5 for a C Face: two `CAMilli` arrays can be combined when their scales agree, and the scale is metadata, so the state is portable:
+
+```c
+static int
+milli_state_compatible (CArray *a, CArray *b)
+{
+  return ((CAMilli *) a)->scale == ((CAMilli *) b)->scale;
+}
+```
+
+With this extension loaded, `m = CAMilli.wrap(CA_INT32([1500, -250, 3000]))` gives `m[0] == 1.5`; `m[1] = 2.5` stores `2500`; `m[1..2]` and `m.flip(0)` are `CAMilli` (and so is `transpose` of a 2-D `CAMilli`); `m[0] = UNDEF` masks the storage cell; `m.copy` is a `CAMilli` over a new storage; `m.sort` is a `CAMilli` in value order; and `m + 1` raises `CArray::DataTypeError`, because the surface is `CA_FIXLEN`. A Face defined by an extension is not exported through MemoryView, and `Marshal.dump` refuses it as it refuses every Face (§8.5).
 
 ### 4.6 Ruby surface
 
-The class itself is now defined. Ruby-side method additions (`unit`,
-operator overrides, `storage_to_element` for scalar fetch, helpers like
-`CArray.time_series`) live in `lib/carray/time.rb`. They are
-ordinary Ruby methods on the registered class; nothing about the
-Ruby surface is special-cased for Face.
+Ruby-side methods are ordinary methods on the registered class; nothing about the Ruby surface is special-cased for Face. `CAMilli` sets ORDERABLE but not COMPARABLE, so the comparison operators, `eq`, `search` and `is_in` refuse it until the class defines `to_comparable` (`FaceOrderingSearch.md` §3). The reference is the receiver, and it brings the operand into its own storage space:
+
+```ruby
+class CAMilli
+  def to_comparable(operand)
+    case operand
+    when CAMilli
+      raise ArgumentError, "CAMilli scales differ" if operand.scale != scale
+      operand
+    when Numeric  then (operand * scale).round
+    when CArray   then CA_INT32(operand.to_a.map { |x| (x * scale).round })
+    when Array    then CA_INT32(operand.map { |x| (x * scale).round })
+    else raise TypeError, "CAMilli cannot compare #{operand.class}"
+    end
+  end
+end
+```
+
+With it, `m < 0.02`, `m.eq(m[1])`, `m.search(0.02)` and `m.is_in([0.02])` answer in surface values. carray's own Faces keep their Ruby surface in `lib/carray/` (for `CATime`: `unit`, operator overrides, `CArray.time_series`, in `lib/carray/time.rb`).
 
 ---
 
@@ -735,7 +901,9 @@ window, shift, tile, partition, and so on — roughly two dozen sites).
 Adding a new view-creating method means adding one line of macro at
 its tail.
 
-`ca_face_lift` itself does three things:
+`ca_face_lift` itself does three things (the struct duplicator it calls,
+`rb_ca_face_template`, is carray's own and is not declared to an
+extension):
 
 ```c
 VALUE
@@ -768,8 +936,10 @@ ca_face_lift (VALUE view, VALUE face_parent)
 ```
 
 The work done by `rb_ca_face_template` is the storage-transparent
-copy. It uses the Face's `dsize` to determine the struct size
-(including the subclass tail), `memcpy`s the whole struct, rewrites
+copy. It takes the struct size (including the subclass tail) from the
+`struct_size` slot of the Face's operation table, falling back to the
+`dsize` callback only for a table that leaves `struct_size` at 0,
+`memcpy`s the whole struct, rewrites
 the `parent` pointer and the shape fields to point at the new
 underlying view, resets `ptr`/`mask` (the lifted Face is unattached
 until the next access), and wraps the result under `CLASS_OF(face_
@@ -797,23 +967,26 @@ registered via `ca_face_register_storage_to_element` and falls back to a
 Ruby method named `storage_to_element` if none is registered:
 
 ```c
-#define CA_FACE_STORAGE_TO_ELEMENT_IF_FACE(obj, self, ca) do {                       \
-  if ( ca_is_face(ca) && (obj) != CA_UNDEF && (obj) != Qnil                   \
-       && ! rb_obj_is_kind_of((obj), rb_cCArray) ) {                          \
-    ca_face_storage_to_element_fn _fn = ca_face_storage_to_element_table[(ca)->obj_type]; \
-    if ( _fn != NULL ) {                                                      \
-      (obj) = _fn((self), (obj));                /* C fast path */             \
-    } else {                                                                  \
-      static ID id_w = 0;                                                     \
-      if ( id_w == 0 ) id_w = rb_intern("storage_to_element");                    \
-      if ( rb_respond_to((self), id_w) )                                      \
-        (obj) = rb_funcall((self), id_w, 1, (obj));                           \
-    }                                                                         \
-  }                                                                           \
+#define CA_FACE_STORAGE_TO_ELEMENT_IF_FACE(obj, self, ca) do {                \
+  if ( ca_is_face(ca) && (obj) != CA_UNDEF && (obj) != Qnil                  \
+       && ! rb_obj_is_kind_of((obj), rb_cCArray) ) {                         \
+    ca_face_storage_to_element_fn _decode_fn = ca_face_storage_to_element_table[(ca)->obj_type]; \
+    if ( _decode_fn != NULL ) {                                              \
+      (obj) = _decode_fn((self), (obj));                                     \
+    }                                                                        \
+    else {                                                                   \
+      static ID _id_storage_to_element = 0;                                   \
+      (obj) = ca_face_storage_value((ca), (obj));                            \
+      if ( _id_storage_to_element == 0 ) _id_storage_to_element = rb_intern("storage_to_element"); \
+      if ( rb_obj_respond_to((self), _id_storage_to_element, Qtrue) ) {                  \
+        (obj) = rb_funcall((self), _id_storage_to_element, 1, (obj));         \
+      }                                                                      \
+    }                                                                        \
+  }                                                                          \
 } while (0)
 ```
 
-In-core Faces register a C function at `Init_` time:
+A Face registers its C function at `Init_` time (§4.5 shows an extension doing it). carray's own `CATime` does:
 
 ```c
 ca_face_register_storage_to_element(CA_OBJ_TIME,
@@ -925,9 +1098,9 @@ if ( ca_face_safe_check(ca) ) {
 }
 ```
 
-`ca_face_element_to_storage` returns `obj` unchanged for a non-Face `ca`
-(so the non-Face store path is untouched), consults the C table first,
-then the Ruby fallback. The contract of the hook:
+`ca_face_safe_check`, `ca_face_element_to_storage` and `ca_storage_type_of` are carray's own. `ca_face_element_to_storage` returns `obj` unchanged for
+a non-Face `ca` (so the non-Face store path is untouched), consults the
+C table first, then the Ruby fallback. The contract of the hook:
 
 - a recognized surface value object (for time/timedelta: `Element`,
   `Time`, `DateTime`) → a storage-domain value in the Face's unit;
@@ -1073,7 +1246,7 @@ the effort belongs.
 
 ## 7. Helper reference
 
-All Face mechanism helpers are declared in `ext/ca_obj_face.h`.
+The helpers a Face author uses are declared in `ext/ca_obj_face.h`, which an extension includes itself after `carray.h`. The Face parts that are carray's own are declared in `ext/carray_internal.h`, which is not installed.
 
 ### 7.1 Storage thin-forward helpers (op-table slots)
 
@@ -1097,28 +1270,29 @@ void ca_face_xfer_all   (void *ap, void *data, int dir);
 
 Each forwards to the parent's corresponding routine. They constitute
 the default storage-transparent op table. A Face subclass installs
-them by reference in its `ca_operation_function_t` table; a Face that
-needs to interpose at the storage layer can override any slot.
+them by reference in its `ca_operation_function_t` table (§4.3); a Face that
+needs to interpose at the storage layer can override any slot. The
+remaining slots (`free_object`, `clone`, `allocate`, `create_mask`, the
+pool slots) are the Face's own; §4.3 shows them written with public names.
 
 ### 7.2 Lift / strip helpers
 
 ```c
-VALUE   rb_ca_face_template (VALUE original_face, CArray *new_parent,
-                              ca_size_t *new_dim);
-VALUE   ca_face_lift        (VALUE view, VALUE face_parent);
-CArray *ca_strip_face       (CArray *src);
+VALUE   ca_face_lift           (VALUE view, VALUE face_parent);
+CArray *ca_strip_face          (CArray *src);
+VALUE   rb_ca_strip_face_value (VALUE v);
 ```
 
-- `rb_ca_face_template` is the struct duplicator. It is the primitive
-  for `ca_face_lift` and for any Face-aware copy machinery. Callers
-  do not usually invoke it directly.
 - `ca_face_lift` is the deployment-site entry. It wraps a view under
-  the Face's Ruby class.
+  the Face's Ruby class. A view-making method calls it through
+  `CA_FACE_LIFT_IF_FACE` (§7.3).
 - `ca_strip_face` walks down through Face layers and returns the
   first non-Face parent. It is what `kernel_iterator` calls at entry
   to talk to underlying storage directly. Multiple Face layers
   (rare; only possible when a user explicitly stacks one Face over
   another) are all stripped.
+- `rb_ca_strip_face_value` is the same walk over `VALUE`s, returning the
+  storage array under a Face.
 
 ### 7.3 Deployment macros
 
@@ -1132,6 +1306,8 @@ view-creating method (LIFT) or a scalar-fetch method (STORAGE_TO_ELEMENT).
 `obj` is the result being returned; the macro mutates it in place if
 the receiver is a Face.
 
+`CA_FACE_STORAGE_TO_ELEMENT_IF_FACE` is for an extension's own method that returns one cell of a Face as a Ruby value: it applies the Face's read hook (§6.1) to that value. It expands to `ca_face_storage_to_element_table` and `ca_face_storage_value`, which are declared only so that the macro compiles; an author reaches the table through `ca_face_register_storage_to_element` and does not write to it or call `ca_face_storage_value` directly.
+
 The write counterpart, `element_to_storage` (§6.2), is *not* a
 return-path macro. It fires inside `rb_ca_obj2ptr` (the single
 surface-value store funnel), so a Face's store conversion applies to
@@ -1142,44 +1318,67 @@ every store path without the author placing a macro at each call site.
 ```c
 /* read: storage -> surface scalar */
 typedef VALUE (*ca_face_storage_to_element_fn)(VALUE self, VALUE raw);
-extern ca_face_storage_to_element_fn ca_face_storage_to_element_table[CA_OBJ_TYPE_MAX];
+extern ca_face_storage_to_element_fn ca_face_storage_to_element_table[];
 
-void ca_face_register_storage_to_element (int obj_type,
+void ca_face_register_storage_to_element (int16_t obj_type,
                                       ca_face_storage_to_element_fn fn);
 
 /* write: surface scalar -> storage */
 typedef VALUE (*ca_face_element_to_storage_fn)(VALUE self, VALUE surface);
-extern ca_face_element_to_storage_fn ca_face_element_to_storage_table[CA_OBJ_TYPE_MAX];
 
-void ca_face_register_element_to_storage (int obj_type,
+void ca_face_register_element_to_storage (int16_t obj_type,
                                       ca_face_element_to_storage_fn fn);
 ```
 
 A Face subclass that wants the per-cell scalar fetch/store hot path to
-skip `rb_funcall` registers its C function in the matching table at
-`Init_` time. Both tables are local to the Face mechanism — they are
-*not* the same as `ca_operation_function_t`, so extending them does not
-require modifying the global op table or any other subsystem.
+skip `rb_funcall` registers its C function at `Init_` time. Both
+tables are local to the Face mechanism — they are *not* the same as
+`ca_operation_function_t`, so extending them does not require
+modifying the global op table or any other subsystem.
 Unregistered obj_types fall through to `rb_funcall` of the Ruby
 `storage_to_element` / `element_to_storage` method (= the
 external-gem-friendly fallback). Registering neither is valid too: a
 Face whose surface value already equals its storage value (no unit or
 encoding to apply) leaves both tables NULL and stores/reads raw.
 
+### 7.3b State hooks
+
+```c
+typedef int (*ca_face_state_compatible_fn)(CArray *a, CArray *b);
+
+void ca_face_register_state_compatible (int16_t obj_type,
+                                        ca_face_state_compatible_fn fn);
+void ca_face_register_state_portable   (int16_t obj_type, int portable);
+```
+
+These are the C forms of `face_state_compatible?` and `face_state_portable?` (§5.5), registered from `Init_` (§4.5). The compatible function returns 1 when two arrays of the obj_type have state that agrees; carray calls it only with two Faces of the same obj_type. `portable` is 1 when the state is metadata that can stand for any parent, and 0 when it refers to storage of its own; an obj_type that registers nothing is portable.
+
+### 7.3c Ordering and search gate parts
+
+```c
+void  ca_face_require_orderable (VALUE face, const char *name,
+                                 const char *verb);
+int   ca_face_orders_by_itself  (VALUE face);
+void  ca_face_refuse_order      (const char *name, VALUE face,
+                                 const char *verb);   /* does not return */
+VALUE ca_face_reconcile_operand (VALUE reference, VALUE operand,
+                                 const char *name);
+```
+
+carray's own sort, search, count and value-hash families call these at their entry. An extension that writes its own ordering or search kernel calls them in the same way, so that a Face is not ordered or compared by its storage when the storage does not stand for its values. [`FaceOrderingSearch.md`](../authoring/FaceOrderingSearch.md) §6.4 says when to call which, what each returns or raises, and shows two such kernels.
+
 ### 7.4 The class and the TypedData entry
 
 ```c
 extern VALUE                rb_cCAFace;
 extern const rb_data_type_t caface_data_type;
-
-void Init_ca_face (void);
 ```
 
 `rb_cCAFace` is the abstract superclass for C-level Face subclasses.
 `caface_data_type` is the TypedData chain entry; its callbacks are
-NULL (subclasses define their own). `Init_ca_face` registers the
-class and forbids direct instantiation; it must be called before any
-concrete Face subclass's `Init_` (which `ext/ruby_carray.c` arranges).
+NULL (subclasses define their own). carray defines the class when it
+loads and forbids direct instantiation, so it exists before any
+concrete Face subclass's `Init_` runs.
 
 ---
 

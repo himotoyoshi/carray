@@ -22,7 +22,6 @@
 
 #include "carray.h"
 #include "ca_binop_dispatch.h"
-#include "carray_internal.h"   /* CA_SCALAR_FOR_* */
 
 /* ------------------------------------------------------------------- */
 /* vv kernel lookup                                                     */

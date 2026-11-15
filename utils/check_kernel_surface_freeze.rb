@@ -11,23 +11,32 @@
 #               3.0 onward so that ext-gem kernels keep compiling and the
 #               engine can be re-implemented behind them (the surface stays fixed).
 #   - INTERNAL: everything else (state-machine functions, alias_mode /
-#               src_kind enums, scratch / stack / fiber bookkeeping
+#               src_kind enums other than CA_ITER_SRC_ATTACH, scratch / stack / fiber bookkeeping
 #               fields, and the macros only ext/mkkernel.rb emits: the
 #               8-way SUM8 / MIN8 / MAX8 / STAR8 reductions,
 #               CA_SLAB_REDUCE_T_MIN_EX / _MAX_EX / _STAR_EX,
 #               CA_SLAB_REDUCE_SUM8_NARROW_EX / M2_NARROW_EX,
 #               CA_SLAB_REDUCE_T_SETTLE / CA_SLAB_SETTLE_BLOCK,
-#               CA_SLAB_SCAN_T_GATED, CA_SLAB_REDUCE_T_VAR_EX).  Free to
-#               refactor across 3.x.
+#               CA_SLAB_SCAN_T_GATED).  Free to
+#               refactor across 3.x.  They are declared in
+#               ext/ca_kernel_iterator_internal.h, and the state's internal
+#               fields in ext/ca_iter_state_fields.h, which the header
+#               includes inside the struct only under CARRAY_BUILD; an
+#               extension sees those fields as one opaque array.
 #
-# This guard fails CI if any FROZEN name disappears from the header
-# (= renamed / removed).  It is the mechanical pin behind the prose
+# This guard fails CI if any FROZEN name disappears from the header as an
+# extension sees it (= renamed / removed, moved inside an
+# `#ifdef CARRAY_BUILD` block, or moved to one of the internal headers).
+# It reads the text of ext/ca_kernel_iterator.h alone and does not follow
+# its includes, so a name found only in an internal header is missing.  It is the mechanical pin behind the prose
 # contract: a rename turns the build red instead of silently breaking
 # downstream kernels.
 #
 # It does NOT check arity or semantics — those live in the spec_ai
 # kernel tests and the doc.  It only catches the most common drift:
-# a frozen identifier vanishing.
+# a frozen identifier vanishing.  The size of ca_iter_state and the
+# offsets of its frozen fields are checked by _Static_assert in
+# ext/ca_kernel_iterator.c, so moving one fails the build.
 #
 # Run via: `rake kernel_surface_check` (or directly with
 # `ruby utils/check_kernel_surface_freeze.rb`).
@@ -82,8 +91,11 @@ FROZEN_FUNCS = %w[
 FROZEN_TOKENS = %w[
   CA_SLAB_AXES
   CA_SLAB_WHOLE
+  CA_KERNEL_READ
   CA_KERNEL_WRITE
   CA_KERNEL_NO_MASK
+  CA_KERNEL_FIBER_CONTIG
+  CA_ITER_SRC_ATTACH
   CA_ITER_OK
   CA_ITER_ERR_NOT_CHEAP
   CA_ITER_ERR_POLICY
@@ -111,7 +123,26 @@ FROZEN_STATE_FIELDS = %w[
 
 # ---------------------------------------------------------------------------
 
-src = File.read(HEADER, encoding: "UTF-8")
+# The header as an extension compiles it: the lines inside an
+# `#ifdef CARRAY_BUILD` block (up to its #else or #endif) are dropped.
+def extension_view (text)
+  depth = 0
+  text.each_line.reject do |line|
+    if depth > 0
+      depth += 1 if line.match?(/^\s*#\s*if/)
+      depth -= 1 if line.match?(/^\s*#\s*endif\b/)
+      depth = 0 if depth == 1 && line.match?(/^\s*#\s*else\b/)
+      true
+    elsif line.match?(/^\s*#\s*ifdef\s+CARRAY_BUILD\b/)
+      depth = 1
+      true
+    else
+      false
+    end
+  end.join
+end
+
+src = extension_view(File.read(HEADER, encoding: "UTF-8"))
 
 errors = []
 

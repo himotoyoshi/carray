@@ -8,15 +8,18 @@ with no per-axis structure — element-wise work over one or more arrays,
 or handing a whole contiguous buffer to an external C library. It sits
 beside the kernel iterator: where the iterator is about *per-axis*
 delivery (reduce / scan / map along axes, [ch. 11](11_kernel_iterator.md)),
-sweep is about *whole-array* delivery. This chapter describes the engine
-underneath and the whole-buffer function; the element-wise families that
-call the engine are in [ch. 14](14_call_cfunc.md).
+sweep is about *whole-array* delivery. This chapter describes the
+whole-buffer function and, for readers of carray's source, the engine
+underneath; the element-wise families that call the engine are in
+[ch. 14](14_call_cfunc.md).
 
-The engine — `ca_sweep_engine.c` — holds the xfer_all-aware acquire /
-release lifecycle that had been duplicated seven times in
-`carray_call_cfunc.c`. Both call_cfunc families run on it: the per-cell
-`ca_call_cfunc_*` on the whole-buffer path, the per-chunk
-`ca_call_cslab_*` on the chunked path.
+An extension has three entry points here: the per-cell `ca_call_cfunc_*`
+and per-chunk `ca_call_cslab_*` families (`carray_call_cfunc.h`) and
+`rb_ca_call_with_buffer` (`ca_for_buffer.h`). The engine below them —
+`ca_sweep_engine.c` — holds the xfer_all-aware acquire / release
+lifecycle; the per-cell family runs on its whole-buffer path and the
+per-chunk family on its chunked path. The engine is carray's own: its
+header is not installed and declares nothing to an extension.
 
 ## When to use sweep vs the kernel iterator
 
@@ -31,7 +34,10 @@ transfer ([ch. 2](02_core_data_structures.md) /
 [ch. 4](04_attach_lifecycle.md)), so they deliver any view kind — aliasing
 when contiguous, materialising when not — just like the kernel iterator.
 
-## The shared engine: `ca_sweep_state_t`
+## Inside: the shared engine `ca_sweep_state_t`
+
+This section describes carray's own engine, for readers of carray's
+source. An extension does not call it; it calls the entry points above.
 
 Every caller of the engine declares a small state struct on its stack and
 fills in the operands. The struct holds the per-operand bookkeeping the
@@ -73,9 +79,8 @@ void ca_sweep_release (ca_sweep_state_t *st);
 ### Engine entry points (chunked path, `ca_call_cslab_*`)
 
 The chunked path keeps INPUT memory peak bounded to chunk size (~32 KB
-at f64) — the AC2 memory-peak guarantee. Shrinking views materialise
-into chunk scratch sized to inner-axis multiples, not full operand
-size:
+at f64). Shrinking views materialise into chunk scratch sized to
+inner-axis multiples, not full operand size:
 
 ```c
 void ca_sweep_acquire_chunked (ca_sweep_state_t *st);
@@ -83,18 +88,10 @@ int  ca_sweep_next_chunk      (ca_sweep_state_t *st);   /* 1 = chunk ready, 0 = 
 void ca_sweep_release_chunked (ca_sweep_state_t *st);
 ```
 
-The caller's pattern:
-
-```c
-ca_sweep_acquire_chunked(&st);
-while (ca_sweep_next_chunk(&st)) {
-  for (k = 0; k < st.chunk_n; k++) {
-    T x = *(T *)(st.base[0] + k * st.stride[0]);
-    ...
-  }
-}
-ca_sweep_release_chunked(&st);
-```
+`ca_sweep_next_chunk` moves `base[]` to the next chunk and returns 0
+when the walk is done; the chunk has `chunk_n` cells. carray's own
+callers run the walk through `ca_sweep_run_chunked`, which gives back
+everything the engine holds if the walk raises.
 
 ### Chunking helpers
 
@@ -106,10 +103,10 @@ void      ca_chunked_gather   (CArray *ca, ca_size_t off, ca_size_t n,
                                void *dest);
 ```
 
-These extern-ify the chunking logic previously local to
-`carray_operator.c`; they share the arena pool with
-`ca_lazy_arena_acquire` / `_release` so per-chunk scratch reuses the
-same backing memory across operator calls.
+These live in `carray_operator.c` and are shared with the operators'
+chunked paths; per-chunk scratch comes from the arena pool
+(`ca_lazy_arena_acquire` / `_release`), so it reuses the same backing
+memory across operator calls.
 
 ### Why xmalloc and not ALLOCV
 

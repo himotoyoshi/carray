@@ -1,17 +1,23 @@
 /* ---------------------------------------------------------------------------
 
-  ca_moncmp_dispatch.h
+  ca_moncmp_dispatch.h -- the unary predicate kernel tables and op ids
 
-  PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 4 (P.4.1) — CAMonCmp dispatch API.
+  carray.h includes this header through carray_math_kernel.h, which
+  declares the kernel type ca_moncmp_func_t.
 
-  rev2 §0.5 #3: integer is_nan / is_inf / is_finite use the existing
-  per-data_type kernels (= no constant-fold).  The kernel for integer
-  data_types writes all-false (is_nan, is_inf) or all-true (is_finite) and
-  leaves masked cells untouched; the caller's output mask propagates
-  via the normal create_mask path.
+  A predicate writes CA_BOOLEAN output (one byte per cell).  Integer data
+  types have kernels too: is_nan / is_inf write false and is_finite writes
+  true, leaving the masked cells to the output mask.
 
-  P.4.1 scope: only :is_nan wired; remaining ops reserved.  P.4.2
-  expands to 3 ops (= is_nan / is_inf / is_finite).
+  For extensions, and fixed for the rest of 3.x: the op-id values
+  (CA_MONCMP_*) and the per-operation kernel tables (ca_moncmp_is_nan[]
+  ...).  A table holds one kernel per data type, indexed by the data type
+  code (CA_FLOAT64 ...) below CA_NTYPE, which is fixed within 3.x.  An
+  extension may assign its own ca_moncmp_func_t to a slot at load time,
+  e.g. `ca_moncmp_is_nan[CA_FLOAT64] = my_is_nan;`, and the operation then
+  uses it for arrays of that data type.
+  The lookup and promotion helpers are carray's own and are declared in
+  carray_internal.h, which is not installed.
 
 ---------------------------------------------------------------------------- */
 
@@ -29,7 +35,7 @@ enum {
   CA_MONCMP_IS_INF     = 1,
   CA_MONCMP_IS_FINITE  = 2,
   CA_MONCMP_IS_INVALID = 3,
-  CA_MONCMP_SIGNBIT    = 4,  /* M.1: PyTorch alignment */
+  CA_MONCMP_SIGNBIT    = 4,
 
   CA_MONCMP_COUNT
 };
@@ -39,24 +45,11 @@ enum {
 /* ------------------------------------------------------------------- */
 
 /* The per-data_type moncmp kernel tables (mkkernel-generated, write
-   boolean8_t output).  Made public here (PROPOSAL_CARRAY_H_REORG H.2)
-   so external math-backend gems can swap a slot through the carray.h
-   umbrella with no hand-declared externs.  */
+   boolean8_t output).  */
 extern ca_moncmp_func_t ca_moncmp_is_nan     [CA_NTYPE];
 extern ca_moncmp_func_t ca_moncmp_is_inf     [CA_NTYPE];
 extern ca_moncmp_func_t ca_moncmp_is_finite  [CA_NTYPE];
 extern ca_moncmp_func_t ca_moncmp_is_invalid [CA_NTYPE];
 extern ca_moncmp_func_t ca_moncmp_signbit    [CA_NTYPE];
-
-/* ------------------------------------------------------------------- */
-/* Dispatch API                                                         */
-/* ------------------------------------------------------------------- */
-
-/* Look up the moncmp kernel for (op_id, in_dt).  Returns NULL if not
-   implemented at the requested data_type.  All moncmp kernels write
-   boolean8_t to ptr2.  No cast insertion needed (= kernel exists for
-   all numeric data_types including integer, where it const-folds inside
-   the kernel + preserves mask via skip semantics).                    */
-ca_moncmp_func_t ca_moncmp_kernel_lookup (uint16_t op_id, int8_t in_dt);
 
 #endif /* CA_MONCMP_DISPATCH_H */

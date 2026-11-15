@@ -65,9 +65,14 @@ found = []
 files.each do |path|
   next if ALLOWED.include?(File.basename(path))
   text = File.binread(path)
+  header = path.end_with?(".h")
   RULES.each do |re, hint|
     text.scan(re) do
       pos = Regexp.last_match.begin(0)
+      # A header declares the parts for carray's own sources; a prototype
+      # (a return type and nothing else before the name) is not a use.
+      before = text[(text.rindex("\n", pos) || -1) + 1...pos]
+      next if header && before =~ /\A\s*[A-Za-z_][\w\s\*]*\z/ && before !~ /\breturn\b/
       line = text[0, pos].count("\n") + 1
       found << "#{path.sub(ROOT + '/', '')}:#{line}: #{hint}"
     end

@@ -11,7 +11,6 @@
 #include <float.h>
 
 #include "carray.h"
-#include "carray_internal.h"
 #include "ca_obj_face.h"
 
 VALUE rb_ca_round (VALUE self);        /* generated: round without digits */

@@ -33,7 +33,6 @@
 --------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* CA_EXTREMUM_REPLACES, ca_obj_extremum_replaces */
 #include "ca_kernel_iterator.h"
 #include <math.h>
 

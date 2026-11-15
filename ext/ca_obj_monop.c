@@ -31,7 +31,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_lazy_arena_*, ca_is_lazy_view */
 #include "ca_monop_dispatch.h"
 #include "carray_math_kernel.h" /* ca_monop_not_implement */
 
@@ -50,33 +49,24 @@ extern void ca_byte_swap_buffer (int8_t data_type, ca_size_t bytes,
 /* CAMonOp struct                                                       */
 /* ------------------------------------------------------------------- */
 
-int8_t CA_OBJ_MONOP;
+int16_t CA_OBJ_MONOP;
 VALUE rb_cCAMonOp;
 
 /* Defined in ext/carray_lazy.c — needed for collapse-on-consume and
    chain-walk leaf detection.  */
-extern int8_t CA_OBJ_LAZY_MARKER;
+extern int16_t CA_OBJ_LAZY_MARKER;
 
 /* CABinOp / CABinCmp / CAMonCmp obj_type forward decls (defined in
    ext/ca_obj_*.c).  Used by ca_monop_view_is_single_cast to recognise
    lazy parents.  (Re-externed at the end of this file; a duplicate decl
    is safe.)  */
-extern int8_t CA_OBJ_BINOP;
-extern int8_t CA_OBJ_BINCMP;
-extern int8_t CA_OBJ_MONCMP;
-extern int8_t CA_OBJ_TRIOP;
+extern int16_t CA_OBJ_BINOP;
+extern int16_t CA_OBJ_BINCMP;
+extern int16_t CA_OBJ_MONCMP;
+extern int16_t CA_OBJ_TRIOP;
 
 typedef struct CAMonOp {
-  int16_t   obj_type;
-  int8_t    data_type;
-  int8_t    ndim;
-  int32_t   flags;
-  ca_size_t bytes;
-  ca_size_t elements;
-  ca_size_t *dim;
-  char     *ptr;
-  CArray   *mask;
-  char     *_pool;         /* framework-managed pool buffer (NULL = legacy ALLOC_N path). */
+  CA_ARRAY_HEADER
   CArray   *parent;
   uint32_t  attach;
   uint8_t   nosync;
@@ -934,12 +924,12 @@ ca_operation_function_t ca_monop_func = {
 /* ------------------------------------------------------------------- */
 
 /* CABinOp obj_type.  Declared in ca_obj_binop.c.  */
-extern int8_t CA_OBJ_BINOP;
+extern int16_t CA_OBJ_BINOP;
 /* CATriOp obj_type.  Declared in ca_obj_triop.c.  */
-extern int8_t CA_OBJ_TRIOP;
+extern int16_t CA_OBJ_TRIOP;
 /* CABinCmp / CAMonCmp.  Declared in ca_obj_bincmp.c / ca_obj_moncmp.c.  */
-extern int8_t CA_OBJ_BINCMP;
-extern int8_t CA_OBJ_MONCMP;
+extern int16_t CA_OBJ_BINCMP;
+extern int16_t CA_OBJ_MONCMP;
 
 int
 ca_is_lazy_view (void *ap)

@@ -109,6 +109,14 @@ dedicated lazy fast path (`OP_IPOWER`, `ext/ca_op_ipower.c`).
 
 ## Adding a new lazy op
 
+This section describes a change to carray's own sources. The op-id
+values and the kernel tables are public, but the lookup and promotion
+helpers it names (`ca_monop_kernel_lookup`, `ca_lazy_promote_monop`, …) are
+carray's own and are declared only when carray itself is built. An extension
+does not add a lazy op; it may put its own kernel into a slot of an existing
+table at load time (`ca_monop_sin[CA_FLOAT64] = my_vector_sin;`), and the
+eager and lazy forms of that operation then both use it.
+
 A lazy op and its eager counterpart share one thing: the per-`data_type` **kernel
 table**. mkkernel ([ch. 12](12_mkkernel_dsl.md)) emits the eager elementwise
 kernels as arrays `ca_monop_<name>[CA_NTYPE]` / `ca_binop_<name>[CA_NTYPE]`; the

@@ -12,7 +12,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_attach_window */
 
 #include "ruby/io.h"
 #include "ruby/util.h"            /* ruby_strtod */

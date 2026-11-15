@@ -25,7 +25,6 @@
 --------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* CA_EXTREMUM_REPLACES */
 #include "ca_sort_kernels.h"   /* ca_partition_nan_f64 */
 #include <stdlib.h>   /* qsort */
 #include <math.h>     /* floor */

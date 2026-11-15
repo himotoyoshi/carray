@@ -14,7 +14,6 @@
 --------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"
 #include "ca_obj_face.h"
 
 /* The unit enum is shared with CATime (= same unit system).
@@ -26,16 +25,7 @@ extern void   ca_time_extract_unit (VALUE unit, int8_t *base, int64_t *count);
 
 typedef struct {
   /* === CAView prefix === */
-  int16_t    obj_type;
-  int8_t     data_type;        /* surface: CA_FIXLEN (storage is the int64 parent) */
-  int8_t     ndim;
-  int32_t    flags;            /* CA_FLAG_IS_FACE set */
-  ca_size_t  bytes;            /* fixed to sizeof(int64_t) */
-  ca_size_t  elements;
-  ca_size_t *dim;
-  char      *ptr;
-  CArray    *mask;
-  char     *_pool;         /* framework-managed pool buffer (NULL = legacy ALLOC_N path). */
+  CA_ARRAY_HEADER
   CArray    *parent;
   uint32_t   attach;
   uint8_t    nosync;
@@ -78,7 +68,7 @@ const rb_data_type_t catimedelta_data_type = {
     .flags = RUBY_TYPED_FREE_IMMEDIATELY
 };
 
-static int8_t CA_OBJ_TIMEDELTA;
+static int16_t CA_OBJ_TIMEDELTA;
 static VALUE rb_cCATimedelta;
 static VALUE rb_cCATimedeltaElement;
 

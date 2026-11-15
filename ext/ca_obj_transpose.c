@@ -7,12 +7,11 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_view_inherit_mask */
 #include "ca_obj_face.h"  /* CA_FACE_LIFT_IF_FACE */
 
 extern ca_operation_function_t ca_stride_func;
 
-static int8_t CA_OBJ_TRANSPOSE;
+static int16_t CA_OBJ_TRANSPOSE;
 
 VALUE rb_cCATrans;
 VALUE rb_cCATransMask;

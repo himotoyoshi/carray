@@ -34,7 +34,6 @@
  */
 
 #include "carray.h"
-#include "carray_internal.h"
 #include "ca_obj_face.h"  /* ca_face_* helpers for Face mode shortcuts */
 
 static size_t
@@ -122,7 +121,7 @@ const rb_data_type_t caobjectmask_data_type = {
     .flags = RUBY_TYPED_FREE_IMMEDIATELY
 };
 
-static int8_t CA_OBJ_OBJECT_MASK;
+static int16_t CA_OBJ_OBJECT_MASK;
 VALUE rb_cCAObjectMask;
 
 static CAObjectMask *

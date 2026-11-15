@@ -6,7 +6,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* CA_CHECK_*_GIVEN */
 
 /* ------------------------------------------------------------------- */
 /* Symbol cache for data_type code → Symbol lookup.

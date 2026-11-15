@@ -17,7 +17,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* per-obj_type view constructors */
 
 extern ca_operation_function_t ca_stride_func;
 

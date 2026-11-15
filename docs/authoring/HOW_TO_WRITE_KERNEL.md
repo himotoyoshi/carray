@@ -72,7 +72,8 @@ function still uses its macro, and that every block macro has a row here.
 | `CA_SLAB_REDUCE_ARRAY_T_PLUS_EX` | SIMD-licensed weighted reduction (FMA `fmla.2d` + reassoc, dual-stream) | wsum / wmean | ✓ Landed (§6.7, SL.1.4b) | `ext/mkkernel.rb` (generated kernels) |
 | `CA_SLAB_MAP_T` | single-expression element-wise map kernel | sqrt / sin / cos / abs / negate | ✓ Landed (§6.5) | none |
 | `CA_SLAB_SCAN_T` | single-expression prefix-scan kernel | cumsum / cumprod / cummax / cummin / cumcount | ✓ Landed (§6.5) | `ext/mkkernel.rb` (generated kernels) |
-| `CA_SLAB_SEARCH_T` | single-expression search-by-eq kernel | `bsearch` / `search_nearest` family | **Not built** as a one-expression macro. The search family (`find_value_index` / `bsearch` / `search` / `search_nearest` + `_addr`) ships via the mkkernel `MkKernel.search` DSL with an author-written per-slab C body — see [`MkKernelDSL.md`](MkKernelDSL.md) | — |
+
+There is no one-expression macro for a search kernel. A search by equality or by nearest value walks its slab with `CA_FOR_EACH_SLAB` and a body of its own (§0.2).
 
 **Note on contig guarantee**: All four `_FIBER` forms deliver contig
 buffers — data, mask (MASKED forms), and output (INOUT forms). Author
@@ -116,8 +117,9 @@ count (the engine handles view structure transparently):
 - **Reduction expressible in a single REDUCE expression** → `CA_SLAB_REDUCE_T`.
 - **Element-wise transform** → `CA_SLAB_MAP_T`.
 - **Cumulative / prefix-scan** → `CA_SLAB_SCAN_T`.
-- **Search by equality / nearest** → the mkkernel `MkKernel.search`
-  DSL (author-written per-slab body), see [`MkKernelDSL.md`](MkKernelDSL.md).
+- **Search by equality / nearest** → `CA_FOR_EACH_SLAB` with a per-slab
+  body of your own. carray's own search family is generated with the
+  `MkKernel.search` DSL, see [`MkKernelDSL.md`](MkKernelDSL.md).
 
 **The FIBER question reduces to a single test**: does your kernel body
 *write to* (or sort / FFT in place on) the FIBER-provided pointer?
@@ -154,7 +156,13 @@ internal because they look like enums):
   `init_l2` calls (the block macros hardcode it internally, so kernels
   that use `CA_FOR_EACH_SLAB` / `_INOUT` never type it; raw-API kernels
   still do).
-- **`CA_KERNEL_WRITE` / `CA_KERNEL_NO_MASK`** — passed as the `flags` arg.
+- **`CA_KERNEL_READ` / `CA_KERNEL_WRITE` / `CA_KERNEL_NO_MASK`** — passed
+  as the `flags` arg.
+- **`CA_KERNEL_FIBER_CONTIG`** — the `flags` bit a raw-API `init_l2` call
+  sets to have every fiber handed out contiguous (the `CA_FOR_EACH_FIBER`
+  family sets it for you).
+- **`CA_ITER_SRC_ATTACH`** — the kind an externally installed view class
+  passes to `ca_iter_register_source_kind`.
 - **`CA_ITER_OK` / `CA_ITER_ERR_*`** — compared against `init_l2`'s return
   code in raw-API kernels (`if (rc != CA_ITER_OK) …`).
 - **`CA_SLAB_WHOLE`** — the `policy` arg of `init_l1`, the whole array
@@ -166,27 +174,27 @@ internal because they look like enums):
   `ca_iter_check_same_shape`, `ca_iter_ensure` and
   `ca_iter_register_source_kind` are frozen with them (§13.1).
 
-**INTERNAL — engine-only, may be renamed / restructured by engine
-refactors without touching the catalog:**
+**INTERNAL — engine-only, may be renamed / restructured by engine refactors without touching the catalog.** Except `CA_SLAB_FREE`, the installed headers do not declare these names, so a kernel cannot use them:
 
 - **L1 / L2 / L3** — internal dispatch levels. `CA_FOR_EACH_SLAB` and
   `CA_FOR_EACH_FIBER` (+ their `_INOUT` / `_MASKED` siblings) both
-  expand to L2; the FIBER forms add an internal opt-in flag
-  (`CA_KERNEL_FIBER_CONTIG`) that tells the engine to gather strided
-  fibers into per-state scratch (`fiber_data_scratch`,
-  `fiber_mask_scratch`) so author sees contig `p[i]` / `m[i]`.
+  expand to L2; the FIBER forms set the flag `CA_KERNEL_FIBER_CONTIG`,
+  and the engine gathers strided fibers into per-state scratch
+  (`fiber_data_scratch`, `fiber_mask_scratch`) so author sees contig
+  `p[i]` / `m[i]`.
 - **The bodies of the state-machine functions** (their names and
   signatures are frozen) and **`ca_iter_can_alias`**.
-- **`CA_SLAB_FREE`** — an engine policy enum, not implemented (init
-  refuses it).
-- **`CA_ITER_ALIAS_*` / `CA_ITER_SRC_*` / `CA_KERNEL_FIBER_CONTIG`** —
-  engine internal flags / enums.
+- **`CA_SLAB_FREE`** — an engine policy value, not implemented (init
+  refuses it). It stays visible as a value of `ca_slab_policy_t`, but is
+  not for kernels.
+- **`CA_ITER_ALIAS_*` and the `CA_ITER_SRC_*` kinds other than
+  `CA_ITER_SRC_ATTACH`** — engine internal enums.
 - **The macros only the kernel generator (`ext/mkkernel.rb`) emits** —
   `CA_SLAB_REDUCE_SUM8_EX` / `MIN8_EX` / `MAX8_EX` / `STAR8_EX`,
   `CA_SLAB_REDUCE_T_MIN_EX` / `_MAX_EX` / `_STAR_EX`,
   `CA_SLAB_REDUCE_SUM8_NARROW_EX` / `M2_NARROW_EX`,
   `CA_SLAB_REDUCE_T_SETTLE` / `CA_SLAB_SETTLE_BLOCK`,
-  `CA_SLAB_SCAN_T_GATED`, `CA_SLAB_REDUCE_T_VAR_EX`.
+  `CA_SLAB_SCAN_T_GATED`.
 
 **Section 9 below still uses L1/L2 vocabulary directly for historical
 reasons; folding into §0 is deferred.**
@@ -617,13 +625,18 @@ ca_iter_state st;
 ca_iter_state_init_l2(&st, ca, CA_SLAB_AXES, slab_axes, naxes, 0);
 
 char *pi; boolean8_t *mi;
+ca_size_t pos[CA_RANK_MAX] = { 0 };   /* the current slab's outer index */
 while ( ca_iter_state_next_slab_axes(&st, &pi, &mi) ) {
-  /* compute output ptr from outer_idx and slab_axes_buf */
+  /* compute output ptr from the outer index and outer_axes */
   ca_size_t out_off_el = 0;
   for ( int8_t m = 0; m < st.outer_ndim; m++ ) {
-    out_off_el += st.outer_idx[m] * out_row_stride[st.outer_axes[m]];
+    out_off_el += pos[m] * out_row_stride[st.outer_axes[m]];
   }
   /* ...inner walk... */
+  for ( int8_t m = st.outer_ndim - 1; m >= 0; m-- ) {   /* next slab */
+    if ( ++pos[m] < st.outer_dims[m] ) break;
+    pos[m] = 0;
+  }
 }
 ```
 
@@ -634,13 +647,12 @@ is freshly allocated. The two-iter pattern (§5.1) is more general
 (= input and output can have different stride layouts, e.g., output
 into a pre-existing strided view).
 
-Note that `outer_idx[]` is the *iterator's* internal cursor — it
-advances inside `next_slab_axes` *after* yielding the current slab,
-so reading it inside the loop gives the index for **the next** slab.
-To get the current outer index, decrement `slabs_emitted` mentally
-(= the slab just yielded was at logical-position `slabs_emitted - 1`).
-The two-iter pattern (§5.1) avoids this gotcha because each iter
-maintains its own cursor.
+The kernel keeps its own outer index (`pos[]`): the iterator's cursor is
+one of the state's internal fields, which an extension does not see.
+The slabs are handed out in row-major order over `outer_dims`, the last
+outer axis fastest, so the kernel advances `pos[]` the same way after
+each slab. The two-iter pattern (§5.1) needs no such index because each
+iter walks its own array.
 
 ### 5.3 Mask propagation
 
@@ -1721,12 +1733,12 @@ neighborhood reduction in convolve, the in-place sort in sort).
 
 ## 12. Common pitfalls
 
-**Pitfall 1: assuming alias_mode in your kernel.** Don't read
-`st.alias_mode` or `st.scratch_ptr` from your kernel. The framework
-chooses alias vs scratch internally based on source kind. Your
-kernel sees only `p` / `m` / `slab_dims` / `slab_strides`. If you
-branch on alias_mode, you've broken the universal dispatch contract
-and your kernel will behave differently across view kinds.
+**Pitfall 1: assuming a route in your kernel.** The framework
+chooses alias vs scratch internally based on source kind, and a kernel
+cannot ask which it chose: the state's routing fields (`alias_mode`,
+`scratch_ptr`, ...) are not declared to an extension. Your kernel sees
+only `p` / `m` / `slab_dims` / `slab_strides`, and behaves the same
+across view kinds.
 
 **Pitfall 2: using data strides for mask access.** Mask uses
 `slab_mask_strides` (element units), not `slab_strides`
@@ -1746,15 +1758,12 @@ extent; walking `slab_dims[k] + 1` cells reads past the slab into
 either another slab's territory (alias path) or a heap boundary
 (scratch path). Stick to `[0, slab_dims[k])` per axis.
 
-**Pitfall 5: assuming `slab_n == slab_elements`.** Both fields exist
-for legacy/consistency reasons. For `CA_SLAB_AXES`, the K-D
-"element count per slab" is `slab_elements`. The `slab_n` field is
-populated as a mirror but should not be used for K-D walks.
+**Pitfall 5: reading cells through an aligned pointer type.** A cell need not sit at an address aligned to its size (a struct member at offset 1, a view with a byte offset, a wrapped external buffer), and a plain `double *` read of such a cell is undefined in C. In a hand-written loop, read and write cells through a type declared with `CA_UNALIGNED` from `carray.h`, for example `typedef double my_cell_t CA_UNALIGNED;`. The type has the size and the value of `double`; only the alignment the compiler may assume is 1. The kernel-iterator macros declare their cell types this way.
 
 **Pitfall 6: input axis order leaking into iteration order.** User
-passes `{3, 0, 2}`; the iterator stores `{0, 2, 3}` (ascending).
-Your kernel sees slab_axes in source-axis-ascending order, so don't
-write logic assuming the user's input order.
+passes `{3, 0, 2}`; the iterator takes the slab axes as `{0, 2, 3}`
+(ascending), and `slab_dims[k]` / `slab_strides[k]` follow that order.
+Don't write logic assuming the user's input order.
 
 ## 13. Status and what's next
 
@@ -1803,7 +1812,7 @@ The complete FROZEN set (mirrored by the banner in
 | **Body macros** | `CA_SLAB_REDUCE_T` (+ `_EX` / `_PLUS_EX`), `CA_SLAB_REDUCE_ARRAY_T_EX` (+ `_PLUS_EX`), `CA_SLAB_MAP_T`, `CA_SLAB_SCAN_T`, `CA_SLAB_SCAN_TA`, `CA_FOR_EACH_UNMASKED`, `CA_L2_FOR_EACH` |
 | **Raw-API entry points** | `ca_iter_state_init_l1`, `ca_iter_state_next_slab`, `ca_iter_state_init_l2`, `ca_iter_state_init_l2_paired`, `ca_iter_state_next_slab_axes`, `ca_iter_state_sync_slab`, `ca_iter_state_finish`, `ca_iter_state_close`, `ca_iter_check_init`, `ca_iter_check_same_shape` |
 | **Author entry points** | `ca_iter_ensure` (a body that can raise), `ca_iter_register_source_kind` (an externally installed view class) |
-| **Enum / status tokens** | `CA_SLAB_AXES`, `CA_SLAB_WHOLE`, `CA_KERNEL_WRITE`, `CA_KERNEL_NO_MASK`, `CA_ITER_OK`, `CA_ITER_ERR_*` |
+| **Enum / status tokens** | `CA_SLAB_AXES`, `CA_SLAB_WHOLE`, `CA_KERNEL_READ`, `CA_KERNEL_WRITE`, `CA_KERNEL_NO_MASK`, `CA_KERNEL_FIBER_CONTIG`, `CA_ITER_SRC_ATTACH`, `CA_ITER_OK`, `CA_ITER_ERR_*` |
 | **Slab-delivery representation** (`ca_iter_state` fields a kernel reads) | `slab_ndim`, `slab_dims[]`, `slab_strides[]`, `slab_mask_strides[]`, `slab_elements`, `outer_ndim`, `outer_axes[]`, `outer_dims[]` |
 | **Injected expression identifiers** | `v`, `r`, `w`, `acc`, `idx`, `first` |
 
@@ -1815,16 +1824,18 @@ this representation even as it changes *how* it computes it. The engine's
 own freedom (always-contig delivery, fused gather, …) is exercised through
 the `_FIBER` family and `flags`, not by changing this representation.
 
-**Everything else is INTERNAL and refactors freely**: the state-machine
-function bodies, `ca_iter_can_alias`, the macros only the kernel
-generator emits (`CA_SLAB_REDUCE_SUM8_EX` / `MIN8_EX` / `MAX8_EX` /
-`STAR8_EX`, `CA_SLAB_REDUCE_T_MIN_EX` / `_MAX_EX` / `_STAR_EX`,
-`CA_SLAB_REDUCE_SUM8_NARROW_EX` / `M2_NARROW_EX`,
-`CA_SLAB_REDUCE_T_SETTLE` / `CA_SLAB_SETTLE_BLOCK`, `CA_SLAB_SCAN_T_GATED`,
-`CA_SLAB_REDUCE_T_VAR_EX`), the `alias_mode` / `src_kind` routing
-(`CA_ITER_ALIAS_*` / `CA_ITER_SRC_*` / `CA_KERNEL_FIBER_CONTIG` /
-`CA_SLAB_FREE`), every non-frozen `ca_iter_state` field, and the physical
-struct layout.
+**Everything else is INTERNAL and refactors freely**: the state-machine function bodies, `ca_iter_can_alias`, the macros only the kernel generator emits (`CA_SLAB_REDUCE_SUM8_EX` / `MIN8_EX` / `MAX8_EX` / `STAR8_EX`, `CA_SLAB_REDUCE_T_MIN_EX` / `_MAX_EX` / `_STAR_EX`, `CA_SLAB_REDUCE_SUM8_NARROW_EX` / `M2_NARROW_EX`, `CA_SLAB_REDUCE_T_SETTLE` / `CA_SLAB_SETTLE_BLOCK`, `CA_SLAB_SCAN_T_GATED`), the `alias_mode` / `src_kind` routing (`CA_ITER_ALIAS_*`, the other `CA_ITER_SRC_*` kinds, `CA_SLAB_FREE`), and every non-frozen `ca_iter_state` field. Apart from `CA_SLAB_FREE`, the installed headers do not declare these.
+
+**The state's size and the place of the frozen fields are fixed too.**
+The state lives on the author's stack, so a kernel built against one
+3.x release and run against another needs both to agree.  `ca_iter_state`
+is exactly `CA_ITER_STATE_SIZE` (6144) bytes.  The frozen fields come
+first at fixed offsets and end at `CA_ITER_STATE_FROZEN_SIZE` (544 on a
+64-bit build).  An extension sees the rest of the struct as one opaque
+array, `_carray_private`, which a kernel does not read or write; the
+engine's own fields live there, and a field the engine adds within 3.x
+takes its bytes from what they leave unused.  carray's own build checks
+the size and the offsets with `_Static_assert`.
 
 **How the surface still evolves within 3.x** — additively, never by
 mutation:

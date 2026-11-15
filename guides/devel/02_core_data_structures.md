@@ -3,15 +3,16 @@
 > **Status: draft.** Written through once; not yet re-verified against a live
 > build. See [README](README.md) for conventions.
 
-This chapter is the field-by-field reference for the C structs and the dispatch
-tables that drive them. After it you can open any `ca_obj_*.c` and know what
-every field means and where its behaviour is wired. All declarations live in
-`ext/carray.h`.
+This chapter is the field-by-field reference for the C structs and the dispatch tables that drive them. After it you can open any `ca_obj_*.c` and know what every field means and where its behaviour is wired. An extension built outside carray sees, in `ext/carray.h`, the structs `CArray`, `CAWrap`, `CAView`, `CARefer` and `CAStride`; the structs of the other views (`CScalar`, `CABlock`, `CAWindow`, `CAStack`, `CAMultiParent`, …) are in `ext/carray_internal.h`, which is not installed and is seen only by carray's own sources.
 
 ## `struct _CArray` — the entity
 
 ```c
 struct _CArray {
+  CA_ARRAY_HEADER        /* the fields below, shared by every array struct */
+};
+
+/* CA_ARRAY_HEADER: */
   int16_t   obj_type;    /* concrete kind: CA_OBJ_ARRAY, … */
   int8_t    data_type;   /* element type: CA_FLOAT64, … */
   int8_t    ndim;        /* number of axes */
@@ -22,7 +23,7 @@ struct _CArray {
   char     *ptr;         /* the data buffer (NULL until attached, for views) */
   CArray   *mask;        /* the mask sibling, or NULL */
   char     *_pool;       /* framework-managed metadata pool (NULL = legacy path) */
-};
+  void     *_reserved[2]; /* kept for carray within 3.x */
 ```
 
 Notes on the fields:
@@ -38,6 +39,9 @@ Notes on the fields:
   ([ch. 5](05_mask_and_undef.md)).
 - **`_pool`** is reserved for the framework. **Ext authors must not read, write,
   or `xfree` it directly** — the header says so explicitly ([ch. 3](03_memory_management.md)).
+- **`_reserved`** is not used yet. It is there so that carray can add a
+  field within 3.x without moving the fields that views add after the
+  header; ext authors must not read or write it.
 
 ## The entity relatives: CScalar and CAWrap
 
@@ -73,7 +77,7 @@ fields:
 
 ```c
 typedef struct {
-  /* … CArray prefix (obj_type … _pool) … */
+  CA_ARRAY_HEADER
   CArray   *parent;      /* the array this view refers to */
   uint32_t  attach;      /* attach refcount */
   uint8_t   nosync;      /* suppress write-back when set */
@@ -147,8 +151,12 @@ extern VALUE                  ca_class[CA_OBJ_TYPE_MAX];
 extern const rb_data_type_t  *ca_typeddata[CA_OBJ_TYPE_MAX];
 extern VALUE                  ca_mask_class[CA_OBJ_TYPE_MAX];
 extern const rb_data_type_t  *ca_mask_typeddata[CA_OBJ_TYPE_MAX];
-extern ca_operation_function_t ca_func[CA_OBJ_TYPE_MAX];
+extern ca_operation_function_t ca_func[CA_OBJ_TYPE_MAX];   /* carray's own sources only */
 ```
+
+`ca_func[]` is declared only under `CARRAY_BUILD`: indexing it compiles in
+`sizeof(ca_operation_function_t)` as the stride, and that grows when a slot is
+added. An extension copies a table with `ca_operation_table_copy`.
 
 ### The operation table, `ca_operation_function_t`
 
@@ -320,7 +328,7 @@ CAField, CAFake, CAByteSwap, CABitarray, CABitfield, CAReduce, CAGrid,
 CAWindow, CAShift, CARoll, CATile, CAStack, CASelectAxis, CARemap, and
 every Face (CATime / CATimedelta / CARecord / CAConstString) — see the
 global `CA_OBJ_STRIDE`, `CA_OBJ_TRANSPOSE`, … externs
-that hold the assigned values. The ceiling is `CA_OBJ_TYPE_MAX == 256`.
+that hold the assigned values. The ceiling is `CA_OBJ_TYPE_MAX == 1024`.
 
 `ca_func[obj_type].entity_type` distinguishes:
 
@@ -355,14 +363,6 @@ enum {
   CA_CMPLX256,         /* 15  RESERVED HOLE — retired in 3.0; ca_valid[15] = 0 */
   CA_OBJECT,           /* 16  arbitrary Ruby VALUE per cell */
   CA_NTYPE,            /* 17  count sentinel */
-  /* legacy aliases */
-  CA_BYTE     = CA_UINT8,
-  CA_SHORT    = CA_INT16,
-  CA_INT      = CA_INT32,
-  CA_FLOAT    = CA_FLOAT32,
-  CA_DOUBLE   = CA_FLOAT64,
-  CA_COMPLEX  = CA_CMPLX64,
-  CA_DCOMPLEX = CA_CMPLX128,
 };
 ```
 
@@ -372,14 +372,15 @@ after the `long double` family was retired in 3.0. `ca_valid[12]` and
 `ca_valid[15]` are 0 — no user can create a CArray of these types — but
 the indices are not reused.
 
-The companion globals (all extern in `carray.h`):
+The companion globals (extern in `carray.h`; the two cast tables are
+declared only when carray itself is built):
 
 ```c
 extern const int32_t  ca_valid    [CA_NTYPE];   /* 1 = enabled, 0 = reserved hole */
 extern const int32_t  ca_sizeof   [CA_NTYPE];   /* element byte size (0 for FIXLEN/OBJECT) */
 extern const char    *ca_type_name[CA_NTYPE];   /* "float64", "int32", … */
-extern const int      ca_cast_table [CA_NTYPE][CA_NTYPE];
-extern const int      ca_cast_table2[CA_NTYPE][CA_NTYPE];
+extern const int      ca_cast_table [CA_NTYPE][CA_NTYPE];   /* carray's own */
+extern const int      ca_cast_table2[CA_NTYPE][CA_NTYPE];   /* carray's own */
 ```
 
 `ca_promote_type(a, b)` reduces the cast table to a single result type
@@ -575,14 +576,19 @@ CA_CHECK_BYTES(data_type, bytes)     /* resolves bytes for non-FIXLEN */
 CA_CHECK_INDEX(index, dim)           /* normalises negative, range-checks */
 ```
 
-The two limits the macros enforce:
+The limit `CA_CHECK_RANK` enforces, and the largest length a `ca_size_t`
+holds:
 
 ```c
 #define CA_DIM_MAX     16            /* maximum ndim */
 #define CA_RANK_MAX    CA_DIM_MAX    /* alias */
-#define CA_ATTACH_MAX  0x80000000    /* attach refcount ceiling */
 #define CA_LENGTH_MAX  0x7fffffffffffffff   /* INT64_MAX on 64-bit builds */
 ```
+
+`CA_CHECK_DIM` checks only that no dimension is negative; it does not
+compare the product of the dimensions with `CA_LENGTH_MAX`. carray's own
+sources also have `CA_ATTACH_MAX`, the ceiling of a view's attach count,
+which is declared only when carray itself is built.
 
 `ca_size_t` is `int64_t` on a 64-bit build and `int32_t` on a 32-bit
 build; `CA_LENGTH_MAX` scales accordingly. `NUM2SIZE` / `SIZE2NUM`

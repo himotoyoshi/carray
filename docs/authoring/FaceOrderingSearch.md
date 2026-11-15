@@ -347,6 +347,64 @@ the storage to `float64` in `ca_linear_prep`; a Face whose storage is not
 numeric (e.g. a fixlen-string Face) is rejected by that cast automatically.
 ORDERABLE plus the cast is sufficient.
 
+### 6.4 An extension's own ordering or search kernel
+
+An extension that orders, searches, counts by value or hashes cells in a C kernel of its own receives a Face as any other array. Without a gate, the kernel reads the storage and answers in storage order, which is wrong for a Face that is not ORDERABLE. `ca_obj_face.h` declares the parts carray's own families use, and the extension calls them at the entry of its kernel, before it reads a cell:
+
+| part | what it does |
+|---|---|
+| `void ca_face_require_orderable(VALUE face, const char *name, const char *verb)` | Returns when the Face is ORDERABLE. Otherwise it raises `ArgumentError` through `ca_face_refuse_order`. `name` is the method name in the message, and `verb` is the word the message uses (`"order"`, `"compare"` or `"count"`). |
+| `int ca_face_orders_by_itself(VALUE face)` | Returns 1 when the Face is not ORDERABLE and defines its own `#rank_index` (`CAConstString`, `CARecord`), and 0 otherwise. A kernel that can order by a key takes that order instead of refusing. |
+| `void ca_face_refuse_order(const char *name, VALUE face, const char *verb)` | Raises `ArgumentError` naming the method, the Face class and the conversion that gives the Face's values (and its storage method, when the Face has one). It does not return. |
+| `VALUE ca_face_reconcile_operand(VALUE reference, VALUE operand, const char *name)` | Returns the operand in the storage space of the Face `reference`, ready to compare against its storage. A COMPARABLE reference takes a plain operand as it is and reads a Face operand as §4 describes (a time Face operand is refused); a record reference takes records of its own `data_class`. For any other reference it first calls `ca_face_require_orderable`, then returns the storage of `reference.to_comparable(operand)`. It raises when the reference has no way to read the operand, and passes `UNDEF` through. |
+| `VALUE rb_ca_strip_face_value(VALUE v)` | Returns the storage array under a Face, or `v` itself when it is not a Face. |
+
+All of them except `rb_ca_strip_face_value` take a Face as the reference, so the kernel tests `ca_is_face` first. A kernel that takes an operand reconciles it, then strips the reference and works on the storage:
+
+```c
+static VALUE
+gate_count_le (VALUE mod, VALUE ref, VALUE operand)
+{
+  CArray *ca;
+  ca_size_t i, n = 0;
+  int32_t q, v;
+  (void) mod;
+  rb_check_carray_object(ref);
+  GetCArray(ref, ca);
+  if ( ca_is_face(ca) ) {
+    operand = ca_face_reconcile_operand(ref, operand, "count_le");
+    ref = rb_ca_strip_face_value(ref);
+    GetCArray(ref, ca);
+  }
+  if ( ca->data_type != CA_INT32 ) {
+    rb_raise(rb_eTypeError, "count_le: int32 storage only");
+  }
+  q = NUM2INT(operand);
+  for (i = 0; i < ca->elements; i++) {
+    ca_fetch_addr(ca, i, &v);
+    if ( v <= q ) n++;
+  }
+  return SIZET2NUM((size_t) n);
+}
+```
+
+A kernel that orders its own cells asks `ca_face_orders_by_itself` first, and otherwise requires ORDERABLE:
+
+```c
+  if ( ca_is_face(ca) ) {
+    if ( ca_face_orders_by_itself(ref) ) {
+      VALUE rank = rb_funcall(ref, rb_intern("rank_index"), 0);
+      return rb_funcall(rb_funcall(rank, rb_intern("eq"), 1, INT2FIX(0)),
+                        rb_intern("search"), 1, Qtrue);
+    }
+    ca_face_require_orderable(ref, "first_in_order", "order");
+    ref = rb_ca_strip_face_value(ref);
+    GetCArray(ref, ca);
+  }
+```
+
+With these entries, both kernels refuse a `CACategorical` with a message that names `to_type(:object)` and `#codes`, a `CAConstString` is ordered by its strings, and an ORDERABLE Face with a `to_comparable` is counted against a query in its own units. A kernel does not test `CA_FLAG_FACE_ORDERABLE_STORAGE` itself: these parts are where the rule is kept.
+
 ---
 
 ## 7. Summary

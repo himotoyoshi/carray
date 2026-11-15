@@ -21,8 +21,8 @@ most of the battle:
 |---|---|---|---|
 | **kernel iterator** ([ch. 11](11_kernel_iterator.md)) | `ext/ca_kernel_iterator.h` | the **default** — any per-element or per-axis kernel; receives all ~22 view kinds uniformly | `ca_iter_state` + `ca_axis_descriptor` + per-view xfer ops |
 | **mkkernel DSL** ([ch. 12](12_mkkernel_dsl.md)) | `ext/mkkernel.rb` → `ext/carray_kernels.c` | the **default landing for a new standard operation** — emits typed coverage for every data type at once | the kernel iterator macros |
-| **sweep author surface** ([ch. 13](13_sweep_author_surface.md)) | `ext/ca_for_buffer.h`, `ext/ca_sweep_engine.h` | whole-buffer delivery to external libraries; the engine under call_cfunc | `ca_sweep_state_t` engine; same `xfer_all` plumbing |
-| **call_cfunc** ([ch. 14](14_call_cfunc.md)) | `ext/carray_call_cfunc.h` (generated) | element-wise work: a per-cell C function, or a per-chunk loop | `ca_sweep_state_t` engine (typed wrapper) |
+| **sweep author surface** ([ch. 13](13_sweep_author_surface.md)) | `ext/ca_for_buffer.h` | whole-buffer delivery to external libraries (`rb_ca_call_with_buffer`) | carray's own sweep engine; same `xfer_all` plumbing |
+| **call_cfunc** ([ch. 14](14_call_cfunc.md)) | `ext/carray_call_cfunc.h` (generated) | element-wise work: a per-cell C function, or a per-chunk loop | carray's own sweep engine (typed wrapper) |
 
 Two non-surfaces, listed for the same reason they show up in conversations:
 

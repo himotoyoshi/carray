@@ -7,32 +7,14 @@
   per-axis-mixed views describe each axis the same way so a common
   attach dispatch engine (ca_axis_dispatch.c) can drive them uniformly.
 
-  Status: TWO-TIER FREEZE CONTRACT (3.0 onward), the same split
-  ca_kernel_iterator.h declares, for the same reason: this header is
-  installed and reachable from `#include "carray.h"`, so what it declares
-  is visible to downstream gems whether or not they were meant to use it.
-
-    FROZEN (additions only; renaming or re-laying-out is a 3.x break):
-      - ca_axis_kind_t and the layout of ca_axis_desc_t
-
-      Not because view authors were invited to build descriptors, but
-      because ca_iter_state -- whose slab-delivery fields ARE frozen
-      author contract -- embeds ca_axis_desc_t descs[CA_RANK_MAX] by
-      value.  The type is already part of that struct's layout, so it
-      cannot move or shrink without breaking kernels that were promised
-      stability.  It is frozen by consequence, not by invitation.
-
-    INTERNAL (free to change across 3.x; no downstream contract):
-      - every function below: ca_axis_dispatch_gather / _attach /
-        _scatter / _fill_value / _fill_value_via_parent, and the
-        ca_*_describe_axes producers
-
-      An external obj_type cannot participate in this engine anyway:
-      ca_iter_register_source_kind accepts CA_ITER_SRC_ATTACH only and
-      raises on CA_ITER_SRC_DESCRIPTOR, precisely because the engine
-      looks describe_axes up in its own table and an external type has no
-      way to supply one.  A contract nobody outside can invoke is a
-      contract not worth keeping, so these stay free to move.
+  This header is internal to carray and carries no contract: anything in
+  it may change or go away in any release, 3.x patch releases included.
+  ca_kernel_iterator.h and carray_internal.h include it only when carray
+  itself is built, and it is not installed (see ext/extconf.rb
+  $INSTALLFILES).  It ships in the gem's ext/ directory only because
+  carray is built from it there; an extension that puts that directory on
+  its include path must still not include it.  ca_iter_state, which carray's engine fills with these
+  descriptors, shows an extension only its frozen fields.
 
   In-tree consumers (ca_obj_grid.c, ca_obj_select.c, ca_obj_select_axis.c,
   ca_obj_window.c, ca_iter_substrate.h, ca_kernel_iterator.c) pick this up
@@ -44,8 +26,9 @@
 #define CA_AXIS_DESCRIPTOR_H 1
 
 /* Depends on int8_t / uint8_t / ca_size_t typedefs from carray.h.
-   When this header is included from carray.h mid-file, those typedefs
-   are already in scope by the time we reach the include site. */
+   ca_kernel_iterator.h includes this header, after carray.h has declared
+   those typedefs, because the engine's fields of ca_iter_state hold
+   ca_axis_desc_t and ca_op_prefix_axis_t. */
 
 /* ---- per-axis descriptor types --------------------------------------------
 
@@ -75,13 +58,45 @@ typedef struct {
   ca_size_t       step;
   /* INDEX-only field (unused / NULL when kind != INDEX).
      Ownership: borrowed from the producer view; lifetime tied to
-     the view that produced the descriptor array.  Consumer (D3
-     dispatch) must not free or mutate. */
+     the view that produced the descriptor array.  A consumer must not
+     free or mutate it. */
   ca_size_t      *indices;
   /* SHIFT-only fields (unused / undefined when kind != SHIFT) */
   ca_size_t       size0;     /* parent dim along this axis (bounds check) */
   uint8_t         policy;    /* CA_BOUNDS_FILL / PERIODIC / REFLECT / ... */
 } ca_axis_desc_t;
+
+/* A prefix axis, classified once before the walk.
+
+   Inner per-iteration offset contribution for prefix axis k:
+     STRIDE: poff += byte_start + idx[k] * byte_step
+     INDEX : poff += indices[idx[k]] * byte_pstride
+     SHIFT : (bound-checked, see ca_axis_dispatch_prefix_offset)
+
+   Quantities are pre-multiplied by pstrides[k] at setup time so the
+   inner loop spends one multiply per axis. */
+
+typedef enum {
+  CA_OP_AXIS_STRIDE = 0,
+  CA_OP_AXIS_INDEX  = 1,
+  CA_OP_AXIS_SHIFT  = 2    /* bound-aware (CAWindow / CAShift) */
+} ca_op_axis_kind_t;
+
+typedef struct {
+  ca_op_axis_kind_t  kind;
+  ca_size_t          count;
+  /* STRIDE / SHIFT modes */
+  ca_size_t          byte_start;   /* = start * pstride */
+  ca_size_t          byte_step;    /* = step  * pstride */
+  /* INDEX-mode (kind == CA_OP_AXIS_INDEX) */
+  const ca_size_t   *indices;
+  ca_size_t          byte_pstride; /* = pstride */
+  /* SHIFT-only fields */
+  ca_size_t          shift_start;
+  ca_size_t          shift_step;
+  ca_size_t          size0;        /* parent dim along this axis */
+  uint8_t            policy;       /* CA_BOUNDS_FILL / PERIODIC / ... */
+} ca_op_prefix_axis_t;
 
 /* ---- producer interface --------------------------------------------------
 

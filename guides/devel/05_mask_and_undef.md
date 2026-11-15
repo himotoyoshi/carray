@@ -61,7 +61,8 @@ view's mask is the *same kind of view* as the view itself. A `CABlock`'s mask is
 `create_mask` slot in the operation table produces:
 
 ```c
-ca_func[ca->obj_type].create_mask(ca);   /* builds the matching mask sibling */
+ca_create_mask(ca);   /* calls the create_mask slot of ca's obj_type,
+                         which builds the matching mask sibling */
 ```
 
 The dispatch tables carry a parallel pair for masks —
@@ -220,15 +221,19 @@ predicates for cases where you genuinely need to inspect contents.
 void ca_create_mask  (void *ca);              /* allocate mask, zero-fill */
 void ca_clear_mask   (void *ca);              /* zero an existing mask */
 void ca_setup_mask   (void *ca, CArray *mask);/* take a given mask */
-void ca_update_mask  (void *ca);              /* re-gather from parent */
+void ca_update_mask  (void *ca);              /* create ca->mask if an ancestor has one */
 ```
 
 `ca_setup_mask` copies a boolean mask with one cell per cell of `ca`
 (another data type raises `CArray::DataTypeError`, another size
 `ArgumentError`); `NULL` clears the mask.
 
-`ca_create_mask` dispatches through `ca_func[ca->obj_type].create_mask`
-— so a CABlock yields a `CABlock::Mask`, not a generic mask. **Forget to
+`ca_update_mask` does nothing when `ca` already holds a mask or no array in
+its chain has one; otherwise it calls `ca_create_mask`, so that a view whose
+parent gained a mask after the view was made gets its own mask view.
+
+`ca_create_mask` dispatches through the `create_mask` slot of `ca`'s
+operation table — so a CABlock yields a `CABlock::Mask`, not a generic mask. **Forget to
 override `create_mask` on a new view and you get a mask of the wrong
 class** reading the wrong bytes.
 
@@ -303,16 +308,15 @@ When you add a new view kind, the Init incantation for the mask
 sibling looks like this:
 
 ```c
-/* In Init_ca_obj_<kind>: */
-extern int8_t CA_OBJ_<KIND>;
+/* In Init_ca_obj_<kind>; CA_OBJ_<KIND> is an int16_t */
 CA_OBJ_<KIND> = ca_install_obj_type(
     rb_cCA<Kind>,
     &ca<kind>_data_type,
     rb_cCA<Kind>Mask,                /* parallel Ruby class */
     &ca<kind>_mask_data_type,        /* TypedData with dfree = ca_free_nop */
-    ca_<kind>_func                   /* op table; func.create_mask must
+    &ca_<kind>_func,                 /* op table; func.create_mask must
                                         emit a CA<Kind>Mask, not a generic */
-);
+    sizeof(ca_<kind>_func));
 ```
 
 The **mask TypedData** must register with `dfree = ca_free_nop`:

@@ -85,6 +85,21 @@ class TestBooleanDiscovery < Test::Unit::TestCase
     assert_equal [false, true, false, false, true], @b.is_in(CA_BOOLEAN([false])).to_a
   end
 
+  # An Integer past int64 is a value no cell of 0 and 1 can be, as it is
+  # beside an integer array: it is matched by value, not by its low 64 bits.
+  def test_value_set_integer_past_int64_matches_nothing
+    b = CA_BOOLEAN([1, 0, 1])
+    assert_equal :object, CArray.result_type(b, 2**63)
+    assert_equal :object, CArray.result_type(b, 2**64 + 1)
+    assert_equal :int64, CArray.result_type(b, 2**62)
+    assert_equal [false, false, false], b.is_in([2**64]).to_a
+    assert_equal [false, false, false], b.is_in([2**64 + 1]).to_a
+    assert_equal [true, false, true], b.is_in([1, 2**64]).to_a
+    assert_equal [], b.intersection([2**64 + 1]).to_a
+    assert_equal [1, 0], b.difference([2**64]).to_a
+    assert_equal [1, 0, 2**64], b.union([2**64]).to_a
+  end
+
   def test_set_operations
     c = CA_BOOLEAN([false, false])
     assert_equal [false],    @b.intersection(c).to_a   # common: false

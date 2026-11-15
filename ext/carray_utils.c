@@ -15,7 +15,6 @@
 #include <math.h>
 #include "ruby.h"
 #include "carray.h"
-#include "carray_internal.h"   /* ca_calling_method_name */
 
 #include "ruby/st.h"
 #include "ruby/thread_native.h"

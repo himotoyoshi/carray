@@ -20,7 +20,6 @@
 #include "ruby.h"
 #include "ruby/ractor.h"
 #include "carray.h"
-#include "carray_internal.h"
 
 static VALUE rb_cUNDEF;
 

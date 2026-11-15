@@ -78,7 +78,6 @@
 
 #include "carray.h"
 #include "ca_obj_face.h"
-#include "carray_internal.h"   /* ca_object_cells_clear */
 #include <string.h>
 #include <math.h>
 

@@ -34,6 +34,43 @@ and a newer one. The 1.x history, up to the 2.0.0 release, is in
      neighbour ("as well", "the producer above") or leave unnamed the
      method, class or keyword it is about. -->
 
+## 3.0.10
+
+This release fixes the C ABI for the rest of 3.x. Ruby code needs no
+change. A C extension built against 3.0.10 or later loads against any
+later 3.x release without being rebuilt.
+
+- Change: C extensions only. An extension built against an earlier
+  release must be rebuilt: the array structs, `ca_iter_state` and the
+  type of `obj_type` changed layout. What the fixed ABI covers is listed
+  in `docs/authoring/WritingCExtensions.md` §18.3.
+
+- Change: C extensions only. The installed headers declare only what an
+  extension may use. carray's own declarations moved to headers that are
+  not installed: the structs of its views other than `CArray`, `CAWrap`,
+  `CAView`, `CARefer` and `CAStride`, the C bodies of most Ruby methods,
+  `ca_func[]`, `ca_cast_func_table`, the index parser, and the iterator's
+  own fields. A name that no installed header declares belongs to carray.
+  An `extconf.rb` finds the installed headers with `have_carray` from
+  `carray/mkmf`.
+
+- Change: C extensions only. An extension installs its operation table
+  with `ca_install_obj_type`, and copies an existing table with the new
+  `ca_operation_table_copy`, instead of writing `ca_func[]`.
+
+- Change: C extensions only. `obj_type` is `int16_t` in every function
+  signature, and `CA_OBJ_TYPE_MAX` is 1024.
+
+- Change: C extensions only. `ca_iter_state` has a fixed size,
+  `CA_ITER_STATE_SIZE` (6144 bytes). An extension sees only the fields a
+  kernel reads, and those keep their offsets.
+
+- Change: C extensions only. Removed: the old type-name enum values
+  `CA_BYTE`, `CA_SHORT`, `CA_INT`, `CA_FLOAT`, `CA_DOUBLE`, `CA_COMPLEX`
+  and `CA_DCOMPLEX` (use `CA_UINT8`, `CA_INT16`, `CA_INT32`,
+  `CA_FLOAT32`, `CA_FLOAT64`, `CA_CMPLX64` and `CA_CMPLX128`), and the
+  macro `CA_SLAB_REDUCE_T_VAR_EX`.
+
 ## 3.0.9
 
 This release continues the tidying of the public surface for 3.1: most

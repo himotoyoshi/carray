@@ -30,7 +30,6 @@
    keep names no column or one past the last. */
 
 #include "carray.h"
-#include "carray_internal.h"
 #include "ruby/encoding.h"
 
 static int

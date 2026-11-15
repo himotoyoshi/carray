@@ -147,7 +147,8 @@ On the write side, the default is the host's native order with **no swap on
 write**. `save(..., endian: :big)` forces the output order; when it
 differs from the host, the implementation writes `ca.swap_bytes` — a
 byte-swap **view** — through `dump_binary`, so the swap streams through the
-raw writer without materialising a swapped copy. On the read side, `load`
+raw writer without materialising a swapped copy. A fixlen cell has no byte
+order, so its bytes are written as they are in either order. On the read side, `load`
 detects the file order and swaps header integers and data elements into the
 host order when they differ. The int8 mask is byte-order neutral and is
 never swapped.

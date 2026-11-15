@@ -9,7 +9,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* per-obj_type view constructors */
 #include "ca_obj_face.h"
 #include "carray_index_classifier.h"  /* rb_ca_scan_index_v2 forward decl */
 

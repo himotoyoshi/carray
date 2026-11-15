@@ -21,7 +21,6 @@
 --------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_check_rank_fits */
 
 /* lib/carray/axis_group.rb registers these classes here on first load (and
    loading is wired so that load happens as soon as any categorical exists —

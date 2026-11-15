@@ -11,7 +11,6 @@
 #include <stdint.h>
 #include "ruby.h"
 #include "carray.h"
-#include "carray_internal.h"   /* ca_lazy_arena_* */
 #include "ca_obj_face.h"  /* CA_FACE_LIFT_IF_FACE for the mask-lift path */
 #include <ruby/ractor.h>
 

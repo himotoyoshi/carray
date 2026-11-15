@@ -22,7 +22,6 @@
 --------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_attach_window */
 
 /* ---------- common kernel macros ----------
 

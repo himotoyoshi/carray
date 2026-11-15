@@ -17,6 +17,8 @@
 #include "carray.h"
 #include "ca_kernel_iterator.h"
 
+void iw_define_route_methods (void);   /* iter_write_route.c */
+
 /* CA_SLAB_AXES + CA_KERNEL_FIBER_CONTIG.  dst must be float64. */
 static VALUE
 iw_fiber_fill (VALUE klass, VALUE vdst, VALUE vaxis, VALUE vval)
@@ -372,7 +374,8 @@ iw_slab_fill_poisoned (VALUE klass, VALUE vdst, VALUE vaxis, VALUE vval)
    walk, and 1000 * (slab number + 1) + position in the slab for the
    others, so the test can tell where each root cell was reached from. */
 
-static int
+/* iw_open and iw_next are shared with iter_write_route.c. */
+int
 iw_open (ca_iter_state *st, CArray *ca, int mode, int8_t axis, uint32_t flags)
 {
   int8_t ax[2];
@@ -395,15 +398,16 @@ iw_open (ca_iter_state *st, CArray *ca, int mode, int8_t axis, uint32_t flags)
 
 /* Yields the next slab as (base, mask, n, value stride, mask stride).  A
    two-axis slab (mode 4) gives n = its cell count and stride 0; its cells
-   are found with iw_cell. */
-static int
-iw_next (ca_iter_state *st, int mode, char **p, boolean8_t **m,
-         ca_size_t *n, ca_size_t *s, ca_size_t *ms)
+   are found with iw_cell.  bytes is the element size of the array the walk
+   was opened on (the stride of a contiguous slab). */
+int
+iw_next (ca_iter_state *st, int mode, ca_size_t bytes, char **p,
+         boolean8_t **m, ca_size_t *n, ca_size_t *s, ca_size_t *ms)
 {
   switch ( mode ) {
     case 0:
       if ( ! ca_iter_state_next_slab(st, p, m, n) ) return 0;
-      *s = st->bytes; *ms = 1;
+      *s = bytes; *ms = 1;
       return 1;
     case 2:
       if ( ! ca_iter_state_next_slab_axes(st, p, m) ) return 0;
@@ -416,7 +420,7 @@ iw_next (ca_iter_state *st, int mode, char **p, boolean8_t **m,
       return 1;
     default:
       if ( ! ca_iter_state_next_slab_axes(st, p, m) ) return 0;
-      *n = st->slab_dims[0]; *s = st->bytes; *ms = 1;
+      *n = st->slab_dims[0]; *s = bytes; *ms = 1;
       return 1;
   }
 }
@@ -455,7 +459,7 @@ iw_read_cells (VALUE klass, VALUE vsrc, VALUE vmode, VALUE vaxis)
   TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
 
   ca_iter_check_init(iw_open(&st, src, mode, axis, 0));
-  while ( iw_next(&st, mode, &p, &m, &n, &s, &ms) ) {
+  while ( iw_next(&st, mode, src->bytes, &p, &m, &n, &s, &ms) ) {
     VALUE slab = rb_ary_new_capa(n);
     for ( ca_size_t i = 0; i < n; i++ ) {
       ca_size_t doff, moff;
@@ -494,7 +498,7 @@ iw_write_cells (VALUE klass, VALUE vdst, VALUE vmode, VALUE vaxis)
   TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
 
   ca_iter_check_init(iw_open(&st, dst, mode, axis, CA_KERNEL_WRITE));
-  while ( iw_next(&st, mode, &p, &m, &n, &s, &ms) ) {
+  while ( iw_next(&st, mode, dst->bytes, &p, &m, &n, &s, &ms) ) {
     slab++;
     for ( ca_size_t i = 0; i < n; i++ ) {
       ca_size_t doff, moff;
@@ -528,11 +532,11 @@ iw_write_byte (VALUE klass, VALUE vdst, VALUE vmode, VALUE vaxis, VALUE vbyte)
   TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
 
   ca_iter_check_init(iw_open(&st, dst, mode, axis, CA_KERNEL_WRITE));
-  while ( iw_next(&st, mode, &p, &m, &n, &s, &ms) ) {
+  while ( iw_next(&st, mode, dst->bytes, &p, &m, &n, &s, &ms) ) {
     for ( ca_size_t i = 0; i < n; i++ ) {
       ca_size_t doff, moff;
       iw_cell(&st, mode, i, s, ms, &doff, &moff);
-      memset(p + doff, byte, st.bytes);
+      memset(p + doff, byte, dst->bytes);
     }
     ca_iter_state_sync_slab(&st);
   }
@@ -562,7 +566,7 @@ iw_write_some_cells (VALUE klass, VALUE vdst, VALUE vmode, VALUE vaxis,
   TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
 
   ca_iter_check_init(iw_open(&st, dst, mode, axis, CA_KERNEL_WRITE));
-  while ( iw_next(&st, mode, &p, &m, &n, &s, &ms) ) {
+  while ( iw_next(&st, mode, dst->bytes, &p, &m, &n, &s, &ms) ) {
     slab++;
     for ( ca_size_t i = 0; i < n; i++ ) {
       ca_size_t doff, moff;
@@ -577,109 +581,6 @@ iw_write_some_cells (VALUE klass, VALUE vdst, VALUE vmode, VALUE vaxis,
   }
   ca_iter_state_close(&st);
   return Qnil;
-}
-
-/* The route a walk takes, read from the state after its first slab:
-   src_kind, alias_mode, whether it attached a root, whether it gathered a
-   whole-view scratch, and whether the first fiber was gathered into the
-   fiber scratch.  mode as in iw_read_cells; write selects CA_KERNEL_WRITE. */
-static VALUE
-iw_route (VALUE klass, VALUE vsrc, VALUE vmode, VALUE vaxis, VALUE vwrite)
-{
-  CArray       *src;
-  int           mode  = NUM2INT(vmode);
-  int8_t        axis  = (int8_t) NUM2INT(vaxis);
-  uint32_t      flags = RTEST(vwrite) ? CA_KERNEL_WRITE : 0;
-  ca_iter_state st;
-  char         *p;
-  boolean8_t   *m;
-  ca_size_t     n, s, ms;
-  VALUE         out = rb_hash_new();
-  int           got;
-
-  (void) klass;
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
-
-  ca_iter_check_init(iw_open(&st, src, mode, axis, flags));
-  got = iw_next(&st, mode, &p, &m, &n, &s, &ms);
-  rb_hash_aset(out, ID2SYM(rb_intern("src_kind")),   INT2NUM(st.src_kind));
-  rb_hash_aset(out, ID2SYM(rb_intern("alias_mode")), INT2NUM(st.alias_mode));
-  rb_hash_aset(out, ID2SYM(rb_intern("root")),       st.root ? Qtrue : Qfalse);
-  rb_hash_aset(out, ID2SYM(rb_intern("scratch")),    st.scratch_ptr ? Qtrue : Qfalse);
-  rb_hash_aset(out, ID2SYM(rb_intern("fiber_scratch")),
-               ( got && st.fiber_data_scratch && p == st.fiber_data_scratch ) ? Qtrue : Qfalse);
-  ca_iter_state_close(&st);
-  return out;
-}
-
-/* The layout fields of the state a walk opens (mode and axis as in
-   iw_route), so that a refactoring of init can be checked to leave every
-   field as it was.  Pointers are reported only as present or absent. */
-static VALUE
-iw_state (VALUE klass, VALUE vsrc, VALUE vmode, VALUE vaxis, VALUE vwrite)
-{
-  CArray       *src;
-  int           mode  = NUM2INT(vmode);
-  int8_t        axis  = (int8_t) NUM2INT(vaxis);
-  uint32_t      flags = RTEST(vwrite) ? CA_KERNEL_WRITE : 0;
-  ca_iter_state st;
-  VALUE         out = rb_hash_new();
-  VALUE         a;
-  int8_t        k;
-
-  (void) klass;
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
-  ca_iter_check_init(iw_open(&st, src, mode, axis, flags));
-#define IW_SET(name, v) rb_hash_aset(out, ID2SYM(rb_intern(name)), (v))
-  IW_SET("src_kind",      INT2NUM(st.src_kind));
-  IW_SET("alias_mode",    INT2NUM(st.alias_mode));
-  IW_SET("level",         INT2NUM(st.level));
-  IW_SET("ndim",          INT2NUM(st.ndim));
-  IW_SET("naxes",         INT2NUM(st.naxes));
-  IW_SET("bytes",         SIZET2NUM(st.bytes));
-  IW_SET("desc_ndim",     INT2NUM(st.desc_ndim));
-  IW_SET("slab_elements", SIZET2NUM(st.slab_elements));
-  IW_SET("slab_n",        SIZET2NUM(st.slab_n));
-  IW_SET("total_slabs",   SIZET2NUM(st.total_slabs));
-  IW_SET("chunk_size",    SIZET2NUM(st.chunk_size));
-  IW_SET("composed_base", SIZET2NUM(st.composed_base));
-  IW_SET("scratch_cap",   SIZET2NUM(st.scratch_cap));
-  IW_SET("fiber_axis",    INT2NUM(st.fiber_axis));
-  IW_SET("stack_k_outer_pos", INT2NUM(st.stack_k_outer_pos));
-  IW_SET("root",          st.root ? Qtrue : Qfalse);
-  IW_SET("scratch",       st.scratch_ptr ? Qtrue : Qfalse);
-  IW_SET("alias_ptr",     st.alias_ptr ? Qtrue : Qfalse);
-  IW_SET("alias_mask",    st.alias_mask ? Qtrue : Qfalse);
-  IW_SET("outer_idx",     st.outer_idx ? Qtrue : Qfalse);
-  IW_SET("stack_parent_mask_ptrs", st.stack_parent_mask_ptrs ? Qtrue : Qfalse);
-  a = rb_ary_new();
-  for ( k = 0; k < st.slab_ndim; k++ ) {
-    rb_ary_push(a, rb_ary_new_from_args(4, INT2NUM(st.slab_axes_buf[k]),
-                SIZET2NUM(st.slab_dims[k]), SIZET2NUM(st.slab_strides[k]),
-                SIZET2NUM(st.slab_mask_strides[k])));
-  }
-  IW_SET("slab", a);
-  a = rb_ary_new();
-  for ( k = 0; k < st.outer_ndim; k++ ) {
-    rb_ary_push(a, rb_ary_new_from_args(4, INT2NUM(st.outer_axes[k]),
-                SIZET2NUM(st.outer_dims[k]), SIZET2NUM(st.outer_strides[k]),
-                SIZET2NUM(st.outer_mask_strides[k])));
-  }
-  IW_SET("outer", a);
-  a = rb_ary_new();
-  for ( k = 0; k < st.desc_ndim; k++ ) {
-    rb_ary_push(a, rb_ary_new_from_args(3, INT2NUM(st.descs[k].kind),
-                SIZET2NUM(st.pstrides[k]), SIZET2NUM(st.parent_axis_dims[k])));
-  }
-  IW_SET("descs", a);
-  a = rb_ary_new();
-  if ( st.alias_mode == CA_ITER_ALIAS_PER_FIBER_FUSED ) {
-    for ( k = 0; k < st.ndim; k++ ) rb_ary_push(a, SIZET2NUM(st.fiber_native_strides[k]));
-  }
-  IW_SET("fiber_native_strides", a);
-#undef IW_SET
-  ca_iter_state_close(&st);
-  return out;
 }
 
 /* ---- CA_FOR_EACH_WHOLE ----------------------------------------------- */
@@ -799,7 +700,7 @@ iw_raise_cells_body (VALUE arg)
   ca_size_t   n, s, ms;
   ca_iter_check_init(iw_open(&c->st[0], c->src, c->mode, c->axis,
                              c->write ? CA_KERNEL_WRITE : 0));
-  if ( iw_next(&c->st[0], c->mode, &p, &m, &n, &s, &ms) && c->write ) {
+  if ( iw_next(&c->st[0], c->mode, c->src->bytes, &p, &m, &n, &s, &ms) && c->write ) {
     for ( ca_size_t i = 0; i < n; i++ ) {
       ca_size_t doff, moff;
       iw_cell(&c->st[0], c->mode, i, s, ms, &doff, &moff);
@@ -843,8 +744,7 @@ Init_iter_write (void)
   rb_define_singleton_method(rb_cCArray, "iw_write_cells", iw_write_cells, 3);
   rb_define_singleton_method(rb_cCArray, "iw_write_byte", iw_write_byte, 4);
   rb_define_singleton_method(rb_cCArray, "iw_write_some_cells", iw_write_some_cells, 4);
-  rb_define_singleton_method(rb_cCArray, "iw_route", iw_route, 4);
-  rb_define_singleton_method(rb_cCArray, "iw_state", iw_state, 4);
+  iw_define_route_methods();
   rb_define_singleton_method(rb_cCArray, "iw_raise_cells", iw_raise_cells, 4);
   rb_define_singleton_method(rb_cCArray, "iw_whole_read", iw_whole_read, 2);
   rb_define_singleton_method(rb_cCArray, "iw_whole_write", iw_whole_write, 1);

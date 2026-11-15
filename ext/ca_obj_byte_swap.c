@@ -7,13 +7,13 @@
 
   Numeric primitive parents route through CAMonOp(byte_swap) by
   `rb_ca_swap_bytes` — this file's CAByteSwap handles the residual
-  cases (CA_FIXLEN with data_class field-recursive swap, bare
-  fixlen buffers) that the monop kernel table does not cover.
+  case the monop kernel table does not cover: CA_FIXLEN with a
+  data_class, swapped member by member.  A fixlen cell without a
+  data_class has no byte order and is left as it is.
 
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"
 #include "ca_iter_substrate.h"  /* ca_xfer_stride_transform_fused */
 #include "ca_monop_dispatch.h"  /* CA_MONOP_BYTE_SWAP dispatch id */
 #include "ca_obj_face.h"        /* CA_FACE_LIFT_IF_FACE for CARecord parent */
@@ -107,6 +107,10 @@ ca_byte_swap_buffer (int8_t data_type, ca_size_t bytes, ca_size_t elements,
                      char *buf)
 {
   switch ( data_type ) {
+  case CA_FIXLEN:
+    /* A fixlen cell has no byte order: carray does not know which of its
+       bytes make one value, so it is left as it is. */
+    break;
   case CA_CMPLX64:
     ca_swap_bytes(buf, 4, 2 * elements);
     break;
@@ -119,16 +123,7 @@ ca_byte_swap_buffer (int8_t data_type, ca_size_t bytes, ca_size_t elements,
 }
 
 typedef struct {
-  int16_t   obj_type;
-  int8_t    data_type;
-  int8_t    ndim;
-  int32_t   flags;
-  ca_size_t   bytes;
-  ca_size_t   elements;
-  ca_size_t  *dim;
-  char     *ptr;
-  CArray   *mask;
-  char     *_pool;         /* framework-managed pool buffer (NULL = legacy ALLOC_N path). */
+  CA_ARRAY_HEADER
   CArray   *parent;
   uint32_t  attach;
   uint8_t   nosync;
@@ -185,7 +180,7 @@ const rb_data_type_t cabyteswap_data_type = {
     .flags = RUBY_TYPED_FREE_IMMEDIATELY
 };
 
-static int8_t CA_OBJ_BYTE_SWAP;
+static int16_t CA_OBJ_BYTE_SWAP;
 VALUE rb_cCAByteSwap;
 
 /* ------------------------------------------------------------------- */
@@ -635,6 +630,14 @@ rb_ca_byte_swap_new (VALUE cary)
   /* Snapshot data_class (or Qnil) so attach can do the field-
      recursive swap without needing to resolve `self` again. */
   data_class = rb_ca_data_class(cary);
+
+  /* A fixlen cell without a data_class has no byte order (carray does not
+     know whether its bytes are one number, several, or text), so the
+     array is already in every byte order.  A Face that knows what its
+     cells hold defines swap_bytes for itself. */
+  if ( parent->data_type == CA_FIXLEN && NIL_P(data_class) ) {
+    return cary;
+  }
   ca  = ca_byte_swap_new(parent, data_class);
   obj = ca_wrap_struct(ca);
   rb_ca_set_parent(obj, cary);
@@ -681,6 +684,8 @@ rb_ca_swap_bytes (VALUE self)
    identity, since CArrays are stored host-endian), :big (identity
    on big-endian hosts, otherwise a byte-swap view), or :little
    (identity on little-endian hosts, otherwise a byte-swap view).
+   The swap goes through the swap_bytes method, so a Face that defines
+   swap_bytes for itself is converted by its own definition.
    The keyword set matches bulk-memory-view's
    `BulkMemoryView.from(producer, endian:)`. */
 VALUE
@@ -696,10 +701,10 @@ rb_ca_endian (VALUE self, VALUE byte_order)
     return self;
   }
   if ( sym == rb_intern("big") ) {
-    return (ca_endian == CA_BIG_ENDIAN) ? self : rb_ca_byte_swap_new(self);
+    return (ca_endian == CA_BIG_ENDIAN) ? self : rb_funcall(self, rb_intern("swap_bytes"), 0);
   }
   if ( sym == rb_intern("little") ) {
-    return (ca_endian == CA_LITTLE_ENDIAN) ? self : rb_ca_byte_swap_new(self);
+    return (ca_endian == CA_LITTLE_ENDIAN) ? self : rb_funcall(self, rb_intern("swap_bytes"), 0);
   }
   rb_raise(rb_eArgError,
            "endian: must be :preserve, :native, :big, or :little");

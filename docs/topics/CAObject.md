@@ -279,7 +279,8 @@ Writing `def create_mask; end` is the standard form: the body delegates
 to the engine default, and the *presence* of the method declares "this
 CArray kind participates in mask lifecycle". When you later promote
 this prototype to a C extension, this is where you would write
-`ca_xxx_func_create_mask` (or alias `ca_array_func_create_mask`).
+`ca_xxx_func_create_mask` (or keep the `create_mask` slot of a table
+copied with `ca_operation_table_copy(CA_OBJ_ARRAY, ...)`).
 
 With `create_mask` defined, an `UNDEF` from your callbacks marks the
 cell masked: a fetcher (`fetch_addr` / `fetch_index`) that answers

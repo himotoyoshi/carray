@@ -18,24 +18,14 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_lazy_arena_*, ca_is_lazy_view */
 #include "ca_kernel_iterator.h" /* ca_iter_register_source_kind */
 #include <ruby/ractor.h>
 
-int8_t CA_OBJ_LAZY_MARKER;
+int16_t CA_OBJ_LAZY_MARKER;
 VALUE rb_cCALazyMarker;
 
 typedef struct CALazyMarker {
-  int16_t   obj_type;
-  int8_t    data_type;
-  int8_t    ndim;
-  int32_t   flags;
-  ca_size_t bytes;
-  ca_size_t elements;
-  ca_size_t *dim;
-  char     *ptr;
-  CArray   *mask;
-  char     *_pool;         /* framework-managed pool buffer (NULL = legacy ALLOC_N path). */
+  CA_ARRAY_HEADER
   CArray   *parent;
   uint32_t  attach;
   uint8_t   nosync;
@@ -1212,20 +1202,11 @@ ca_lazy_evaluated (VALUE self)
    parents[].
    --------------------------------------------------------------------------- */
 
-int8_t CA_OBJ_MASK_OF_OPERANDS;
+int16_t CA_OBJ_MASK_OF_OPERANDS;
 VALUE rb_cCAMaskOfOperands;
 
 typedef struct CAMaskOfOperands {
-  int16_t   obj_type;
-  int8_t    data_type;
-  int8_t    ndim;
-  int32_t   flags;
-  ca_size_t bytes;
-  ca_size_t elements;
-  ca_size_t *dim;
-  char     *ptr;
-  CArray   *mask;
-  char     *_pool;
+  CA_ARRAY_HEADER
   CArray   *parent;
   uint32_t  attach;
   uint8_t   nosync;

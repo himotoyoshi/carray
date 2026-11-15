@@ -12,11 +12,10 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* per-obj_type view constructors */
 
 extern ca_operation_function_t ca_stride_func;
 
-int8_t CA_OBJ_FIELD;
+int16_t CA_OBJ_FIELD;
 VALUE rb_cCAField;
 VALUE rb_cCAFieldMask;
 

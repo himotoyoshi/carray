@@ -79,7 +79,7 @@ class TestViewDeliveryMatrix < Test::Unit::TestCase
     "CAStack"        => -> { CArray.stack([base, base * 2]) },
     "CAMeld"         => -> { CAMeld.new([base, CArray.float64(2, 4).seq! - 5], axis: 0) },
     "CAFake"         => -> { base.fake(CA_INT32) },
-    "CAByteSwap"     => -> { a = CArray.fixlen(4, bytes: 8); a[] = %w[abcdefgh ijklmnop qrstuvwx yzABCDEF]; a.swap_bytes },
+    "CAByteSwap"     => -> { r = CARecord.new(CArray.struct(pack: 1) { int16 :x; int32 :y; int16 :z }, 4); r["x"] = CA_INT16([1, 2, 3, 4]); r["y"] = CA_INT32([5, 6, 7, 8]); r.swap_bytes.send(:face_storage) },
     "CABitfield"     => -> { CArray.int32(4).seq!.bitfield(0..1) },
     "CABitarray"     => -> { CArray.int32(4).seq!.bitarray },
     "CALazyMarker"   => -> { base.lazy },

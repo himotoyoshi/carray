@@ -28,7 +28,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_lazy_arena_* */
 #include "ca_bincmp_dispatch.h"
 #include "ca_monop_dispatch.h"  /* CA_MONOP_CAST_BASE */
 
@@ -37,26 +36,17 @@ extern VALUE ca_broadcast_view (VALUE src, int8_t ndim,
 extern void *ca_lazy_arena_acquire (ca_size_t bytes);
 extern void  ca_lazy_arena_release (void *ptr);
 
-int8_t CA_OBJ_BINCMP;
+int16_t CA_OBJ_BINCMP;
 VALUE rb_cCABinCmp;
 
-extern int8_t CA_OBJ_LAZY_MARKER;
+extern int16_t CA_OBJ_LAZY_MARKER;
 
 /* ------------------------------------------------------------------- */
 /* CABinCmp struct                                                      */
 /* ------------------------------------------------------------------- */
 
 typedef struct CABinCmp {
-  int16_t   obj_type;
-  int8_t    data_type;       /* always CA_BOOLEAN */
-  int8_t    ndim;
-  int32_t   flags;
-  ca_size_t bytes;           /* always 1 */
-  ca_size_t elements;
-  ca_size_t *dim;
-  char     *ptr;
-  CArray   *mask;
-  char     *_pool;         /* framework-managed pool buffer (NULL = legacy ALLOC_N path). */
+  CA_ARRAY_HEADER
   CArray   *parent;          /* = left */
   uint32_t  attach;
   uint8_t   nosync;

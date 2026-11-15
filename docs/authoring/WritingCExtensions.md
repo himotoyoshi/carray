@@ -20,7 +20,7 @@
 
 3. [Class hierarchy and `obj_type` dispatch](#3-class-hierarchy-and-obj_type-dispatch)
    - 3.1 `CAView` and the view families
-   - 3.2 The function table (`ca_func[]`)
+   - 3.2 The function table (`ca_operation_function_t`)
    - 3.3 `ca_install_obj_type` (defining a new kind)
    - 3.4 Identifying what you got (predicates)
    - 3.5 `CASource` — a source class of your own
@@ -44,6 +44,7 @@
 6. [Memory and lifetime rules](#6-memory-and-lifetime-rules)
    - 6.1 `xmalloc` / `ALLOC` / `xfree`
    - 6.2 `ca_free` and `ca_free_nop`
+   - 6.3 Allocation cookbook: `ca_array_alloc` and the `_pool` framework
 
 ### Part II — Ruby ↔ C interface
 
@@ -51,6 +52,7 @@
    - 7.1 `GetCArray` and direct extraction
    - 7.2 Class / shape / data_type validation
    - 7.3 The `ca_check_*` helpers
+   - 7.4 Calling CArray methods from C
 
 8. [Wrapping C memory as a Ruby-visible CArray](#8-wrapping-c-memory-as-a-ruby-visible-carray)
    - 8.1 Entities: `rb_carray_new`, `carray_new`
@@ -82,6 +84,12 @@
     - 12.1 What it gives you
     - 12.2 A glimpse of the code
     - 12.3 Where to read the full guide
+
+13. [Replacing the kernel of an element-wise operation](#13-replacing-the-kernel-of-an-element-wise-operation)
+    - 13.1 The tables and the kernel types
+    - 13.2 What a kernel receives
+    - 13.3 Example: a `float64` kernel for `sin`
+    - 13.4 Where the replacement is used
 
 ### Part IV — Operational concerns
 
@@ -156,9 +164,11 @@ boundary; the header is the authority for everything else.
   `ruby/memory_view.h` (Ruby 3.0+) is a hard build requirement, and
   the code assumes `xmalloc` raises `NoMemoryError` on OOM rather than
   returning `NULL`.
-- **The CArray headers.** Your extension includes a single header,
-  `carray.h`, which pulls in the full public C API. Your `extconf.rb`
-  has to locate it and the compiled CArray shared object (§18).
+- **The CArray headers.** Your extension includes `carray.h`, which
+  pulls in most of the public C API; a Face author also includes
+  `ca_obj_face.h`, and an extension that hands a whole buffer to a
+  library also includes `ca_for_buffer.h`. Your `extconf.rb` has to
+  locate them and the compiled CArray shared object (§18).
 - **A C compiler with the usual Ruby toolchain**, the same one that
   built your Ruby. No C++; CArray's public surface is C.
 
@@ -237,6 +247,13 @@ The struct is declared in `ext/carray.h`:
 typedef struct _CArray CArray;
 
 struct _CArray {
+  CA_ARRAY_HEADER
+};
+```
+
+`CA_ARRAY_HEADER` expands to the fields every array struct starts with:
+
+```c
   int16_t    obj_type;   /* CA_OBJ_ARRAY, CA_OBJ_REFER, ... */
   int8_t     data_type;  /* CA_INT32, CA_FLOAT64, CA_OBJECT, ... */
   int8_t     ndim;       /* number of dimensions (0 .. CA_RANK_MAX) */
@@ -246,8 +263,13 @@ struct _CArray {
   ca_size_t *dim;        /* shape, length ndim */
   char      *ptr;        /* data pointer, NULL when not attached */
   CArray    *mask;       /* optional mask array, NULL when absent */
-};
+  char      *_pool;      /* metadata pool; do not touch */
+  void      *_reserved[2]; /* for carray within 3.x; do not touch */
 ```
+
+A struct of your own (a view of a kind you install, §3.3) starts with
+`CA_ARRAY_HEADER` rather than a copy of these lines, so it follows the
+header when the header is extended.
 
 `ca_size_t` is `int64_t` on 64-bit platforms and `int32_t` on 32-bit
 platforms. `CA_RANK_MAX` is 16. `ptr` is `char *` rather than a typed
@@ -270,10 +292,10 @@ kinds exist:
   `ptr` owns a buffer allocated by `xmalloc`, freed by `ca_free`.
   `ndim` is 1 or more.
 - **`CScalar`** (`CA_OBJ_SCALAR`) — one cell on one axis (`ndim` 1,
-  `dim[0]` 1). Layout
-  is identical to `CArray` plus a single trailing `ca_size_t _dim`
-  cell that `dim` points to. `xfree(ca->dim)` is therefore incorrect
-  for a `CScalar`; the `dim` storage is part of the struct.
+  `dim[0]` 1). An extension makes one with `rb_cscalar_new` and reads
+  it as a `CArray *` through `GetCArray`; the header does not declare
+  the `CScalar` struct to extensions. The `dim` storage is part of the
+  scalar, so `xfree(ca->dim)` is incorrect for a `CScalar`.
 - **`CAWrap`** (`CA_OBJ_ARRAY_WRAP`) — `typedef CArray CAWrap`. Same
   layout as `CArray`, but `ptr` references memory owned by some other
   party (a foreign library, a Ruby string, an `mmap`-ed region).
@@ -302,9 +324,13 @@ GetCArray(rb_obj, ca);
 which expands to `TypedData_Get_Struct(rb_obj, CArray, &carray_data_type,
 ca)`. `&carray_data_type` is the base type tag; it accepts any concrete
 subclass because every variant's TypedData is registered with
-`carray_data_type` as its parent. If you need the concrete subtype,
-use the corresponding tag directly (`&castride_data_type`,
-`&caview_data_type`, etc.) — declarations live in `ext/carray.h`.
+`carray_data_type` as its parent. An extension takes any array through
+`GetCArray`. The header also declares the base tags `caview_data_type`,
+`castride_data_type`, `caface_data_type`, `casource_data_type`,
+`carray_mask_data_type` and `castride_mask_data_type`; an extension uses
+them as the parent of its own tags, or with `rb_typeddata_is_kind_of` to
+test for a family. The tags of the individual views carray defines (for
+example `cablock_data_type`) are not declared to extensions.
 
 `GetCArray` performs the same `Check_TypedStruct` that
 `TypedData_Get_Struct` does, so a non-CArray VALUE raises `TypeError`.
@@ -355,7 +381,7 @@ runtime through a function table indexed by `obj_type`.
 
 ```c
 typedef struct {
-  /* ... CArray header (obj_type ... mask) ... */
+  CA_ARRAY_HEADER
   CArray   *parent;     /* the view's source */
   uint32_t  attach;     /* attach reference count */
   uint8_t   nosync;     /* if non-zero, sync is suppressed */
@@ -399,49 +425,87 @@ as `CABlock::Mask`). When `ca->mask` is non-NULL, its `data_type` is
 `CA_BOOLEAN` and its shape matches `ca`'s. See §5 for the mask
 mechanism.
 
-### 3.2 The function table (`ca_func[]`)
+### 3.2 The function table (`ca_operation_function_t`)
 
-The `obj_type` field selects a per-kind function table. Five parallel
-arrays, all sized `CA_OBJ_TYPE_MAX` (= 256), are indexed by `obj_type`:
+The `obj_type` field selects a per-kind function table. Parallel
+arrays, all sized `CA_OBJ_TYPE_MAX` (= 1024), are indexed by `obj_type`;
+four of them are visible to an extension:
 
 ```c
 extern VALUE                       ca_class[CA_OBJ_TYPE_MAX];
 extern const rb_data_type_t       *ca_typeddata[CA_OBJ_TYPE_MAX];
 extern VALUE                       ca_mask_class[CA_OBJ_TYPE_MAX];
 extern const rb_data_type_t       *ca_mask_typeddata[CA_OBJ_TYPE_MAX];
-extern ca_operation_function_t     ca_func[CA_OBJ_TYPE_MAX];
 ```
 
-The function table itself is:
+The table of function tables itself, `ca_func[]`, is visible only to
+carray's own sources: its stride is `sizeof(ca_operation_function_t)`,
+which grows when carray adds a slot.  To start from a built-in kind's
+table, copy it:
+
+```c
+ca_operation_function_t f;
+ca_operation_table_copy(CA_OBJ_STRIDE, &f, sizeof(f));
+```
+
+The function table itself is, slot by slot in the order `ext/carray.h`
+declares it:
 
 ```c
 typedef struct {
   int32_t obj_type;
-  int32_t entity_type;        /* CA_REAL_ARRAY or CA_VIRTUAL_ARRAY */
+  int32_t entity_type;        /* CA_REAL_ARRAY or CA_VIEW_ARRAY */
   void   (*free_object)  (void *ap);
   void * (*clone)        (void *ap);
-  char * (*ptr_at_addr)  (void *ap, ca_size_t addr);
-  char * (*ptr_at_index) (void *ap, ca_size_t *idx);
-  void   (*fetch_addr)   (void *ap, ca_size_t addr, void *data);
-  void   (*fetch_index)  (void *ap, ca_size_t *idx, void *data);
-  void   (*store_addr)   (void *ap, ca_size_t addr, void *data);
-  void   (*store_index)  (void *ap, ca_size_t *idx, void *data);
   void   (*allocate)     (void *ap);
   void   (*attach)       (void *ap);
   void   (*sync)         (void *ap);
   void   (*detach)       (void *ap);
-  void   (*copy_data)    (void *ap, void *data);
-  void   (*sync_data)    (void *ap, void *data);
   void   (*fill_data)    (void *ap, void *data);
   void   (*create_mask)  (void *ap);
+  void   (*xfer_index)   (void *ap, ca_size_t *idx, void *data, int dir);
+  void   (*xfer_addrs)   (void *ap, ca_size_t n, ca_size_t *addrs,
+                          void *data, int dir);
+  int    (*fold_stride)  (void *ap, ca_fold_t *f, void **next_parent);
+  void   (*xfer_stride)  (void *ap, ca_size_t *starts, ca_size_t *counts,
+                          ca_size_t *strides, void *data, int dir);
+  void   (*xfer_all)     (void *ap, void *data, int dir);
+  size_t struct_size;
+  size_t (*pool_bytes)   (int8_t ndim);
+  void   (*pool_init)    (void *ap, int8_t ndim);
+  void   (*fill_addrs)   (void *ap, ca_size_t n, ca_size_t *addrs, void *ptr);
+  void   (*fill_stride)  (void *ap, ca_size_t base, int8_t ndim,
+                          ca_size_t *counts, ca_size_t *steps, void *ptr);
 } ca_operation_function_t;
 ```
 
+What each slot is asked to do:
+
+| Slot | Reached through | Asked to |
+|---|---|---|
+| `free_object` | `ca_free` | free the struct and what it owns |
+| `clone` | `rb_obj_clone` | make a struct for the copy |
+| `allocate` | `ca_allocate` | give the array a buffer for writing every cell, without reading the cells it held |
+| `attach` / `sync` / `detach` | `ca_attach` / `ca_sync` / `ca_detach` | the attach lifecycle of §4 |
+| `fill_data` | `ca_fill_data` | write one value (one element's worth of bytes) into every cell |
+| `create_mask` | `ca_create_mask` | give the array its mask |
+| `xfer_index` | `ca_xfer_index` | move one cell, given by its index, between the array and `data` |
+| `xfer_addrs` | `ca_xfer_addrs` | move `n` cells, given by their addresses, between the array and `data` |
+| `fold_stride` | the composition of a view chain | express a stride request in the parent's byte space and return 1, or return 0 to stay the end of the chain (`NULL` means the same as 0) |
+| `xfer_stride` | `ca_xfer_stride` | move a region between the array and `data` (below) |
+| `xfer_all` | `ca_xfer_all`, `ca_copy_data`, `ca_sync_data` | move every cell between the array and `data` |
+| `struct_size` / `pool_bytes` / `pool_init` | `ca_array_alloc`, `ca_array_pool_alloc` | the metadata pool of §6.3; zero and `NULL` keep the array off it |
+| `fill_addrs` / `fill_stride` | `ca_fill_addrs` / `ca_fill_stride` | write one value into part of the array |
+
+`dir` is `CA_XFER_GET` (from the array into `data`) or `CA_XFER_PUT` (from `data` into the array). For `xfer_stride`, `starts`, `counts` and `strides` describe the region in the array's own address space: the first cell is at the address `Σ starts[k] * native[k]` (`native` being the array's row-major byte layout), and successive cells along axis `k` sit `strides[k]` bytes apart. `data` holds the `Π counts[k]` cells of the region packed row-major; it is not laid out with `strides`. `fill_stride` describes its region over the array's linear addresses instead: it starts at the address `base` and steps `steps[k]` addresses along axis `k`, `counts[k]` cells deep.
+
 When a generic helper such as `ca_attach(ca)` needs to do something
-kind-specific, it dispatches through `ca_func[ca->obj_type]`. As a
-consumer you do not normally call function-table slots directly —
-`ca_attach`, `ca_sync`, `ca_detach`, `ca_copy_data`, `ca_fill_data`
-and friends are the public wrappers.
+kind-specific, it dispatches through the table of `ca->obj_type`. As a
+consumer you do not call function-table slots directly —
+`ca_attach`, `ca_sync`, `ca_detach`, `ca_xfer_all`, `ca_copy_data`,
+`ca_fill_data` and friends are the public wrappers. `ca_copy_data(ca, buf)`
+copies every cell of `ca` into `buf`, row-major, and
+`ca_sync_data(ca, buf)` writes them back from it.
 
 ### 3.3 `ca_install_obj_type` (defining a new kind)
 
@@ -454,18 +518,36 @@ kinds (`CAStride`, `CATranspose`, `CAFarray`, `CAGrid`, `CAWindow`,
 `ca_install_obj_type`:
 
 ```c
-int ca_install_obj_type (VALUE klass,
-                         const rb_data_type_t *typeddata,
-                         VALUE mask_klass,
-                         const rb_data_type_t *mask_typeddata,
-                         ca_operation_function_t func);
+int16_t ca_install_obj_type (VALUE klass,
+                             const rb_data_type_t *typeddata,
+                             VALUE mask_klass,
+                             const rb_data_type_t *mask_typeddata,
+                             const ca_operation_function_t *func,
+                             size_t func_size);   /* sizeof(*func) */
 ```
 
-The returned `int` is the new `obj_type` tag, which is typically
-stored in an `int8_t` variable (e.g. `CA_OBJ_STRIDE`). Extensions that
-only consume existing kinds never call this; defining a new kind is
-relatively unusual and requires also providing the full
-`ca_operation_function_t` table (see `ext/ca_obj_*.c` for templates).
+The returned `int16_t` is the new `obj_type` tag, which is stored in an `int16_t` variable (e.g. `CA_OBJ_STRIDE`). Extensions that only consume existing kinds never call this; defining a new kind is relatively unusual and requires also providing the full `ca_operation_function_t` table (see `ext/ca_obj_*.c` for templates).
+
+The usual way to build the table is to start from a copy of an installed kind's table and replace the slots that differ:
+
+```c
+ca_operation_function_t f;
+ca_operation_table_copy(CA_OBJ_ARRAY, &f, sizeof(f));
+f.attach = my_attach;
+CA_OBJ_MINE = ca_install_obj_type(klass, &my_data_type,
+                                  mask_klass, &my_mask_data_type,
+                                  &f, sizeof(f));
+```
+
+`ca_operation_table_copy` raises `ArgumentError` for an `obj_type` that is not installed. Both functions take the size of the table as your source was compiled, so a table built against an older header is read as far as it goes and the slots it does not have are left empty. The table must reach at least through `xfer_all`: `xfer_index`, `xfer_addrs` and `xfer_all` have no default, and a shorter table raises `RuntimeError`. `fold_stride` may be `NULL`; `xfer_stride`, the pool slots, `fill_addrs` and `fill_stride` fall back to a default when they are `NULL`.
+
+A few parts serve the struct and the slots of a kind you install:
+
+- **`CAVIEW(x)`** casts a pointer to `CAView *`, for reading `parent`, `attach` and `nosync` of a view.
+- **`ca_wrap_struct(ca)`** wraps a struct you built as a Ruby object of the class registered for `ca->obj_type`. `ca_wrap_struct_as(ca, klass)` does the same under the class `klass`; `klass` is not checked, so it must be a CArray class whose instances share the struct's TypedData.
+- **`rb_ca_set_parent(obj, parent_obj)`** records the parent's Ruby object on a view you wrapped, once, right after `ca_wrap_struct`. The view's struct points at the parent's struct, and this record is what keeps the parent's Ruby object alive while the view is reachable. `rb_ca_parent(obj)` reads the record back (`nil` when there is none). `rb_ca_stride_new` (§8.3) does both steps for you.
+- **`ca_xfer_stride_request_is_axis_box(ca, starts, counts, strides)`** is for an `xfer_stride` slot that takes a shortcut by treating request axis `k` as axis `k` of the array. A request is given over addresses, so its axes need not be the array's axes (a caller may hand over a transposed region, and an axis of length 1 makes such a request look aligned). The function returns 1 when each request axis advances the array axis of the same number and stays inside it, and 0 otherwise; on 0 the slot takes a path that walks the request cell by cell.
+- **`ca_fill_stride` and `ca_fill_addrs`** are the public forms of the two fill slots. A view whose cells map one to one onto its parent's addresses can implement its own `fill_stride` / `fill_addrs` by converting the value and calling these on the parent.
 
 ### 3.4 Identifying what you got (predicates)
 
@@ -474,9 +556,10 @@ most of what an extension needs:
 
 ```c
 /* Where the array sits in the hierarchy */
-#define ca_is_entity(ca)   (ca_func[(ca)->obj_type].entity_type == CA_REAL_ARRAY)
-int  ca_is_virtual    (void *ap);   /* derived view */
+int  ca_is_entity     (const void *ap);   /* owns its data */
+int  ca_is_view       (void *ap);   /* derived view */
 int  ca_is_scalar     (void *ap);   /* CScalar: one cell on one axis */
+int  ca_is_stride_family (const void *ap);   /* the CAStride family */
 
 /* Attachment / writability state */
 #define ca_is_attached(ca) ((ca)->ptr != NULL)
@@ -493,7 +576,6 @@ int  ca_is_fixlen_type  (void *ap);
 int  ca_is_boolean_type (void *ap);
 int  ca_is_numeric_type (void *ap);
 int  ca_is_integer_type (void *ap);
-int  ca_is_unsigned_type(void *ap);
 int  ca_is_float_type   (void *ap);
 int  ca_is_complex_type (void *ap);
 int  ca_is_object_type  (void *ap);
@@ -552,8 +634,8 @@ example of a source over a foreign buffer.
 1. **`ca->ptr` is the bypass, so keep the array cold at rest** if the
    backend can move or re-shape the buffer underneath you. While `ptr`
    is non-NULL the core's dispatchers move bytes straight through it
-   (`ca_xfer_stride_dispatch` / `ca_xfer_addrs_dispatch` take a memcpy
-   branch on `ca->ptr != NULL`) and your slots are never reached; with
+   (`ca_xfer_stride` and `ca_xfer_addrs` copy through `ca->ptr` when
+   it is not `NULL`) and your slots are never reached; with
    `ptr` NULL every path lands in a slot, where re-resolving the address
    also re-validates the backend. Publishing `ptr` permanently therefore
    switches that check off for element access and region transfer, with
@@ -577,10 +659,14 @@ example of a source over a foreign buffer.
    Cold at rest also means writes reach you through the slots and not
    through attach, so whatever tells your backend a write happened
    belongs in the slots too — see §4.3.
+
+   Two parts let the fill slots of such a source write the region without publishing `ca->ptr`. `ca_fill_stride_buffer(dst, bytes, base, ndim, counts, steps, ptr)` and `ca_fill_addrs_buffer(dst, bytes, n, addrs, ptr)` write the value at `ptr` into the cells of a buffer `dst` that the slot resolved for itself, with cells `bytes` wide; the region arguments are those of the `fill_stride` and `fill_addrs` slots (§3.2).
 2. **Define an allocator and `initialize_copy`.** `CASource` seals its
    allocator so it cannot be instantiated; a subclass that does not
    define its own leaves `dup` / `clone` raising `TypeError`.
    `rb_define_alloc_func` + `TypedData_Make_Struct` is all it takes.
+
+   To fill in the `CArray` prefix of your struct, in the constructor and in `initialize_copy`, call `ca_wrap_setup_null(ca, data_type, ndim, dim, bytes, mask)`. It checks the arguments, sets the data type, the shape and the element size, copies `dim`, clears `ca->flags`, sets up the mask from `mask` as `ca_setup_mask` does (no mask for `NULL`), and leaves `ca->ptr` `NULL`; it does not allocate a buffer. Set `ca->_pool = NULL` before the call when the struct comes from `ALLOC` (which does not zero it), and set `ca->obj_type` to your own kind after it: the function writes `CA_OBJ_ARRAY_WRAP` there.
 3. **`free_object` must not free a buffer you do not own**, the same
    rule `CAWrap` follows. Free the struct and whatever tail you
    allocated, and keep the foreign object alive for as long as the array
@@ -627,15 +713,7 @@ Concretely, every view extends `CAView`:
 
 ```c
 typedef struct {
-  int16_t    obj_type;
-  int8_t     data_type;
-  int8_t     ndim;
-  int32_t    flags;
-  ca_size_t  bytes;
-  ca_size_t  elements;
-  ca_size_t *dim;
-  char      *ptr;       /* NULL by default; set by ca_attach */
-  CArray    *mask;
+  CA_ARRAY_HEADER       /* ptr is NULL by default; set by ca_attach */
   /* --- CAView additions --- */
   CArray    *parent;    /* the view's source */
   uint32_t   attach;    /* attach reference count */
@@ -818,6 +896,21 @@ ca_attach_n(3, a, b, c);
 ca_sync_n(3, a, b, c);
 ca_detach_n(3, a, b, c);
 ```
+
+Write one value into cells, without attaching. `ptr` points at one element's worth of bytes of the array's data type:
+
+```c
+void ca_fill_data   (void *ap, void *ptr);           /* every cell */
+void ca_fill_stride (void *ap, ca_size_t base, int8_t ndim,
+                     ca_size_t *counts, ca_size_t *steps, void *ptr);
+void ca_fill_addrs  (void *ap, ca_size_t n, ca_size_t *addrs, void *ptr);
+
+double zero = 0.0;
+ca_size_t counts[1] = { (v->elements + 1) / 2 }, steps[1] = { 2 };
+ca_fill_stride(v, 0, 1, counts, steps, &zero);   /* addresses 0, 2, 4, ... */
+```
+
+`ca_fill_stride` describes the region over the array's linear addresses: it starts at the address `base` and moves `steps[k]` addresses along axis `k`, `counts[k]` cells deep. `ca_fill_addrs` takes the `n` addresses as a list. Only the cells of the region are touched, also on a view.
 
 Exception safety: if anything between attach and detach can raise (a
 Ruby callback, an allocation, `rb_funcall`), wrap the section in
@@ -1228,15 +1321,15 @@ rb_ca_myclass_initialize_copy (VALUE self, VALUE other)
   CAMyClass *ca, *cs;
   TypedData_Get_Struct(self,  CAMyClass, &camyclass_data_type, ca);
   TypedData_Get_Struct(other, CAMyClass, &camyclass_data_type, cs);
-  if (ca_func[CA_OBJ_MYCLASS].pool_init) {
+  if (ca_myclass_func.pool_init) {
     ca_array_pool_alloc(ca, CA_OBJ_MYCLASS, cs->ndim);
   }
   ca_myclass_setup(ca, cs->parent, cs->ndim, /* ... */);
   return self;
 }
 
-/* (5) Register the framework slots in Init_ca_obj_myclass after the
-   op-table copy. */
+/* (5) Set the framework slots in Init_ca_obj_myclass, before the table
+   is installed (ca_install_obj_type copies it). */
 void
 Init_ca_obj_myclass (void)
 {
@@ -1244,7 +1337,9 @@ Init_ca_obj_myclass (void)
   ca_myclass_func.struct_size = sizeof(CAMyClass);
   ca_myclass_func.pool_bytes  = ca_myclass_pool_bytes;
   ca_myclass_func.pool_init   = ca_myclass_pool_init;
-  ca_func[CA_OBJ_MYCLASS]     = ca_myclass_func;
+  CA_OBJ_MYCLASS = ca_install_obj_type(rb_cCAMyClass, &camyclass_data_type,
+                                       rb_cCAMyClassMask, &camyclass_mask_data_type,
+                                       &ca_myclass_func, sizeof(ca_myclass_func));
   /* ... */
 }
 ```
@@ -1260,8 +1355,8 @@ Init_ca_obj_myclass (void)
   still need to land before `ca_stride_setup`.
 - **Pure-typedef subclasses get pool sweep for free.**  If your class
   shares the operation table of an already-pooled base (e.g. it's a
-  `typedef CAStride MyClass;` that installs via
-  `ca_install_obj_type(..., ca_stride_func)`), you only need to switch
+  `typedef CAStride MyClass;` that installs a copy of the stride table,
+  `ca_operation_table_copy(CA_OBJ_STRIDE, &f, sizeof(f))`), you only need to switch
   `*_new` to `ca_array_alloc` — the base class's `struct_size`,
   `pool_bytes`, and `pool_init` already flow through to your obj_type.
   CATranspose / CAFarray / CARepeat / CAField follow exactly this
@@ -1321,10 +1416,15 @@ if (!rb_obj_is_kind_of(obj, rb_cCArray)) {
 GetCArray(obj, ca);
 ```
 
-`rb_cCArray` is the exported `VALUE` for the base `CArray` class; the
-view classes (`rb_cCAView`, etc.) are also exported in `ext/carray.h`
-if you ever need a narrower check, though branching on view class at
-the boundary is rarely the right design (§3.4).
+`ext/carray.h` has short forms of these checks. `rb_obj_is_carray(obj)` is `rb_obj_is_kind_of(obj, rb_cCArray)`. `rb_obj_is_cscalar(obj)` returns `Qtrue` for a CScalar and `Qfalse` for anything else, including a non-CArray. `rb_check_carray_object(obj)` raises `TypeError` with the message "CArray required" unless `obj` is a CArray.
+
+`rb_cCArray` is the exported `VALUE` for the base `CArray` class. The
+base classes `rb_cCAView`, `rb_cCAStride`, `rb_cCAFace`, `rb_cCASource`
+and `rb_cCArrayMask` are also exported in `ext/carray.h` if you ever
+need a narrower check, though branching on view class at the boundary
+is rarely the right design (§3.4). The classes of the individual views
+carray defines (for example `CABlock`) are not exported as C variables;
+reach one with `rb_const_get` if you must.
 
 If you have accepted an argument that may be a CArray *or* something
 convertible (a Ruby Array, a Numo array, a MemoryView producer), do
@@ -1398,6 +1498,15 @@ and returns normally otherwise:
 - `ca_check_shape(ca, ndim, dim)` raises unless the full shape matches.
 - The `ca_check_same_*` pair compares two arrays — used when two
   operands must agree on data_type, rank, element count, or full shape.
+- `ca_check_index(ca, idx)` raises `IndexError` unless every `idx[k]` lies in `0 ... ca->dim[k]`.
+
+For a single index that a user gave, `CA_CHECK_INDEX(index, dim)` counts a negative `index` from the end, writing the result back into the variable `index`, and raises `IndexError` when the index falls outside `0 ... dim`. It raises through `ca_index_out_of_range`, whose message names the Ruby method that called your extension and the index that was given:
+
+```c
+ca_size_t k = NUM2SIZE(vk);
+CA_CHECK_INDEX(k, ca->dim[0]);   /* -1 becomes dim[0] - 1 */
+/* IndexError, e.g. "my_method: index 5 is out of range for length 5" */
+```
 
 These give short, uniform error messages. When you want a more
 descriptive message (naming the argument, showing both shapes),
@@ -1413,6 +1522,47 @@ GetCArray(vb, b);
 ca_check_same_shape(a, b);      /* raises unless shapes agree */
 /* proceed, knowing a and b are conformable */
 ```
+
+### 7.4 Calling CArray methods from C
+
+An extension calls a Ruby method of CArray with `rb_funcall`. For a few methods that extensions call often, `ext/carray.h` also declares the C function behind the method. Calling one of these functions gives the same result as calling the method:
+
+| Function | Method |
+|---|---|
+| `VALUE rb_ca_is_masked (VALUE self)` | `is_masked` |
+| `VALUE rb_ca_is_not_masked (VALUE self)` | `is_not_masked` |
+| `VALUE rb_ca_mask_array (VALUE self)` | `mask` |
+| `VALUE rb_ca_value_array (VALUE self)` | `value` |
+| `VALUE rb_ca_set_mask (VALUE self, VALUE val)` | `mask=` |
+| `VALUE rb_ca_reshape (int argc, VALUE *argv, VALUE self)` | `reshape` |
+| `VALUE rb_ca_flatten (VALUE self)` | `flatten` |
+| `VALUE rb_ca_fill (VALUE self, VALUE val)` | `fill` |
+| `VALUE rb_ca_fill_copy (VALUE self, VALUE val)` | `fill_copy` |
+| `VALUE rb_ca_fetch (VALUE self, VALUE index)` | `[]` |
+| `VALUE rb_ca_fetch2 (VALUE self, int n, VALUE *vindex)` | `[]` |
+| `VALUE rb_ca_store (VALUE self, VALUE index, VALUE val)` | `[]=` |
+| `VALUE rb_ca_store2 (VALUE self, int n, VALUE *vindex, VALUE val)` | `[]=` |
+
+Every other method of CArray is called with `rb_funcall`. The compiler reports a misspelled function name as an undeclared function; a misspelled method name given to `rb_funcall` is reported only when the call runs.
+
+`rb_ca_fetch` and `rb_ca_store` take the indices as one Ruby Array, or a single index as itself. `rb_ca_fetch2` and `rb_ca_store2` take them as a C array of `n` values. `rb_ca_store2(self, 0, NULL, val)` stores `val` in every cell, as `self[] = val` does. When one of these four functions raises, the message names the Ruby method that called your extension.
+
+A CScalar has `[]` and `[]=` of its own, which take no index or the index 0. These four functions index a CScalar as `CArray#[]` indexes a one-cell 1-D array instead: they take indices such as -1, `nil` or `0..0`, and `rb_ca_fetch2` with no index gives a one-cell view of the scalar, not its value. Read the value of a CScalar with `rb_ca_fetch_addr(obj, 0)` and store it with `rb_ca_store_addr(obj, 0, val)`, or call `[]` and `[]=` with `rb_funcall`.
+
+```c
+/* a[] = 0, then return the view a[0, nil] */
+static VALUE
+rb_ca_zero_and_first_row (VALUE self)
+{
+  VALUE idx[2];
+  rb_ca_store2(self, 0, NULL, INT2FIX(0));
+  idx[0] = INT2FIX(0);
+  idx[1] = Qnil;
+  return rb_ca_fetch2(self, 2, idx);
+}
+```
+
+For a 2-by-3 `int32` array this sets every cell to 0 and returns the first row as a `CABlock` view of it.
 
 ---
 
@@ -1519,7 +1669,7 @@ transpose, a strided slice — return a *view* rather than copying. The
 general constructor is `ca_stride_new`:
 
 ```c
-CAStride *ca_stride_new (int8_t obj_type, CArray *parent,
+CAStride *ca_stride_new (int16_t obj_type, CArray *parent,
                          int8_t data_type, ca_size_t bytes,
                          int8_t ndim, ca_size_t *dim,
                          ca_size_t *strides, ca_size_t base_offset);
@@ -1531,10 +1681,20 @@ VALUE     rb_ca_stride_new (VALUE cary,
 
 The view addresses parent element `base_offset + Σ idx[k] * strides[k]`
 (strides and offset are in **bytes**, and strides may be negative or
-zero). `parent` is the source CArray; the view holds a reference to
-it, so the parent stays alive as long as the view does. The view has
-no buffer of its own — `ca->ptr` is `NULL` until someone attaches it
-(§4).
+zero). The strides and the offset are not checked against the parent's
+extent, so a view that reaches outside the parent reads and writes
+outside it. `parent` is the source CArray. The view has no buffer of
+its own — `ca->ptr` is `NULL` until someone attaches it (§4).
+
+`rb_ca_stride_new` takes the parent's `VALUE`, makes a `CA_OBJ_STRIDE` view, wraps it and records the parent, so the parent's Ruby object stays alive as long as the view does. When you build the struct with `ca_stride_new` (or another C constructor) and return it to Ruby, do the same two steps yourself:
+
+```c
+CAStride *st = ca_stride_new(CA_OBJ_STRIDE, parent, parent->data_type,
+                             parent->bytes, ndim, dim, strides, 0);
+VALUE obj = ca_wrap_struct(st);
+rb_ca_set_parent(obj, vparent);   /* vparent: the parent's VALUE */
+return obj;
+```
 
 Most extensions do not build stride vectors by hand. The concrete
 strided views have their own constructors and, more usually, you reach
@@ -1582,9 +1742,11 @@ external library must be freed by that library's freer, which means it
 should be wrapped (foreign-owned) or copied into an `xmalloc` entity,
 never handed to `carray_new` as if CArray owned it.
 
-For a **view**, there is nothing extra to manage — the view holds a
-reference to its parent, so the parent (and its buffer) stays alive as
-long as the view is reachable, and GC releases both in order.
+For a **view**, there is nothing extra to manage once the view's Ruby
+object records its parent (`rb_ca_stride_new` does this, and so does
+`rb_ca_set_parent` after `ca_wrap_struct`, §8.3) — the parent (and its
+buffer) stays alive as long as the view is reachable, and GC releases
+both in order.
 
 ---
 
@@ -1615,10 +1777,7 @@ CA_OBJECT    /* 16 — arbitrary Ruby VALUE per element */
 CA_NTYPE     /* 17 — count of type codes, not a type */
 ```
 
-The header also defines the C type names `CA_BYTE`, `CA_SHORT`, `CA_INT`,
-`CA_FLOAT`, `CA_DOUBLE`, `CA_COMPLEX` and `CA_DCOMPLEX` as aliases of
-`CA_UINT8`, `CA_INT16`, `CA_INT32`, `CA_FLOAT32`, `CA_FLOAT64`, `CA_CMPLX64`
-and `CA_CMPLX128`. They are deprecated; write the names with the width.
+The C type of a cell of each data type has a name in `ext/carray.h` too: `boolean8_t`, `int8_t` … `uint64_t`, `float32_t`, `float64_t`, `cmplx64_t`, `cmplx128_t`, and `VALUE` for `CA_OBJECT`. `float32_t` is `float` and `float64_t` is `double`.
 
 Three parallel tables, all sized `CA_NTYPE` and indexed by data_type
 code, describe each type:
@@ -1630,14 +1789,18 @@ extern const char   *ca_type_name[CA_NTYPE]; /* "float64", "int32", …  */
 ```
 
 - `ca_sizeof[CA_FLOAT64]` is `8`; `ca_sizeof[CA_FIXLEN]` is `0`
-  (variable — width comes from `ca->bytes`), likewise the object type
-  stores a `VALUE`.
+  (variable — width comes from `ca->bytes`); `ca_sizeof[CA_OBJECT]` is
+  `sizeof(VALUE)`, since an object cell stores a `VALUE`.
 - `ca_valid[t]` is `0` for types not compiled into this build. The
   **long-double family (`CA_FLOAT128`, `CA_CMPLX256`) was removed in
   CArray 3.0** and is always invalid; do not emit code that constructs
   those types. Test `ca_valid[t]` before trusting a data_type code
   that came from outside.
 - `ca_type_name[t]` is what you put in error messages.
+
+To read a data type that a Ruby caller gave, call `rb_ca_guess_type(obj)`. It returns the data type code for a Symbol or a String naming the type (`:float64`, `"int32"`), returns the code itself for an Integer that is a valid code, returns `CA_FIXLEN` for a data class, and raises `ArgumentError` for anything else; the message names the Ruby method that called your extension.
+
+A cell of a complex data type converts to and from a Ruby value with two macros. `NUM2CC(obj)` gives a `double complex` from a Complex, a Float, an Integer or a String, and converts any other object with `to_c` (or `to_f`); `nil` and an object with neither raise. `CC2NUM(c)` gives a Ruby Complex. The functions `rb_carray_num2cmplx`, `rb_carray_cmplx2num`, `ca_str_to_cmplx` and `ca_obj_to_cmplx` that the header declares beside them are what the two macros use.
 
 ### 9.2 `ca_wrap_readonly(obj, data_type)` ─ accept-any, see-as-data_type
 
@@ -1761,8 +1924,7 @@ checks that the producer's data_type is the one you name.
 From C you generally trigger these by `rb_funcall` to the class method
 rather than a dedicated C entry point — the import path is
 Ruby-surface machinery (§10). The takeaway for coercion is that "see
-this foreign buffer as type T" is expressed by choosing the typed
-class (`CArray::T`) as the receiver.
+this foreign buffer as type T" is expressed by the `data_type:` keyword.
 
 ### 9.5 `CArray.result_type` from C (N-ary common data_type)
 
@@ -1807,8 +1969,8 @@ a numeric machine type. Coercion has hard limits here:
   view onto the same bytes.
 - **A `CA_OBJECT` buffer is `VALUE *`, and its elements are GC-managed.**
   You must not `memcpy` it into a foreign buffer and treat the results
-  as opaque data, and you cannot export it as a MemoryView (§10 lists
-  `CA_OBJECT` as reject) — there is no C-level layout to hand out.
+  as opaque data, and you cannot export it as a MemoryView (§10.2
+  refuses `CA_OBJECT`) — there is no C-level layout to hand out.
 
 For numeric kernels, the clean stance is: require a numeric input
 (coerce with `ca_wrap_readonly` to your compute type, letting the
@@ -1868,39 +2030,25 @@ CArray *in; GetCArray(vin, in);
 
 ### 10.2 Exporting a CArray as a MemoryView
 
-The producer side works automatically: any consumer that requests a
-MemoryView from a CArray gets one, and CArray picks the right strategy
-per `obj_type`. As a producer you do nothing beyond handing the CArray
-to the consumer — but you should know which arrays can be exported and
-how:
+The producer side works automatically: a consumer that requests a MemoryView from a CArray gets the array's own bytes, or a refusal. The export never copies. As a producer you do nothing beyond handing the CArray to the consumer — but you should know which arrays can be exported:
 
-| obj_type family | Strategy | Notes |
-|---|---|---|
-| entities (`CA_OBJ_ARRAY`, `CA_OBJ_ARRAY_WRAP`, `CA_OBJ_SCALAR`) | direct | contiguous buffer exported as-is |
-| CAStride family (`REFER`, `BLOCK`, `FARRAY`, `TRANSPOSE`, `REPEAT`, `STRIDE`) | strided | zero-copy, exported with a stride vector |
-| scatter / bound / overlay / reduce views (`SELECT`, `MAPPING`, `GRID`, `SHIFT`, `WINDOW`, `FAKE`, `FIELD`, `REDUCE`) | attach | materialised to a contiguous buffer first |
-| `CA_OBJ_BITARRAY`, `CA_OBJ_BITFIELD`, `CA_OBJ_OBJECT` | reject | no C-level layout to hand out |
+| Array | Export |
+|---|---|
+| an entity (`CArray`, `CAWrap`, `CScalar`) | its buffer, contiguous |
+| a CAStride-family view (`CARefer`, `CABlock`, `CAStride`, `CAFarray`, `CATranspose`, `CARepeat`, `CAField`), and a reshape of one that composes by strides | the root entity's bytes, with the composed strides and offset |
+| any other view (`CASelect`, `CAGrid`, `CAShift`, `CAWindow`, `CAFake`, `CAReduce`, `CAStack`, `CAMeld`, a lazy expression, `CABitarray`, `CABitfield`, `CAObject`) | refused |
+| an array of an `obj_type` installed by an extension (§3.5), or a view over one | refused |
+| an array of data type `CA_OBJECT` | refused |
+| an array with a mask | refused |
 
-Two consumer-driven wrinkles:
+`CArray.memory_view_available?(obj)` answers whether an export is possible, and `CArray.memory_view_reject_reason(obj)` gives the reason for a refusal. A refused array is exported as `obj.copy`. For a masked array, say what to export: `ca.value` (the cells, ignoring the mask), `ca.mask` (the boolean array) or `ca.strip_mask(fill)` (a copy with the masked cells filled) — see §5.
 
-- **Strided but SIMPLE-only consumers.** A consumer that sets the
-  `SIMPLE` flag (it wants contiguous only — NetCDF, HDF5 backends)
-  cannot take a strided export. The producer transparently attaches →
-  fills → syncs to give it a contiguous buffer.
-- **Masks reject.** A CArray *with a mask* cannot be exported directly
-  (a MemoryView has no place for the mask). Pass one of `ca.value`
-  (mask-ignoring view), `ca.mask` (the boolean array), or
-  `ca.unmask_copy(fill)` (masked cells filled) — see §5. The
-  `CA_OBJECT` type and sub-byte types cannot be exported at all.
+Two consumer-driven rules:
 
-Writable exports are refused for read-only arrays (`ca_is_readonly` —
-`CARepeat`, value views): a consumer asking for a writable view of
-those gets an error rather than a buffer it cannot legally write.
+- **Layout requests.** A consumer that asks for a contiguous buffer (the `SIMPLE` or row-major request — NetCDF, HDF5 backends) gets the export only when the composed layout is row-major contiguous, and a column-major request only when it is column-major contiguous (a transposed array). Otherwise the request is refused; no contiguous copy is made for the consumer.
+- **Writable requests.** A writable request is refused for a read-only array (`ca_is_readonly` — `CARepeat`, value views), rather than given a buffer it cannot legally write.
 
-If you are extending the export machinery (adding a strategy for a new
-`obj_type`), the table is `ca_mv_runtime_types` in
-`ext/carray_memory_view.c`; register the new kind as direct / strided /
-attach / reject there, and update `docs/MemoryViewFormat.md`.
+A Face is exported as its storage only when its storage bytes carry its values (CARecord and CAFixlenString); the other Faces are refused.
 
 ### 10.3 Talking to Numo, PyCall, Arrow, fiddle
 
@@ -1949,6 +2097,8 @@ There are two distinct situations an extension author lands in:
 
 The two are not exclusive — a large extension typically does both —
 but they use different machinery and have different starting points.
+
+A third task is less common: giving one of CArray's own element-wise operations (`sin`, `+`, …) another kernel for a data type, for example one from a vector math library. That is §13.
 
 ## 11. Wrapping an external numerical library
 
@@ -2075,7 +2225,10 @@ or the writes are silently dropped.
 **Multiple inputs.** Wrap each one with `ca_wrap_readonly` to the
 appropriate data_type, then `ca_attach_n(2, a, b)` / `ca_detach_n(2, a,
 b)`. If the two inputs need a common data_type, derive it once with
-`rb_ca_result_type` and coerce both to it.
+`ca_promote_type(a->data_type, b->data_type)` (§9.5) and coerce both to
+it. For operands that are not CArray yet, call `CArray.result_type`
+with `rb_funcall`; it returns the data type as a Symbol, which
+`rb_ca_guess_type` turns into a code.
 
 **Shape constraints.** Most external libraries care about contiguity
 and shape, not view-ness. Once you have `ca_attach`-ed, the buffer
@@ -2136,8 +2289,8 @@ handles everything else:
   slab), L3 (K-D slab) — so you can pick the loop shape that matches
   the kernel.
 
-It is the same mechanism that the in-tree `sum_ki`, `map_ki` and
-related kernels are built on.
+It is the same mechanism that the in-tree `sum_ki` and related
+kernels are built on.
 
 ### 12.2 A glimpse of the code
 
@@ -2157,7 +2310,7 @@ rb_ca_sum_ki (int argc, VALUE *argv, VALUE self)
   int8_t  axes[CA_RANK_MAX];
   int8_t  naxes = rb_ca_parse_reduce_axes_kw(raxis, ca, axes);
 
-  VALUE   vout = rb_ca_new_reduced(self, axes, naxes, CA_FLOAT64);
+  VALUE   vout = rb_ca_new_reduced(self, axes, naxes, CA_FLOAT64, 0);
   CArray *out; GetCArray(vout, out);
 
   ca_iter_state st;
@@ -2196,6 +2349,91 @@ specialisation patterns are covered in detail in a dedicated document:
 > **[`docs/HOW_TO_WRITE_KERNEL.md`](HOW_TO_WRITE_KERNEL.md)** — the
 > kernel author's reference. Start there once you have decided that
 > kernel_iterator is the right tool for your task.
+
+---
+
+## 13. Replacing the kernel of an element-wise operation
+
+Each element-wise operation of CArray (`sin`, `+`, `<`, `is_nan`, `fma`, …) runs a kernel that it takes from a table: one table per operation, with one kernel per data type. An extension may assign its own kernel to a slot of a table at load time, and from then on the operation uses that kernel for arrays of that data type. A math backend gem uses this to run `sin` or `exp` on `float64` arrays through a vector math library.
+
+### 13.1 The tables and the kernel types
+
+`carray.h` includes `carray_math_kernel.h`, which declares the five kernel function types and includes the five headers that declare the tables:
+
+| Family | Kernel type | Tables (examples) | Header |
+|---|---|---|---|
+| one operand | `ca_monop_func_t` | `ca_monop_sin`, `ca_monop_exp`, `ca_monop_neg` | `ca_monop_dispatch.h` |
+| two operands | `ca_binop_func_t` | `ca_binop_add`, `ca_binop_mul` | `ca_binop_dispatch.h` |
+| three operands | `ca_triop_func_t` | `ca_triop_fma`, `ca_triop_clip` | `ca_triop_dispatch.h` |
+| a predicate of one operand | `ca_moncmp_func_t` | `ca_moncmp_is_nan`, `ca_moncmp_is_finite` | `ca_moncmp_dispatch.h` |
+| a comparison of two operands | `ca_bincmp_func_t` | `ca_bincmp_lt`, `ca_bincmp_eq` | `ca_bincmp_dispatch.h` |
+
+Each table is an array of `CA_NTYPE` kernels indexed by the data type code, for example `ca_monop_sin[CA_FLOAT64]`. Read the five headers for the full list of tables.
+
+Where an operation has no kernel for a data type, its table holds the family's `*_not_implement` function (`ca_monop_not_implement`, `ca_binop_not_implement`, `ca_triop_not_implement`, `ca_moncmp_not_implement`, `ca_bincmp_not_implement`), which raises. Assign your kernel only to a slot that holds a kernel, and compare the slot with the `*_not_implement` function to find out: an operation does not necessarily read a slot that carray leaves empty. For example, `ca_monop_sin[CA_INT32]` holds `ca_monop_not_implement`, and `sin` on an `int32` array converts the array to `float64` and runs the `float64` kernel.
+
+### 13.2 What a kernel receives
+
+A kernel of the one-operand family has this type:
+
+```c
+typedef void (*ca_monop_func_t)(ca_size_t n, boolean8_t *m,
+                                char *ptr1, ca_size_t i1,
+                                char *ptr2, ca_size_t i2);
+```
+
+- `n` is the number of cells to compute.
+- `ptr1` points at the first input cell and `ptr2` at the first output cell. Both hold cells of the table's data type.
+- `i1` and `i2` are steps counted in cells, not in bytes: input cell `k` is at cell `k * i1` from `ptr1`. A step is 1 for a contiguous run, and it can be larger than 1 or negative (a column of a 2-D array, a reversed axis).
+- `m` is `NULL` when the result has no mask. Otherwise `m[k]` (indexed by `k`, not by a step) is nonzero when cell `k` of the result is masked. The result's mask is already set for those cells, so the kernel does not need to compute them; the kernels carray generates skip them.
+- `ptr1` and `ptr2` can be the same cells: the in-place form (`sin!`) and the evaluation of a lazy expression compute in place. Read cell `k` before you write cell `k`.
+- A cell may sit at an address that is not aligned to its size. Read and write cells through a type declared with `CA_UNALIGNED`, for example `typedef double my_cell_t CA_UNALIGNED;`, which has the size and value of `double` but lets the compiler assume no alignment.
+- The kernel must not raise and must not call Ruby.
+
+The other families follow the same pattern with one pointer and step pair per operand, the output last. In `ca_binop_func_t` and `ca_triop_func_t` the step of an operand that is a scalar is 0. In `ca_moncmp_func_t` the output is `boolean8_t *`. `ca_bincmp_func_t` also passes, beside each pointer, the width of a cell in bytes (read by the kernels of `CA_FIXLEN`), and passes `tol`, which only `is_close` and `is_equiv` read.
+
+### 13.3 Example: a `float64` kernel for `sin`
+
+```c
+#include "ruby.h"
+#include "carray.h"
+#include <math.h>
+
+typedef double f64_cell CA_UNALIGNED;
+
+static ca_monop_func_t original_sin_f64;   /* kept, to restore or fall back */
+
+static void
+my_sin_f64 (ca_size_t n, boolean8_t *m,
+            char *ptr1, ca_size_t i1, char *ptr2, ca_size_t i2)
+{
+  const f64_cell *x = (const f64_cell *) ptr1;
+  f64_cell       *y = (f64_cell *) ptr2;
+  ca_size_t k;
+  for (k = 0; k < n; k++) {
+    if ( m && m[k] ) continue;          /* masked in the result */
+    y[k * i2] = sin(x[k * i1]);         /* call your library here */
+  }
+}
+
+void
+Init_my_backend (void)
+{
+  original_sin_f64 = ca_monop_sin[CA_FLOAT64];
+  ca_monop_sin[CA_FLOAT64] = my_sin_f64;
+}
+```
+
+### 13.4 Where the replacement is used
+
+The assignment changes the table for the whole process, from the moment it runs, so make it in your `Init_` function, before any thread computes with CArray. Every operation that runs the slot then uses your kernel:
+
+- the method on an entity, on any view (a slice, a transpose, a selection), on a masked array and on a CScalar;
+- the in-place form (`sin!`);
+- the methods that reach the same table, such as `CAMath.sin`, and an operation that converts its operand first (`sin` on an `int32` array runs the `float64` slot);
+- a lazy expression and a `CArray.fuse` block that carray itself evaluates (`a.lazy.sin.to_ca`, `a.lazy.sin.sum`).
+
+The replacement is not used for another data type: `float32` arrays run the `float32` slot. It is not used either when another gem has registered an expression evaluator (`CArray.expression_evaluator`) and that evaluator computes a lazy expression: such an evaluator compiles the C bodies that carray recorded when it was built, and does not read the tables.
 
 ---
 
@@ -2423,6 +2661,9 @@ Conventions worth keeping consistent with the rest of CArray:
   (or `rb_ca_normalize_axis_for_ndim` for a `long` you already hold)
   rather than normalising it yourself; `rb_ca_parse_reduce_axes_kw`
   does the same for the multi-axis reduction case.
+- **Range arguments.** `ca_parse_range(vrange, size, &offset, &count, &step)` reads a run of positions along an axis of length `size`: `nil` (the whole axis), an Integer (one position), a Range such as `1..5` or `-3..-1`, an arithmetic sequence such as `(0..9) % 3`, or an Array `[offset, count]` or `[offset, count, step]`. A negative position counts from the end, a descending Range gives a negative `step`, and a position outside the axis raises `IndexError`.
+- **Keyword arguments.** `rb_pop_options(&argc, &argv)` takes a trailing Hash off the arguments, and `rb_scan_options(opt, "axis", &raxis)` reads the keywords you accept. A method that accepts no keyword calls `rb_reject_options(opt)`, which does nothing for `Qnil` and raises `ArgumentError` ("unknown keyword: :axis") for any keyword.
+- **Division by zero.** `ca_zerodiv()` raises `ZeroDivisionError` ("divided by 0"), the error CArray's own integer division raises.
 
 Front-loading validation keeps the interior of the method
 raise-light, which in turn keeps the §17.2 cleanup burden small: the
@@ -2466,16 +2707,22 @@ That is why `have_carray` only links a library on Cygwin/MinGW, where
 the linker needs the import library. Your `Init_my_ext` runs after
 `carray` is loaded, so the CArray API is present.
 
-Your source then includes the single umbrella header:
+Your source then includes the umbrella header:
 
 ```c
 #include "carray.h"
 ```
 
-which transitively pulls in the kernel-iterator surface, the dispatch
-headers, and everything else the public API needs. Do **not** include
-`carray_internal.h` — it is deliberately not installed and is not part
-of the public contract.
+which pulls in the kernel-iterator surface, call_cfunc / cslab, the math
+kernel types and dispatch tables. Two installed headers are not pulled
+in; include them yourself when you use them:
+
+```c
+#include "ca_obj_face.h"     /* the Face authoring surface */
+#include "ca_for_buffer.h"   /* rb_ca_call_with_buffer */
+```
+
+Do **not** include `carray_internal.h`, `ca_axis_descriptor.h`, `ca_iter_substrate.h`, `ca_kernel_iterator_internal.h`, `ca_iter_state_fields.h` or `ca_sweep_engine.h` — they are deliberately not installed and are not part of the public contract.
 
 If your extension *also* wraps a third-party numerical library, add
 that library's own `dir_config` / `have_library` / `have_header`
@@ -2542,38 +2789,45 @@ supported surface.
 ### 18.3 Versioning compatibility
 
 CArray 3.0 is an intentionally breaking major release; its C API is not
-promised to be identical to 2.x, and future majors may again break
-source or ABI. A few practical rules for a companion gem:
+promised to be identical to 2.x. **From 3.0.10 the C ABI is fixed for
+the rest of 3.x**: an extension built against 3.0.10 or later loads and
+runs against any later 3.x release without being rebuilt. What that
+covers:
+
+- the functions, macros, types and tables that `carray.h` declares to an extension, with their signatures. That includes what it brings in from `carray_call_cfunc.h`, from `carray_math_kernel.h` with the five `ca_*_dispatch.h` headers, and from `ca_kernel_iterator.h`, and it includes the two installed headers an extension includes itself (`ca_obj_face.h`, `ca_for_buffer.h`). An extension includes only the installed headers and never defines `CARRAY_BUILD`; a name that the installed headers do not declare to it belongs to carray. Each of these headers says, at its top or beside a name, what in it is for extensions; a name it calls carray's own or internal is not covered even where the header shows it (for example `CA_SLAB_FREE` in `ca_kernel_iterator.h`);
+- `CA_ARRAY_HEADER`, the fields every array struct starts with (§2.1),
+  and the `CAView` fields after it. A field carray adds within 3.x
+  takes one of the header's reserved slots;
+- `ca_iter_state`: its size is `CA_ITER_STATE_SIZE` and the fields a
+  kernel reads keep their offsets. An extension sees only those fields;
+  the rest of the struct is one opaque array (`_carray_private`) that
+  belongs to the engine;
+- `CA_NTYPE` and `CA_OBJ_TYPE_MAX`, which size the public tables;
+- the operation table `ca_operation_function_t`, which grows only by
+  slots appended at its end. `ca_install_obj_type` and
+  `ca_operation_table_copy` take the size the caller was compiled
+  with, so a table built against an older header is read as far as it
+  goes and the new slots are left empty.
+
+`carray_internal.h`, `ca_axis_descriptor.h`, `ca_iter_substrate.h`, `ca_kernel_iterator_internal.h`, `ca_iter_state_fields.h` and `ca_sweep_engine.h` are not covered: they ship in the gem's `ext/` directory only because carray is built from them, and no installed header includes them for an extension.
+
+A few practical rules for a companion gem:
 
 - **Give a lower bound, and no upper bound.** In the gemspec, require
   the CArray release that added the newest part of CArray your gem uses
-  (`'carray', '>= 3.0.2'`), found by building and testing against it,
+  (`'carray', '>= 3.0.10'`), found by building and testing against it,
   not the release you happened to develop on. Leave the upper end open:
   a bound such as `< 3.1` makes every release of your gem refuse the
-  next CArray until you publish again, while a CArray that has changed
-  something you use fails loudly anyway, at build or load time. The one
-  exception is a gem that depends on CArray's own build rather than on
-  its API — carray-jit compiles CArray's kernel bodies and must match
-  the release it reads them from, so it states an upper bound.
+  next CArray until you publish again. carray-jit follows the same rule;
+  it compiles kernels against the carray it runs on.
 - **An `extconf.rb` check is optional.** It repeats the gemspec's lower
   bound for a build that does not go through `gem install` (a source
   tree, `rake compile`). Write it in the current `VERSION_CODE` form;
   a lower bound below 3.0.3 cannot be written in that form, so leave
   the check out and rely on the gemspec.
-- **Recompile against the CArray you run on.** Because symbols resolve
-  from the loaded `carray` extension at load time, an extension built
-  against one CArray and run against a materially different one can
-  break if the API it uses changed. Native gems are per-Ruby /
-  per-platform builds already; treat a CArray major bump the same way —
-  rebuild.
-- **Watch the operation-function table.** The
-  `ca_operation_function_t` struct (§3.2) is part of the ABI for any
-  extension that *defines a new obj_type*. Adding fields to it is an
-  ABI break for such gems (a stale build reads a struct of the wrong
-  size). If you define a new kind, rebuild against the CArray you
-  target and pin the version tightly. Extensions that only *consume*
-  existing kinds are insulated from this — they never touch the table
-  directly.
+- **Build against 3.0.10 or later.** Releases before 3.0.10 laid out the
+  structs differently; an extension built against one of them must be
+  rebuilt.
 - **Prefer the public, coarse-grained API.** The functions this guide
   documents (`ca_attach`, `ca_wrap_readonly`, `rb_carray_new`, the
   `ca_check_*` family, kernel_iterator) are the stable surface. The

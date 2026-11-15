@@ -14,7 +14,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* per-obj_type view constructors */
 #include "ca_obj_face.h"  /* CA_FACE_LIFT_IF_FACE for CARecord parent */
 #include "ruby/thread_native.h"
 

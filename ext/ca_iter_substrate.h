@@ -4,22 +4,20 @@
 
   Internal substrate shared between the descriptor framework
   (ca_axis_dispatch.c), the CAStride family (ca_obj_stride.c), and the
-  future kernel_iterator (ca_kernel_iterator.c).
+  kernel iterator (ca_kernel_iterator.c).
 
-  Status: INTERNAL, but installed and unavoidable.  ca_kernel_iterator.h
-  includes this header for ca_axis_desc_t / ca_op_prefix_axis_t, so every
-  kernel author gets these declarations whether they want them or not --
-  "do not include this" is not an instruction anyone can follow.  What
-  holds instead: nothing declared here is a downstream contract, and the
-  signatures may change across 3.x as the engine evolves.  Calling one of
-  these from an ext gem is reaching past the author surface
-  (ca_kernel_iterator.h's frozen macros and entry points), and nothing
-  will be done to keep such a call working.
+  This header is internal to carray and carries no contract: anything in
+  it may change or go away in any release, 3.x patch releases included.
+  carray_internal.h includes it, so carray's own sources get it from
+  `#include "carray.h"`; it is not installed (see ext/extconf.rb
+  $INSTALLFILES).  It ships in the gem's ext/ directory only because
+  carray is built from it there; an extension that puts that directory on
+  its include path must still not include it.  A kernel uses the author
+  surface of ca_kernel_iterator.h instead.
 
-  The helpers were `static` inside ca_axis_dispatch.c / ca_obj_stride.c
-  until ca_kernel_iterator.c needed them; only the linkage changed, not
-  the bodies.  The inline helper is defined here so it still inlines into
-  each consumer TU.
+  The helpers are defined in ca_axis_dispatch.c and ca_obj_stride.c and
+  used by those files and by ca_kernel_iterator.c.  The inline helper is
+  defined here so that it inlines into each translation unit that uses it.
 
   --------------------------------------------------------------------------- */
 
@@ -32,48 +30,20 @@
    ca_axis_dispatch.c substrate
    ========================================================================== */
 
-/* S2 / PROPOSAL_OPERAND_DESCRIPTOR Phase 1: pre-classified prefix axis.
-
-   Inner per-iteration offset contribution for prefix axis k:
-     STRIDE: poff += byte_start + idx[k] * byte_step
-     INDEX : poff += indices[idx[k]] * byte_pstride
-     SHIFT : (bound-checked, see ca_axis_dispatch_prefix_offset)
-
-   Quantities are pre-multiplied by pstrides[k] at setup time so the
-   inner loop spends one multiply per axis. */
-
-typedef enum {
-  CA_OP_AXIS_STRIDE = 0,
-  CA_OP_AXIS_INDEX  = 1,
-  CA_OP_AXIS_SHIFT  = 2    /* Tier 2.B: bound-aware (CAWindow/CAShift) */
-} ca_op_axis_kind_t;
-
-typedef struct {
-  ca_op_axis_kind_t  kind;
-  ca_size_t          count;
-  /* STRIDE / SHIFT modes */
-  ca_size_t          byte_start;   /* = start * pstride */
-  ca_size_t          byte_step;    /* = step  * pstride */
-  /* INDEX-mode (kind == CA_OP_AXIS_INDEX) */
-  const ca_size_t   *indices;
-  ca_size_t          byte_pstride; /* = pstride */
-  /* SHIFT-only fields (Tier 2.B) */
-  ca_size_t          shift_start;
-  ca_size_t          shift_step;
-  ca_size_t          size0;        /* parent dim along this axis */
-  uint8_t            policy;       /* CA_BOUNDS_FILL / PERIODIC / ... */
-} ca_op_prefix_axis_t;
-
-/* D8 (PROPOSAL_AXIS_MERGE Phase 2): in-place merge of adjacent STRIDE
-   axes when their effective byte strides line up.  Operates on
-   (axes, pstrides, mdim, *ndim_inout) and writes the merged ndim back. */
+/* Merges adjacent STRIDE axes in place when the outer axis's effective
+   byte stride (step * pstride) equals the inner axis's count times its
+   effective byte stride, and repeats until no pair merges.  axes,
+   pstrides and mdim are rewritten together, and the merged ndim is
+   written back to *ndim_inout. */
 void ca_axis_dispatch_merge (ca_axis_desc_t *axes,
                              ca_size_t      *pstrides,
                              ca_size_t      *mdim,
                              int8_t         *ndim_inout);
 
-/* Slab detection: identify the innermost STRIDE-step1 contig run.
-   Sets *slab_start, *slab_bytes, *slab_base. */
+/* Finds the innermost run of STRIDE axes with step 1 that is contiguous
+   in the parent (the slab).  Sets *slab_start to the first axis of the
+   run (ndim when there is none), *slab_bytes to the bytes the run spans,
+   and *slab_base to the byte offset of its first cell. */
 void ca_axis_dispatch_layout (ca_axis_desc_t  *axes,
                               const ca_size_t *pstrides,
                               const ca_size_t *mdim,
@@ -83,8 +53,11 @@ void ca_axis_dispatch_layout (ca_axis_desc_t  *axes,
                               ca_size_t       *slab_bytes,
                               ca_size_t       *slab_base);
 
-/* Build merged layout from caller-provided axes / parent_axis_dims.
-   Runs the D8 merge pass to fixpoint, writes results into out_*. */
+/* Copies axes into out_axes, builds the parent byte strides from
+   parent_axis_dims, and merges adjacent axes with ca_axis_dispatch_merge.
+   Each out_* array must hold CA_RANK_MAX entries.  The result is read
+   from parent_axis_dims, not from parent->dim, so a view may describe
+   its parent with a different number of axes than the parent has. */
 void ca_axis_dispatch_prepare (const ca_size_t      *parent_axis_dims,
                                const ca_axis_desc_t *axes,
                                int8_t                ndim,
@@ -94,18 +67,21 @@ void ca_axis_dispatch_prepare (const ca_size_t      *parent_axis_dims,
                                ca_size_t            *out_mdim,
                                int8_t               *out_ndim);
 
-/* Build pre-classified prefix axis array from the (post-merge, post-
-   layout) axes/pstrides for indices [0..slab_start-1]. */
+/* Fills prefix[0 .. slab_start-1] with the axes outside the slab, each
+   classified once (STRIDE / INDEX / SHIFT) with its byte offsets
+   precomputed.  axes and pstrides are the merged layout, and slab_start
+   comes from ca_axis_dispatch_layout. */
 void ca_axis_dispatch_classify_prefix (const ca_axis_desc_t *axes,
                                        const ca_size_t      *pstrides,
                                        int8_t                slab_start,
                                        ca_op_prefix_axis_t  *prefix);
 
-/* Inline inner offset computation from pre-classified prefix.  Kept as
-   `static inline` in the header so any consumer TU (ca_axis_dispatch.c,
-   future ca_kernel_iterator.c) inlines it directly.  SHIFT axes apply
-   ca_bounds_normalize_index; if the normalised index is still OOB,
-   *oob is set to 1 and 0 is returned (caller decides skip vs fill). */
+/* Byte offset into the parent of the prefix position idx[0 ..
+   slab_start-1], from the classified prefix.  It is static inline so
+   that it inlines into each translation unit that uses it.  A SHIFT axis
+   applies ca_bounds_normalize_index; when the normalised index is still
+   out of bounds, *oob is set to 1 and 0 is returned, and the caller
+   decides whether to skip the slab or fill it. */
 static inline ca_size_t
 ca_axis_dispatch_prefix_offset (const ca_op_prefix_axis_t *prefix,
                                 const ca_size_t           *idx,
@@ -136,22 +112,22 @@ ca_axis_dispatch_prefix_offset (const ca_op_prefix_axis_t *prefix,
   return off;
 }
 
-/* Per-slab callback driver (T1 Phase 0 P3, 2026-05-25).  The engine
-   walks the (post-merge / post-layout) prefix axes row-major and for
-   each iteration invokes `cb` with:
-     slab_ptr  = parent->ptr + composed_offset
-     oob       = SHIFT-axis out-of-bounds flag (0 = in-bounds)
-     slab_n    = slab span in bytes (constant across iters)
-     ctx       = caller cookie (callback advances its own buf position)
+/* Per-slab callback driver.  ca_axis_dispatch_for_each_slab merges and
+   lays out the axes, walks the prefix axes in row-major order, and calls
+   cb once for each slab with:
+     slab_off  = the slab's byte offset into the parent
+     oob       = 1 when a SHIFT axis puts the slab out of bounds, else 0
+     slab_n    = the slab's span in bytes (the same for every slab)
+     ctx       = the caller's cookie; the callback advances its own
+                 buffer position through it
+   When the whole view is one slab, cb is called once with oob = 0; an
+   empty view (total_elements == 0) gets no call.  The gather, scatter and
+   fill of the descriptor engine are callbacks on this driver.
 
-   gather / scatter / fill_value are now thin callback wrappers around
-   this driver; future ca_kernel_iterator.c will use the same primitive
-   (with its own user-kernel-wrapping callback) for descriptor-routed
-   slab walks. */
-/* slab_off is the slab's byte offset into the parent, not a pointer into it:
-   a fill that means to write through the parent's own slots rather than a
-   borrowed buffer has no parent->ptr to offset from.  Callbacks that do want
-   the pointer add parent->ptr themselves, from their own ctx. */
+   slab_off is an offset, not a pointer into the parent: a fill that
+   writes through the parent's own slots rather than a borrowed buffer has
+   no parent->ptr to offset from.  A callback that needs the pointer adds
+   parent->ptr itself, from its own ctx. */
 typedef void (*ca_slab_cb_t) (ca_size_t   slab_off,
                               int         oob,
                               ca_size_t   slab_n,
@@ -170,9 +146,11 @@ void ca_axis_dispatch_for_each_slab (CArray          *parent,
    ca_obj_stride.c substrate
    ========================================================================== */
 
-/* Strided gather/scatter with caller-provided strides+base (used by the
-   compose-fold copy_data/sync_data path and by future kernel_iterator
-   non-contig CAStride scratch path). */
+/* Strided gather (scatter = 0) or scatter (scatter = 1) of the cells of
+   ca between ca's own buffer (ca->ptr, row-major) and the memory at
+   base, walked with the caller's byte strides instead of ca's.  The copy
+   and sync paths pass the root's buffer plus the offset composed from a
+   CAStride chain. */
 void ca_stride_xfer_with_layout (CAStride *ca, int scatter, char *base,
                                  const ca_size_t *strides);
 
@@ -182,8 +160,7 @@ void ca_stride_xfer_with_layout (CAStride *ca, int scatter, char *base,
    the helper applies slab merge, 2-D tile-block transpose at the inner
    pair, and a general outer-prefix odometer with per-iter slab memcpy.
    `data` is the contig side (row-major over counts in `bytes` per cell).
-   `dir` is CA_XFER_GET (src -> data) or CA_XFER_PUT (data -> src).
-   XFER_REFORM_DEFERRED C.2 sub-A, 2026-05-31. */
+   `dir` is CA_XFER_GET (src -> data) or CA_XFER_PUT (data -> src). */
 void ca_xfer_strided_walk (char            *src_base,
                            ca_size_t        bytes,
                            int8_t           ndim,
@@ -192,18 +169,19 @@ void ca_xfer_strided_walk (char            *src_base,
                            char            *data,
                            int              dir);
 
-/* In-place merge of adjacent CAStride axes whose strides compose to a
-   contig run. PROPOSAL_AXIS_MERGE Phase 1 (CAStride 0a). */
+/* Rewrites a CAStride layout in place: drops the axes of dim 1 and
+   merges adjacent axes whose strides compose to a single run (the outer
+   stride equals the inner stride times the inner dim), keeping at least
+   one axis.  The merged ndim is written back to *ndim_inout. */
 void ca_stride_merge_axes (ca_size_t *strides,
                            ca_size_t *dim,
                            int8_t    *ndim_inout);
 
 /* Typed strided gather/scatter for one row of n cells of `bytes` width.
-   strided_step is byte stride (may be negative).  Moved to the header as
-   `static inline` (PROPOSAL_TRANSFORM_FUSED_XFER 2026-05-31 + T10 perf fix):
-   both ca_obj_stride.c (xfer_with_layout general driver) and
-   ca_transform_common.c (fused walk) need this hot, so keep the typed
-   inner loops inlinable at every call site. */
+   strided_step is a byte stride and may be negative.  The helpers are
+   static inline so that the typed inner loops inline at every call site
+   (ca_obj_stride.c, ca_transform_common.c, ca_kernel_iterator.c and
+   carray_core.c call them on hot paths). */
 #define CA_STRIDE_GATHER_TYPED(T)                                     \
   do {                                                                \
     T *dp = (T *) contig;                                             \
@@ -277,7 +255,6 @@ ca_stride_scatter_run (char *strided, const char *contig,
 
 /* ==========================================================================
    ca_transform_common.c substrate
-   (PROPOSAL_TRANSFORM_FUSED_XFER rev3, 2026-05-31)
    ========================================================================== */
 
 /* Per-view transform callback for a contig row of n cells (GET or PUT).
@@ -288,9 +265,12 @@ typedef void (*ca_transform_row_fn)(
     CArray *src_arr, char *src_row,
     CArray *dst_arr, char *dst_row);
 
-/* Fused walk: compose to root, then per-inner-row gather + transform (GET)
-   or transform + scatter (PUT).  No whole-view scratch, no ca_attach.
-   Returns 1 on success, 0 if eligibility check fails (caller falls back). */
+/* Fused walk for a view that converts each cell (CAFake, CAByteSwap):
+   composes the request down to the root, then for each inner row gathers
+   and converts (GET) or converts and scatters (PUT).  It uses no
+   whole-view scratch buffer and does not attach the view.  Returns 1
+   when it did the transfer, and 0 when the request does not qualify;
+   the caller then takes its own path. */
 int ca_xfer_stride_transform_fused (
     CArray   *view,
     CArray   *parent,
@@ -303,22 +283,23 @@ int ca_xfer_stride_transform_fused (
     ca_transform_row_fn xform_put);
 
 /* ==========================================================================
-   F-2 (PROPOSAL_F2_KERNEL_ITERATOR_ALIAS rev6): innermost-STRIDE L2 alias
+   Innermost-STRIDE strided alias for descriptor-routed views
    ========================================================================== */
 
-/* Predicate: innermost axis (= descs[ndim-1]) is STRIDE kind.  This is the
-   minimum requirement for L2 strided alias of a descriptor-routed view
-   (CAWindow / CAShift / CSA / CAGrid).  Outer axes may be any kind
-   (STRIDE / INDEX / SHIFT); they are walked by the prefix iterator and
-   per-iter offset is computed via ca_axis_dispatch_prefix_offset. */
+/* Whether the innermost axis (descs[ndim-1]) is of STRIDE kind.  This is
+   the minimum requirement for the kernel iterator to hand a strided
+   alias of a descriptor-routed view (CAWindow, CAShift, CASelectAxis,
+   CAGrid) to a kernel.  The outer axes may be of any kind (STRIDE /
+   INDEX / SHIFT); the walk visits them as a prefix and computes the
+   offset of each position from them. */
 int ca_axis_dispatch_is_innermost_stride (const ca_axis_desc_t *descs,
                                           int8_t                ndim);
 
-/* Predicate: any outer axis (= descs[0..ndim-2]) is SHIFT kind.  When
-   true, the L2 alias init must allocate a fill-slab scratch buffer so
-   OOB cells in the outer prefix walk yield a contig fill slab instead
-   of an out-of-bounds alias pointer.  When false, alias mode can yield
-   parent.ptr + offset directly for every outer iteration. */
+/* Whether any outer axis (descs[0 .. ndim-2]) is of SHIFT kind.  When it
+   is, a walk that aliases the parent needs a scratch fill slab, so that
+   an out-of-bounds position of the outer axes yields a contiguous slab
+   of the fill value instead of a pointer outside the parent.  When it is
+   not, every outer position can yield parent->ptr + offset directly. */
 int ca_axis_dispatch_outer_has_shift (const ca_axis_desc_t *descs,
                                       int8_t                ndim);
 

@@ -26,7 +26,7 @@ The three walks a kernel can ask for:
 | slab axes | `init_l2(…, CA_SLAB_AXES, axes, …)` + `next_slab_axes` (`CA_FOR_EACH_SLAB`) | one slab per index of the other axes, walked with `slab_strides` |
 | fiber | slab axes with one axis and `CA_KERNEL_FIBER_CONTIG` (`CA_FOR_EACH_FIBER`) | one contiguous fiber per index of the other axes |
 
-**Checking an answer.** The `ext_iter_write` fixture of the spec suite (`spec/spec_ai/ext_iter_write/iter_write.c`) has `CArray.iw_route(v, walk, axis, write)`, which opens the walk, takes the first slab, and returns what the state holds:
+**Checking an answer.** The `ext_iter_write` fixture of the spec suite has `CArray.iw_route(v, walk, axis, write)` (`spec/spec_ai/ext_iter_write/iter_write_route.c`, the one file of the fixture compiled with `CARRAY_BUILD`, because it reads the state's internal fields), which opens the walk, takes the first slab, and returns what the state holds:
 
 ```ruby
 require "carray"
@@ -41,7 +41,7 @@ CArray.iw_route(b[CA_INT64([2, 0]), nil, nil], 3, 0, true)
 #    the same walk as a write goes by transfer
 ```
 
-`walk` is 0 = L1 whole, 2 = slab axis, 3 = fiber (4 = two slab axes, the given one and the last). The numbers are the `CA_ITER_SRC_*` and `CA_ITER_ALIAS_*` constants of `ext/ca_kernel_iterator.h`.
+`walk` is 0 = L1 whole, 2 = slab axis, 3 = fiber (4 = two slab axes, the given one and the last). The numbers are the `CA_ITER_SRC_*` and `CA_ITER_ALIAS_*` constants: `CA_ITER_SRC_ATTACH` is in `ext/ca_kernel_iterator.h`, and the others are in `ext/ca_kernel_iterator_internal.h`.
 
 ---
 
@@ -259,4 +259,6 @@ To retake the route table of §4, run `iw_route` over the sources listed there f
 - `guides/devel/11_kernel_iterator.md` — the author's chapter: the surface and its contract
 - [`../authoring/HOW_TO_WRITE_KERNEL.md`](../authoring/HOW_TO_WRITE_KERNEL.md)
 - `ext/ca_kernel_iterator.h` — the state struct and the frozen surface
+- `ext/ca_iter_state_fields.h` — the engine's fields of the state struct
+- `ext/ca_kernel_iterator_internal.h` — the engine's own constants and functions
 - `guides/devel/19_build_generators_testing.md` — `CARRAY_GENERAL_PATH` and the three runs

@@ -31,7 +31,7 @@ compose-fold walk to it.
 (`CA_OBJ_ARRAY`, `CA_OBJ_REFER`, `CA_OBJ_BLOCK`, …). The first ~20 values are
 fixed in the `carray.h` enum; the rest (`CAStride`, `CATranspose`, `CAGrid`,
 `CAWindow`, all Faces, …) are assigned **at runtime** by `ca_install_obj_type()`.
-`CA_OBJ_TYPE_MAX == 256`. Every per-type behaviour is dispatched on this tag.
+`CA_OBJ_TYPE_MAX == 1024`. Every per-type behaviour is dispatched on this tag.
 
 **data_type** — the *element* type (`CA_INT32`, `CA_FLOAT64`, `CA_OBJECT`, …).
 Orthogonal to `obj_type`: a `CABlock` view (obj_type) can hold `float64`

@@ -194,7 +194,8 @@ int  ca_attach_is_alias (void *ca);
 int  ca_iter_can_alias  (void *ca, int level);
         /* level-aware variant (1 = contig, 2 = strided callback,
            3 = multi-d).  Used by the kernel iterator to decide its
-           dispatch level without committing to attach. */
+           dispatch level without committing to attach.  Internal to
+           carray: declared only when carray itself is built. */
 ```
 
 These are predicates: they answer "would `ca_attach` alias or copy?"
@@ -204,23 +205,26 @@ them to choose between the alias and the materialise path
 
 ### Operation-table slots (set per obj_type, not called by users)
 
-These are the `ca_func[obj_type].*` callbacks the lifecycle dispatches
-through; they have the same names as the user-facing API minus the
-prefix:
+These are the slots of the `ca_operation_function_t` table that the
+lifecycle dispatches through; they have the same names as the
+user-facing API minus the prefix:
 
 ```c
-ca_func[T].allocate  (void *ca);
-ca_func[T].attach    (void *ca);
-ca_func[T].sync      (void *ca);
-ca_func[T].detach    (void *ca);
-ca_func[T].fill_data (void *ca, void *value);
-ca_func[T].create_mask(void *ca);
+void (*allocate)    (void *ca);
+void (*attach)      (void *ca);
+void (*sync)        (void *ca);
+void (*detach)      (void *ca);
+void (*fill_data)   (void *ca, void *value);
+void (*create_mask) (void *ca);
 ```
 
-You never call these directly — `ca_attach(ca)` dispatches into
-`ca_func[ca->obj_type].attach(ca)`. But when you read a `ca_obj_*.c`
-file, every function whose name matches one of these slots is what gets
-installed there.
+You never call these directly — `ca_attach(ca)` dispatches into the
+`attach` slot of `ca`'s obj_type (inside carray, the table is the
+array `ca_func[]`, which only carray's own sources see). An extension
+fills these slots in its own table and installs it with
+`ca_install_obj_type`. When you read a `ca_obj_*.c` file, every
+function whose name matches one of these slots is what gets installed
+there.
 
 ## The xfer protocol: the data path
 
@@ -301,18 +305,19 @@ typedef struct {
 } ca_fold_t;
 ```
 
-The walk entry point and one-hop primitive:
+The walk entry point:
 
 ```c
 void ca_stride_compose_to_root (CAStride *leaf,
                                 CArray  **out_root,
                                 ca_size_t *out_strides,
                                 ca_size_t *out_base);
-
-int  ca_stride_compose_through (CAStride *leaf, CAStride *parent,
-                                ca_size_t *out_strides,
-                                ca_size_t *out_base);
 ```
+
+Each hop of that walk is `ca_stride_compose_through`, which is carray's
+own (declared only when carray itself is built); an extension composes
+a chain with `ca_stride_compose_to_root`, guarded by
+`ca_is_stride_family`.
 
 For non-CAStride participants that can still contribute one hop, the
 `fold_stride` op-table slot is the single-step decline-or-compose:
@@ -354,7 +359,8 @@ views, over a root that counts what it is asked for.
 
 When `xfer_addrs` receives a list that happens to be a contiguous run,
 the engine can promote it to a single contig transfer. The shared
-predicate:
+predicate (carray's own, like the companion below; both are declared only
+when carray itself is built):
 
 ```c
 int ca_xfer_addrs_is_sequential_run (ca_size_t n, ca_size_t *addrs,
@@ -371,7 +377,8 @@ intermediates.
 
 ## Bulk bit pack / unpack (CABitarray)
 
-Specialised xfer fast paths for CABitarray (1-bit-per-cell):
+Specialised xfer fast paths for CABitarray (1-bit-per-cell), carray's own
+(declared in `carray_internal.h`):
 
 ```c
 void ca_bit_unpack (const uint8_t  *src, ca_size_t elements,

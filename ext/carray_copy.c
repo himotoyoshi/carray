@@ -10,7 +10,6 @@
 
 #include "carray.h"
 #include "ca_obj_face.h"   /* CA_FACE_LIFT_IF_FACE */
-#include "carray_internal.h"   /* ca_gc_hold_push / ca_gc_hold_pop_to */
 #include "ca_sweep_engine.h"   /* ca_sweep_same_shape / ca_sweep_refuse_shapes */
 #include <stdarg.h>
 

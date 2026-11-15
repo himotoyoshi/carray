@@ -10,7 +10,6 @@
 
 #include "ruby.h"
 #include "carray.h"
-#include "carray_internal.h"   /* ca_refuse_ruby_array */
 #include <math.h>
 
 #ifdef HAVE_TGMATH_H

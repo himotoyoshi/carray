@@ -593,15 +593,7 @@ Each declaration produces a coherent C unit in `carray_kernels.c`:
    `rb_define_alias`) that overrides an existing legacy method
    symbol to point at the new kernel.
 
-The data-type dispatcher is mechanically identical across reduce /
-scan / sort / search; the math-family dispatchers
-(`monop` / `binop` / `triop` / `moncmp` / `bincmp`) instead populate
-the per-data-type op-tables declared in `ca_monop_dispatch.h` /
-`ca_binop_dispatch.h` / `ca_triop_dispatch.h` /
-`ca_moncmp_dispatch.h` / `ca_bincmp_dispatch.h` and rely on the
-existing `rb_ca_call_monop` etc. drivers
-([ch. 15](15_carray_h_helper_reference.md), pulled in via
-`carray_math_kernel.h`).
+The data-type dispatcher is mechanically identical across reduce / scan / sort / search; the math-family dispatchers (`monop` / `binop` / `triop` / `moncmp` / `bincmp`) instead populate the per-data-type op-tables declared in `ca_monop_dispatch.h` / `ca_binop_dispatch.h` / `ca_triop_dispatch.h` / `ca_moncmp_dispatch.h` / `ca_bincmp_dispatch.h` and rely on the existing `rb_ca_call_monop` etc. drivers (carray's own, declared in `carray_internal.h`, which is not installed).
 
 ## Discipline checklist
 

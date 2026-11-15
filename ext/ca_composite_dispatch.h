@@ -1,5 +1,11 @@
 /* ---------------------------------------------------------------------------
 
+  ca_composite_dispatch.h
+
+  This header is internal to carray and carries no contract.  It is not
+  installed; it ships in the gem's ext/ directory only because carray is
+  built from it there.
+
   Geometric primitives for region-mapped views (CAWindow / CATile /
   CARoll).  These helpers are the "per-region routine" called by each
   region-mapped view's attach/sync path.

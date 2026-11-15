@@ -10,7 +10,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_attach_window */
 #include "ca_obj_face.h"        /* ca_face_equal */
 
 static ID id_equal;

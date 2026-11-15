@@ -37,10 +37,9 @@ class CAMeld
   def sum(*args, **kw)
     return super unless args.empty? && meld_reduce_fast_path_ok?(kw)
     axis = meld_fast_path_axis(kw)
-    if axis.nil?
-      parents.map(&:sum).inject(:+)
-    elsif meld_axis_normalized?(axis)
-      parents.map { |p| p.sum(axis: axis) }.inject(:+)
+    if axis.nil? || meld_axis_normalized?(axis)
+      total = meld_sum_of_parents(axis)
+      total.nil? ? super : total
     else
       non_meld_axis_decompose(:sum, axis)
     end
@@ -62,12 +61,14 @@ class CAMeld
     # where none does, and never raises.
     if axis.nil?
       return super if parents.all? { |p| p.elements == 0 }
-      total_sum = parents.map(&:sum).inject(:+)
+      total_sum = meld_sum_of_parents(nil)
+      return super if total_sum.nil?
       total_count = parents.map(&:elements).inject(:+)
       total_sum / total_count.to_f
     elsif meld_axis_normalized?(axis)
       return super if parents.all? { |p| p.shape[meld_axis] == 0 }
-      total_sum = parents.map { |p| p.sum(axis: axis) }.inject(:+)
+      total_sum = meld_sum_of_parents(axis)
+      return super if total_sum.nil?
       total_count = parents.map { |p| p.shape[meld_axis] }.inject(:+)
       total_sum / total_count.to_f
     else
@@ -193,6 +194,26 @@ class CAMeld
   # for the flat call.
   def meld_fast_path_axis(kw)
     ndim == 1 ? nil : kw[:axis]
+  end
+
+  # The sum along the meld axis (of the whole array when +axis+ is nil),
+  # from the sums of the parents.  An integer array's sum is int64 (uint64
+  # when unsigned) while it fits and float64 past that range, so the
+  # parents' integer sums are added by the core's own sum over them; `+`
+  # would wrap.  nil when a parent's own sum is already past the range: its
+  # float64 total is no longer exact, and the caller takes the generic path.
+  def meld_sum_of_parents (axis)
+    parts = axis.nil? ? parents.map(&:sum) : parents.map { |p| p.sum(axis: axis) }
+    return parts.inject(:+) unless integer? || boolean?
+    if axis.nil?
+      return nil unless parts.all?(Integer)
+      unsigned = boolean? || [CA_UINT8, CA_UINT16, CA_UINT32, CA_UINT64].include?(data_type)
+      (unsigned ? CA_UINT64(parts) : CA_INT64(parts)).sum
+    else
+      types = parts.map(&:data_type).uniq
+      return nil unless types.size == 1 && [CA_INT64, CA_UINT64].include?(types.first)
+      CArray.stack(parts).sum(axis: 0)
+    end
   end
 
   # The per-parent answers of a whole-array min / max, combined by core's

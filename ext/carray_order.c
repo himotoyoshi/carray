@@ -1,6 +1,5 @@
 #include "ruby.h"
 #include "carray.h"
-#include "carray_internal.h"   /* ca_integer_arg */
 #include "ca_kernel_iterator.h"
 #include "ca_obj_face.h"
 #include <math.h>

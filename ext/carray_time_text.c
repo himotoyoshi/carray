@@ -1,5 +1,4 @@
 #include "carray.h"
-#include "carray_internal.h"
 
 /* ------------------------------------------------------------------------
    Reading year-first dates and times from text

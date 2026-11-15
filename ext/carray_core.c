@@ -8,7 +8,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_lazy_arena_enter / _exit */
 #include "ca_iter_substrate.h"
 #include "ca_obj_face.h"
 #include <stdarg.h>
@@ -320,7 +319,7 @@ ca_init_obj_type (void)
    regsters a sub-class of CArray 
 */
 
-int
+int16_t
 ca_install_obj_type (VALUE klass,
                      const rb_data_type_t *typeddata,
                      VALUE mask_klass,
@@ -328,13 +327,12 @@ ca_install_obj_type (VALUE klass,
                      const ca_operation_function_t *func,
                      size_t func_size)
 {
-  int obj_type;
+  int16_t obj_type;
 
-  /* The obj_type parameters of ca_array_alloc / ca_stride_setup are
-     int8_t, so a number of 128 or above cannot be passed to them. */
-  if ( ca_obj_num > INT8_MAX || ca_obj_num + 1 >= CA_OBJ_TYPE_MAX ) {
+  if ( ca_obj_num >= CA_OBJ_TYPE_MAX ) {
     rb_raise(rb_eRuntimeError,
-             "internal: too many CArray object types installed (an obj_type is numbered below 128)");
+             "internal: too many CArray object types installed (an obj_type is numbered below %d)",
+             CA_OBJ_TYPE_MAX);
   }
 
   if ( func_size > sizeof(ca_operation_function_t) ) {
@@ -364,7 +362,7 @@ ca_install_obj_type (VALUE klass,
   }
 
   /* A refused table takes no number. */
-  obj_type = ca_obj_num++;
+  obj_type = (int16_t) ca_obj_num++;
 
   /* Copy by the caller's length and zero the rest: slots this build knows
      about but the caller does not are NULL, which every dispatcher already
@@ -379,6 +377,23 @@ ca_install_obj_type (VALUE klass,
   ca_mask_typeddata[obj_type]  = mask_typeddata;
 
   return obj_type;
+}
+
+void
+ca_operation_table_copy (int16_t obj_type, ca_operation_function_t *dst,
+                         size_t size)
+{
+  if ( obj_type < 0 || obj_type >= ca_obj_num ) {
+    rb_raise(rb_eArgError,
+             "ca_operation_table_copy: obj_type %d is not installed",
+             obj_type);
+  }
+  if ( size > sizeof(ca_operation_function_t) ) {
+    memset((char *) dst + sizeof(ca_operation_function_t), 0,
+           size - sizeof(ca_operation_function_t));
+    size = sizeof(ca_operation_function_t);
+  }
+  memcpy(dst, &ca_func[obj_type], size);
 }
 
 /* ------------------------------------------------------------------- */
@@ -1136,9 +1151,9 @@ ca_reading_step (VALUE key, VALUE varg, int recursive)
 static char ca_obj_moves_cells[CA_OBJ_TYPE_MAX];
 
 void
-ca_register_cell_moving_view (int8_t obj_type)
+ca_register_cell_moving_view (int16_t obj_type)
 {
-  ca_obj_moves_cells[(uint8_t) obj_type] = 1;
+  ca_obj_moves_cells[obj_type] = 1;
 }
 
 /* Whether the transfers of a Face are the forwarders of ca_obj_face.c, which
@@ -1168,7 +1183,7 @@ ca_transfer_calls_no_ruby (CArray *ca, int depth)
     if ( ca_test_flag(ca, CA_FLAG_MULTI_PARENTS) ) {
       CAMultiParent *mp = (CAMultiParent *) ca;
       int32_t k;
-      if ( ! ca_obj_moves_cells[(uint8_t) ca->obj_type] ) {
+      if ( ! ca_obj_moves_cells[ca->obj_type] ) {
         return 0;
       }
       for ( k = 0; k < mp->n_parents; k++ ) {
@@ -1181,7 +1196,7 @@ ca_transfer_calls_no_ruby (CArray *ca, int depth)
     }
     if ( ca_is_face(ca) ? ! ca_face_forwards_transfers(ca)
                         : ! ( ca_is_stride_family(ca) ||
-                              ca_obj_moves_cells[(uint8_t) ca->obj_type] ) ) {
+                              ca_obj_moves_cells[ca->obj_type] ) ) {
       return 0;
     }
     ca = ((CAView *) ca)->parent;

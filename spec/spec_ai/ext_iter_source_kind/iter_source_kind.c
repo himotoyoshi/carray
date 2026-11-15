@@ -43,9 +43,9 @@
 #include "carray.h"
 #include "ca_kernel_iterator.h"
 
-static int8_t CA_OBJ_ITER_OFFSET;
-static int8_t CA_OBJ_ITER_OFFSET_UNREG;
-static int8_t CA_OBJ_ITER_OFFSET_NOXFER;
+static int16_t CA_OBJ_ITER_OFFSET;
+static int16_t CA_OBJ_ITER_OFFSET_UNREG;
+static int16_t CA_OBJ_ITER_OFFSET_NOXFER;
 
 static VALUE rb_cCAIterOffset;
 static VALUE rb_cCAIterOffsetMask;
@@ -58,16 +58,7 @@ static VALUE rb_cCAIterOffsetNoAttachMask;
 
 typedef struct {
   /* CAView prefix — field-for-field identical to the core's views */
-  int16_t    obj_type;
-  int8_t     data_type;
-  int8_t     ndim;
-  int32_t    flags;
-  ca_size_t  bytes;
-  ca_size_t  elements;
-  ca_size_t *dim;
-  char      *ptr;
-  CArray    *mask;
-  char      *_pool;
+  CA_ARRAY_HEADER
   CArray    *parent;
   uint32_t   attach;
   uint8_t    nosync;
@@ -102,7 +93,7 @@ offset_func_free_object (void *ap)
   }
 }
 
-static CAIterOffset *offset_new (int8_t obj_type, CArray *parent,
+static CAIterOffset *offset_new (int16_t obj_type, CArray *parent,
                                  int32_t offset);
 
 static void *
@@ -156,7 +147,7 @@ offset_func_fill_data (void *ap, void *val)
 {
   CAIterOffset *ca = (CAIterOffset *) ap;
   int32_t v = *(int32_t *) val - ca->offset;
-  ca_fill(ca->parent, &v);
+  ca_fill_data(ca->parent, &v);
 }
 
 static void
@@ -307,7 +298,7 @@ OFFSET_DATA_TYPE(caiteroffsetnoattach_mask_data_type,
 /* --- constructor ---------------------------------------------------- */
 
 static CAIterOffset *
-offset_new (int8_t obj_type, CArray *parent, int32_t offset)
+offset_new (int16_t obj_type, CArray *parent, int32_t offset)
 {
   CAIterOffset *ca = ALLOC(CAIterOffset);
 
@@ -362,7 +353,7 @@ rb_offset_wrap (VALUE klass, VALUE parent_obj, VALUE roffset)
 
 extern ca_operation_function_t ca_stride_func;
 
-static int8_t CA_OBJ_ITER_STRIDE_REG;
+static int16_t CA_OBJ_ITER_STRIDE_REG;
 static VALUE rb_cCAIterStrideReg;
 static VALUE rb_cCAIterStrideRegMask;
 static ca_operation_function_t stride_reg_func;
@@ -598,8 +589,6 @@ Init_iter_source_kind (void)
                   INT2NUM(CA_OBJ_ITER_OFFSET_UNREG));
   rb_define_const(rb_cObject, "CA_ITER_SRC_ATTACH",
                   INT2NUM(CA_ITER_SRC_ATTACH));
-  rb_define_const(rb_cObject, "CA_ITER_SRC_DESCRIPTOR",
-                  INT2NUM(CA_ITER_SRC_DESCRIPTOR));
   rb_define_const(rb_cObject, "CA_OBJ_TYPE_MAX_CONST",
                   INT2NUM(CA_OBJ_TYPE_MAX));
 

@@ -30,7 +30,6 @@
 #include "ruby/memory_view.h"
 #include "ca_monop_dispatch.h"   /* CA_MONOP_CAST_BASE for as_type routing */
 #include "ca_obj_face.h"         /* ca_strip_face for write path lift */
-#include "carray_internal.h"      /* rb_ca_inherit_attr */
 #include "ruby/util.h"            /* ruby_strtod */
 #include <math.h>
 
@@ -3443,6 +3442,12 @@ ca_arg_is_scalar (VALUE obj)
 int8_t
 ca_promote_scalar_type (int8_t at, VALUE obj, int8_t st)
 {
+  /* A boolean array beside an Integer is the numbers 0 and 1 in int64, as
+     the operators read it, so an Integer past int64 takes object there as
+     it does beside an int64 array. */
+  if ( RB_INTEGER_TYPE_P(obj) && at == CA_BOOLEAN ) {
+    at = CA_INT64;
+  }
   if ( RB_INTEGER_TYPE_P(obj) && at >= CA_INT8 && at <= CA_UINT64 ) {
     int8_t vt;
     if ( ca_integer_range_side(obj, at) == 0 ) {
@@ -3664,7 +3669,7 @@ rb_ca_s_promote_list (int argc, VALUE *argv, VALUE klass)
 }
 
 void
-rb_ca_cast_other (VALUE *self, volatile VALUE *other)
+rb_ca_cast_other (volatile VALUE *self, volatile VALUE *other)
 {
   CArray *ca, *cb;
   CScalar *cs;

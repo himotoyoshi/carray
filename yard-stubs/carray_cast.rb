@@ -411,7 +411,11 @@ class CArray
   #   `float32_array + 0.1` is), one of another kind promotes
   #   (`result_type(int32_array, 1.5)` is `:float64`), a Complex beside a
   #   float32 array keeps the width (`:cmplx64`), and an Integer
-  #   that does not fit an integer type takes `:int64`. With no array or
+  #   that does not fit an integer type takes a type that holds it and the
+  #   array's values (`:int64`, or `:object` where no integer type does,
+  #   as for `2**64`). Beside a boolean array an Integer meets the numbers
+  #   0 and 1 as an operator reads them: `:int64`, or `:object` past the
+  #   int64 range. With no array or
   #   data_type representation, every argument promotes by its own type.
   #
   #   This is the type an operator computes in: `int32_array + float32_array`

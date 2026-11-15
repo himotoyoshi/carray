@@ -16,7 +16,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_window_create_bounds_mask */
 #include "ca_obj_face.h"  /* CA_FACE_LIFT_IF_FACE */
 
 /* External: CAWindow's operation table + setup are the basis for CAShift. */
@@ -63,7 +62,7 @@ const rb_data_type_t cashift_mask_data_type = {
     .flags = RUBY_TYPED_FREE_IMMEDIATELY
 };
 
-static int8_t CA_OBJ_SHIFT;
+static int16_t CA_OBJ_SHIFT;
 
 VALUE rb_cCAShift;
 VALUE rb_cCAShiftMask;

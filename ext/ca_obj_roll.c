@@ -17,7 +17,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"
 #include "ca_composite_dispatch.h"
 #include "ca_obj_face.h"
 
@@ -65,7 +64,7 @@ const rb_data_type_t caroll_mask_data_type = {
     .flags = RUBY_TYPED_FREE_IMMEDIATELY
 };
 
-int8_t CA_OBJ_ROLL;
+int16_t CA_OBJ_ROLL;
 
 VALUE rb_cCARoll;
 VALUE rb_cCARollMask;

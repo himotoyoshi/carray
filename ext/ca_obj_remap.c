@@ -18,19 +18,9 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"
 
 typedef struct {
-  int16_t   obj_type;
-  int8_t    data_type;
-  int8_t    ndim;
-  int32_t   flags;
-  ca_size_t   bytes;
-  ca_size_t   elements;
-  ca_size_t  *dim;
-  char     *ptr;
-  CArray   *mask;
-  char     *_pool;         /* framework-managed pool buffer (NULL = legacy ALLOC_N path). */
+  CA_ARRAY_HEADER
   CArray   *parent;   /* = ref */
   uint32_t  attach;
   uint8_t   nosync;
@@ -38,7 +28,7 @@ typedef struct {
   CArray   *idx;      /* shared reference; data_type = CA_SIZE, same shape as parent */
 } CARemap;
 
-static int8_t CA_OBJ_REMAP;
+static int16_t CA_OBJ_REMAP;
 
 /* Ruby classes — rb_define_class'd in Init so users see the right
    class name on .class inspection.  No constructor is bound (no

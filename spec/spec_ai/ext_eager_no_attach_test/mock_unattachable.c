@@ -24,9 +24,7 @@
 
 #include "carray.h"
 
-extern ca_operation_function_t ca_stride_func;
-
-static int8_t CA_OBJ_MOCK_UNATTACHABLE;
+static int16_t CA_OBJ_MOCK_UNATTACHABLE;
 
 static VALUE rb_cCAMockUnattachable;
 static VALUE rb_cCAMockUnattachableMask;
@@ -101,8 +99,8 @@ rb_ca_mock_wrap (VALUE self_class, VALUE parent_obj)
 void
 Init_mock_unattachable (void)
 {
-  /* Copy ca_stride_func, override attach/allocate to raise. */
-  ca_mock_func = ca_stride_func;
+  /* Copy the CAStride table, override attach/allocate to raise. */
+  ca_operation_table_copy(CA_OBJ_STRIDE, &ca_mock_func, sizeof(ca_mock_func));
   ca_mock_func.attach   = ca_mock_func_attach;
   ca_mock_func.allocate = ca_mock_func_allocate;
 

@@ -37,18 +37,19 @@ accepts any concrete CArray subclass because every TypedData is
 registered with `carray_data_type` as parent. **Never** call
 `TypedData_Get_Struct` by hand: use `GetCArray`.
 
-### Refuse to mutate a frozen receiver
+### Refuse to mutate a frozen or read-only receiver
 
 Any method that writes through `self` opens with:
 
 ```c
-rb_check_frozen(self);
+rb_ca_modify(self);
 ```
 
-This replaces the historical `rb_ca_modify(self)` — same effect, but it
-is the Ruby-standard predicate, so reviewers don't have to remember a
-CArray-specific check. Place it **before** allocation: a frozen-receiver
-raise should not leak a half-built scratch buffer.
+`rb_ca_modify` calls Ruby's `rb_check_frozen(self)`, which raises
+`FrozenError` for a frozen receiver, and then raises for a receiver that is
+read-only (`ca_is_readonly`), such as a read-only view. `rb_check_frozen`
+alone checks only the frozen state. Place the call **before** allocation: a
+refusal should not leak a half-built scratch buffer.
 
 ### Scan positional args + a trailing options Hash
 
@@ -158,8 +159,9 @@ while ( 1 ) {
 
 It handles its first cell before it looks at any count, so an axis of
 length 0 makes it read and write a cell that is not there. Return before
-the walk when the extent is empty (`ca_region_is_empty(ndim, counts)`, or
-`elements == 0` for a whole array), or rely on a caller that does, and say
+the walk when the extent is empty (`ca_region_is_empty(ndim, counts)` inside
+carray, which `carray_internal.h` declares, or a test for a count of 0 in an
+extension; or `elements == 0` for a whole array), or rely on a caller that does, and say
 which in an `/* empty: ... */` comment on the loop line or just above it.
 `rake empty_walk_check` (`utils/check_empty_walks.rb`, run before
 `rake spec_ai`) asks every such walk for one.
@@ -337,7 +339,7 @@ contract genuinely is "replace the output mask wholesale".
 When the caller wants a non-masked copy with masked cells filled:
 
 ```c
-CArray *result = ca_unmasked_copy(ca, &fill_value);
+CArray *result = ca_unmask_copy(ca, &fill_value);
 ```
 
 For Ruby-surface methods that take a `fill` parameter, prefer the
@@ -537,7 +539,8 @@ Init_my_ext (void)
   rb_define_alias(rb_cCArray, "my_alias", "my_method");
 
   /* module method on CAMath */
-  rb_define_module_function(rb_mCAMath, "lgamma",  rb_camath_lgamma, 1);
+  VALUE camath = rb_const_get(rb_cObject, rb_intern("CAMath"));
+  rb_define_module_function(camath, "lgamma",  rb_camath_lgamma, 1);
 }
 ```
 
@@ -546,8 +549,7 @@ that takes options, axes, or variadic args. Fixed-arity methods take
 the natural `(VALUE self, VALUE a, VALUE b, …)` signature with a
 positive arity number.
 
-`rb_cCArray` / `rb_mCAMath` / `rb_cCAView` / … are externs in `carray.h`
-— see [ch. 15](15_carray_h_helper_reference.md).
+`rb_cCArray` / `rb_cCAView` / … are externs in `carray.h` — see [ch. 15](15_carray_h_helper_reference.md). `CAMath` has no extern for an extension; look it up with `rb_const_get(rb_cObject, rb_intern("CAMath"))`.
 
 ## The structural pattern
 

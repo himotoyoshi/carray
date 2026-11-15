@@ -37,13 +37,49 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* per-obj_type view constructors */
 #include "ca_kernel_iterator.h"
 #include "ca_monop_dispatch.h"   /* ca_monop_view_is_single_cast */
 #include "ca_obj_face.h"      /* ca_strip_face, to walk what a Face wraps */
 
 #include <assert.h>
 #include <string.h>
+
+/* The state lives on the ext author's stack: its size and the offsets of
+   the fields a kernel reads are part of the C ABI (ca_kernel_iterator.h). */
+#define CA_ITER_FROZEN_AT(f, off) \
+  _Static_assert(offsetof(ca_iter_state, f) == (off), \
+                 "ca_iter_state: frozen field " #f " moved")
+#define CA_ITER_ALIGN_UP(n, a) ((((n) + (a) - 1) / (a)) * (a))
+CA_ITER_FROZEN_AT(slab_ndim,  0);
+CA_ITER_FROZEN_AT(outer_ndim, 1);
+CA_ITER_FROZEN_AT(outer_axes, 2);
+CA_ITER_FROZEN_AT(slab_elements,
+                  CA_ITER_ALIGN_UP(2 + CA_RANK_MAX, sizeof(ca_size_t)));
+CA_ITER_FROZEN_AT(slab_dims,
+                  offsetof(ca_iter_state, slab_elements) + sizeof(ca_size_t));
+CA_ITER_FROZEN_AT(slab_strides,
+                  offsetof(ca_iter_state, slab_dims) + CA_RANK_MAX * sizeof(ca_size_t));
+CA_ITER_FROZEN_AT(slab_mask_strides,
+                  offsetof(ca_iter_state, slab_strides) + CA_RANK_MAX * sizeof(ca_size_t));
+CA_ITER_FROZEN_AT(outer_dims,
+                  offsetof(ca_iter_state, slab_mask_strides) + CA_RANK_MAX * sizeof(ca_size_t));
+/* An extension sees the engine's fields as _carray_private, which starts
+   where the frozen fields end; the first engine field must sit there, and
+   the struct must have the alignment of ca_size_t, as it has without the
+   engine's fields. */
+_Static_assert(offsetof(ca_iter_state, outer_dims) + CA_RANK_MAX * sizeof(ca_size_t)
+                 == CA_ITER_STATE_FROZEN_SIZE,
+               "ca_iter_state: CA_ITER_STATE_FROZEN_SIZE does not end the frozen fields");
+_Static_assert(offsetof(ca_iter_state, src) == CA_ITER_STATE_FROZEN_SIZE,
+               "ca_iter_state: the engine's fields do not start at CA_ITER_STATE_FROZEN_SIZE");
+_Static_assert(offsetof(ca_iter_state, _carray_private) == CA_ITER_STATE_FROZEN_SIZE,
+               "ca_iter_state: _carray_private does not start at CA_ITER_STATE_FROZEN_SIZE");
+_Static_assert(_Alignof(ca_iter_state) == _Alignof(ca_size_t),
+               "ca_iter_state: the engine's fields change the struct's alignment");
+#if SIZEOF_VOIDP == 8
+_Static_assert(sizeof(ca_iter_state) == CA_ITER_STATE_SIZE,
+               "ca_iter_state: size changed; the engine's fields outgrow _carray_private");
+#endif
 
 /* Private flags bit, kept in ca_iter_state.flags like
    CA_ITER_FLAG_WALK_MAY_RAISE below: src is a copy the walk owns (see
@@ -180,7 +216,7 @@ ca_iter_is_castride_family (CArray *src)
 static uint8_t ca_iter_registered_source_kind[CA_OBJ_TYPE_MAX];
 
 void
-ca_iter_register_source_kind (int obj_type, uint8_t kind)
+ca_iter_register_source_kind (int16_t obj_type, uint8_t kind)
 {
   if ( obj_type < 0 || obj_type >= CA_OBJ_TYPE_MAX ) {
     rb_raise(rb_eArgError,

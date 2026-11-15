@@ -2,6 +2,10 @@
 
    ca_rng_normal.h -- uniform to standard normal, as text
 
+   As a header this file is internal to carray and carries no contract; it
+   is not installed.  Its text is handed out through
+   CArray::Rng::COMMON_SOURCE.
+
    Read the two ways ca_rng_xoshiro256pp.h is read: compiled into this
    extension, and handed out through CArray::Rng::COMMON_SOURCE for
    another gem to paste.  The same rules apply -- no include guard,

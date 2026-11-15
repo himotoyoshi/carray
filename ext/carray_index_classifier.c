@@ -22,7 +22,6 @@
 
 #include "carray.h"
 #include <math.h>
-#include "carray_internal.h"   /* ca_index_in_range_at */
 #include "carray_index_classifier.h"
 
 /* Range accessor macros — carray_access.c keeps a private cache

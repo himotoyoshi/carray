@@ -13,7 +13,6 @@
 #include "ca_obj_face.h"          /* CA_FACE_LIFT_IF_FACE */
 #include "ca_sort_kernels.h"      /* ca_sort_quick_* / ca_sort_merge_* / ca_partition_nan_* */
 #include "ca_compare.h"           /* ca_elem_cmp[] -- shared element comparators */
-#include "carray_internal.h"      /* ca_attach_window */
 #include <math.h>
 #include <float.h>
 

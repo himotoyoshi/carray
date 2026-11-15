@@ -1,23 +1,36 @@
 /* ---------------------------------------------------------------------------
 
-  carray_internal.h -- declarations that are only ever called by CArray's
-  own translation units, kept out of the public surface.
+  carray_internal.h -- carray's own declarations, for carray's own
+  translation units only.
 
-  carray.h is what a downstream gem gets from `#include "carray.h"`, so
-  everything it declares is a contract.  Symbols with no external caller
-  live here instead, and are moved in one audited cluster at a time (see
-  devel/PROPOSAL_CARRAY_H_REORG.md for the layering and the backlog).
+  carray.h is what an extension gets from `#include "carray.h"`, so
+  everything it declares is a contract.  The declarations carray's own
+  sources use besides those -- the structs, tags and classes of its views,
+  the bodies of its Ruby methods, the parts its operation slots are built
+  from -- are here instead.
 
-  This header is NOT installed (see ext/extconf.rb $INSTALLFILES) and must
-  NOT be included by carray.h -- including it there would put every symbol
-  below straight back into the public closure.  Wiring is per-move: a .c
-  gains `#include "carray_internal.h"` when it consumes a symbol that has
-  landed here.
+  carray.h includes this header at its end, after carray_math_kernel.h
+  and ca_kernel_iterator.h, when CARRAY_BUILD is defined, which it is for
+  every source of carray, so those sources get these declarations from
+  `#include "carray.h"`.  This header relies on everything carray.h
+  declares, ca_iter_state included, and does not include carray.h
+  itself.  An extension is built without CARRAY_BUILD and never reads it.
+
+  It includes carray's other internal headers for the kernel iterator:
+  ca_axis_descriptor.h (the per-axis descriptors; ca_kernel_iterator.h
+  has already included it for the engine's fields of ca_iter_state),
+  ca_iter_substrate.h and ca_kernel_iterator_internal.h.  Its Face section
+  includes ca_obj_face.h for the hook types that section uses.
+
+  This header carries no contract: anything in it may change or go away
+  in any release, 3.x patch releases included.  It is not installed (see
+  ext/extconf.rb $INSTALLFILES).  It ships in the gem's ext/ directory only
+  because carray is built from it there; an extension that puts that
+  directory on its include path must still not include it.
 
   Some internal clusters keep their own non-installed header rather than
   folding in (ca_sort_kernels.h, ca_op_powi.h, ca_composite_dispatch.h);
-  what matters is only that they stay out of carray.h and out of the
-  install list.
+  what matters is only that they stay out of the installed headers.
 
 ---------------------------------------------------------------------------- */
 
@@ -25,9 +38,819 @@
 #define CARRAY_INTERNAL_H
 
 #include "ruby/thread_native.h"   /* rb_nativethread_lock_t */
-
-#include "carray.h"
 #include <math.h>     /* isnan, for CA_OBJ_ISNAN */
+
+/* ---- Cell types, limits, flag bits and enums ------------------------- */
+
+/* Enumerator::ArithmeticSequence, cached for carray's index parsing.  An
+   extension looks the class up with rb_const_get. */
+#ifdef HAVE_RB_ARITHMETIC_SEQUENCE_EXTRACT
+extern VALUE rb_cArithSeq;
+#endif
+
+/* The unaligned cell types carray's own kernels use, one for each cell
+   type.  An extension declares its own with CA_UNALIGNED. */
+typedef boolean8_t ca_u_boolean8_t;
+typedef int8_t     ca_u_int8_t;
+typedef uint8_t    ca_u_uint8_t;
+typedef int16_t    ca_u_int16_t    CA_UNALIGNED;
+typedef uint16_t   ca_u_uint16_t   CA_UNALIGNED;
+typedef int32_t    ca_u_int32_t    CA_UNALIGNED;
+typedef uint32_t   ca_u_uint32_t   CA_UNALIGNED;
+typedef int64_t    ca_u_int64_t    CA_UNALIGNED;
+typedef uint64_t   ca_u_uint64_t   CA_UNALIGNED;
+typedef float32_t  ca_u_float32_t  CA_UNALIGNED;
+typedef float64_t  ca_u_float64_t  CA_UNALIGNED;
+typedef cmplx64_t  ca_u_cmplx64_t  CA_UNALIGNED;
+typedef cmplx128_t ca_u_cmplx128_t CA_UNALIGNED;
+typedef VALUE      ca_u_VALUE      CA_UNALIGNED;
+
+typedef ca_u_float32_t ca_u_float;
+typedef ca_u_float64_t ca_u_double;
+
+/* CA_U(float64_t) is ca_u_float64_t (and CA_U(double) ca_u_double): for a
+   macro that takes the cell type. */
+#define CA_U(type) ca_u_##type
+
+/* The limit on a view's attach count, and an optimizer hint, both for
+   carray's own sources. */
+#define CA_ATTACH_MAX    0x80000000
+
+/* Assert an invariant to the optimizer (zero runtime cost).  Used to teach
+   GCC's value-range propagation facts it cannot derive itself -- chiefly
+   `ndim <= CA_RANK_MAX`, which bounds loops and allocations over fixed
+   [CA_RANK_MAX] stack arrays.  Without this, GCC (11.x) emits false-positive
+   -Wstringop-overflow / -Wmaybe-uninitialized / -Walloc-size-larger-than on
+   those loops because `int8_t ndim` ranges up to 127 as far as it can see.
+   The asserted conditions are hard invariants (CA_CHECK_RANK enforces them at
+   array creation); a violation is genuinely unreachable. */
+#if defined(__GNUC__) || defined(__clang__)
+# define CA_ASSUME(cond)  do { if ( !(cond) ) __builtin_unreachable(); } while (0)
+#else
+# define CA_ASSUME(cond)  ((void)0)
+#endif
+
+/* CALazyMarker.  A marker layers "read this as the leaf of a lazy chain"
+   over storage that is identical to its parent's — the same premise as
+   CA_FLAG_IS_FACE — so the two are asked about together wherever a
+   storage-identical wrapper has to be seen through.  Kept as its own bit
+   rather than folded into CA_FLAG_IS_FACE: ca_is_face is read in ~100
+   places that mean the Face mechanism specifically.  The marker is carray's
+   own; an extension does not test this bit. */
+#define CA_FLAG_IS_LAZY_MARKER 1024
+
+/* The values of ca_endian, the host's byte order, for carray's own sources.
+   An extension that needs the byte order tests it itself. */
+enum {
+  CA_LITTLE_ENDIAN = 0,
+  CA_BIG_ENDIAN = 1
+};
+
+/* The boundary rules of CAWindow and the axis descriptors, for carray's own
+   views. */
+enum {
+  CA_BOUNDS_RUBY = 1,
+  CA_BOUNDS_STRICT,
+  CA_BOUNDS_NEAREST,
+  CA_BOUNDS_PERIODIC,
+  CA_BOUNDS_REFLECT,
+  CA_BOUNDS_FILL,
+  CA_BOUNDS_MASK,
+}; /* CA_BOUNDS_TYPE for CAWindow */
+
+/* Per-axis descriptor framework: types, producer interface, and common
+   attach engine.  ca_kernel_iterator.h has already included it, for the
+   engine's fields of ca_iter_state. */
+#include "ca_axis_descriptor.h"
+
+/* ---- The entity's operation slots and the structs of carray's views ---- */
+
+/* The entity's operation slots.  An extension starts its own table from a
+   copy of the entity's, ca_operation_table_copy(CA_OBJ_ARRAY, ...), and
+   replaces slots in it; it does not call these slots by name. */
+void * ca_array_func_clone        (void *ap);
+void   ca_array_func_allocate     (void *ap);
+void   ca_array_func_attach       (void *ap);
+void   ca_array_func_sync         (void *ap);
+void   ca_array_func_detach       (void *ap);
+void   ca_array_func_xfer_index   (void *ap, ca_size_t *idx, void *data, int dir);
+void   ca_array_func_xfer_addrs   (void *ap, ca_size_t n, ca_size_t *addrs,
+                                   void *data, int dir);
+void   ca_array_func_xfer_all     (void *ap, void *data, int dir);
+void   ca_array_func_fill_data    (void *ap, void *val);
+void   ca_array_func_create_mask  (void *ap);
+
+/* The struct of CScalar; an extension makes one with rb_cscalar_new and
+   reads it as a CArray. */
+typedef struct {
+  CA_ARRAY_HEADER
+  ca_size_t  _dim;
+} CScalar;
+
+/* CABlock: CAStride prefix + native-spec tail.
+   The tail (offset, start, step, count, size0) describes the block in the
+   parent's terms and serves:
+     - the Ruby accessors #offset, #start, #step and #size0
+     - #idx2addr0 / #addr2addr0
+   Code that changes `start[]` must recompute base_offset
+   (ca_block_sync_base_offset) to keep the CAStride prefix consistent:
+   the transfer slots, taken from CAStride, read only the prefix. */
+typedef struct {
+  CA_ARRAY_HEADER
+  CArray   *parent;
+  uint32_t  attach;
+  uint8_t   nosync;
+  /* --- CAStride prefix continues --- */
+  ca_size_t  *strides;
+  ca_size_t   base_offset;
+  /* --- CABlock tail (native spec) --- */
+  ca_size_t   offset;
+  ca_size_t  *start;
+  ca_size_t  *step;
+  ca_size_t  *count;
+  ca_size_t  *size0;
+} CABlock;
+
+/* The structs of the views carray itself defines.  An extension does not
+   define a view of these kinds or read their tails, so only sources built
+   with carray see them. */
+typedef struct {
+  CA_ARRAY_HEADER
+  CArray   *parent;
+  uint32_t  attach;
+  uint8_t   nosync;
+  /* ---------- */
+  uint8_t   *bounds;       /* [ndim] per-axis policy.  Per-axis so that
+                              CAShift (per-axis roll[]) can be expressed as
+                              a CAWindow specialisation. */
+  ca_size_t  *start;
+  ca_size_t  *count;
+  ca_size_t  *size0;
+  char     *fill;
+  /* Embed model: the window as one alias rectangle inside the parent plus
+     its fill complement.  Computed by ca_window_recompute_embed when the
+     window is set up.  Attach and sync use it to copy the rectangle and
+     fill the rest with no per-element bound check. */
+  ca_size_t  *embed_parent_start;   /* [ndim] parent-side alias rectangle start */
+  ca_size_t  *embed_count;          /* [ndim] alias rectangle size per axis */
+  ca_size_t  *embed_output_offset;  /* [ndim] output-side alias rectangle start */
+  uint8_t     embed_is_empty;       /* 1 = fully out of parent, alias is empty */
+  uint8_t     embed_covers_all;     /* 1 = interior-only, fill is unused */
+  uint8_t     embed_eligible;       /* 1 = all bounds in {FILL, MASK}, attach
+                                       takes the embed fast path.  Other
+                                       policies (PERIODIC/REFLECT/...) fall
+                                       back to the ca_axis_dispatch_* engine. */
+  uint8_t     embed_alias_eligible; /* 1 = direct ca_attach(window) can alias
+                                       to parent->ptr without copy.
+                                       Condition: embed_eligible
+                                       + embed_covers_all + inner axes full
+                                       (count[k] == parent->dim[k] && start[k]
+                                       == 0 for k >= 1).  Embedded region
+                                       must be contig in parent storage. */
+  /* A window over a parent that has no mask: the all-false mask its own
+     mask reads instead, so that masking the out-of-bounds cells gives the
+     parent no mask.  Owned by this window; NULL otherwise. */
+  CArray     *mask_standin;
+  /* On the mask of a window: the window whose mask it is, which holds the
+     stand-in and the parent whose mask replaces it.  NULL otherwise. */
+  CArray     *mask_owner;
+} CAWindow;                /* 56 + 16*(ndim) + 1*(bytes) + 1*ndim + 24*ndim (bytes) */
+
+/* CAShift is a pure typedef of CAWindow.  CAShift construction maps (shift[], roll[], fill,
+   fill_mask) onto CAWindow's (start = -shift, count = parent->dim,
+   bounds = roll ? PERIODIC : (fill_mask ? MASK : FILL), fill).  The
+   two views share the operation table (ca_window_func); only obj_type
+   differs (CA_OBJ_SHIFT vs CA_OBJ_WINDOW) to preserve user-facing class
+   distinction. */
+typedef CAWindow CAShift;
+
+/* CATile: N-region expansion view (tiled repetition of the parent).
+   Output shape = parent.dim * reps per axis; total tiles = product(reps).
+   Each tile is a full-parent alias at output offset
+   (i_0 * parent.dim[0], i_1 * parent.dim[1], ...).  Attach iterates
+   total_tiles regions, calling ca_composite_region_gather for each.
+
+   CARoll is a typedef of CATile, as CAShift is of CAWindow: the C struct
+   layout is shared, and CARoll reads `reps[]` as its per-axis shift.  Its
+   operation table is a copy of CATile's with the slots that depend on
+   the shift overridden (ext/ca_obj_roll.c). */
+typedef struct {
+  CA_ARRAY_HEADER
+  CArray   *parent;
+  uint32_t  attach;
+  uint8_t   nosync;
+  /* ---------- */
+  ca_size_t  *reps;        /* [ndim] number of tiles per axis.
+                              Total tiles = product(reps).
+                              dim[k] = parent->dim[k] * reps[k]. */
+} CATile;                /* 56 + 8*(ndim) (bytes) */
+
+typedef CATile CARoll;   /* same layout as CATile, its own obj_type
+                            CA_OBJ_ROLL (ext/ca_obj_roll.c) */
+
+/* CAStack: stack view of K uniform-shape parents.  The K axis sits at
+   k_axis in the view's shape (0 by default: shape = (K, *parent_shape));
+   the other axes are the parents' own.
+   - parents stored as Ruby Array @parents on the wrapper object (= GC
+     anchor); C-side tail `parents[]` is alias pointer array.
+   - CAView.parent points to parents[0] (= legacy compat for paths that
+     deref ca->parent without CAStack awareness).
+   - dim[k_axis] = n_parents; the other dims are parents[0]->dim in order. */
+typedef struct {
+  CA_ARRAY_HEADER
+  CArray   *parent;        /* = parents[0] (legacy CAView field) */
+  uint32_t  attach;
+  uint8_t   nosync;
+  /* ---- CAStack tail ---- */
+  int32_t   n_parents;     /* K = axis-0 size */
+  CArray  **parents;       /* ALLOC_N(CArray*, n_parents); aliases, not owned */
+  int8_t    k_axis;        /* K axis insertion position in view shape, [0, parent_ndim].
+                              0 = outer-axis stack (the default).
+                              parent_ndim = K innermost.
+                              Set by ca_stack_setup_with_axis / preserved on clone. */
+  CArray  **mask_standins; /* NULL, or ALLOC_N(CArray*, n_parents) once the mask is
+                              built: the all-false masks standing in for parents that
+                              have none (owned, freed with the view) */
+  CArray   *mask_owner;    /* on the mask of a CAStack: that CAStack, whose stand-ins
+                              this mask reads until they give way to the parents'
+                              own masks (ca_multi_parent_mask_refresh); else NULL */
+} CAStack;
+
+/* CAMeld (ragged concatenate view along an existing axis).  Unlike CAStack
+   which introduces a new K axis, CAMeld welds K parents along one of their
+   existing axes and may have uneven segment lengths there.
+     shape[a]         = parents[0]->dim[a]      for a != meld_axis
+     shape[meld_axis] = sum_k parents[k]->dim[meld_axis]
+   All other axes must match across parents (uniform check at constructor).
+
+   meld_axis may be any axis. */
+typedef struct {
+  CA_ARRAY_HEADER
+  CArray   *parent;        /* = parents[0] (legacy CAView field) */
+  uint32_t  attach;
+  uint8_t   nosync;
+  /* ---- CAMeld tail (n_parents / parents kept adjacent to header for
+         CAMultiParent layout convention) ---- */
+  int32_t   n_parents;     /* K = number of segments */
+  CArray  **parents;       /* ALLOC_N(CArray*, K); aliases, not owned */
+  int8_t    meld_axis;     /* existing axis being welded, [0, parent_ndim) */
+  ca_size_t *seg_offset;   /* ALLOC_N(ca_size_t, K+1); prefix sum along meld_axis.
+                              seg_offset[0]=0, seg_offset[k+1]=seg_offset[k]+parents[k]->dim[meld_axis],
+                              seg_offset[K]=dim[meld_axis]. */
+  CArray  **mask_standins; /* as CAStack's: stand-in masks this view owns, or NULL */
+  CArray   *mask_owner;    /* as CAStack's */
+} CAMeld;
+
+/* Multi-parent view layout convention (CA_FLAG_MULTI_PARENTS).  A view that
+   fans out to K parents must place `n_parents` + `parents[]` immediately after
+   the CAView header (exactly as CAStack does) so generic routines that would
+   otherwise walk a single ->parent can fold over all parents without knowing
+   the concrete view type.  Cast `(CAMultiParent *) ca` only when the flag is
+   set.  CAStack is the first conforming type (layout-checked in
+   Init_ca_obj_stack via offsetof). */
+typedef struct {
+  CAView    header;        /* common view prefix (obj_type .. nosync) */
+  int32_t   n_parents;
+  CArray  **parents;
+} CAMultiParent;
+
+typedef struct {
+  CA_ARRAY_HEADER
+  CArray   *parent;
+  uint32_t  attach;
+  uint8_t   nosync;
+  /* -------------*/
+  CArray   *data;
+  VALUE     self;
+} CAObject;
+
+/*
+  CAObjectMask is an internal class used only as the mask array of a
+  CAObject.  Its bits live in the CAObject's mask hooks (mask_copy_data,
+  mask_fetch_addr, ...) when it has them, and in `cache` -- the mask
+  buffer of the CAObject's internal data array -- always.  Like the mask
+  of any view it is cold at rest: ptr is NULL, and every read and write
+  goes through its slots to the hooks.  An attach publishes the cache in
+  ptr, and `holds` counts the attaches not yet detached.
+*/
+
+typedef struct {
+  CA_ARRAY_HEADER
+  /* -------------*/
+  VALUE     array;
+  char     *cache;
+  long      holds;
+} CAObjectMask;
+
+/* CARepeat: structurally identical to CAStride.
+   The "repeat" axes are encoded as strides[k] == 0. */
+typedef CAStride CARepeat;
+
+/* 
+   CAReduce is an internal class 
+   used only in ca_obj_refer.c.
+*/
+
+typedef struct {
+  CA_ARRAY_HEADER
+  CArray   *parent;
+  uint32_t  attach;
+  uint8_t   nosync;
+  /* ---- */
+  ca_size_t   count;
+  ca_size_t   offset;
+} CAReduce;
+
+/* ---- Tables, TypedData tags and classes ------------------------------ */
+
+/* The host's byte order and the promotion tables behind ca_promote_type,
+   for carray's own sources.  An extension asks ca_promote_type for the
+   common data type of two. */
+extern const int ca_endian;
+extern const int ca_cast_table[CA_NTYPE][CA_NTYPE];
+extern const int ca_cast_table2[CA_NTYPE][CA_NTYPE];
+
+/* Symbol cache for data_type code → Symbol lookup.  Initialized in
+   Init_carray_class.  Indexed by data_type code (0 = CA_FIXLEN ...
+   CA_NTYPE-1 = CA_OBJECT).  An extension converts with
+   rb_ca_data_type_to_sym. */
+extern ID ca_data_type_sym[CA_NTYPE];
+
+/* ca_func[] is indexed with sizeof(ca_operation_function_t) as its
+   stride, which grows when a slot is added, so only sources built with
+   carray see it.  An extension installs its table with
+   ca_install_obj_type and keeps its own copy. */
+extern ca_operation_function_t ca_func[CA_OBJ_TYPE_MAX];
+/* The count of installed obj_types; an extension keeps the number
+   ca_install_obj_type returns. */
+extern int ca_obj_num;
+
+/* The tags of the views carray itself defines.  An extension takes any
+   array through carray_data_type (GetCArray) and derives its own tags
+   from the ones carray.h declares, so these are seen only by sources built with
+   carray. */
+extern const rb_data_type_t cawrap_data_type;
+extern const rb_data_type_t cscalar_data_type;
+extern const rb_data_type_t cabitarray_data_type;
+extern const rb_data_type_t cabitfield_data_type;
+extern const rb_data_type_t cablock_data_type;
+extern const rb_data_type_t cafake_data_type;
+extern const rb_data_type_t cabyteswap_data_type;
+extern const rb_data_type_t cagrid_data_type;
+extern const rb_data_type_t caobject_data_type;
+extern const rb_data_type_t careduce_data_type;
+extern const rb_data_type_t carefer_data_type;
+extern const rb_data_type_t caselect_data_type;
+extern const rb_data_type_t cashift_data_type;
+extern const rb_data_type_t cawindow_data_type;
+
+extern const rb_data_type_t cablock_mask_data_type;
+extern const rb_data_type_t cagrid_mask_data_type;
+extern const rb_data_type_t careduce_mask_data_type;
+extern const rb_data_type_t carefer_mask_data_type;
+extern const rb_data_type_t caselect_mask_data_type;
+extern const rb_data_type_t cashift_mask_data_type;
+extern const rb_data_type_t cawindow_mask_data_type;
+
+/* The classes of the views and iterators carray itself defines.  An
+   extension tests an array with rb_obj_is_kind_of against the classes
+   carray.h declares and does not need these. */
+extern VALUE rb_cCScalar;
+extern VALUE rb_cCAWrap;
+extern VALUE rb_cCARefer;
+extern VALUE rb_cCABlock;
+extern VALUE rb_cCAField;
+extern VALUE rb_cCAByteSwap;
+extern VALUE rb_cCAStrideMask;
+extern VALUE rb_cCASelect;
+extern VALUE rb_cCAObject;
+extern VALUE rb_cCARepeat;
+extern VALUE rb_cCAIterator;
+
+extern VALUE rb_cCAReferMask;
+extern VALUE rb_cCABlockMask;
+extern VALUE rb_cCAFieldMask;
+extern VALUE rb_cCASelectMask;
+extern VALUE rb_cCAObjectMask;
+extern VALUE rb_cCARepeatMask;
+
+/* The CAMath module, for carray's own sources.  An extension looks it up
+   with rb_const_get(rb_cObject, rb_intern("CAMath")). */
+extern VALUE rb_mCAMath;
+
+/* ---- The cast loop's parsers and index parsing ----------------------- */
+
+/* Mask-aware object->numeric parsers: return 1 with *out set on success, or
+   0 (no value; caller masks the cell) on parse failure.  Used by the
+   object->int/float cast loop so an unparseable cell becomes UNDEF instead
+   of a silent 0.0 (float) or a raise (int).  An Integer wider than the C
+   type gives its low bytes (two's complement), as a narrowing C cast does;
+   these parsers do not raise.  See ext/carray_cast.c.  They are parts of
+   carray's cast loop; an extension converts an object array with
+   rb_ca_to_type. */
+int   ca_obj2dbl_ok   (VALUE v, double *out);
+int   ca_obj2cmplx_ok (VALUE v, double complex *out);
+int   rb_obj2long_ok  (VALUE v, long *out);
+int   rb_obj2ulong_ok (VALUE v, unsigned long *out);
+int   rb_obj2ll_ok    (VALUE v, long long *out);
+int   rb_obj2ull_ok   (VALUE v, unsigned long long *out);
+
+/* index parsing (carray's own; not part of the extension surface) */
+
+
+enum {
+  CA_REG_NONE,
+  CA_REG_ALL,
+  CA_REG_ADDRESS,
+  CA_REG_FLATTEN,
+  CA_REG_ADDRESS_COMPLEX,
+  CA_REG_POINT,
+  CA_REG_BLOCK,
+  CA_REG_SELECT,
+  CA_REG_ITERATOR,
+  CA_REG_REPEAT,
+  CA_REG_GRID,
+  CA_REG_ADDRESS_ARRAY,
+  CA_REG_METHOD_CALL,
+  CA_REG_MEMBER,
+  CA_REG_ATTRIBUTE,
+}; /* CA_REGION_TYPE */
+
+enum {
+  CA_IDX_SCALAR,
+  CA_IDX_ALL,
+  CA_IDX_BLOCK,
+  CA_IDX_SYMBOL
+}; /* CA_INDEX_TYPE */
+
+typedef union {
+  ca_size_t scalar;
+  struct {
+    ca_size_t start;
+    ca_size_t step;
+    ca_size_t count;
+  } block;
+  struct {
+    ID id;
+    VALUE spec;
+  } symbol;
+} CAIndex;
+
+typedef struct {
+  int16_t  type;
+  int16_t  ndim;
+  int32_t  index_type[CA_RANK_MAX];
+  CAIndex  index[CA_RANK_MAX];
+  CArray  *select;
+  VALUE    block;
+  VALUE    symbol;
+  int8_t   range_check;
+} CAIndexInfo;
+
+/* ---- Constructors, and the bodies of the view-making methods --------- */
+
+/* The setup and the free_object slot of the entity and of CAWrap, for
+   carray's own sources.  An extension makes an entity with carray_new or
+   rb_carray_new, and frees an array through ca_free. */
+int  carray_setup (CArray *ca,
+                   int8_t data_type, int8_t ndim, ca_size_t *dim,
+                   ca_size_t bytes, CArray *mask);
+
+int  carray_safe_setup (CArray *ca,
+                   int8_t data_type, int8_t ndim, ca_size_t *dim,
+                   ca_size_t bytes, CArray *mask);
+
+void free_carray (void *ap);
+void free_ca_wrap (void *ap);
+
+/* rb_ca_new_reduced's shape computation, with the output byte width
+   passed explicitly so a runtime-width output data_type (CA_FIXLEN) can
+   be allocated.  Only carray's own reductions make such an output; an
+   extension allocates its reduction output with rb_ca_new_reduced. */
+VALUE    rb_ca_new_reduced_bytes (VALUE self, int8_t *slab_axes, int8_t naxes,
+                                  int32_t data_type, ca_size_t bytes, int keep_axis);
+
+/* The other CScalar constructors, for carray's own sources.  An extension
+   makes a CScalar with rb_cscalar_new. */
+CScalar *cscalar_new (int8_t data_type, ca_size_t bytes, CArray *ma);
+CScalar *cscalar_new2 (int8_t data_type, ca_size_t bytes, char *val);
+VALUE    rb_cscalar_new_with_value (int8_t data_type, ca_size_t bytes, VALUE rval);
+
+/* The Ruby-level builder of a CARefer, used by carray's indexing.  An
+   extension makes a reinterpreting view with ca_refer_new, or a
+   strided view with ca_stride_new / rb_ca_stride_new. */
+VALUE    rb_ca_refer_new (VALUE self,
+                       int8_t data_type, int8_t ndim, ca_size_t *dim,
+                       ca_size_t bytes, ca_size_t offset);
+
+/* --- ca_obj_farray.c --- */
+
+/* The body of CArray#farray; an extension calls the method with
+   rb_funcall. */
+VALUE    rb_ca_farray (VALUE self);
+
+/* one stride-composition hop: express leaf (in parent's byte space) into
+   parent->parent's byte space.  Non-static so carray's sometimes-fold views
+   (e.g. CAWindow::fold_stride) can compose through a synthetic stride
+   layer; an extension composes a whole chain with ca_stride_compose_to_root. */
+int       ca_stride_compose_through (CAStride *leaf, CAStride *parent,
+                                     ca_size_t *out_strides, ca_size_t *out_base);
+
+/* The bodies of the view-making methods below (CArray#grid, #field,
+   #fake, #repeat and the indexing behind them).  An extension makes these
+   views by calling the methods with rb_funcall. */
+
+/* --- ca_obj_grid.c --- */
+
+VALUE   rb_ca_grid (int argc, VALUE *argv, VALUE self);
+int     rb_ca_select_axis_eligible_p (int argc, VALUE *argv, VALUE self);
+VALUE   rb_ca_select_axis (int argc, VALUE *argv, VALUE self);
+
+/* --- ca_obj_mapping.c --- */
+
+VALUE   rb_ca_mapping (int argc, VALUE *argv, VALUE self);
+
+/* --- ca_obj_field.c --- */
+
+VALUE   rb_ca_field (int argc, VALUE *argv, VALUE self);
+
+/* --- ca_obj_fake.c --- */
+
+VALUE   rb_ca_fake_type (VALUE self, VALUE rtype, VALUE rbytes);
+
+/* --- ca_obj_repeat.c --- */
+
+VALUE   rb_ca_repeat (int argc, VALUE *argv, VALUE self);
+
+/* --- carray_broadcast.c --- */
+
+/* The shape matching of the binary operators and the lazy builders, for
+   carray's own sources.  An extension combines two arrays by calling the
+   operator with rb_funcall. */
+VALUE   ca_broadcast_view (VALUE src, int8_t ndim, ca_size_t *target_dim);
+void    ca_broadcast_pair (volatile VALUE *self, volatile VALUE *other);
+
+/* ---- Queries, checks, copying, transfer and fill --------------------- */
+
+/* True for a CALazyMarker. */
+#define ca_is_lazy_marker(ca) ( ca_test_flag((ca), CA_FLAG_IS_LAZY_MARKER) )
+
+/* The checks at the entry of carray's own view constructors (initialize /
+   initialize_copy) and of its data_class arguments. */
+void    ca_check_uninitialized (void *ap);  /* initialize / initialize_copy entry */
+void    ca_check_data_class (VALUE rtype);
+
+/* The clone slot's dispatcher, for carray's own sources; an extension
+   clones an array with rb_obj_clone(). */
+void   *ca_clone (void *ap);
+
+/* ca_fill_data with the read-only check done twice, for carray's own
+   sources.  An extension calls ca_fill_data. */
+void    ca_fill (void *ap, void *ptr);
+
+/* The shortcuts carray's own xfer_addrs slots take, for carray's own
+   sources.  An extension's slot hands its addresses on with ca_xfer_addrs. */
+/* Shared predicate: detect if addrs[] is a sequential run
+   (addrs[i] == addrs[0]+i for all i).  Used by ca_xfer_addrs_dispatch and
+   by view xfer_addrs slots for whole-view / sub-region run detection ->
+   opportunistic engine dispatch. */
+int     ca_xfer_addrs_is_sequential_run (ca_size_t n, ca_size_t *addrs,
+                                         ca_size_t *base_out);
+/* Resolve cand through identity CAStride compose-fold to find an
+   attached root.  Returns cand if cand->ptr is set, cand is not CAStride
+   family, or no identity compose-fold path exists (the cells differ from
+   the root's in data type, width or position); otherwise returns the
+   resolved root (which has ptr).  Used by view xfer_addrs slots to lift
+   parent->ptr gate through view CAStride layers (= chain pattern). */
+CArray *ca_resolve_attached_root_via_identity (CArray *cand);
+
+/* The parts carray's own fill_stride and fill_addrs slots are built from,
+   for carray's own sources.  An extension that has no faster way to fill a
+   region leaves the slot NULL and gets the per-cell default. */
+/* The per-cell walk, to stand in for regions this view cannot pass on. */
+void    ca_fill_stride_default (void *ap, ca_size_t base, int8_t ndim,
+                                ca_size_t *counts, ca_size_t *steps, void *ptr);
+void    ca_fill_addrs_default (void *ap, ca_size_t n, ca_size_t *addrs, void *ptr);
+
+/* For a view whose fill is a read-modify-write of its parent and so has no
+   region to pass down: walk the region and feed its addresses to the batched
+   address slot in windows, rather than descending the chain per cell. */
+void    ca_fill_stride_via_addrs (void *ap, ca_size_t base, int8_t ndim,
+                                  ca_size_t *counts, ca_size_t *steps,
+                                  void *ptr);
+
+/* The test for the one region a view can always pass on: all of itself. */
+int     ca_fill_stride_is_whole (void *ap, ca_size_t base, int8_t ndim,
+                                 ca_size_t *counts, ca_size_t *steps);
+
+/* Fill the whole of `ca` by handing its own extent to ca_fill_stride: the
+   region every caller means when it says "all of me".  Views use it to route
+   a full-coverage fill_data into the region path. */
+void    ca_fill_stride_whole (void *ap, void *ptr);
+
+/* ---- Casts, helpers, options and the bodies of Ruby methods ---------- */
+
+/* The cast table and the cast between a cell and a Ruby object without
+   the Face's conversion, for carray's own sources.  An extension casts
+   with ca_cast_block and converts a cell with rb_ca_ptr2obj and
+   rb_ca_obj2ptr. */
+typedef void (*ca_cast_func_t)(ca_size_t, CArray *, void *, CArray *, void *, boolean8_t *);
+extern  ca_cast_func_t ca_cast_func_table[CA_NTYPE][CA_NTYPE];
+VALUE   ca_ptr2obj (void *ap, void *ptr);
+void    ca_obj2ptr (void *ap, VALUE obj, void *ptr);
+
+/* Helpers of carray's own operators, views and comparisons, for carray's
+   own sources.  An extension parses a Range with ca_parse_range and
+   compares arrays with rb_funcall (==, eql?). */
+ca_size_t ca_get_loop_count (int n, ...);
+ca_size_t ca_set_iterator (int n, ...);
+void    ca_swap_bytes (char *p, ca_size_t bytes, ca_size_t elements);
+void    ca_parse_range_without_check (VALUE arg, ca_size_t size,
+                        ca_size_t *offset, ca_size_t *count, ca_size_t *step);
+int     ca_equal (void *ap, void *bp);
+int     ca_eql_storage (void *ap, void *bp);
+ca_size_t ca_bounds_normalize_index (int8_t bounds, ca_size_t size0, ca_size_t k);
+
+/* rb_ca_parse_reduce_axes_kw with the method name for its error messages
+   given by the caller.  An extension uses rb_ca_parse_reduce_axes_kw,
+   whose messages name the Ruby method that called it. */
+int8_t  rb_ca_parse_reduce_axes_kw_ctx (VALUE axis_val, CArray *ca,
+                                        int8_t *out_axes, const char *ctx);
+
+/* carray's own parsing of a type and byte-width argument pair.  An
+   extension reads the type with rb_ca_guess_type and compares data_type
+   codes. */
+void    rb_ca_guess_type_and_bytes (VALUE rtype, VALUE rbytes,
+                                    int8_t *data_type, ca_size_t *bytes);
+int     rb_ca_is_type (VALUE arg, int type);
+
+/* scan index.  info->range_check is read, not written: set it (1 to check
+   each index against ca_dim) before the call. */
+void    rb_ca_scan_index (int ca_ndim, ca_size_t *ca_dim, ca_size_t elements,
+                          long argc, VALUE *argv, CAIndexInfo *info);
+
+/* The operand handling of carray's binary operators.  An extension brings
+   two operands to one type with rb_ca_cast_self_or_other. */
+int     rb_ca_test_castable (VALUE other);
+VALUE   rb_ca_binop_pass_to_other (VALUE self, VALUE other, ID method);
+void    rb_ca_cast_other (volatile VALUE *self, volatile VALUE *other);
+
+/* data class access (struct), for carray's own sources */
+VALUE   rb_obj_is_data_class (VALUE rtype);
+
+/* The bodies of the Ruby methods that freeze an array, report its
+   attributes and its type, and read its data class.  An extension reads
+   the attributes from the struct (ca->obj_type, ca->data_type, ca->ndim,
+   ca->bytes, ca->flags, ca->elements, ca->dim), tests the data type with
+   the ca_is_*_type functions and the kind of array with ca_is_entity,
+   ca_is_view, ca_is_attached, ca_is_empty, ca_is_readonly,
+   ca_is_mask_array, ca_is_value_array and ca_is_scalar, and calls the
+   other methods (freeze, set_read_only_flag, data_class, members,
+   fields, ...) with rb_funcall. */
+VALUE   rb_ca_freeze (VALUE self);
+VALUE   rb_ca_set_read_only_flag (VALUE self);
+
+VALUE   rb_ca_obj_type (VALUE self);
+VALUE   rb_ca_data_type (VALUE self);
+VALUE   rb_ca_ndim (VALUE self);
+VALUE   rb_ca_bytes (VALUE self);
+VALUE   rb_ca_flags (VALUE self);
+VALUE   rb_ca_elements (VALUE self);
+VALUE   rb_ca_dim (VALUE self);
+VALUE   rb_ca_dim0 (VALUE self);
+VALUE   rb_ca_dim1 (VALUE self);
+VALUE   rb_ca_dim2 (VALUE self);
+VALUE   rb_ca_dim3 (VALUE self);
+VALUE   rb_ca_data_type_name (VALUE self);
+
+VALUE   rb_ca_is_fixlen_type (VALUE self);
+VALUE   rb_ca_is_boolean_type (VALUE self);
+VALUE   rb_ca_is_integer_type (VALUE self);
+VALUE   rb_ca_is_float_type (VALUE self);
+VALUE   rb_ca_is_complex_type (VALUE self);
+VALUE   rb_ca_is_object_type (VALUE self);
+
+VALUE   rb_ca_is_entity (VALUE self);
+VALUE   rb_ca_is_virtual (VALUE self);
+VALUE   rb_ca_is_attached (VALUE self);
+VALUE   rb_ca_is_empty (VALUE self);
+VALUE   rb_ca_is_read_only (VALUE self);
+VALUE   rb_ca_is_mask_array (VALUE self);
+VALUE   rb_ca_is_value_array (VALUE self);
+
+VALUE   rb_ca_is_scalar (VALUE self);
+
+VALUE   rb_ca_has_data_class (VALUE self);
+VALUE   rb_ca_data_class (VALUE self);
+/* CArray#data_class= raises ArgumentError and points to CARecord.new /
+   CARecord.wrap; its function (rb_ca_set_data_class) is defined in
+   carray_attribute.c and not declared here. */
+VALUE   rb_ca_data_class_decode (VALUE self, VALUE str);
+VALUE   rb_ca_data_class_encode (VALUE self, VALUE obj);
+VALUE   rb_ca_members (VALUE self);
+VALUE   rb_ca_face_field (VALUE self, VALUE sym);
+VALUE   rb_ca_fields_at (int argc, VALUE *argv, VALUE self);
+VALUE   rb_ca_fields (VALUE self);
+
+/* The bodies of has_mask?, any_masked?, all_masked?, inherit_mask and
+   inherit_mask_replace.  An extension tests the mask with ca_has_mask,
+   ca_is_any_masked and ca_is_all_masked, and gives an output the mask of
+   its operands with ca_copy_mask_overlay or ca_mask_overlay_safe. */
+VALUE   rb_ca_has_mask (VALUE self);
+VALUE   rb_ca_is_any_masked (VALUE self);
+VALUE   rb_ca_is_all_masked (VALUE self);
+VALUE   rb_ca_inherit_mask_replace_n (VALUE self, int argc, VALUE *argv);
+VALUE   rb_ca_inherit_mask_replace (VALUE self, int n, ...);
+VALUE   rb_ca_inherit_mask_n (VALUE self, int argc, VALUE *argv);
+VALUE   rb_ca_inherit_mask (VALUE self, int n, ...);
+
+/* The bodies of the Ruby methods to_ca, addr2index, the elem_* family,
+   the conversions named by a data type (int8, float64, object, ...),
+   to_a, seq, seq!, where and swap_bytes, with the helpers behind them.
+   An extension calls these methods with rb_funcall, or uses the C
+   functions for the same work: ca_addr2index, ca_fetch_index /
+   ca_store_index or rb_ca_fetch_index / rb_ca_store_index for single
+   cells, rb_ca_ptr2obj and rb_ca_obj2ptr for a cell's bytes, ca_ptr2ptr
+   and ca_cast_block to convert cells, and rb_ca_to_type to convert an
+   array.
+
+   rb_ca_store_all is the body behind self[] = val that carray's own
+   sources call; an extension stores val in every cell with
+   rb_ca_store2(self, 0, NULL, val). */
+VALUE   rb_ca_store_all (VALUE self, VALUE val);
+
+VALUE   rb_ca_to_ca (int argc, VALUE *argv, VALUE self);
+
+/* address calculation */
+VALUE   rb_ca_addr2index (VALUE self, VALUE raddr);
+
+#define rb_ca_fetch_ptr(self, ptr) rb_ca_ptr2obj(self, ptr)
+#define rb_ca_store_ptr(self, ptr, val) rb_ca_obj2ptr(self, val, ptr)
+
+/* elemental operations */
+VALUE   rb_ca_elem_swap (VALUE self, VALUE vidx1, VALUE vidx2);
+VALUE   rb_ca_elem_copy (VALUE self, VALUE vidx1, VALUE vidx2);
+VALUE   rb_ca_elem_store (VALUE self, VALUE vidx, VALUE obj);
+VALUE   rb_ca_elem_fetch (VALUE self, VALUE vidx);
+VALUE   rb_ca_elem_incr (VALUE self, VALUE vidx1);
+VALUE   rb_ca_elem_decr (VALUE self, VALUE vidx1);
+VALUE   rb_ca_elem_test_masked (VALUE self, VALUE vidx1);
+
+/* data type conversion */
+VALUE   rb_ca_ptr2ptr (VALUE ra1, void *ptr1, VALUE ra2, void *ptr2);
+VALUE   rb_ca_cast_block (ca_size_t n, VALUE ra1, void *ptr1,
+                          VALUE ra2, void *ptr2);
+
+VALUE   rb_ca_to_boolean (VALUE self);
+VALUE   rb_ca_to_int8 (VALUE self);
+VALUE   rb_ca_to_uint8 (VALUE self);
+VALUE   rb_ca_to_int16 (VALUE self);
+VALUE   rb_ca_to_uint16 (VALUE self);
+VALUE   rb_ca_to_int32 (VALUE self);
+VALUE   rb_ca_to_uint32 (VALUE self);
+VALUE   rb_ca_to_int64 (VALUE self);
+VALUE   rb_ca_to_uint64 (VALUE self);
+VALUE   rb_ca_to_float32 (VALUE self);
+VALUE   rb_ca_to_float64 (VALUE self);
+VALUE   rb_ca_to_cmplx64 (VALUE self);
+VALUE   rb_ca_to_cmplx128 (VALUE self);
+VALUE   rb_ca_to_VALUE (VALUE self);
+#define rb_ca_to_object(self) rb_ca_to_VALUE(self)
+
+/* to ruby's array */
+VALUE   rb_ca_to_a (VALUE self);
+
+/* generation */
+VALUE   rb_ca_seq_bang (VALUE self, VALUE offset, VALUE step);
+VALUE   rb_ca_seq_bang2 (VALUE self, int n, VALUE *args);
+VALUE   rb_ca_seq (VALUE self, VALUE offset, VALUE step);
+VALUE   rb_ca_seq2 (VALUE self, int n, VALUE *args);
+VALUE   rb_ca_where (VALUE self);
+
+/* elemental byte swap */
+VALUE   rb_ca_swap_bytes_bang (VALUE self);
+VALUE   rb_ca_swap_bytes (VALUE self);
+
+/* ---- The index walk and the debug hook ------------------------------- */
+
+/* carray_loop.c — unified multi-dimensional index walk shared by
+   each_index / each_with_index / map_index! / map_with_index! and by
+   the construction-block sugar in rb_ca_initialize. */
+#define CA_LOOP_WITH_VALUE 1
+#define CA_LOOP_STORE      2
+
+VALUE rb_ca_index_walk (VALUE self, CArray *ca, int8_t level,
+                        ca_size_t *idx, VALUE ridx, int mode);
+
+/* An empty function, for carray's own sources. */
+void ca_debug ();
+
+/* The kernel iterator's internal parts: the substrate the engine shares
+   with the descriptor framework and the CAStride family, and the
+   iterator's own declarations.  The substrate's inline helpers use
+   ca_bounds_normalize_index, declared above. */
+#include "ca_iter_substrate.h"
+#include "ca_kernel_iterator_internal.h"
 
 /* ---- properties a copy or a folded view must carry (ca_obj_refer.c) -------
 
@@ -285,7 +1108,7 @@ VALUE   ca_window_create_bounds_mask (VALUE view);
 /* ca_stride_setup without asking the parent for its mask; see
    ca_view_inherit_mask.  The in-tree subclasses use this. */
 
-int     ca_stride_setup_view (CAStride *ca, int8_t obj_type, CArray *parent,
+int     ca_stride_setup_view (CAStride *ca, int16_t obj_type, CArray *parent,
                               int8_t data_type, ca_size_t bytes,
                               int8_t ndim, ca_size_t *dim,
                               ca_size_t *strides, ca_size_t base_offset);
@@ -577,7 +1400,7 @@ VALUE ca_cell_walk_run (VALUE (*body)(VALUE), VALUE arg);
    and the caller (an index view: CAGrid, CASelect, CAWindow, CAStack, ...),
    calling no Ruby.  A transfer through such views down to entities cannot
    come back into an array, and is not recorded (ca_with_cyclic_check). */
-void ca_register_cell_moving_view (int8_t obj_type);
+void ca_register_cell_moving_view (int16_t obj_type);
 VALUE ca_iter_ensure_computing (CArray *ca, int32_t n, ca_iter_state *states,
                                 VALUE (*body)(VALUE), VALUE arg);
 
@@ -643,7 +1466,7 @@ VALUE       ca_fill_as (VALUE fill, int8_t data_type);
    Face (CARecord, CAFixlenString); the MemoryView producer refuses every
    other Face.  Unregistered Faces are refused. */
 
-void    ca_face_register_memory_view (int obj_type, int exportable);
+void    ca_face_register_memory_view (int16_t obj_type, int exportable);
 int     ca_face_memory_view_exportable (CArray *ca);
 
 /* The reference and the operand of a comparison brought into one space (see
@@ -1147,5 +1970,307 @@ int ca_in_main_ractor (void);
    ever taken outside the wait, so an interrupt that raises there leaves it
    free.  The lock must not be held across a call that can raise. */
 void ca_native_lock_without_gvl (rb_nativethread_lock_t *lock);
+
+/* ---- The kernel drivers (carray_operator.c) -------------------------- */
+
+/* carray's own drivers, which run a table over arrays.  An extension
+   calls the Ruby method instead (rb_funcall), which reaches the table
+   through them. */
+VALUE rb_ca_call_monop (VALUE self, ca_monop_func_t func[]);
+VALUE rb_ca_call_monop_bang (VALUE self, ca_monop_func_t func[]);
+/* Dtype-changing monop dispatch: out_data_types[in_data_type] gives the output
+   data_type for each input data_type (= -1 if not implemented).  Used by
+   monops with output: { numeric: ..., complex: ... } Hash form (e.g. abs
+   cmplx128 -> f64).  Allocates output array of out_data_types[in_data_type]. */
+VALUE rb_ca_call_monop_typed (VALUE self, ca_monop_func_t func[], int8_t out_data_types[]);
+VALUE rb_ca_call_binop (VALUE self, VALUE other, ca_binop_func_t func[]);
+VALUE rb_ca_call_binop_bang (VALUE self, VALUE other, ca_binop_func_t func[]);
+
+/* Kleene three-valued mask fixup for boolean AND (is_or=0) / OR (is_or=1),
+   applied by the generated `&`/`|` wrappers after rb_ca_call_binop.  No-op
+   unless the output is boolean with a mask. */
+VALUE ca_kleene_bool_fixup (VALUE vout, VALUE vself, VALUE vother, int is_or);
+
+/* Triop driver: applies a 3-input / 1-output kernel.  Operand 1 = self,
+   operands 2/3 are passed in.  Common data_type promotion via
+   rb_ca_cast_self_or_other applied pairwise.  Scalar / array
+   combinations (= 2^3 = 8 cases) are handled uniformly via
+   ca_set_iterator(3, ...) which collapses scalar operands to stride 0.  */
+VALUE rb_ca_call_triop (VALUE self, VALUE other2, VALUE other3,
+                        ca_triop_func_t func[]);
+VALUE rb_ca_call_triop_bang (VALUE self, VALUE other2, VALUE other3,
+                             ca_triop_func_t func[]);
+VALUE rb_ca_call_moncmp (VALUE self, ca_moncmp_func_t func[]);
+VALUE rb_ca_call_bincmp (VALUE self, VALUE other, ca_bincmp_func_t func[], double tol);
+
+VALUE ca_math_call (VALUE mod, VALUE arg, ID id);
+
+/* ---- The monop dispatch lookups (ca_monop_dispatch.c, ca_obj_monop.c) */
+
+/* Look up the per-data_type kernel for a normal monop op_id.  Returns NULL
+   for cast op_ids (caller handles cast via ca_cast_block).  */
+ca_monop_func_t ca_monop_kernel_lookup (uint16_t op_id, int8_t in_data_type);
+int ca_monop_op_id_of_table (ca_monop_func_t table[]);
+
+/* Returns true iff op_id encodes a cast operation.  */
+int ca_monop_is_cast (uint16_t op_id);
+
+/* Returns true iff op_id widens an integer parent to CA_FLOAT64 (the
+   math functions: sqrt, sin, exp, ...).  */
+int ca_monop_is_widening (uint16_t op_id);
+
+/* Returns true iff op_id is a "writable view" op
+   (= cast or byte_swap).  These ops:
+     - support writable view lifecycle (CA_FLAG_READ_ONLY not set)
+     - have an inverse mapping for write-back (cast = reverse cast;
+       byte_swap = involution = same op applied twice)
+     - use CAFake-style attach/sync/detach lifecycle in CAMonOp
+       (ca_attach(parent) in allocate/attach, op apply to fill ca.ptr,
+       inverse op + memcpy to parent.ptr in sync, ca_detach(parent))
+   Non-cast / non-byte_swap monop / monfunc remain read-only with
+   chain materialise lifecycle.  */
+int ca_monop_is_writable_view (uint16_t op_id);
+
+/* Returns true iff `view` is a single-node CAMonOp with a cast op_id
+   (= no further CAMonOp in the parent chain).  The kernel iterator's
+   per-fiber fused path takes such a view.
+
+   For chain CAMonOp (= depth ≥ 2, e.g. `a.lazy.sqrt.cast`), returns 0
+   so the existing chain materialise path (= arena-pooled scratches)
+   continues to handle the chain end-to-end.
+
+   `view` must be a non-NULL CArray*.  Returns 0 for non-CAMonOp views.
+   Defined in ca_obj_monop.c so it can access the CAMonOp struct internals
+   (op_id tail field, parent pointer).  */
+int ca_monop_view_is_single_cast (CArray *view);
+
+/* Compute the output data_type for (op_id, parent_data_type).  Mirrors existing
+   eager mkmath rules.  */
+int8_t ca_lazy_promote_monop (uint16_t op_id, int8_t parent_data_type);
+
+/* Compute the data_type the kernel expects as input.  When != parent_data_type,
+   a CAMonOp(:cast_<data_type>) node must be inserted between this op and
+   its parent (finding #1, cast-before).  For cast op_ids, returns
+   parent_data_type unchanged.  */
+int8_t ca_monop_kernel_input_data_type (uint16_t op_id, int8_t parent_data_type);
+
+/* ---- The binop dispatch lookups (ca_binop_dispatch.c) ---------------- */
+
+/* Look up the same-type vv kernel for (op_id, common_dt).  Returns NULL
+   if not implemented.  */
+ca_binop_func_t ca_binop_kernel_lookup_vv (uint16_t op_id, int8_t common_dt);
+
+/* Compute output (= common) data_type via the existing eager promotion rule
+   (ca_promote_type).  */
+int8_t ca_lazy_promote_binop (uint16_t op_id, int8_t l_dt, int8_t r_dt);
+
+/* What data_type does each operand need to be cast to before reaching the
+   kernel?  Returns common data_type for both (= cast-before route).  When
+   common != operand.data_type, caller inserts CAMonOp(:cast_<common>).      */
+void ca_binop_kernel_input_data_types (uint16_t op_id, int8_t l_dt, int8_t r_dt,
+                                    int8_t *out_l_in_dt, int8_t *out_r_in_dt);
+
+/* The op id of a kernel table, and properties of an op id.  */
+int ca_binop_op_id_of_table (ca_binop_func_t table[]);
+int ca_binop_picks_by_order (int op_id);
+int ca_binop_is_ring (int op_id);
+int ca_binop_scalar_operand_mode (int op_id);
+
+/* ---- The triop dispatch lookups (ca_triop_dispatch.c) ---------------- */
+
+/* Look up the triop kernel for (op_id, common_dt).  Returns NULL if
+   not implemented at the requested data_type. */
+ca_triop_func_t ca_triop_kernel_lookup_vvv (uint16_t op_id, int8_t common_dt);
+
+/* 3-way promotion: common data_type of (dt1, dt2, dt3).  For select it is
+   that of the two branches (dt2, dt3); the condition is converted to it. */
+int8_t ca_lazy_promote_triop (uint16_t op_id, int8_t dt1, int8_t dt2, int8_t dt3);
+
+/* Each operand's cast-target data_type (= common data_type for all three,
+   the cast-before invariant).                                           */
+void ca_triop_kernel_input_data_types (uint16_t op_id,
+                                       int8_t dt1, int8_t dt2, int8_t dt3,
+                                       int8_t *out_dt1, int8_t *out_dt2,
+                                       int8_t *out_dt3);
+
+/* ---- The bincmp dispatch lookups (ca_bincmp_dispatch.c) -------------- */
+
+/* Look up the bincmp kernel for (op_id, common_dt).  Returns NULL if
+   not implemented at the requested data_type.  All bincmp kernels write
+   boolean8_t to ptr3.                                                  */
+ca_bincmp_func_t ca_bincmp_kernel_lookup (uint16_t op_id, int8_t common_dt);
+
+/* Compute input common data_type via ca_promote_type.  Output data_type is
+   always CA_BOOLEAN (NOT returned here; CABinCmp.data_type is set
+   directly).                                                           */
+int8_t ca_lazy_bincmp_promote (uint16_t op_id, int8_t l_dt, int8_t r_dt);
+
+/* What data_type does each operand need to be cast to before reaching the
+   kernel?  Returns common data_type for both (= cast-before route, same as
+   CABinOp).                                                    */
+void ca_bincmp_kernel_input_data_types (uint16_t op_id, int8_t l_dt, int8_t r_dt,
+                                     int8_t *out_l_in_dt, int8_t *out_r_in_dt);
+
+/* ---- The moncmp dispatch lookup (ca_moncmp_dispatch.c) --------------- */
+
+/* Look up the moncmp kernel for (op_id, in_dt).  Returns NULL if not
+   implemented at the requested data_type.  All moncmp kernels write
+   boolean8_t to ptr2.  No cast insertion needed (= kernel exists for
+   all numeric data_types including integer, where it const-folds inside
+   the kernel + preserves mask via skip semantics).                    */
+ca_moncmp_func_t ca_moncmp_kernel_lookup (uint16_t op_id, int8_t in_dt);
+
+/* ---- carray's own Face parts (ca_obj_face.c) ------------------------- */
+
+#include "ca_obj_face.h"   /* the Face hook types the parts below use */
+
+/* -- wrapper lift (Face or CALazyMarker) --
+
+   For carray's own view-making methods.  An extension's view-making
+   method lifts a Face with CA_FACE_LIFT_IF_FACE.
+
+   A Face and a CALazyMarker are both storage-identical wrappers: they add
+   an interpretation over their parent's bytes without changing them.  Both
+   want the same invariant at a view-creating method -- the wrapper stays on
+   top, and the view is built against what the wrapper wraps.  For a Face
+   that keeps `dt.shift(1)` a CATime; for a marker it keeps a fuse block's
+   expression lazy instead of dropping out of the chain.
+
+   The flag test comes first and covers both bits in one mask, so an
+   ordinary array leaves through a single AND.  That matters: `[]` is the
+   hottest method this is deployed on.
+
+   NOT interchangeable with CA_FACE_LIFT_IF_FACE.  Face is lifted at ~24
+   sites, including ones a marker must not follow it through -- `copy` owns
+   its data, `sort` reorders values, `value` and `strip_mask` change what
+   the mask means.  Deploy this only where the result is a view whose shape
+   was fixed at construction and which only moves positions. */
+#define CA_WRAPPER_LIFT(obj, self, ca) do {                          \
+  if ( ca_test_flag((ca), CA_FLAG_IS_FACE | CA_FLAG_IS_LAZY_MARKER)  \
+       && rb_obj_is_kind_of((obj), rb_cCArray) ) {                   \
+    (obj) = ca_wrapper_lift((obj), (self), (ca));                    \
+  }                                                                  \
+} while (0)
+
+VALUE ca_wrapper_lift (VALUE view, VALUE wrapper, void *wrapper_ca);
+
+/* -- carray's own Face parts --
+
+   These parts are for carray's own sources.  An extension lifts a view
+   with CA_FACE_LIFT_IF_FACE, converts through the hooks it registers, and
+   gates its ordering and search kernels with the parts in ca_obj_face.h. */
+
+/* Struct duplicate + parent + shape swap.  The primitive under
+   ca_face_lift; also called directly where a result is re-wrapped under
+   a Face without going through a view (partition, generated reduce). */
+VALUE   rb_ca_face_template (VALUE original_face, CArray *new_parent,
+                              ca_size_t *new_dim);
+
+/* Lift a fresh array `result` (one a reduction, a scan or a partition built
+   from the Face's storage) into the Face `face`: the same Face class over
+   `result`, carrying the subclass tail, `result`'s mask and the state
+   copy_state carries.  `result` stays reachable through the new Face. */
+VALUE   ca_face_relift_entity (VALUE face, VALUE result);
+
+/* Face gate for the element-wise comparison operators (< <= > >=, eq, ne).
+   When self is a Face over numeric storage, descends both operands to
+   storage (ORDERABLE required) and reconciles a Face RHS via to_comparable;
+   a fixlen-storage Face or a non-Face self is left untouched.  Called from
+   rb_ca_call_bincmp.  See ca_obj_face.c for the full contract. */
+void    ca_face_reconcile_comparison (volatile VALUE *pself,
+                                      volatile VALUE *pother);
+
+/* CAFace abstract base class init.
+   Called from ruby_carray.c's Init after rb_cCAView is defined, before
+   CATime / CATimedelta Init. */
+void Init_ca_face (void);
+
+/* Composite Face data_class dispatch.  Extern for direct C access from
+   `rb_ca_data_class` (carray_attribute.c) into the CARecord tail.
+   CA_OBJ_RECORD identifies the obj_type (assigned at runtime by
+   ca_install_obj_type).  A further composite Face follows the same
+   pattern: an extern here and one case in the switch in
+   carray_attribute.c. */
+extern int16_t CA_OBJ_RECORD;
+VALUE   rb_ca_record_get_data_class (CArray *ca);
+
+/* CA_OBJ_STRING identifies CAString, read by the store path
+   (carray_access.c) to send an array source through the write hook. */
+extern int16_t CA_OBJ_STRING;
+
+/* Single source of truth for the surface -> storage-domain conversion.
+   Returns `obj` unchanged when `ca` is not a Face or when no hook is
+   registered / defined (so a bare Integer / String passes through to the
+   existing storage cast).  Otherwise returns the storage-domain value the
+   Face produced.  Called from rb_ca_obj2ptr (single-cell / fill / masked /
+   range stores) and from the Array-of-scalars bulk store branch. */
+VALUE ca_face_element_to_storage (VALUE self, CArray *ca, VALUE obj);
+
+/* The tables the registration functions write, one entry per obj_type. */
+extern ca_face_element_to_storage_fn ca_face_element_to_storage_table[];
+extern ca_face_state_compatible_fn ca_face_state_compatible_table[];
+extern int8_t ca_face_state_portable_table[];
+
+/* Dispatch order:
+     1. C hook registered for a->obj_type → call hook, return its result
+     2. Else if the Ruby class of `va` defines `face_state_compatible?`
+        on a Face subclass (= overrides CArray's default) → invoke with
+        `vb`, return RTEST of result
+     3. Else → 1 (= default compatible, class identity only)
+   Caller must pre-check a->obj_type == b->obj_type. `va` / `vb` are
+   the Ruby VALUEs of the same instances (used only for the Ruby fallback
+   path). */
+int ca_face_state_compatible (VALUE va, CArray *a, VALUE vb, CArray *b);
+
+/* Dispatch:
+     1. C table entry registered for obj_type → return that value
+     2. Else if the Ruby class `klass` defines a singleton method
+        `face_state_portable?` (= subclass owns it) → invoke and RTEST
+     3. Else → 1 (= default portable)
+   `klass` is the Ruby class of the Face instance (used for the Ruby
+   fallback path).  Pass Qnil when the class is unknown / unavailable
+   (= falls through to default). */
+int ca_face_state_portable (int16_t obj_type, VALUE klass);
+
+/* Check a list of arrays about to be combined into one (CAStack, CAMeld,
+   promote_list).  Returns the Face class every element shares, or Qnil
+   when none of them is a Face; the combined array is then lifted into
+   that class.  Raises ArgumentError for a mix of Face and non-Face arrays
+   or of two Face classes, for two or more of a Face whose state is not
+   portable, and for elements whose state differs from the first one's.
+   `who` names the caller at the head of the message. */
+VALUE ca_face_list_class (VALUE list, const char *who);
+
+/* A Face array's storage-side parent, one level down; any other array
+   as it is. */
+VALUE ca_face_strip_one (VALUE v);
+
+/* CArray#parent: for a Face, a read-only view of its storage; for any other
+   array, its parent as it is. */
+VALUE rb_ca_parent_method (VALUE self);
+
+/* The conversion a refusal of a Face whose cells encode its values points
+   at (#to_string for a string Face, to_type(:object) for any other). */
+const char *ca_face_conversion_hint (VALUE face);
+
+/* The method that gives the storage under a Face (#ticks, #codes), or NULL
+   when the Face has none of those. */
+const char *ca_face_storage_method (VALUE face);
+
+/* Raise eclass naming a Face that does not define the numeric operation
+   `name`; returns when self is not a Face.  See ca_obj_face.c. */
+void ca_face_refuse_numeric (VALUE self, const char *name, VALUE eclass);
+
+/* Bring a Face operand into the reference's storage space, or refuse.  A
+   Face passes only if it declares COMPARABLE_STORAGE, i.e. its storage
+   cells are the values it shows; anything else (a byte range, a code, a
+   tick) is refused rather than compared as bytes.  Non-Face operands are
+   returned untouched.  `name` opens the message. */
+VALUE ca_face_operand_descend (VALUE operand, const char *name);
+
+/* `==` (strict = 0) / `eql?` (strict = 1) when an operand is a Face other
+   than a record array.  See ca_obj_face.c. */
+int ca_face_equal (VALUE va, VALUE vb, int strict);
+
 
 #endif /* CARRAY_INTERNAL_H */

@@ -2,6 +2,10 @@
 
    ca_op_powi.h -- `op_powi_<type>`, an integer to an integer power
 
+   This header is internal to carray and carries no contract.  It is not
+   installed; it ships in the gem's ext/ directory only because carray is
+   built from it there.
+
    The `power` binop kernel's integer variants (generated from
    ext/mkkernel.rb) call `op_powi_<type>`, binary exponentiation in the
    integer type.  A float or complex base goes through pow / cpow

@@ -16,7 +16,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"
 #include "ca_composite_dispatch.h"
 #include "ca_obj_face.h"  /* CA_FACE_LIFT_IF_FACE */
 
@@ -56,7 +55,7 @@ const rb_data_type_t catile_mask_data_type = {
     .flags = RUBY_TYPED_FREE_IMMEDIATELY
 };
 
-int8_t CA_OBJ_TILE;
+int16_t CA_OBJ_TILE;
 
 VALUE rb_cCATile;
 VALUE rb_cCATileMask;

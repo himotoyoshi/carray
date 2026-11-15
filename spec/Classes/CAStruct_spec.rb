@@ -60,10 +60,11 @@ describe "TestCArrayStruct " do
     a["mem_s"]["mem_i"] = (255 << 8)
     a["mem_s"]["mem_f"] = "abc"
     b = CARecord.new(st, 3)
+    # A fixlen member has no byte order, so swap_bytes leaves it as it is.
     b["mem_i"] = (255 << 8)
-    b["mem_f"] = "cba"
+    b["mem_f"] = "abc"
     b["mem_s"]["mem_i"] = 255
-    b["mem_s"]["mem_f"] = "cba"
+    b["mem_s"]["mem_f"] = "abc"
     is_asserted_by {  b == a.swap_bytes }
     is_asserted_by {  a == b.swap_bytes }
     a[] = a.swap_bytes

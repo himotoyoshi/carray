@@ -43,7 +43,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"
 #include <string.h>
 
 /* Allocate struct + pool in one shot, then run pool_init.
@@ -51,7 +50,7 @@
  * Called by per-class C `*_new` constructors. */
 typedef struct {
   CArray *ca;
-  int8_t  obj_type;
+  int16_t  obj_type;
   int8_t  ndim;
 } ca_array_alloc_arg;
 
@@ -64,7 +63,7 @@ ca_array_alloc_pool (VALUE varg)
 }
 
 void *
-ca_array_alloc (int8_t obj_type, int8_t ndim)
+ca_array_alloc (int16_t obj_type, int8_t ndim)
 {
   ca_operation_function_t *func = &ca_func[obj_type];
   CArray *ca = xmalloc(func->struct_size);
@@ -88,7 +87,7 @@ ca_array_alloc (int8_t obj_type, int8_t ndim)
  *
  * Called by per-class `*_initialize_copy` and by ca_array_alloc above. */
 void
-ca_array_pool_alloc (void *ap, int8_t obj_type, int8_t ndim)
+ca_array_pool_alloc (void *ap, int16_t obj_type, int8_t ndim)
 {
   CArray *ca = (CArray *) ap;
   ca_operation_function_t *func = &ca_func[obj_type];

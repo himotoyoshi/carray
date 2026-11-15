@@ -14,7 +14,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"
 #include "carray_build_flags.h"
 #include "version.h"
 

@@ -1,6 +1,15 @@
 /* ---------------------------------------------------------------------------
  *
- *  ca_sweep_engine.h -- sweep (xfer_all) author surface engine, shared helper
+ *  ca_sweep_engine.h -- the engine under call_cfunc, cslab and
+ *                        rb_ca_call_with_buffer
+ *
+ *  This header is internal to carray and carries no contract: anything in
+ *  it may change or go away in any release, 3.x patch releases included.
+ *  It is not installed (see ext/extconf.rb $INSTALLFILES); it ships in the
+ *  gem's ext/ directory only because carray is built from it there.  An
+ *  extension uses the entry points above the engine instead: the per-cell
+ *  ca_call_cfunc_* and per-chunk ca_call_cslab_* families
+ *  (carray_call_cfunc.h) and rb_ca_call_with_buffer (ca_for_buffer.h).
  *
  *  The xfer_all-aware lifecycle shared by ext/carray_call_cfunc.c (one body
  *  per arity 1..7) and the chunked slab family (ca_call_cslab_*).
@@ -117,9 +126,8 @@ NORETURN(void ca_sweep_refuse_shapes (CArray *a, CArray *b));
  *
  * Unlike ca_sweep_acquire / ca_sweep_release (= whole-buffer materialise used
  * by cfunc), the chunked path keeps INPUT memory peak bounded to chunk
- * size (~32KB at f64 by default).  AC2 ancestor cascade prevention plus
- * memory peak guarantee: shrinking views materialise into chunk scratch
- * sized to inner-axis multiples, not full operand size.
+ * size (~32KB at f64 by default): shrinking views materialise into chunk
+ * scratch sized to inner-axis multiples, not full operand size.
  *
  * Usage shape:
  *   ca_sweep_acquire_chunked(&st);
@@ -132,9 +140,9 @@ NORETURN(void ca_sweep_refuse_shapes (CArray *a, CArray *b));
  *   ca_sweep_release_chunked(&st);
  *
  * OUTPUT operand semantics:
- *   OUTPUT is ca_attach'd whole (= self IS write target, legitimate per
- *   E.7 invariant), and base[k] is rewritten per chunk as base_orig[k] +
- *   chunk_off * stride[k] so author writes land in the correct region.
+ *   OUTPUT is ca_attach'd whole (it is the write target), and base[k]
+ *   is rewritten per chunk as base_orig[k] + chunk_off * stride[k] so
+ *   author writes land in the correct region.
  *   Final ca_sync runs in release_chunked.  Output memory peak = entity
  *   size (= unavoidable; output buffer must exist).
  *
@@ -159,14 +167,14 @@ void ca_sweep_acquire_chunked (ca_sweep_state_t *st);
 int  ca_sweep_next_chunk      (ca_sweep_state_t *st); /* 1 = chunk ready, 0 = done */
 void ca_sweep_release_chunked (ca_sweep_state_t *st);
 
-/* ===== Chunking helpers (extern-ified from carray_operator.c) ===== */
+/* ===== Chunking helpers ===== */
 ca_size_t ca_chunk_inner_size (CArray *ca);
 ca_size_t ca_chunk_compute_n  (ca_size_t total, ca_size_t inner,
                                ca_size_t bytes_per_cell);
 void      ca_chunked_gather   (CArray *ca, ca_size_t off, ca_size_t n,
                                void *dest);
 
-/* Arena pool (extern-ified earlier by lazy substrate; reused here). */
+/* Arena pool (shared with the lazy substrate). */
 extern void *ca_lazy_arena_acquire (ca_size_t bytes);
 extern void  ca_lazy_arena_release (void *ptr);
 

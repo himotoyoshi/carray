@@ -92,13 +92,16 @@ class TestPartialFillRegion < Test::Unit::TestCase
 
   # A swap reorders bytes within a cell, never cells within the array, so the
   # one value is swapped once and the region goes down as it stands.
+  # A CAByteSwap is the storage under a record's swap_bytes (a fixlen cell
+  # without a data_class has no byte order and is never swapped).
   def test_byte_swap_writes_only_its_region
-    s = CArray.fixlen(4, bytes: 2)
-    s[] = ["ab", "cd", "ef", "gh"]
-    sw = s.swap_bytes
+    s = CArray.struct(pack: 1) { uint16 :x }
+    r = CARecord.new(s, 4)
+    r["x"] = CA_UINT16([0x0102, 0x0304, 0x0506, 0x0708])
+    sw = r.swap_bytes.send(:face_storage)
     assert_equal CAByteSwap, sw.class
-    sw[1..2] = "xy"
-    assert_equal ["ab", "yx", "yx", "gh"], s.to_a
+    sw[1..2] = "\x0a\x0b".b
+    assert_equal [0x0102, 0x0a0b, 0x0a0b, 0x0708], r["x"].to_a
   end
 
   # The gather views select cells rather than a box, so they hand each slab to

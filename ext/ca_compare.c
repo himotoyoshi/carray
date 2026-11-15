@@ -14,7 +14,6 @@
 #include "ruby.h"
 #include "carray.h"
 #include "ca_compare.h"
-#include "carray_internal.h"   /* CA_FLOAT_ORDER_CMP, ca_obj_order_cmp */
 #include <math.h>
 
 #define DEFINE_ELEM_CMP(type)                          \

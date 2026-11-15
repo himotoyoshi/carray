@@ -17,7 +17,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_lazy_arena_* */
 #include "ca_sweep_engine.h"
 #include "ca_for_buffer.h"
 #include <string.h>

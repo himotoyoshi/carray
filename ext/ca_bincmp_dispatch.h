@@ -1,22 +1,22 @@
 /* ---------------------------------------------------------------------------
 
-  ca_bincmp_dispatch.h
+  ca_bincmp_dispatch.h -- the comparison kernel tables and op ids
 
-  PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 4 (P.4.1) — CABinCmp dispatch API.
+  carray.h includes this header through carray_math_kernel.h, which
+  declares the kernel type ca_bincmp_func_t.
 
-  rev2 §0.5 #1 model: comparison output is always CA_BOOLEAN (boolean8_t,
-  1 byte/cell).  Operands are cast to the common data_type via
-  ca_promote_type, the kernel reads both operands and writes boolean
-  output.  The binop in-place trick (= pull left into output buffer)
-  does NOT work for comparison because output data_type != operand data_type.
+  A comparison writes CA_BOOLEAN output (one byte per cell).  Both
+  operands are cast to their common data type before the kernel runs.
 
-  rev2 §0.5 #4: bitwise on boolean output is handled by Phase 2 CABinOp
-  (= ca_binop_bit_and_i_boolean8_t exists).  This file is comparison-
-  only.
-
-  P.4.1 scope: only :lt wired with a kernel; other 6 op constants
-  reserved and lookup returns NULL (caller detects not-implemented).
-  P.4.2 expands to 7 ops (= eq / ne / lt / gt / le / ge / feq).
+  For extensions, and fixed for the rest of 3.x: the op-id values
+  (CA_BINCMP_*) and the per-operation kernel tables (ca_bincmp_lt[] ...).
+  A table holds one kernel per data type, indexed by the data type code
+  (CA_FLOAT64 ...) below CA_NTYPE, which is fixed within 3.x.  An extension
+  may assign its own ca_bincmp_func_t to a slot at load time, e.g.
+  `ca_bincmp_lt[CA_FLOAT64] = my_lt;`, and the operation then uses it for
+  arrays of that data type.
+  The lookup and promotion helpers are carray's own and are declared in
+  carray_internal.h, which is not installed.
 
 ---------------------------------------------------------------------------- */
 
@@ -37,7 +37,7 @@ enum {
   CA_BINCMP_EQ       = 4,
   CA_BINCMP_NE       = 5,
   CA_BINCMP_FEQ      = 6,   /* float ε-equal, eps stored in CABinCmp.tol tail */
-  /* IC.2: tolerance-bearing predicates, tol stored in CABinCmp.tol tail */
+  /* Tolerance-bearing predicates, tol stored in CABinCmp.tol tail */
   CA_BINCMP_IS_CLOSE = 7,   /* |a - b| <= tol (absolute) */
   CA_BINCMP_IS_EQUIV = 8,   /* |a - b| / max(|a|, |b|) <= tol (relative) */
 
@@ -49,9 +49,7 @@ enum {
 /* ------------------------------------------------------------------- */
 
 /* The per-data_type bincmp kernel tables (mkkernel-generated, write
-   boolean8_t output).  Made public here (PROPOSAL_CARRAY_H_REORG H.2)
-   so external math-backend gems can swap a slot through the carray.h
-   umbrella with no hand-declared externs.  */
+   boolean8_t output).  */
 extern ca_bincmp_func_t ca_bincmp_lt       [CA_NTYPE];
 extern ca_bincmp_func_t ca_bincmp_gt       [CA_NTYPE];
 extern ca_bincmp_func_t ca_bincmp_le       [CA_NTYPE];
@@ -61,25 +59,5 @@ extern ca_bincmp_func_t ca_bincmp_ne       [CA_NTYPE];
 extern ca_bincmp_func_t ca_bincmp_feq      [CA_NTYPE];
 extern ca_bincmp_func_t ca_bincmp_is_close [CA_NTYPE];
 extern ca_bincmp_func_t ca_bincmp_is_equiv [CA_NTYPE];
-
-/* ------------------------------------------------------------------- */
-/* Dispatch API                                                         */
-/* ------------------------------------------------------------------- */
-
-/* Look up the bincmp kernel for (op_id, common_dt).  Returns NULL if
-   not implemented at the requested data_type.  All bincmp kernels write
-   boolean8_t to ptr3.                                                  */
-ca_bincmp_func_t ca_bincmp_kernel_lookup (uint16_t op_id, int8_t common_dt);
-
-/* Compute input common data_type via ca_promote_type.  Output data_type is
-   always CA_BOOLEAN (NOT returned here; CABinCmp.data_type is set
-   directly).                                                           */
-int8_t ca_lazy_bincmp_promote (uint16_t op_id, int8_t l_dt, int8_t r_dt);
-
-/* What data_type does each operand need to be cast to before reaching the
-   kernel?  Returns common data_type for both (= cast-before route, same as
-   Phase 2 CABinOp).                                                    */
-void ca_bincmp_kernel_input_data_types (uint16_t op_id, int8_t l_dt, int8_t r_dt,
-                                     int8_t *out_l_in_dt, int8_t *out_r_in_dt);
 
 #endif /* CA_BINCMP_DISPATCH_H */

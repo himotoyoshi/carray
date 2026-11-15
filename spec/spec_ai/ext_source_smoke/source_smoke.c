@@ -57,23 +57,14 @@
 extern VALUE rb_cCASource;
 extern const rb_data_type_t casource_data_type;
 
-static int8_t CA_OBJ_SMOKE_SOURCE;
+static int16_t CA_OBJ_SMOKE_SOURCE;
 
 static VALUE rb_cCASmokeSource;
 static VALUE rb_cCASmokeSourceMask;
 
 typedef struct {
   /* CArray prefix — field-for-field identical to struct _CArray */
-  int16_t    obj_type;
-  int8_t     data_type;
-  int8_t     ndim;
-  int32_t    flags;
-  ca_size_t  bytes;
-  ca_size_t  elements;
-  ca_size_t *dim;
-  char      *ptr;
-  CArray    *mask;
-  char      *_pool;
+  CA_ARRAY_HEADER
   /* tail */
   VALUE      owner;         /* foreign object holding the buffer */
   ca_size_t  owner_bytes;   /* byte length seen at construction */

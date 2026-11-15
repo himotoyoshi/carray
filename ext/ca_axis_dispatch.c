@@ -42,7 +42,6 @@
 #include "carray.h"
 #include "ca_iter_substrate.h"
 #include "ca_composite_dispatch.h"
-#include "carray_internal.h"   /* ca_parent_lends_no_memory */
 
 #include <string.h>
 

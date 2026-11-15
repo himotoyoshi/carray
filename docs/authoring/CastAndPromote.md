@@ -116,7 +116,9 @@ reference (`count(v)`, the search family, `is_in`, the set operations,
 pair such as `int8` with `uint8` has the common type `uint8`, where `-1` reads
 as `255`.  One part decides the type they are compared in,
 `ca_query_match_type(ref_type, query)` in C (`query_match_type(query)`, a
-private method, in Ruby).  A CArray query meets the reference at the common
+private method, in Ruby); like `ca_value_match_type` below, it is
+carray's own and is not declared to an extension.  A CArray query meets
+the reference at the common
 type widened by `ca_value_match_type` (a signed type that holds both, `object`
 for 64 bits, double precision for a wide integer beside `float32`); a Float
 query takes the type the operators give it; an Integer the reference's type

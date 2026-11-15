@@ -246,6 +246,9 @@ The per-operand acquire / broadcast / mask / release lifecycle lives in
 `ext/ca_sweep_engine.{c,h}` (the same engine the sweep family uses,
 [ch. 13](13_sweep_author_surface.md)); each `ca_call_cfunc_N` keeps
 only the arity-specific inner loop.
+That engine is carray's own: `ca_sweep_engine.h` is not installed and
+declares nothing to an extension, which calls `ca_call_cfunc_*` /
+`ca_call_cslab_*` instead.
 
 ## Arity matrix
 

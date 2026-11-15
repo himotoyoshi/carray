@@ -11,6 +11,14 @@
  *  source and header so the prototypes cannot drift from the function
  *  definitions.  See carray_call_cfunc.c for the full design notes.
  *
+ *  Everything this header declares is for extensions, and stays as it is
+ *  for the rest of 3.x: the per-cell ca_call_cfunc_* family (an untyped
+ *  form per arity and typed forms per output/input count) and the
+ *  per-chunk ca_call_cslab_* family, each with its _r form that passes a
+ *  userdata pointer, and the chunk callback types ca_cslab_t and
+ *  ca_cslab_r_t.  The engine underneath is carray's own and is not
+ *  declared to an extension.
+ *
  *  --------------------------------------------------------------------------- */
 
 #ifndef CARRAY_CALL_CFUNC_H

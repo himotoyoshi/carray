@@ -30,7 +30,6 @@
 #include "carray.h"
 #include "ca_composite_dispatch.h"
 #include "ca_obj_face.h"  /* CA_FACE_LIFT_IF_FACE, used by rb_ca_window */
-#include "carray_internal.h"   /* ca_axis_view_attach_owned */
 
 /* should not be static variable as used by CAIteratorWindow */
 
@@ -124,7 +123,7 @@ const rb_data_type_t cawindow_mask_data_type = {
     .flags = RUBY_TYPED_FREE_IMMEDIATELY
 };
 
-int8_t CA_OBJ_WINDOW;
+int16_t CA_OBJ_WINDOW;
 
 VALUE rb_cCAWindow;
 VALUE rb_cCAWindowMask;

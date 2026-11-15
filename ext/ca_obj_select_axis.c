@@ -18,20 +18,10 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_select_snapshot */
 
 typedef struct {
   /* CAView prefix (mirrors carray.h ca_virtual layout) */
-  int16_t    obj_type;
-  int8_t     data_type;
-  int8_t     ndim;
-  int32_t    flags;
-  ca_size_t  bytes;
-  ca_size_t  elements;
-  ca_size_t *dim;
-  char      *ptr;
-  CArray    *mask;
-  char     *_pool;         /* framework-managed pool buffer (NULL = legacy ALLOC_N path). */
+  CA_ARRAY_HEADER
   CArray    *parent;
   uint32_t   attach;
   uint8_t    nosync;
@@ -109,7 +99,7 @@ const rb_data_type_t caselectaxis_mask_data_type = {
     .flags = RUBY_TYPED_FREE_IMMEDIATELY
 };
 
-static int8_t CA_OBJ_SELECT_AXIS;
+static int16_t CA_OBJ_SELECT_AXIS;
 
 /* Benchmark-only bypass flag: when non-zero, rb_ca_grid skips the
    CASelectAxis dispatch hook and falls through to the pre-CSA CAGrid path.

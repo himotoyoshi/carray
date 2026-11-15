@@ -30,7 +30,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_lazy_arena_* */
 #include "ca_triop_dispatch.h"
 #include "ca_monop_dispatch.h"  /* CA_MONOP_CAST_BASE */
 #include "carray_math_kernel.h" /* ca_triop_not_implement */
@@ -38,26 +37,17 @@
 extern VALUE ca_broadcast_view (VALUE src, int8_t ndim,
                                 ca_size_t *target_dim);
 
-int8_t CA_OBJ_TRIOP;
+int16_t CA_OBJ_TRIOP;
 VALUE rb_cCATriOp;
 
-extern int8_t CA_OBJ_LAZY_MARKER;
+extern int16_t CA_OBJ_LAZY_MARKER;
 
 /* ------------------------------------------------------------------- */
 /* CATriOp struct                                                       */
 /* ------------------------------------------------------------------- */
 
 typedef struct CATriOp {
-  int16_t   obj_type;
-  int8_t    data_type;
-  int8_t    ndim;
-  int32_t   flags;
-  ca_size_t bytes;
-  ca_size_t elements;
-  ca_size_t *dim;
-  char     *ptr;
-  CArray   *mask;
-  char     *_pool;
+  CA_ARRAY_HEADER
   CArray   *parent;       /* = op1 */
   uint32_t  attach;
   uint8_t   nosync;

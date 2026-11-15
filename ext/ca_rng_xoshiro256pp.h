@@ -2,6 +2,9 @@
 
    ca_rng_xoshiro256pp.h -- the xoshiro256++ generator, as text
 
+   As a header this file is internal to carray and carries no contract; it
+   is not installed.  Its text is handed out through CArray::Rng::SOURCE.
+
    This file is not a header in the usual sense.  It carries no include
    guard and includes nothing, because it is read two ways:
 

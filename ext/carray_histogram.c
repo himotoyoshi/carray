@@ -23,7 +23,6 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
-#include "carray_internal.h"   /* ca_attach_window */
 #include <math.h>
 #include <float.h>
 
