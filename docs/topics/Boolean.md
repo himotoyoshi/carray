@@ -84,6 +84,20 @@ CA_INT32([1, 2, 3]).eq(CA_INT32([1, 0, 3]))   # elementwise equality → [1,0,1]
 Comparisons are the normal source of boolean arrays; you rarely build one by
 hand.
 
+Text is read by its words, `1` / `0` / `true` / `false` in any case with
+spaces around them ignored, as a numeric type reads its numbers:
+
+```ruby
+CA_BOOLEAN("1 0 1")                          # => [true, false, true]
+CA_BOOLEAN("true FALSE; 1 _")                # => [[true, false], [true, UNDEF]]
+CA_BOOLEAN("101")                            # ArgumentError (one word, not 0 or 1)
+CA_OBJECT(["1", "no"]).to_type(:boolean)     # => [true, UNDEF]  (a word that does not read is UNDEF)
+CA_OBJECT(["1", "no"]).as_type(:boolean)     # reading "no" raises ArgumentError
+```
+
+A cell does not take a String: `b[0] = "1"` raises `TypeError`, as it does
+for an integer cell.
+
 ### ⚠️ Casting a numeric array to boolean is strict (only 0/1)
 
 `to_type(CA_BOOLEAN)` / `#boolean` require the values to already be `0` or `1`

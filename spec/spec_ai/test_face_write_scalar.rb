@@ -85,11 +85,13 @@ class TestFaceWriteScalar < Test::Unit::TestCase
     assert_raise(TypeError) { d[0] = Time.utc(2024, 1, 1) }  # Time is not a duration
   end
 
-  # ---- a bare Integer passes through; a String is read as an instant ----
+  # ---- a bare Integer is refused; a String is read as an instant ----
 
-  def test_integer_is_raw_storage_escape
+  def test_integer_is_refused_and_ticks_take_it
     t = dt()
-    t[0] = 477338                           # the documented .parent escape
+    e = assert_raise(TypeError) { t[0] = 477338 }
+    assert_match(/#ticks/, e.message)
+    t.ticks[0] = 477338
     assert_equal 477338, t.parent[0]
   end
 
@@ -197,15 +199,11 @@ class TestFaceWriteScalar < Test::Unit::TestCase
     assert_equal 477338 * 3600, ts.parent[1]
   end
 
-  def test_bulk_plain_int64_carray_unchanged
+  def test_bulk_plain_integer_carray_of_any_width_is_refused
     t = dt()
-    t[0..1] = CA_INT64([100, 200])           # non-Face rvalue: raw storage store
-    assert_equal [100, 200, 477338, 477339], t.parent.to_a
-  end
-
-  def test_bulk_plain_integer_carray_of_any_width_is_raw_storage
-    t = dt()
-    t[0..1] = CA_INT32([100, 200])
+    assert_raise(TypeError) { t[0..1] = CA_INT64([100, 200]) }
+    assert_raise(TypeError) { t[0..1] = CA_INT32([100, 200]) }
+    t.ticks[0..1] = CA_INT32([100, 200])
     assert_equal [100, 200, 477338, 477339], t.parent.to_a
   end
 

@@ -34,7 +34,10 @@ class CArray
   #   make the result that Face; a {CACategorical} branch gives its labels,
   #   so two categorical branches make an object array.
   #   A Symbol branch, or a String beside a value of another kind, makes
-  #   the result an object array.  A Ruby Array branch is one value of an
+  #   the result an object array.  So does `nil`, a Time or another object
+  #   beside numeric or boolean values, `true` or `false` beside numeric
+  #   values, and an Integer beyond the 64-bit range beside integer or
+  #   boolean values.  A Ruby Array branch is one value of an
   #   object result; beside numeric or boolean values it is refused (make
   #   it a CArray of the type you mean, e.g. `CA_INT32([9, 9, 9])`).
   #   When `self` or a branch is a lazy view, the result is a lazy view
@@ -400,6 +403,12 @@ class CArray
     end
     arrays, others = typed.partition { |v| v.is_a?(Array) }
     dt = others.empty? ? nil : CArray.result_type(*others)
+    # true and false are values of a boolean cell only; beside a number
+    # they make the result object, as nil or another object does.
+    if dt && dt != CA_BOOLEAN && dt != CA_OBJECT &&
+       others.any? { |v| v == true || v == false }
+      dt = CA_OBJECT
+    end
     return dt if arrays.empty?
     return CA_OBJECT if dt == CA_OBJECT || dt == CA_FIXLEN
     beside = dt ? " beside #{CArray.data_type_name(dt)} values" : ""

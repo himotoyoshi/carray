@@ -100,7 +100,7 @@ class TestGroupReductionMinCount < Test::Unit::TestCase
     assert_raise(TypeError)     { g.mean(min_count: 1.5) }
     assert_raise(ArgumentError) { g.mean(min_count: -1) }
     assert_raise(ArgumentError) { g.mean(foo: 1) }
-    assert_raise(ArgumentError) { g.quantile(min_count: 1) }   # as CArray#quantile
+    assert_raise(ArgumentError) { g.quantile(foo: 1) }
   end
 
   def test_resample_takes_min_count

@@ -23,9 +23,9 @@ class TestPatrolRecentSuspects < Test::Unit::TestCase
   # A windowed reduction that takes no keyword says so as a frame does.
   def test_windowed_value_reductions_refuse_keywords
     w = CAFrame.new("t" => CA_INT32([1, 2, 3]), "v" => CA_FLOAT64([1, 2, 3])).windows(on: "t", before: 1)
-    [-> { w.count(fill_value: 0) }, -> { w.first("v", min_count: 1) }, -> { w.quantile(fill_value: 0) }].each do |op|
+    [-> { w.count(fill_value: 0) }, -> { w.first("v", min_count: 1) }, -> { w.quantile(zzz: 0) }].each do |op|
       e = assert_raise(ArgumentError) { op.call }
-      assert_match(/\Aunknown keyword: :(fill_value|min_count)\z/, e.message)
+      assert_match(/\Aunknown keyword: :(fill_value|min_count|zzz)\z/, e.message)
     end
   end
 

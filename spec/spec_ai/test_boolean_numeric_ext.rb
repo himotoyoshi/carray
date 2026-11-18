@@ -157,4 +157,51 @@ class TestBooleanNumericExt < Test::Unit::TestCase
     # sum is the count-of-trues (u64), distinct from accumulate's parity
     assert_equal 3, CA_BOOLEAN([true, true, true]).sum
   end
+
+  # wsum / wmean weigh a boolean array's cells as 0 / 1: the answer is the
+  # one a uint8 array of the same cells gives, in the core and in every
+  # iterator.
+  def assert_same_as_uint8 (b, label)
+    u = b.uint8
+    got, want = yield(b), yield(u)
+    got  = [got.data_type, got.to_a] if got.is_a?(CArray)
+    want = [want.data_type, want.to_a] if want.is_a?(CArray)
+    assert_equal want, got, label
+  end
+
+  def test_wsum_wmean_read_cells_as_uint8
+    b  = CA_BOOLEAN([true, false, true, true, false, true])
+    w  = CA_FLOAT64([1, 2, 3, 4, 5, 6])
+    wi = CA_INT32([1, 2, 3, 4, 5, 6])
+    assert_equal 14, b.wsum(wi)
+    assert_equal 14.0, b.wsum(w)
+    assert_in_delta 14.0 / 21, b.wmean(w), 1e-15
+    b2 = b.reshape(2, 3)
+    assert_equal [5, 0, 9], b2.wsum(wi.reshape(2, 3), axis: 0).to_a
+    assert_equal CA_INT64, b2.wsum(wi.reshape(2, 3), axis: 0).data_type
+    assert_equal 4, b.wsum(1)
+  end
+
+  def test_wsum_wmean_masked_cells_left_out
+    b = CA_BOOLEAN([true, false, true, true])
+    b[2] = UNDEF
+    w = CA_FLOAT64([1, 2, 3, 4])
+    assert_equal 5.0, b.wsum(w)
+    assert_in_delta 5.0 / 7, b.wmean(w), 1e-15
+  end
+
+  def test_wsum_wmean_iterators_match_uint8
+    m = CA_BOOLEAN([true, false, true, true, false, true])
+    m[2] = UNDEF
+    cat = CA_INT32([0, 0, 1, 1, 2, 2]).categorize
+    [CA_FLOAT64([1, 2, 3, 4, 5, 6]), CA_INT32([1, 2, 3, 4, 5, 6])].each do |w|
+      %i[wsum wmean].each do |op|
+        assert_same_as_uint8(m, "segments #{op} #{w.data_type}") { |x| x.segments(offsets: [0, 2, 4]).public_send(op, w) }
+        assert_same_as_uint8(m, "categorical #{op} #{w.data_type}") { |x| x.group_by_category(cat).public_send(op, w) }
+        assert_same_as_uint8(m, "axis group #{op} #{w.data_type}") { |x| x[x.axis_group(cat)].public_send(op, w, axis: :group) }
+        assert_same_as_uint8(m, "blocks #{op} #{w.data_type}") { |x| x.blocks(2).public_send(op, w[0..1]) }
+        assert_same_as_uint8(m, "windows #{op} #{w.data_type}") { |x| x.windows(0..1).public_send(op, w[0..1]) }
+      end
+    end
+  end
 end

@@ -673,6 +673,6 @@ cat.codes + 1         # OK — you asked for the raw integers
   later grouping by it — for any payload column — reuses them. They live as
   long as the categorical does; drop the categorical to free them.
 - **Interoperates with [`CAConstString`](CAConstString.md).** A common
-  pipeline is `ct = CArray.text(raw); cat = ct.categorize` — the text
+  pipeline is `ct = CArray.const_string(raw); cat = ct.categorize` — the text
   column keeps its bytes shared, and the categorical carries only the
   small `labels` array plus a dense code column.

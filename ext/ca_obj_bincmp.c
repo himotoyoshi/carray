@@ -619,6 +619,22 @@ rb_ca_bincmp_build (VALUE l_cary, VALUE r_cary, uint16_t op_id, double eps)
   l_resolved = collapse_marker(l_cary);
   r_resolved = collapse_marker(r_cary);
 
+  if ( op_id == CA_BINCMP_IS_CLOSE || op_id == CA_BINCMP_IS_EQUIV ) {
+    switch ( ca_bincmp_tolerance_integer_prepare(l_resolved, r_resolved) ) {
+    case 1:
+      if ( rb_obj_is_carray(l_resolved) ) {
+        l_resolved = ca_bincmp_cast_operand(l_resolved, CA_INT64);
+      }
+      if ( rb_obj_is_carray(r_resolved) ) {
+        r_resolved = ca_bincmp_cast_operand(r_resolved, CA_INT64);
+      }
+      break;
+    case 2:
+      return ca_bincmp_tolerance_by_value(l_resolved, r_resolved,
+                                          op_id == CA_BINCMP_IS_EQUIV, eps);
+    }
+  }
+
   switch ( ca_bincmp_integer_prepare(&l_resolved, &r_resolved, op_id,
                                      &signed_side) ) {
   case 1: return rb_ca_bincmp_build(l_resolved, l_resolved, CA_BINCMP_EQ, eps);

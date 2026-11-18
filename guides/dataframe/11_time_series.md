@@ -67,7 +67,7 @@ orders["time"].hour.to_a   # => [8, 8, 9, 11, 11, 14, 14, 16]
 |---|---|
 | written year first: `2024-03-04`, `2024-03-04 08:12` | `read_csv` (inferred) or `types: { "time" => :time }` when reading |
 | text in another layout: `04/03/2024`, `Mar 4, 2024` | `parse_time(name, format)` |
-| numbers counted from a starting date: seconds since 1970, a spreadsheet's day numbers | `time(name, unit:, origin:)` |
+| numbers counted from a starting date: seconds since 1970, a spreadsheet's day numbers | `to_time(name, unit:, origin:)` |
 
 #### Text — `parse_time`
 
@@ -283,7 +283,7 @@ p full
 `CArray.time_range` makes every day from the first to the last; `"1 hour"` or `"15 minutes"` make other grids. Once the gaps are rows, they can be filled. With the dates as the index, `:linear` interpolates in time:
 
 ```ruby
-full = full.set_index("date").cast("revenue" => :float64).unmask("revenue", :linear)
+full = full.set_index("date").cast("revenue" => :float64).unmask("revenue", method: :linear)
 full.at("2024-03-07")["revenue"].round(2)   # => 2804.26
 ```
 

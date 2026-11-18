@@ -244,8 +244,9 @@ class CArray
   #   grows roughly in proportion to the exponent (tens of ulps at 100,
   #   hundreds of thousands at a million), where `Float#**` and the same
   #   exponent given as a Float are within an ulp or so; give the exponent
-  #   as a Float when a large one needs full precision.  The exponent can
-  #   be any Integer that fits 64 bits.
+  #   as a Float when a large one needs full precision.  An Integer
+  #   exponent beyond 64 bits is taken as a Float (the power is then 0, 1,
+  #   an infinity or NaN).
   #   On an integer array an Integer (or integer CScalar) exponent is a
   #   count of multiplications, of any size: `CA_UINT8([2]) ** 10` is `[0]`,
   #   as 2 multiplied by itself 10 times is in uint8.
@@ -929,7 +930,9 @@ class CArray
   #   Returns a boolean array that is true where `self` and `other`
   #   agree element-wise within an **absolute** tolerance:
   #   `|self - other| <= tol`. Complex arrays compare by the
-  #   magnitude of the difference.
+  #   magnitude of the difference. Integers compare by their values:
+  #   the difference is exact, also beyond 2**53, beside an Integer
+  #   beyond the array's type, and between signed and unsigned arrays.
   #   @param other [CArray, Numeric] comparand, broadcast to
   #     `self.shape`.
   #   @param tol [Numeric] largest accepted absolute difference, zero
@@ -945,7 +948,9 @@ class CArray
   #   agree element-wise within a **relative** tolerance:
   #   `|self - other| / max(|self|, |other|) <= tol`, with
   #   exactly equal elements always true. Prefer this to {#is_close}
-  #   when the elements span several orders of magnitude.
+  #   when the elements span several orders of magnitude. Integers
+  #   compare by their values as in {#is_close}: two different
+  #   integers are never equivalent at `tol = 0`.
   #   @param other [CArray, Numeric] comparand, broadcast to
   #     `self.shape`.
   #   @param tol [Numeric] largest accepted relative difference, zero

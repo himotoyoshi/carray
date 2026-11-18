@@ -151,7 +151,7 @@ class TestLazyPowIpower < Test::Unit::TestCase
       y.pow!(k)
       assert_equal want, y.to_a, k.to_s
     end
-    assert_raise(RangeError) { x ** 2**64 }
+    assert_equal (x ** 2.0**64).to_a, (x ** 2**64).to_a
   end
 
   # `pow` is the word form of `**` and takes the same integer-exponent node:

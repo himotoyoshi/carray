@@ -24,7 +24,45 @@ unless CArray.respond_to?(:t1_smoke)
   warn "skipping #{File.basename(__FILE__)}: requires CARRAY_DEV_BUILD"
   return
 end
-require_relative "../../examples/caobject/link"  # CALink subclass (moved to examples/ in 3.0)
+# A read-only CAObject whose cells are recomputed by a block over its
+# arguments.
+class CALink < CAObject
+
+  def initialize (*argv, &block)
+    @evaluator = block
+    @argv      = argv
+    @args      = argv.map{|v| CScalar.new(v.data_type) }
+    val = @evaluator.call(*argv)
+    unless val.is_a?(CArray)
+      val = CA_OBJECT(val)
+    end
+    super(val.data_type, val.shape, :bytes=>val.bytes, :read_only=>true)
+  end
+
+  private
+
+  def fetch_addr (addr)
+    @argv.each_with_index do |v, i|
+      case v
+      when CScalar
+        @args[i][] = v[]
+      when CArray
+        @args[i][] = v[addr]
+      else
+        @args[i][] = v
+      end
+    end
+    return @evaluator.call(*@args)[0]
+  end
+
+  def copy_data (data)
+    data[] = @evaluator.call(*@argv)
+  end
+
+  def create_mask
+  end
+
+end
 
 # Test fixture: writable CAObject with simple fetch/store/copy/sync
 class T11WritableObj < CAObject

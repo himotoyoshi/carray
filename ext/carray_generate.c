@@ -39,6 +39,12 @@ rb_ca_where (VALUE self)
               ca_is_complex_type(ca) ) ) {
     bool0 = rb_funcall(self, rb_intern("ne"), 1, INT2FIX(0));
   }
+  else if ( ! ca_is_face(ca) && ca_is_object_type(ca) ) {
+    /* each cell read as a boolean cell reads a value it is given, so a cell
+       that is no truth value raises (to_type would make it UNDEF) */
+    bool0 = rb_ca_copy(rb_funcall(self, rb_intern("as_type"), 1,
+                                  ID2SYM(rb_intern("boolean"))));
+  }
   else {
     bool0 = rb_ca_to_boolean(self);
   }

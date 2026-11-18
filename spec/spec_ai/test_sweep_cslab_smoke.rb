@@ -15,9 +15,9 @@
 require "test/unit"
 require "carray"
 
-# Fixture at ext_cslab_smoke/ is a byte-for-byte mirror of the user-facing
-# example examples/c-extensions/cslab/, so this exercises the public API
-# through the same pathway a real consumer ext uses.
+# The fixture at ext_cslab_smoke/ is written as an extension of its own gem
+# would be, so this exercises the public API through the same pathway a
+# real consumer ext uses.
 ext_dir = File.expand_path("ext_cslab_smoke", __dir__)
 $LOAD_PATH.unshift(ext_dir) unless $LOAD_PATH.include?(ext_dir)
 begin

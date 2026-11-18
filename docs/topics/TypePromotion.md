@@ -191,7 +191,7 @@ CA_INT32([16777217]).is_in(CA_FLOAT32([16777216])).to_a  #=> [false]
 
 ## Joining arrays
 
-`CArray.stack`, `CArray.meld`, `CArray.concatenate`, `CAFrame.concatenate` and the other methods that join arrays (through `CArray.promote_list`) put the arrays in the type of the tables above. When that type would change some of the values, the join is refused with `CArray::DataTypeError`. This happens for a signed integer type with an unsigned one (in `uint8`, the `-1` of an `int8` array would read as `255`) and for an integer type of 32 bits or more with `float32`. Give the type with `data_type:`; the message names a type that holds both.
+`CArray.stack`, `CArray.meld`, `CArray.concatenate`, `CAFrame.concatenate` and the other methods that join arrays (through `CArray.promote_list`) put the arrays in the type of the tables above. When that type would change some of the values, the join is refused with `CArray::DataTypeError`. This happens for a signed integer type with an unsigned one (in `uint8`, the `-1` of an `int8` array would read as `255`) and for an integer type of 32 bits or more with `float32`. An `int64` or `uint64` array with a `float64` or `cmplx128` one joins in that type while its integers are within 2\*\*53, and is refused when one is past it. Give the type with `data_type:`; the message names a type that holds both.
 
 ```ruby
 CArray.stack([CA_INT8([-1]), CA_UINT8([1])])

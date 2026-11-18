@@ -530,6 +530,9 @@ rb_ca_triop_build (VALUE cary1, VALUE cary2, VALUE cary3, uint16_t op_id)
     ca_scalar_operand_for_op(&r2, r1, CA_SCALAR_FOR_MAX);
     ca_scalar_operand_for_op(&r3, r1, CA_SCALAR_FOR_MIN);
   }
+  else if ( op_id == CA_TRIOP_FMA || op_id == CA_TRIOP_FMS ) {
+    ca_triop_ring_scalar_operands(&r1, &r2, &r3);
+  }
   if ( op_id != CA_TRIOP_SELECT &&
        ( ! rb_obj_is_carray(r1) || ! rb_obj_is_carray(r2) || ! rb_obj_is_carray(r3) ||
          rb_obj_is_cscalar(r1) || rb_obj_is_cscalar(r2) || rb_obj_is_cscalar(r3) ) ) {

@@ -1,5 +1,199 @@
 class CArray
 
+  # A Range reads as an interval in Ruby, which a set of its steps is not
+  # (2.5 is not in [2, 3, 4]), so the set-valued verbs refuse one rather
+  # than answer for the steps.
+  private def refuse_range_set (values, verb)
+    return unless values.is_a?(Range)
+    raise ArgumentError,
+          "#{verb}: a Range is not taken as a set; pass its values as an Array " \
+          "((#{values.inspect}).to_a), or test an interval with is_between(#{values.inspect})"
+  end
+
+  # The set as the array reads it.  nil is no value of an array that can not
+  # hold it, so it enters no set, and true and false are the numbers 1 and 0
+  # to an integer, float or complex array, as they are to eq.
+  private def values_of_set (values)
+    return values if data_type == CA_OBJECT
+    numeric = !face? && (integer? || float? || complex?)
+    case values
+    when Array
+      values = values.compact
+      numeric ? values.map { |v| (v == true) ? 1 : (v == false) ? 0 : v } : values
+    when CArray
+      ( values.data_type == CA_OBJECT ) ? values.mask_eq(nil) : values
+    when true, false
+      numeric ? (values ? 1 : 0) : values
+    else
+      values
+    end
+  end
+
+  # Reconcile a set-valued argument with self to a common data_type via
+  # CArray.result_type (the single-source promotion rule the eager binop and
+  # lazy CABinOp share), returning [self', set']. Only data types are reconciled,
+  # never shapes: unlike the binop coercion (cast_self_or_other) the set's
+  # shape never broadcasts against self's, so a size-1 self keeps its shape.
+  # result_type raises for genuinely incompatible data types (numeric vs fixlen).
+  #
+  # A bare Array / Range has no intrinsic data type, so the common type is inferred
+  # from self and the individual elements (result_type classifies each scalar).
+  # This keeps a fractional literal from truncating onto an int self, and an
+  # int literal from boxing a float self into the object lane (where Float 2.0
+  # is not eql? Integer 2). A CArray argument uses its own data type; any other
+  # operand (Numo, a MemoryView producer, ...) comes in through wrap_readonly,
+  # the canonical type-coercion entry, so its format's data type drives the promote.
+  #
+  # With `lookup: true` (is_in) a value of a time set that no cell can be
+  # matches nothing (comparable_pair's lookup:); the set operations, whose
+  # results hold the values, refuse it.
+  private def promote_value_set (values, lookup: false)
+    # Two time arrays of different units meet in the finer one.
+    if values.is_a?(CArray) && values.class == self.class &&
+       respond_to?(:in_common_unit_with, true)
+      return in_common_unit_with(values)
+    end
+    values = values_for_lookup(values) if values.is_a?(CArray)
+    # Two fixed-width string arrays of different widths meet at the wider.
+    if values.is_a?(CArray) && data_type == CA_FIXLEN && values.data_type == CA_FIXLEN
+      return fixlen_widened_with(values)
+    end
+    # A Face that reconciles operands (CATime) reads a bare Array as values
+    # of its own kind -- instants written as Time / String / elements -- and
+    # meets them as a comparison does (comparable_pair).
+    if values.is_a?(Array) && face? && respond_to?(:comparable_pair, true)
+      return comparable_pair(values, lookup: lookup)
+    end
+    # A single value (a Time, an element, a bare number) is a set of one,
+    # read the same way; a bare number is refused like any other operand
+    # that is not of its kind.
+    if !values.is_a?(CArray) && !values.is_a?(Range) && face? &&
+       respond_to?(:comparable_pair, true)
+      return comparable_pair([values], lookup: lookup)
+    end
+    # ...and so does an array of values that are not of its kind (an object
+    # column of Time values, a string column).
+    if values.is_a?(CArray) && respond_to?(:comparable_pair, true) &&
+       !values.respond_to?(:comparable_pair, true)
+      return comparable_pair(values, lookup: lookup)
+    end
+    # The same from the other side: values of a time array looked for in an
+    # array that is not one.
+    if values.is_a?(CArray) && values.respond_to?(:comparable_pair, true) &&
+       !respond_to?(:comparable_pair, true)
+      set, own = values.send(:comparable_pair, self, lookup: lookup)
+      return [own, set]
+    end
+    # A Face whose storage is not of its surface type.  When its cells are
+    # its values, the set meets it as it would meet an array of the storage
+    # type, and the Face stays while that type does not change.  Any other
+    # Face leaves the set to the lookup, which brings it into the Face's
+    # space or refuses it.
+    if face? && (storage = face_storage).data_type != data_type
+      unless comparable_storage?
+        set = values.is_a?(Range) ? values.to_a : values
+        return [self, set.is_a?(CArray) ? set : CArray.wrap_readonly(set)]
+      end
+      s, set = storage.send(:promote_value_set, values, lookup: lookup)
+      return [s.equal?(storage) ? self : s, set]
+    end
+    case values
+    when Array then return promote_elements(values)
+    when Range then return promote_elements(values.to_a)
+    end
+    # A single value is a set of one, as [value] is.  wrap_readonly would make
+    # it an object array, which takes self into the object lane, where 2.0 is
+    # not eql? 2.
+    if !values.is_a?(CArray) && !values.respond_to?(:to_ca) &&
+       !CArray.memory_view_available?(values)
+      return promote_elements([values])
+    end
+    set = values.is_a?(CArray) ? values : CArray.wrap_readonly(values)
+    return [self, set] if set.data_type == data_type   # common fast path
+    t = query_match_type(set)
+    [coerce_self(t), set.to_type(t)]
+  end
+
+  # Bare Array / Range against numeric self: infer the common numeric type
+  # from self and the elements (each classified by result_type), so a
+  # fractional literal promotes self to float instead of truncating. Against
+  # object / fixlen self the elements are values, not data type specifiers (a
+  # String is a value, not a type name), so build the set in self's data type.
+  private def promote_elements (elems)
+    if data_type == CA_FIXLEN
+      # A fixlen value is a cell-width blob, so the set has to be built at
+      # this array's width -- to_type(:fixlen) with no bytes: builds it at
+      # width 0, where every element is "" and the C guard then refuses the
+      # set for not matching self.  Same rule the scalar operand of a
+      # comparison follows: a String standing in for a cell is padded to the
+      # cell's width.
+      # A String longer than the cell keeps its length: self is read at its
+      # width instead (NUL-padded), so "abX" is in no two-byte cell.
+      w = elems.map { |v| v.is_a?(String) ? v.bytesize : 0 }.max.to_i
+      me = self
+      if w > bytes
+        me = is_a?(CAFixlenString) ? to_fixlen_string(bytes: w) : to_type(CA_FIXLEN, bytes: w)
+      end
+      # coerce: a fixlen or object set holds values of self's kind (see above)
+      [me, elems.to_ca.to_type(data_type, bytes: me.bytes)]
+    elsif data_type == CA_OBJECT
+      # coerce: an object set holds values of self's kind
+      [self, elems.to_ca.to_type(data_type)]
+    elsif elems.any? { |v| v.is_a?(String) || v.is_a?(Symbol) || v.is_a?(Array) }
+      # A String is a value, which result_type would read as the name of a
+      # data type, and an Array has no data type; a numeric self meets them
+      # in the object lane.
+      [to_type(CA_OBJECT), elems.to_ca.to_type(CA_OBJECT)]
+    else
+      # true and false are the numbers 1 and 0 beside a numeric self, as
+      # they are to an operator; cast from an object array they would be
+      # masked cells instead.
+      unless data_type == CA_BOOLEAN
+        elems = elems.map { |v| v == true ? 1 : v == false ? 0 : v }
+      end
+      t = CArray.result_type(self, *elems)
+      [coerce_self(t), elems.to_ca.to_type(t)]
+    end
+  end
+
+  # +other+ as a lookup against self reads it.  A string array whose cells
+  # hold ranges into a pool of its own (CAConstString) is read by its
+  # strings, and a categorical by its labels, since their storage is not
+  # their values; anything else, or the same kind of array as self, is
+  # taken as it is.  A record is left to be refused.
+  private def values_for_lookup (other)
+    return other if other.send(:orderable_storage?)
+    return other if face? && other.class == self.class
+    if other.respond_to?(:to_string)
+      other.to_string
+    elsif other.is_a?(CACategorical)
+      other.to_type(:object)
+    else
+      other
+    end
+  end
+
+  # [self, other] at one cell width when both are fixed-width string arrays
+  # (CAFixlenString) of different widths: the narrower is padded with NUL to
+  # the wider, as concatenate joins them, so a string matches whatever width
+  # it is held at.  Raw fixlen cells of different widths are values of
+  # different lengths, not padded strings, and are left as they are (the
+  # lookup refuses them, naming the widths).
+  private def fixlen_widened_with (other)
+    return [self, other] if bytes == other.bytes
+    return [self, other] unless is_a?(CAFixlenString) && other.is_a?(CAFixlenString)
+    w = [bytes, other.bytes].max
+    [widen_fixlen_string(self, w), widen_fixlen_string(other, w)]
+  end
+
+  private def widen_fixlen_string (x, w)
+    x.bytes == w ? x : x.to_fixlen_string(bytes: w)
+  end
+
+  private def coerce_self (t)
+    CArray.result_type(self) == t ? self : to_type(t)
+  end
+
   # @overload is_in(values)
   #   Returns a boolean CArray of the same shape as `self`, `true` at
   #   each cell whose value appears in the set `values`.
@@ -60,8 +254,15 @@ class CArray
   #   @return [CArray] boolean CArray of the same shape as `self`.
   def is_in (values)
     refuse_range_set(values, "is_in")
-    a, b = promote_value_set(values_of_set(values))
-    a.__send__(:__is_in__, b)
+    a, b = promote_value_set(values_of_set(values), lookup: true)
+    r = a.__send__(:__is_in__, b)
+    # A cell of self that the set's kind can not hold (a Float looked for
+    # among times) is masked in a, and is in no set.
+    if !a.equal?(self) && a.has_mask?
+      gone = has_mask? ? a.is_masked.and(is_not_masked) : a.is_masked
+      r[gone] = false
+    end
+    r
   end
 
   # @overload intersection(other, sort: false)
@@ -123,198 +324,6 @@ class CArray
     a, b = promote_value_set(other)
     r = a.__send__(:__union__, b)
     sort ? r.sort : r
-  end
-
-  private
-
-  # A Range reads as an interval in Ruby, which a set of its steps is not
-  # (2.5 is not in [2, 3, 4]), so the set-valued verbs refuse one rather
-  # than answer for the steps.
-  def refuse_range_set (values, verb)
-    return unless values.is_a?(Range)
-    raise ArgumentError,
-          "#{verb}: a Range is not taken as a set; pass its values as an Array " \
-          "((#{values.inspect}).to_a), or test an interval with is_between(#{values.inspect})"
-  end
-
-  # The set as the array reads it.  nil is no value of an array that can not
-  # hold it, so it enters no set, and true and false are the numbers 1 and 0
-  # to an integer, float or complex array, as they are to eq.
-  def values_of_set (values)
-    return values if data_type == CA_OBJECT
-    numeric = !face? && (integer? || float? || complex?)
-    case values
-    when Array
-      values = values.compact
-      numeric ? values.map { |v| (v == true) ? 1 : (v == false) ? 0 : v } : values
-    when CArray
-      ( values.data_type == CA_OBJECT ) ? values.mask_eq(nil) : values
-    when true, false
-      numeric ? (values ? 1 : 0) : values
-    else
-      values
-    end
-  end
-
-  # Reconcile a set-valued argument with self to a common data_type via
-  # CArray.result_type (the single-source promotion rule the eager binop and
-  # lazy CABinOp share), returning [self', set']. Only data types are reconciled,
-  # never shapes: unlike the binop coercion (cast_self_or_other) the set's
-  # shape never broadcasts against self's, so a size-1 self keeps its shape.
-  # result_type raises for genuinely incompatible data types (numeric vs fixlen).
-  #
-  # A bare Array / Range has no intrinsic data type, so the common type is inferred
-  # from self and the individual elements (result_type classifies each scalar).
-  # This keeps a fractional literal from truncating onto an int self, and an
-  # int literal from boxing a float self into the object lane (where Float 2.0
-  # is not eql? Integer 2). A CArray argument uses its own data type; any other
-  # operand (Numo, a MemoryView producer, ...) comes in through wrap_readonly,
-  # the canonical type-coercion entry, so its format's data type drives the promote.
-  def promote_value_set (values)
-    # Two time arrays of different units meet in the finer one.
-    if values.is_a?(CArray) && values.class == self.class &&
-       respond_to?(:in_common_unit_with, true)
-      return in_common_unit_with(values)
-    end
-    values = values_for_lookup(values) if values.is_a?(CArray)
-    # Two fixed-width string arrays of different widths meet at the wider.
-    if values.is_a?(CArray) && data_type == CA_FIXLEN && values.data_type == CA_FIXLEN
-      return fixlen_widened_with(values)
-    end
-    # A Face that reconciles operands (CATime) reads a bare Array as values
-    # of its own kind -- instants written as Time / String / elements -- and
-    # meets them as a comparison does (comparable_pair).
-    if values.is_a?(Array) && face? && respond_to?(:comparable_pair, true)
-      return comparable_pair(values)
-    end
-    # A single value (a Time, an element, a bare number) is a set of one,
-    # read the same way; a bare number is refused like any other operand
-    # that is not of its kind.
-    if !values.is_a?(CArray) && !values.is_a?(Range) && face? &&
-       respond_to?(:comparable_pair, true)
-      return comparable_pair([values])
-    end
-    # ...and so does an array of values that are not of its kind (an object
-    # column of Time values, a string column).
-    if values.is_a?(CArray) && respond_to?(:comparable_pair, true) &&
-       !values.respond_to?(:comparable_pair, true)
-      return comparable_pair(values)
-    end
-    # The same from the other side: values of a time array looked for in an
-    # array that is not one.
-    if values.is_a?(CArray) && values.respond_to?(:comparable_pair, true) &&
-       !respond_to?(:comparable_pair, true)
-      set, own = values.send(:comparable_pair, self)
-      return [own, set]
-    end
-    # A Face whose storage is not of its surface type.  When its cells are
-    # its values, the set meets it as it would meet an array of the storage
-    # type, and the Face stays while that type does not change.  Any other
-    # Face leaves the set to the lookup, which brings it into the Face's
-    # space or refuses it.
-    if face? && (storage = face_storage).data_type != data_type
-      unless comparable_storage?
-        set = values.is_a?(Range) ? values.to_a : values
-        return [self, set.is_a?(CArray) ? set : CArray.wrap_readonly(set)]
-      end
-      s, set = storage.send(:promote_value_set, values)
-      return [s.equal?(storage) ? self : s, set]
-    end
-    case values
-    when Array then return promote_elements(values)
-    when Range then return promote_elements(values.to_a)
-    end
-    # A single value is a set of one, as [value] is.  wrap_readonly would make
-    # it an object array, which takes self into the object lane, where 2.0 is
-    # not eql? 2.
-    if !values.is_a?(CArray) && !values.respond_to?(:to_ca) &&
-       !CArray.memory_view_available?(values)
-      return promote_elements([values])
-    end
-    set = values.is_a?(CArray) ? values : CArray.wrap_readonly(values)
-    return [self, set] if set.data_type == data_type   # common fast path
-    t = query_match_type(set)
-    [coerce_self(t), set.to_type(t)]
-  end
-
-  # Bare Array / Range against numeric self: infer the common numeric type
-  # from self and the elements (each classified by result_type), so a
-  # fractional literal promotes self to float instead of truncating. Against
-  # object / fixlen self the elements are values, not data type specifiers (a
-  # String is a value, not a type name), so build the set in self's data type.
-  def promote_elements (elems)
-    if data_type == CA_FIXLEN
-      # A fixlen value is a cell-width blob, so the set has to be built at
-      # this array's width -- to_type(:fixlen) with no bytes: builds it at
-      # width 0, where every element is "" and the C guard then refuses the
-      # set for not matching self.  Same rule the scalar operand of a
-      # comparison follows: a String standing in for a cell is padded to the
-      # cell's width.
-      # A String longer than the cell keeps its length: self is read at its
-      # width instead (NUL-padded), so "abX" is in no two-byte cell.
-      w = elems.map { |v| v.is_a?(String) ? v.bytesize : 0 }.max.to_i
-      me = self
-      if w > bytes
-        me = is_a?(CAFixlenString) ? to_fixlen_string(bytes: w) : to_type(CA_FIXLEN, bytes: w)
-      end
-      # coerce: a fixlen or object set holds values of self's kind (see above)
-      [me, elems.to_ca.to_type(data_type, bytes: me.bytes)]
-    elsif data_type == CA_OBJECT
-      # coerce: an object set holds values of self's kind
-      [self, elems.to_ca.to_type(data_type)]
-    elsif elems.any? { |v| v.is_a?(String) || v.is_a?(Symbol) || v.is_a?(Array) }
-      # A String is a value, which result_type would read as the name of a
-      # data type, and an Array has no data type; a numeric self meets them
-      # in the object lane.
-      [to_type(CA_OBJECT), elems.to_ca.to_type(CA_OBJECT)]
-    else
-      # true and false are the numbers 1 and 0 beside a numeric self, as
-      # they are to an operator; cast from an object array they would be
-      # masked cells instead.
-      unless data_type == CA_BOOLEAN
-        elems = elems.map { |v| v == true ? 1 : v == false ? 0 : v }
-      end
-      t = CArray.result_type(self, *elems)
-      [coerce_self(t), elems.to_ca.to_type(t)]
-    end
-  end
-
-  # +other+ as a lookup against self reads it.  A string array whose cells
-  # hold ranges into a pool of its own (CAConstString) is read by its
-  # strings, and a categorical by its labels, since their storage is not
-  # their values; anything else, or the same kind of array as self, is
-  # taken as it is.  A record is left to be refused.
-  def values_for_lookup (other)
-    return other if other.send(:orderable_storage?)
-    return other if face? && other.class == self.class
-    if other.respond_to?(:to_string)
-      other.to_string
-    elsif other.is_a?(CACategorical)
-      other.to_type(:object)
-    else
-      other
-    end
-  end
-
-  # [self, other] at one cell width when both are fixed-width string arrays
-  # (CAFixlenString) of different widths: the narrower is padded with NUL to
-  # the wider, as concatenate joins them, so a string matches whatever width
-  # it is held at.  Raw fixlen cells of different widths are values of
-  # different lengths, not padded strings, and are left as they are (the
-  # lookup refuses them, naming the widths).
-  def fixlen_widened_with (other)
-    return [self, other] if bytes == other.bytes
-    return [self, other] unless is_a?(CAFixlenString) && other.is_a?(CAFixlenString)
-    w = [bytes, other.bytes].max
-    [widen_fixlen_string(self, w), widen_fixlen_string(other, w)]
-  end
-
-  def widen_fixlen_string (x, w)
-    x.bytes == w ? x : x.to_fixlen_string(bytes: w)
-  end
-
-  def coerce_self (t)
-    CArray.result_type(self) == t ? self : to_type(t)
   end
 
 end

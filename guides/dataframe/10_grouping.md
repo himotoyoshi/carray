@@ -286,7 +286,7 @@ p df.filter { |f| f["shop"].eq("north") }.select("date", "revenue", "change", "r
 
 "Back" means earlier rows of the frame. If the rows are not in time order, sort them first (`sort_by_key("date")`), or the previous row is not the previous day.
 
-`g.unmask(name, :forward)` fills missing values from earlier rows of the same group only, never from another group (chapter 8).
+`g.unmask(name, method: :forward)` fills missing values from earlier rows of the same group only, never from another group (chapter 8).
 
 ## The first rows of each group — `head`, `tail`
 

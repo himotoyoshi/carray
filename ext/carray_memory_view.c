@@ -202,7 +202,8 @@ ca_mv_record_member_spec (VALUE info, char *out, size_t outlen,
 
    The result is frozen and cached on the data_class.  Only the main Ractor
    may set an instance variable on a class, so another Ractor builds the
-   format each time until the main one has cached it.  It is an ordinary
+   format each time until the main one has cached it; so does every Ractor
+   for a frozen data_class, which cannot take the instance variable.  It is an ordinary
    String that compaction can move, so a view takes a copy of its bytes
    rather than its pointer (ca_mv_get). */
 static VALUE
@@ -245,11 +246,15 @@ ca_mv_struct_format_for_data_class (VALUE data_class)
   }
 
   rb_obj_freeze(buf);
-  if (ca_in_main_ractor()) rb_ivar_set(data_class, iv, buf);
+  if ( ca_in_main_ractor() && ! OBJ_FROZEN(data_class) ) {
+    rb_ivar_set(data_class, iv, buf);
+  }
   return buf;
 
 unsupported:
-  if (ca_in_main_ractor()) rb_ivar_set(data_class, iv, Qfalse);
+  if ( ca_in_main_ractor() && ! OBJ_FROZEN(data_class) ) {
+    rb_ivar_set(data_class, iv, Qfalse);
+  }
   return Qnil;
 }
 
@@ -1154,8 +1159,7 @@ ca_mv_holder_take_data (ca_mv_imported_holder_t *h, VALUE src,
     if ( data_type < 0 ) {
       rb_raise(rb_eArgError,
                "typeless MemoryView (format=NULL, %ld bytes); "
-               "specify the target data_type via data_type: kwarg or use a "
-               "concrete CArray::<Dtype> factory class",
+               "give its data_type with data_type:",
                (long) v->byte_size);
     }
     if ( ca_mv_format_for(data_type) == NULL ) {

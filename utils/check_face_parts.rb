@@ -13,11 +13,11 @@
 #   reaches the part through reconcile_operand.
 # - A Face reference is read as its storage by a family that orders,
 #   compares, searches or hashes its cells only through
-#   ca_face_require_orderable, and is ordered by its own #order only through
+#   ca_face_require_orderable, and is ordered by its own #rank_index only through
 #   ca_face_orders_by_itself (used by ca_order_key).  A flag test of its own
 #   is a second copy of that gate, and the copies had drifted: one took any
 #   fixlen storage as ordered by memcmp, one handed a fixlen Face to an
-#   #order that came straight back.  A direct ca_face_refuse_order is the
+#   #rank_index that came straight back.  A direct ca_face_refuse_order is the
 #   refusal of such a copy.
 # - The storage under a Face is found by ca_strip_face (C) or
 #   face_storage (Ruby).  A loop of its own that walks the parents is a

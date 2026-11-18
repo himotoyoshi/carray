@@ -331,6 +331,20 @@ rb_ca_ipower_bang (VALUE self, VALUE other)
   return self;
 }
 
+/* An Integer exponent beyond int64 is taken as a Float: the power is then
+ * 0, 1, an infinity or NaN, as for the same exponent written as a Float.
+ * Within int64 it stays an Integer for the ipower kernels. */
+static VALUE
+ca_pow_wide_exponent (VALUE other)
+{
+  if ( RB_TYPE_P(other, T_BIGNUM) &&
+       ( RTEST(rb_funcall(other, rb_intern(">"), 1, LL2NUM(INT64_MAX))) ||
+         RTEST(rb_funcall(other, rb_intern("<"), 1, LL2NUM(INT64_MIN))) ) ) {
+    return DBL2NUM(rb_big2dbl(other));
+  }
+  return other;
+}
+
 /* CArray#pow(other) (alias `**`) — Float/Complex ** Integer takes the
  * ipower fast path in this file; everything else falls through to the
  * mkkernel-generated general pow/cpow (rb_ca_power in
@@ -341,6 +355,9 @@ static VALUE rb_ca_pow (VALUE self, VALUE other)
   CArray *ca;
 
   TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  if ( ca_is_float_type(ca) || ca_is_complex_type(ca) ) {
+    other = ca_pow_wide_exponent(other);
+  }
   if ( ( ca_is_float_type(ca) || ca_is_complex_type(ca) ) &&
        rb_obj_is_kind_of(other, rb_cInteger) ) {
     return rb_ca_ipower(self, other);
@@ -358,6 +375,9 @@ static VALUE rb_ca_pow_bang (VALUE self, VALUE other)
 {
   CArray *ca;
   TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  if ( ca_is_float_type(ca) || ca_is_complex_type(ca) ) {
+    other = ca_pow_wide_exponent(other);
+  }
   if ( ( ca_is_float_type(ca) || ca_is_complex_type(ca) ) &&
        rb_obj_is_kind_of(other, rb_cInteger) ) {
     return rb_ca_ipower_bang(self, other);

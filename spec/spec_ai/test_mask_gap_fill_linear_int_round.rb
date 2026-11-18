@@ -21,7 +21,7 @@ class TestMaskGapFillLinearIntegerRound < Test::Unit::TestCase
     a.unmask(method: :linear)
     assert_equal [10, 12, 13], a.to_a
     df = CAFrame.new({ "v" => CA_INT64([10, UNDEF, 13]) }, index: CA_FLOAT64([0, 1, 2]))
-    df.unmask("v", :linear)
+    df.unmask("v", method: :linear)
     assert_equal [10, 12, 13], df["v"].to_a
   end
 end

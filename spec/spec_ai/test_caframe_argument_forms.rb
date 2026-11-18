@@ -37,7 +37,7 @@ class TestCAFrameArgumentForms < Test::Unit::TestCase
 
   def test_fill_several_columns_one_way
     df = frame
-    assert_same df, df.unmask("a", "b", :forward)
+    assert_same df, df.unmask("a", "b", method: :forward)
     assert_equal [1.0, 1.0, 3.0, 4.0], df["a"].to_a
     assert_equal [5.0, 6.0, 6.0, 8.0], df["b"].to_a
     df = frame
@@ -50,7 +50,7 @@ class TestCAFrameArgumentForms < Test::Unit::TestCase
 
   def test_fill_every_column_with_a_masked_cell
     df = frame
-    df.unmask(:linear)
+    df.unmask(method: :linear)
     assert_equal [1.0, 2.0, 3.0, 4.0], df["a"].to_a
     assert_equal [5.0, 6.0, 7.0, 8.0], df["b"].to_a
     df = CAFrame.new("a" => CA_FLOAT64([1, 2]))
@@ -60,17 +60,17 @@ class TestCAFrameArgumentForms < Test::Unit::TestCase
   def test_fill_checks_every_column_before_filling
     df = frame
     df["s"][0] = UNDEF
-    assert_raise(ArgumentError) { df.unmask("a", "s", :linear) }
+    assert_raise(ArgumentError) { df.unmask("a", "s", method: :linear) }
     assert_equal 1, df["a"].count_masked
   end
 
   def test_group_fill_forms
     df = frame
-    df.group_by("g").unmask("a", "b", :forward)
+    df.group_by("g").unmask("a", "b", method: :forward)
     assert_equal [1.0, UNDEF, 3.0, 4.0], df["a"].to_a     # nothing before it in group y
     assert_equal [5.0, 6.0, 5.0, 8.0], df["b"].to_a
     df = frame
-    df.group_by("g").unmask(:backward)
+    df.group_by("g").unmask(method: :backward)
     assert_equal [1.0, 4.0, 3.0, 4.0], df["a"].to_a
   end
 
@@ -81,7 +81,7 @@ class TestCAFrameArgumentForms < Test::Unit::TestCase
     assert_raise(ArgumentError) { df.unmask }
     assert_raise(ArgumentError) { df.unmask({}) }
     assert_raise(ArgumentError) { df.unmask({ "a" => 0.0 }, 1.0) }
-    assert_raise(ArgumentError) { df.unmask("a", "b", :sideways) }
+    assert_raise(ArgumentError) { df.unmask("a", "b", method: :sideways) }
   end
 
   # A group key named in a reduction is refused by name; count points at group_sizes.

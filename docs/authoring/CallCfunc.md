@@ -187,8 +187,9 @@ demo (VALUE self, VALUE r_a, VALUE r_b, VALUE r_scale, VALUE r_threshold)
 }
 ```
 
-The full runnable example is `examples/c-extensions/cfunc_r/cfunc_r.c`
-(mirrored as the regression fixture `spec_ai/ext_cfunc_r_smoke/cfunc_r.c`).
+A complete extension that uses this form is
+`spec/spec_ai/ext_cfunc_r_smoke/cfunc_r.c`, a test fixture of the
+repository.
 
 > **Note — there is no `_ex` variant.** A proposed `ca_call_cfunc_M_N_ex`
 > with declarative userdata / params / mask-policy slots was explored and
@@ -253,7 +254,7 @@ rb_add_one (VALUE self, VALUE rx)
 }
 ```
 
-`examples/c-extensions/cslab/cslab.c` is a runnable example of the raw and the typed `_r` forms.
+`spec/spec_ai/ext_cslab_smoke/cslab.c`, a test fixture of the repository, is a complete extension that uses the raw and the typed `_r` forms.
 
 ## What the bridge handles for you
 
@@ -342,4 +343,4 @@ build_ext` picks up edits to `mk_call_cfunc.rb` automatically.
 - [`WritingCExtensions.md`](WritingCExtensions.md) — first-generation
   `ca_attach` / `ca_sync` C extension guide.
 - `ext/mk_call_cfunc.rb` — the generator (arity matrix + template).
-- `examples/c-extensions/cfunc_r/cfunc_r.c` — runnable `_r` example.
+- `spec/spec_ai/ext_cfunc_r_smoke/cfunc_r.c` — a complete extension that uses the `_r` form.

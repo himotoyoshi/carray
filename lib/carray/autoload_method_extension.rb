@@ -50,7 +50,6 @@ class CArray
                 "'#{original_spec}' is loaded on first use from '#{library}'; " \
                 "require it in the main Ractor before other Ractors use it"
         end
-        stub_location = target.instance_method(name).source_location
         begin
           require library
         rescue LoadError
@@ -61,8 +60,9 @@ class CArray
         # definition. If it has not, the method does not exist anywhere, and
         # forwarding would land straight back here and keep doing so until the
         # stack gave out -- naming neither the method nor the library. Say
-        # which, once.
-        if target.instance_method(name).source_location == stub_location
+        # which, once.  The stub is told by its file: another Ractor may have
+        # replaced it before this call read where the method was defined.
+        if target.instance_method(name).source_location&.first == __FILE__
           raise NoMethodError,
                 "'#{original_spec}' is registered for autoload from " \
                 "'#{library}', but that library defines no such method"

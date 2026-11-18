@@ -41,8 +41,7 @@ class CArray
   # / Module targets are rejected (= `data_type: CATime` is invalid;
   # use auto-detect for Face round-trip).
   #
-  # 3.0 (post-K_AXIS, F.S1-stack landed): replaces `CArray.merge`.  The
-  # low-level raw constructor is `CAStack.new(list, axis:)`; this method
+  # The low-level raw constructor is `CAStack.new(list, axis:)`; this method
   # is the high-level surface that performs promote_list + CAStack.new +
   # (face_lift when homogeneous Face).
   # @overload stack(list, axis: 0, data_type: nil)
@@ -98,7 +97,7 @@ class CArray
     axis = 0 if axis.nil?
     first = arrays[0]
     unless first.is_a?(CArray)
-      raise ArgumentError, "meld: entries must be CArray (got #{first.class})"
+      raise TypeError, "meld: entries must be CArray (got #{first.class})"
     end
     axis_norm = CArray.normalize_axis(axis, first.ndim, "meld")
     arrays = promote_list_for("meld", arrays, data_type: data_type)

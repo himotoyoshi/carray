@@ -370,10 +370,7 @@ task :build_xfer_smoke do
   end
 end
 
-# spec_ai-local smoke fixtures for the kernel-author surface.  These are
-# byte-for-byte mirrors of examples/c-extensions/* kept under spec/spec_ai/ so the
-# test suite owns its own build and never reaches into examples/ (examples/ is
-# user-facing documentation, not a test dependency).
+# spec_ai-local smoke fixtures for the kernel-author surface.
 def build_spec_ai_smoke (dirname, basename)
   dir = "spec/spec_ai/#{dirname}"
   srcs = Dir["#{dir}/*.c"]   # a fixture may have more than one source
@@ -400,39 +397,6 @@ task :build_author_surface_smoke do
   build_spec_ai_smoke("ext_iter_write",        "iter_write")
   build_spec_ai_smoke("ext_iter_pair",         "iter_pair")
 end
-
-# NOTE: the tasks below build the user-facing examples under examples/.  They
-# are intentionally NOT a spec_ai prerequisite (spec_ai uses its own fixtures
-# above); run `rake build_c_extension_examples` manually to verify the docs
-# examples still compile.
-def build_c_extension_example (subdir, basename)
-  dir = "examples/c-extensions/#{subdir}"
-  src = "#{dir}/#{basename}.c"
-  bundle = Dir["#{dir}/#{basename}.{bundle,so}"].first
-  if fixture_stale?(bundle, src)
-    Dir.chdir(dir) do
-      sh "make distclean" if File.exist?("Makefile")
-      sh "ruby extconf.rb"
-      sh "make"
-    end
-  end
-end
-
-desc "Build examples/c-extensions/cfunc_r/cfunc_r (rebuild if source/header newer than bundle)"
-task(:build_cfunc_r_example)       { build_c_extension_example("cfunc_r",     "cfunc_r") }
-
-desc "Build examples/c-extensions/cslab/cslab (rebuild if source/header newer than bundle)"
-task(:build_cslab_example)         { build_c_extension_example("cslab",       "cslab") }
-
-desc "Build examples/c-extensions/with_buffer/with_buffer (rebuild if source newer than bundle)"
-task(:build_with_buffer_example)     { build_c_extension_example("with_buffer",   "with_buffer") }
-
-desc "Build all examples/c-extensions/ examples"
-task :build_c_extension_examples => [
-  :build_cfunc_r_example,
-  :build_cslab_example,
-  :build_with_buffer_example,
-]
 
 # spec_ai runs its files in several processes at once (SPEC_JOBS, default
 # up to 8; SPEC_JOBS=1 runs them all in one process as before).  The files

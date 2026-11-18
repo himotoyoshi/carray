@@ -499,7 +499,7 @@ class TestCAFacePhase2 < Test::Unit::TestCase
   def test_strip_mask_preserves_face
     raw = CArray.int64(5) {|i| i*10}
     dt = raw.time(unit: :s)
-    s = dt.strip_mask(0)
+    s = dt.strip_mask(dt[0])
     assert_kind_of CATime, s
   end
 
@@ -522,7 +522,7 @@ class TestCAFacePhase2 < Test::Unit::TestCase
   def test_write_through_face_propagates_to_parent
     raw = CArray.int64(5) {|i| i}
     dt = raw.time(unit: :s)
-    dt[0..2] = [100, 200, 300]
+    dt.ticks[0..2] = [100, 200, 300]
     assert_equal [100, 200, 300, 3, 4], raw.to_a, "write must propagate to parent"
   end
 end

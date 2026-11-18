@@ -338,7 +338,7 @@ end
 # duration are Ruby overrides, so they are unaffected.
 class TestTimedeltaNumericGate < Test::Unit::TestCase
   def durations
-    CArray.time([5, 20], unit: :s) - CArray.time([0, 10], unit: :s)   # 5s, 10s
+    CA_INT64([5, 20]).time(unit: :s) - CA_INT64([0, 10]).time(unit: :s)   # 5s, 10s
   end
 
   def test_the_surface_is_gated_and_the_storage_is_the_parent
@@ -356,7 +356,7 @@ class TestTimedeltaNumericGate < Test::Unit::TestCase
   end
 
   def test_abs_and_negation_keep_the_face
-    td = CArray.time([0, 10], unit: :s) - CArray.time([5, 20], unit: :s)   # -5s, -10s
+    td = CA_INT64([0, 10]).time(unit: :s) - CA_INT64([5, 20]).time(unit: :s)   # -5s, -10s
     assert_kind_of CATimedelta, td.abs
     assert_equal [5, 10], td.abs.ticks.to_a
     assert_kind_of CATimedelta, -td

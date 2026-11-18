@@ -36,7 +36,7 @@ class TestFaceDoubleLift < Test::Unit::TestCase
     yield "const",     CArray.const_string(%w[aa bb cc dd ee ff])
     yield "fixlen",    CArray.fixlen_string(%w[aa bb cc dd ee ff], bytes: 4)
     yield "string",    CArray.string(%w[aa bb cc dd ee ff])
-    yield "time",      CArray.time(CA_INT64([0, 1, 2, 3, 4, 5]), unit: "1 day")
+    yield "time",      CA_INT64([0, 1, 2, 3, 4, 5]).time(unit: "1 day")
     yield "timedelta", CA_INT64([0, 1, 2, 3, 4, 5]).timedelta(unit: "1 day")
   end
 
@@ -115,7 +115,7 @@ class TestFaceDoubleLift < Test::Unit::TestCase
   end
 
   def test_time_state_carry
-    t = CArray.time(CA_INT64([0, 1, 2, 3]), unit: "1 day")
+    t = CA_INT64([0, 1, 2, 3]).time(unit: "1 day")
     v = t[1..2]
     assert_kind_of CATime, v
     assert_equal t.unit.base, v.unit.base
@@ -136,7 +136,7 @@ class TestFaceDoubleLift < Test::Unit::TestCase
     dt = CArray.int64(5) { |i| i * 10 }.time(unit: :s)
     assert_kind_of CATime, dt.value
     assert_equal 1, face_depth(dt.value)          # was Time -> Time -> Refer -> entity
-    assert_equal 1, face_depth(dt.strip_mask(0))
+    assert_equal 1, face_depth(dt.strip_mask(dt[0]))
     c = CArray.const_string(%w[aa bb cc])
     assert_equal 1, face_depth(c.value)           # the other double-lift class
   end
@@ -145,7 +145,7 @@ class TestFaceDoubleLift < Test::Unit::TestCase
   # pre-stripped one level in the builder (ca_stack_setup_with_axis), so the
   # chain is CATime[CAStack[entity, ...]] — one Face on top, non-Face parents.
   def test_castack_stacked_face_single_face
-    t = CArray.time(CA_INT64([0, 1]), unit: "1 day")
+    t = CA_INT64([0, 1]).time(unit: "1 day")
     s = CArray.stack([t, t])
     assert s.face?
     assert_equal 1, face_depth(s)                    # was Time -> Stack -> Time -> entity

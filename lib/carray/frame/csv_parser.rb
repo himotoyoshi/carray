@@ -110,6 +110,9 @@ class CAFrame
         unless quote.is_a?(String) && quote.size == 1
           raise ArgumentError, "quote: must be one character (got #{quote.inspect})"
         end
+        if quote.match?(/[\r\n]/)
+          raise ArgumentError, "quote: cannot be a line end (got #{quote.inspect})"
+        end
         if sep.include?(quote)
           raise ArgumentError, "sep: #{sep.inspect} cannot contain the quote character"
         end

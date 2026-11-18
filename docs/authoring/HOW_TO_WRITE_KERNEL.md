@@ -1553,7 +1553,7 @@ ca_iter_state_init_l2(&st, ca, CA_SLAB_AXES, slab_axes, naxes,
 
 The iterator then rejects masked sources at init time
 (`CA_ITER_ERR_MASK_NOT_ALLOWED`), so callers must peel the mask via
-`ca.value` or `ca.unmask_copy(fill)` before calling your kernel.
+`ca.value` or `ca.strip_mask(fill)` before calling your kernel.
 This is preferable to silently producing wrong output.
 
 ## 9. L1 vs L2: which level to choose

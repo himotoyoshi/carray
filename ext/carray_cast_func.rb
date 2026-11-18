@@ -544,6 +544,35 @@ OBJECT.each do |type1|
     ctype1 = ctype[type1]
     ctype2 = ctype[type2]
     CA_CAST_TABLE[type1][type2] = "ca_cast_#{ctype1}_#{ctype2}"
+    if type2 == CA_BOOLEAN
+      # object -> boolean: a String is read by its words (1 / 0 / true /
+      # false), any other value as OBJ2BOOL takes it.  With a mask buffer
+      # (to_type) a cell that does not read becomes UNDEF; without one (a
+      # store) it raises.
+      puts <<-END_DEF  .gsub(/^ {8}/, '')
+        static void
+        ca_cast_#{ctype1}_#{ctype2}(ca_size_t n, CArray *a1, void *ptr1, CArray *a2, void *ptr2, boolean8_t *m)
+        {
+           ca_u_VALUE *p1 = ptr1;
+           boolean8_t *p2 = ptr2;
+           if ( m ) {
+             while ( n-- ) {
+               if ( !*m && ! ca_boolean_value_to(*p1, p2) ) {
+                 *m = 1;
+                 *p2 = 0;
+               }
+               p1++; p2++; m++;
+             }
+           }
+           else {
+             while ( n-- ) { ca_boolean_value_store(*p1, p2); p1++; p2++; }
+           }
+           return;
+        }
+      END_DEF
+      puts
+      next
+    end
     if (INTEGER+FLOAT+[CA_CMPLX64, CA_CMPLX128]).include?(type2)
       # object -> int/float/complex: parse failure -> masked (UNDEF) output
       # cell.  The mask-aware loop runs only when a mask buffer is supplied

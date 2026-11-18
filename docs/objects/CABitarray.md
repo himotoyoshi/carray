@@ -27,7 +27,7 @@ least-significant bit), `view[..., 7]` is bit 7, and so on.
 
 ## Construction
 
-`CArray#bitarray` (aliased `#bits`) builds the view. It takes no arguments — the
+`CArray#bitarray` builds the view. It takes no arguments — the
 bit axis length is determined by the parent's byte width.
 
 ```ruby

@@ -89,8 +89,9 @@ strided / attach / reject), but only to name the class in a refusal; the resolve
 refuses every class labelled attach.
 
 A Face is exported as its storage only when it registered that its storage bytes
-carry its values (`ca_face_register_memory_view`, internal): CARecord as `T{...}`
-and CAFixlenString as `Ns`. The other Faces (a time with its unit, categorical
+carry its values (`ca_face_register_memory_view`, internal): CARecord in Ruby's
+struct format (`id` for an int32 and a float64, `i>ec` for members declared with
+`endian:`) and CAFixlenString as `Ns`. The other Faces (a time with its unit, categorical
 codes with their labels) are refused; export `.ticks` or `.codes` instead.
 
 The strided views are why a transposed or sliced CArray exports **zero-copy**: the

@@ -67,72 +67,6 @@ class CArray
 
   # ---------------------------------------------------------------- eager ragged 2
 
-  # @overload concatenate(list, axis: 0, data_type: nil)
-  #   Returns `list` concatenated along a single existing axis. Eager
-  #   (returns a fresh CArray) and accepts non-uniform pieces (varying
-  #   sizes along the `axis`); non-tile axes must agree across pieces.
-  #
-  #   Use `CArray.meld` for the uniform-shape view-default counterpart.
-  #
-  #   @param list [Array<CArray>] pieces to concatenate.
-  #   @param axis [Integer, nil] axis to concatenate along; `nil` is the
-  #     same as `0`.
-  #   @param data_type [Symbol, Integer, nil] result `data_type`;
-  #     inferred via `result_type` when `nil`.
-  #   @return [CArray] fresh CArray with per-piece `axis` sizes summed.
-  #   @raise [ArgumentError] when `list` is empty or piece shapes are
-  #     inconsistent.
-  def self.concatenate (list, axis: 0, data_type: nil)
-    raise ArgumentError, "concatenate: list must not be empty" if list.empty?
-    axis = 0 if axis.nil?
-    __ragged_paste(list, [list.size], axis, data_type, "concatenate")
-  end
-
-  # @overload concatenate(*others, axis: 0, data_type: nil)
-  #   Instance form of {CArray.concatenate}: returns `[self, *others]`
-  #   concatenated along `axis` as a fresh CArray. Eager auto-cast
-  #   counterpart of `#meld` (view).
-  #
-  #   @param others [Array<CArray>] additional pieces.
-  #   @param axis [Integer] axis to concatenate along.
-  #   @param data_type [Symbol, Integer, nil] result `data_type`;
-  #     inferred via `result_type` when `nil`.
-  #   @return [CArray] fresh CArray.
-  #   @raise [ArgumentError] when no `others` are given.
-  def concatenate (*others, axis: 0, data_type: nil)
-    raise ArgumentError, "concatenate: at least one other array required" if others.empty?
-    CArray.concatenate([self, *others], axis: axis, data_type: data_type)
-  end
-
-  # @overload mosaic(list, tdim, axis: 0, data_type: nil)
-  #   Returns `list` tiled into an N-D grid layout described by
-  #   `tdim`. Eager (returns a fresh CArray), accepts non-uniform
-  #   sizes along the tile axes with block-matrix consistency
-  #   (row-by-row / column-by-column agreement).
-  #
-  #   @param list [Array<CArray>] pieces to tile; length must equal
-  #     the product of `tdim`.
-  #   @param tdim [Array<Integer>] tile grid shape.
-  #   @param axis [Integer] first tile axis in the result.
-  #   @param data_type [Symbol, Integer, nil] result `data_type`;
-  #     inferred when `nil`.
-  #   @return [CArray] fresh CArray with tile axes extended by summed
-  #     per-tile sizes.
-  #   @raise [ArgumentError] when `list` is empty, `tdim` is
-  #     ill-formed, or piece shapes violate block-matrix consistency.
-  def self.mosaic (list, tdim, axis: 0, data_type: nil)
-    raise ArgumentError, "mosaic: list must not be empty" if list.empty?
-    unless tdim.is_a?(Array) && tdim.size > 0
-      raise ArgumentError, "mosaic: tdim must be a non-empty Array of Integer"
-    end
-    expected = tdim.inject(1, :*)
-    unless expected == list.size
-      raise ArgumentError,
-            "mosaic: tdim product (#{expected}) must equal list size (#{list.size})"
-    end
-    __ragged_paste(list, tdim, axis, data_type, "mosaic")
-  end
-
   # Shared eager paste-loop helper (= ex-`combine` paste implementation,
   # preserved verbatim for concatenate / mosaic).  Returns a fresh CArray of
   # shape obtained by tiling `list` over `tdim` starting at `axis`, with
@@ -229,6 +163,72 @@ class CArray
     obj
   end
   private_class_method :__ragged_paste
+
+  # @overload concatenate(list, axis: 0, data_type: nil)
+  #   Returns `list` concatenated along a single existing axis. Eager
+  #   (returns a fresh CArray) and accepts non-uniform pieces (varying
+  #   sizes along the `axis`); non-tile axes must agree across pieces.
+  #
+  #   Use `CArray.meld` for the uniform-shape view-default counterpart.
+  #
+  #   @param list [Array<CArray>] pieces to concatenate.
+  #   @param axis [Integer, nil] axis to concatenate along; `nil` is the
+  #     same as `0`.
+  #   @param data_type [Symbol, Integer, nil] result `data_type`;
+  #     inferred via `result_type` when `nil`.
+  #   @return [CArray] fresh CArray with per-piece `axis` sizes summed.
+  #   @raise [ArgumentError] when `list` is empty or piece shapes are
+  #     inconsistent.
+  def self.concatenate (list, axis: 0, data_type: nil)
+    raise ArgumentError, "concatenate: list must not be empty" if list.empty?
+    axis = 0 if axis.nil?
+    __ragged_paste(list, [list.size], axis, data_type, "concatenate")
+  end
+
+  # @overload concatenate(*others, axis: 0, data_type: nil)
+  #   Instance form of {CArray.concatenate}: returns `[self, *others]`
+  #   concatenated along `axis` as a fresh CArray. Eager auto-cast
+  #   counterpart of `#meld` (view).
+  #
+  #   @param others [Array<CArray>] additional pieces.
+  #   @param axis [Integer] axis to concatenate along.
+  #   @param data_type [Symbol, Integer, nil] result `data_type`;
+  #     inferred via `result_type` when `nil`.
+  #   @return [CArray] fresh CArray.
+  #   @raise [ArgumentError] when no `others` are given.
+  def concatenate (*others, axis: 0, data_type: nil)
+    raise ArgumentError, "concatenate: at least one other array required" if others.empty?
+    CArray.concatenate([self, *others], axis: axis, data_type: data_type)
+  end
+
+  # @overload mosaic(list, tdim, axis: 0, data_type: nil)
+  #   Returns `list` tiled into an N-D grid layout described by
+  #   `tdim`. Eager (returns a fresh CArray), accepts non-uniform
+  #   sizes along the tile axes with block-matrix consistency
+  #   (row-by-row / column-by-column agreement).
+  #
+  #   @param list [Array<CArray>] pieces to tile; length must equal
+  #     the product of `tdim`.
+  #   @param tdim [Array<Integer>] tile grid shape.
+  #   @param axis [Integer] first tile axis in the result.
+  #   @param data_type [Symbol, Integer, nil] result `data_type`;
+  #     inferred when `nil`.
+  #   @return [CArray] fresh CArray with tile axes extended by summed
+  #     per-tile sizes.
+  #   @raise [ArgumentError] when `list` is empty, `tdim` is
+  #     ill-formed, or piece shapes violate block-matrix consistency.
+  def self.mosaic (list, tdim, axis: 0, data_type: nil)
+    raise ArgumentError, "mosaic: list must not be empty" if list.empty?
+    unless tdim.is_a?(Array) && tdim.size > 0
+      raise ArgumentError, "mosaic: tdim must be a non-empty Array of Integer"
+    end
+    expected = tdim.inject(1, :*)
+    unless expected == list.size
+      raise ArgumentError,
+            "mosaic: tdim product (#{expected}) must equal list size (#{list.size})"
+    end
+    __ragged_paste(list, tdim, axis, data_type, "mosaic")
+  end
 
   # ---------------------------------------------------------------- tabulate
 

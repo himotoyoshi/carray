@@ -123,7 +123,8 @@ array:
   that take them there take them here. `all`, `any`, `first`, `last`, `nunique`
   and `quantile` do not.
 - `min_index` / `max_index` return the position **within the tile** (a flat index
-  into its cells).
+  into its cells). A partial edge tile is indexed as a full tile, the shape `each`
+  yields, so every index unravels by the same tile shape.
 - `wsum` / `wmean` take a weight kernel shaped like one full tile; at a partial
   edge tile the kernel is sliced to the present cells.
 - Order statistics take a single axis in the core, so a 1-D tile delegates

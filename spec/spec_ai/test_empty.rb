@@ -109,8 +109,10 @@ class TestCArrayEmpty < Test::Unit::TestCase
   end
 
   def test_new_raw_takes_only_true_or_false
-    assert_raise(TypeError) { CArray.new(:int32, [3], raw: 1) }
-    assert_raise(TypeError) { CArray.int32(3, raw: "yes") }
+    e = assert_raise(ArgumentError) { CArray.new(:int32, [3], raw: 1) }
+    assert_equal "new: raw: must be true or false (got 1)", e.message
+    e = assert_raise(ArgumentError) { CArray.int32(3, raw: "yes") }
+    assert_equal "int32: raw: must be true or false (got \"yes\")", e.message
   end
 
 end

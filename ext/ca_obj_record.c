@@ -453,6 +453,16 @@ ca_record_view_of (VALUE obj, VALUE data_class, const char *method)
   if ( rb_ca_data_class(obj) == data_class ) {
     return obj;
   }
+  /* A Face is read as records only when its storage bytes are its values
+     (a record, fixed-width bytes): the Faces that MemoryView exports.  A
+     const string keeps the positions of its strings there. */
+  TypedData_Get_Struct(obj, CArray, &carray_data_type, ca);
+  if ( ca_is_face(ca) && ! ca_face_memory_view_exportable(ca) ) {
+    rb_raise(rb_eTypeError,
+             "%s: %"PRIsVALUE" has no view of its values in another data_type: "
+             "#to_type gives the values, #parent the raw storage",
+             method, rb_obj_class(obj));
+  }
   size = NUM2SIZE(rb_const_get(data_class, rb_intern("DATA_SIZE")));
   base = rb_ca_strip_face_value(obj);
   TypedData_Get_Struct(base, CArray, &carray_data_type, ca);
@@ -532,7 +542,8 @@ Init_ca_obj_record (void)
                                     ca_record_state_compatible);
 
   /* The record's bytes are its members: a MemoryView consumer reads them
-     through the T{...} struct format built from the data_class. */
+     through the struct format built from the data_class ("id" for an
+     int32 and a float64). */
   ca_face_register_memory_view(CA_OBJ_RECORD, 1);
   ca_face_register_element_to_storage(CA_OBJ_RECORD,
                                       ca_record_element_to_storage);

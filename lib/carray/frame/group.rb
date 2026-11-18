@@ -172,6 +172,8 @@ class CAFrame
   #   neither :left nor :right, or +by:+ names the time column.
   def resample(name, unit, origin: nil, label: :left, keep_empty: false, by: nil)
     keep_empty = CArray.send(:bool_arg, keep_empty, "keep_empty", "resample")
+    # A Grid is read as its (unit, origin) pair, which every step below takes.
+    unit, origin = CATime::Grid.resolve(unit, origin, "resample")
     name = column_key(name, "resample")
     time = key_column(name, "resample")
     unless time.is_a?(CATime)
@@ -388,12 +390,19 @@ class CAFrame
   #
   # @param names [Array<String>] the columns; default every column that has
   #   a quantile.
+  # @param min_count [Integer, nil] as for {#percentile}.
+  # @param fill_value [Object, Hash, nil] as for {#percentile}.
   # @return [CAFrame]
-  def quantile (*names, keep_rows: false)
+  def quantile (*names, min_count: nil, fill_value: nil, keep_rows: false)
     keep_rows = CArray.send(:bool_arg, keep_rows, "keep_rows", "quantile")
+    walk = ColumnWalk.new(self)
+    walk.__send__(:refuse_unknown_fill_columns, :quantile, fill_value)
+    walk.__send__(:refuse_wrong_reduction_arguments, :quantile, [], { min_count: min_count }.compact)
     named = {}
-    ColumnWalk.new(self).over(:quantile, names) do |col, name|
-      named[name] = col.quantile(axis: 0, keep_axis: true).map do |q|
+    walk.over(:quantile, names) do |col, name|
+      fill = fill_value.is_a?(Hash) ? fill_value[name] : fill_value
+      kw = { min_count: min_count, fill_value: fill }.compact
+      named[name] = col.quantile(axis: 0, keep_axis: true, **kw).map do |q|
         keep_rows ? q[CArray.int64(@nrow).fill(0), *([nil] * (q.ndim - 1))].copy : q
       end
     end
@@ -971,14 +980,20 @@ class CAGroupedFrame
   #
   # @param names [Array<String>] the columns; default every column that has
   #   a quantile.
+  # @param min_count [Integer, nil] as for {#percentile}.
+  # @param fill_value [Object, Hash, nil] as for {#percentile}.
   # @return [CAFrame]
-  def quantile (*names, keep_rows: false)
+  def quantile (*names, min_count: nil, fill_value: nil, keep_rows: false)
     keep_rows = CArray.send(:bool_arg, keep_rows, "keep_rows", "quantile")
     refuse_changed_rows(:quantile)
     refuse_key_as_result(:quantile, names) unless keep_rows
+    refuse_unknown_fill_columns(:quantile, fill_value)
+    refuse_wrong_reduction_arguments(:quantile, [], { min_count: min_count }.compact)
     named = {}
     over_named_columns(:quantile, names, @key_names) do |col, name|
-      named[name] = group_reduce(col, :quantile).map { |q| keep_rows ? spread_to_rows(q) : q }
+      fill = fill_value.is_a?(Hash) ? fill_value[name] : fill_value
+      kw = { min_count: min_count, fill_value: fill }.compact
+      named[name] = group_reduce(col, :quantile, **kw).map { |q| keep_rows ? spread_to_rows(q) : q }
     end
     cols = CAFrame.__send__(:quantile_columns, named)
     return result_frame(cols, false) unless keep_rows
@@ -1098,23 +1113,26 @@ class CAGroupedFrame
   # is. A constant fills every masked cell, as +CAFrame#unmask+ does. Returns
   # self.
   #
-  #   df.group_by("station").unmask("temp", :forward)
-  #   df.group_by("station").unmask("temp", :linear)
-  #   df.group_by("station").unmask("temp" => :linear, "rain" => 0.0)
-  #   df.group_by("station").unmask("temp", "rain", :linear)
-  #   df.group_by("station").unmask(:forward)    # every column with a masked cell
+  #   df.group_by("station").unmask("temp", method: :forward)
+  #   df.group_by("station").unmask("temp", method: :linear)
+  #   df.group_by("station").unmask(method: { "temp" => :linear, "rain" => :forward })
+  #   df.group_by("station").unmask("temp", "rain", method: :linear)
+  #   df.group_by("station").unmask(method: :forward)    # every column with a masked cell
+  #   df.group_by("station").unmask("rain", 0.0)
   #
   # +:forward+ and +:backward+ follow the row order: sort the frame first
   # (+sort_by_key("time")+) when its rows are not in time order. +:linear+
   # reads each group in the order of the index, as +CAFrame#unmask+ does.
   #
-  # @param args [Array] the columns, as +CAFrame#unmask+ takes them, then
-  #   +:forward+, +:backward+, +:linear+, or a constant; or one Hash of them.
+  # @param args [Array] the columns, as +CAFrame#unmask+ takes them, then a
+  #   constant (a Symbol is a constant); or one Hash of constants.
+  # @param method [Symbol, Hash, nil] +:forward+, +:backward+ or +:linear+,
+  #   or a Hash of them by column.
   # @return [CAGroupedFrame] self
-  # @raise [ArgumentError] for another Symbol, or for +:linear+ on a column
+  # @raise [ArgumentError] for another method, or for +:linear+ on a column
   #   or index +CAFrame#unmask+ cannot interpolate.
-  def unmask (*args)
-    plan = @frame.__send__(:fill_arguments, args, @key_names)
+  def unmask (*args, method: nil, **named)
+    plan = @frame.__send__(:fill_arguments, args, named, method, @key_names)
     return self if plan.nil?
     refuse_key_on_rows(:fill, plan.is_a?(Hash) ? plan.keys : [plan.first])
     if plan.is_a?(Hash)
@@ -1126,36 +1144,37 @@ class CAGroupedFrame
                     CAGroupedFrame.new(frame, @cat, @axis_name, @key_names, index: @index,
                                      label_columns: @label_columns)
                   end
-        grouped.unmask(key, how)
+        grouped.__send__(:unmask_column, key, how)
       end
       return self
     end
-    name, method_or_value = plan
+    unmask_column(*plan)
+  end
+
+  private def unmask_column (name, how)
     refuse_changed_rows("unmask")
-    case method_or_value
+    unless how.is_a?(CAFrame.const_get(:FillMethod))
+      @frame.unmask(name, how)
+      return self
+    end
+    case how.name
     when :forward, :backward
       @frame.__send__(:refuse_if_frozen)
       key = @frame.__send__(:column_key, name, "unmask")
       col = @frame.__send__(:named_column, key, "unmask")
       # A row in no group is UNDEF in the fill, so writing it changes nothing.
-      held = group_transform(col, :strip_mask, [], { method: method_or_value })
+      held = group_transform(col, :strip_mask, [], { method: how.name })
       @frame.__send__(:write_filled_cells, col, held)
     when :linear
       @frame.__send__(:refuse_if_frozen)
       key = @frame.__send__(:column_key, name, "unmask")
       # The column and the index are checked as CAFrame#unmask checks them,
       # on no rows, so a call without groups is refused as one with groups.
-      @frame.__send__(:select_rows, CA_INT64([])).unmask(key, :linear)
+      @frame.__send__(:select_rows, CA_INT64([])).unmask(key, method: :linear)
       # Each group's rows as a frame of views, so its fill writes through.
       ngroups.times do |k|
-        @frame.__send__(:select_rows, group_address(k)).unmask(key, :linear)
+        @frame.__send__(:select_rows, group_address(k)).unmask(key, method: :linear)
       end
-    when Symbol
-      raise ArgumentError,
-            "unmask: unknown method #{method_or_value.inspect} " \
-            "(:forward | :backward | :linear, or a constant fill value)"
-    else
-      @frame.unmask(name, method_or_value)
     end
     self
   end

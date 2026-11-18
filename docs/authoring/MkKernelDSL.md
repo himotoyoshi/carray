@@ -167,7 +167,7 @@ data-type family aliases instead of a String. The family vocabulary is
 `:numeric` / `:int` / `:float` / `:complex` / `:bool` / `:object`, used for
 `expr:` (math family), `reduce:` / `init:` / `step:` / `finish:`
 (reduce / scan), and `body:` (search, which uses `:int` / `:float` /
-`:object`). A Hash key may also be an **explicit array of data-type
+`:complex` / `:object` / `:fixlen`). A Hash key may also be an **explicit array of data-type
 symbols** (e.g. `[:bool] + MkKernel::ALL_NUMERIC => "..."`), which the cmp
 family uses to group fixlen / bool+numeric / complex / object branches. A
 plain String means "same expression for all sources in `source:`". Example
@@ -442,11 +442,11 @@ when `mask_self: :skip`).
 
 | option | meaning |
 |---|---|
-| `body:` | String (uniform) or Hash with `:int` / `:float` (required) and optional `:object`. |
+| `body:` | String (uniform) or Hash with `:int` / `:float` (required) and optional `:complex` (required when `source:` has a complex type) / `:object` / `:fixlen`. |
 | `no_match:` | sentinel C expression written when nothing matches (default `"-1"`). |
 | `no_match_check:` | optional C expression overriding the default `==` no-match test. |
 | `mask_self:` | `:raise` (bsearch family — global reject if any masked), `:skip` (forward per-slab mask via `mask_in`), `:ignore`. |
-| `runtime_args:` | Array of optional positionals; currently only `:eps` (float-fuzzy compare). |
+| `runtime_args:` | Array of optional positionals; currently only `:eps` (fuzzy compare: `\|v - q\|` for a float, the modulus for a complex). |
 | `semantics:` | `:fiber_local` or `:view_flat` (e.g. `bsearch` vs `bsearch_addr`). |
 
 For `:object`, `eps` is ill-defined and silently ignored (exact equality

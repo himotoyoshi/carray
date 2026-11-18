@@ -1006,6 +1006,11 @@ void    rb_ca_set_lifted_from (VALUE lifted, VALUE face);
    (carray_cast.c): _to answers 1 / 0 (UNDEF), _store raises. */
 int     ca_decimal_string_to (VALUE str, int8_t data_type, void *out);
 void    ca_decimal_string_store (VALUE str, int8_t data_type, void *out);
+/* A boolean cell read from an object: a String by its words (1 / 0 /
+   true / false), else true / false / 0 / 1; _to answers 0 for a cell that
+   becomes UNDEF, _store raises (carray_cast.c). */
+int     ca_boolean_value_to (VALUE v, void *out);
+void    ca_boolean_value_store (VALUE v, void *out);
 
 /* Give `ca` a mask holding `m` (one byte per cell) when any cell is set,
    and leave it without one otherwise. */
@@ -1046,7 +1051,9 @@ VALUE   ca_attach_window (int32_t n, CArray **list, const char *modes,
    run the ensure of a suspended Fiber that is collected (an Enumerator
    stopped with #next and dropped).  ca_window_guard_arm makes a guard that
    runs cleanup(arg) from a finalizer when that happens; the window disarms
-   it when it closes normally.  arg is heap memory the guard frees, and
+   it when it closes normally (on Ruby 3.x only in the main Ractor, whose
+   finalizer table is safe to change; the sentinel is then nil).  arg is
+   heap memory the guard frees, and
    mark marks the VALUEs it holds.  ca_attach_window_yielding is
    ca_attach_window with such a guard; owners keeps the arrays alive. */
 VALUE   ca_window_guard_arm (void (*cleanup)(void *), void (*mark)(void *),
@@ -1355,10 +1362,19 @@ void        ca_scalar_operand_for_op (volatile VALUE *scalar, VALUE array,
                                       int how);
 void        ca_scalar_operands_for_op (volatile VALUE *self,
                                        volatile VALUE *other, int how);
+
+/* fma / fms operands beside the receiver taken as + and * take a scalar
+   (carray_operator.c). */
+void        ca_triop_ring_scalar_operands (volatile VALUE *self,
+                                           volatile VALUE *other2,
+                                           volatile VALUE *other3);
 int         ca_obj_number_fits_integer (VALUE v, int8_t data_type);
 int         ca_bincmp_integer_prepare (volatile VALUE *self, volatile VALUE *other,
                                        int op_id, int *signed_side);
 int         ca_bincmp_answer_when_negative (int op_id, int signed_side);
+int         ca_bincmp_tolerance_integer_prepare (VALUE self, VALUE other);
+VALUE       ca_bincmp_tolerance_by_value (VALUE self, VALUE other,
+                                          int is_equiv, double tol);
 long        ca_axis_integer (VALUE raxis, const char *name);
 /* Refuse a write into a read-only array that is not frozen (carray_test.c);
    every guard calls this rather than raising its own. */
@@ -1818,6 +1834,13 @@ ca_query_matches_nothing (VALUE self, CArray *ca, VALUE query)
   }
   if ( ca_is_face(ca) ) {
     return ca_face_value_foreign(self, query);
+  }
+  /* a Complex with an imaginary part is no value of a real cell (one whose
+     imaginary part is 0 is its real part, as eq reads it) */
+  if ( RB_TYPE_P(query, T_COMPLEX) &&
+       ( ca_is_integer_type(ca) || ca_is_float_type(ca) ) &&
+       ! RTEST(rb_equal(rb_complex_imag(query), INT2FIX(0))) ) {
+    return 1;
   }
   return ca_value_foreign_to(ca, query);
 }

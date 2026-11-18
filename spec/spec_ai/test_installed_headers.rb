@@ -2,7 +2,7 @@
 #
 # A C extension built as its own gem sees only the headers that
 # ext/extconf.rb lists in $INSTALLFILES.  A header left off that list still
-# compiles inside this tree -- the examples and the spec fixtures all build
+# compiles inside this tree -- the spec fixtures all build
 # with -I pointing at ext/ -- so nothing here notices until a downstream
 # gem's #include fails.
 #
@@ -12,8 +12,7 @@
 #     with the reason.  Adding a header means deciding which.
 #   * Whatever an installed header includes for an extension (outside an
 #     `#ifdef CARRAY_BUILD` block) is installed too.
-#   * Every header the author docs and examples/c-extensions tell a reader
-#     to #include is installed.
+#   * Every header the author docs tell a reader to #include is installed.
 
 require "test/unit"
 
@@ -106,8 +105,7 @@ class TestInstalledHeaders < Test::Unit::TestCase
     inst = installed
     ours = ext_headers
     files = Dir[File.join(ROOT, "docs/authoring/*.md")] +
-            Dir[File.join(ROOT, "guides/devel/*.md")] +
-            Dir[File.join(ROOT, "examples/c-extensions/**/*.{c,h}")]
+            Dir[File.join(ROOT, "guides/devel/*.md")]
     missing = files.flat_map { |f|
       quoted_includes(f)
         .select { |i| ours.include?(i) && !inst.include?(i) }

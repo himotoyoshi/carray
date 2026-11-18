@@ -1,5 +1,66 @@
 class CArray
 
+  private def mode_answered (axis)
+    if complex?
+      raise CArray::DataTypeError,
+            "mode: the modes are listed in ascending order, and a " \
+            "#{data_type_name} value has no order (complex numbers are not " \
+            "ordered); is_mode marks the cells that hold a mode"
+    end
+    return __mode_flat if axis.nil?
+    k = normalize_axis(axis, "mode")
+
+    # Numeric: the C frequency-table kernel emits the ragged Array<CArray>
+    # directly (reduced CArrays, self.shape with axis k dropped). A 1-D input
+    # reduces to length-1 CArrays, unwrapped to scalars like flat quantile.
+    unless data_type == CA_OBJECT || data_type == CA_FIXLEN
+      cols = __mode_axis__(k)
+      return ndim == 1 ? cols.map { |col| col[0] } : cols
+    end
+
+    # Object / fixlen (rare): per-fiber Ruby path, reusing the flat mode as the
+    # single source of what counts as a mode. Move axis k to the innermost
+    # position and fold the rest to one outer axis, so each row is a fiber.
+    perm = (0...ndim).to_a
+    perm.delete(k)
+    perm << k
+    a2    = (ndim == 1) ? self : transpose(*perm).copy   # (outer..., L)
+    outer = a2.shape[0...-1]
+    m     = outer.empty? ? 1 : outer.inject(:*)
+    flat2 = a2.reshape(m, a2.shape[-1])
+    lists = Array.new(m) { |r| flat2[r, nil].__send__(:__mode_flat).to_a }
+
+    # K = widest fiber's mode count. Emit K reduced CArrays (like quantile's
+    # per-axis Array<CArray>): slot j holds each fiber's j-th smallest mode,
+    # masked where a fiber has fewer than j+1 modes. Stack them to get the
+    # rectangular mask-padded form: CArray.stack(result, axis: k).
+    kk = lists.map(&:size).max || 0
+    (0...kk).map do |j|
+      # Take the column shape from self rather than building it from data_type:
+      # it carries the element width a fixlen array needs, and it keeps a Face
+      # (a time array), whose cells then accept the surface values in `lists`.
+      col = flat2[nil, 0].copy
+      col[] = UNDEF
+      m.times { |r| col[r] = lists[r][j] if j < lists[r].size }
+      outer.empty? ? col[0] : col.reshape(*outer)
+    end
+  end
+
+  # Flat mode: the distinct modal values ascending, 1-D CArray of self's data type.
+  # The single source of what counts as a mode (per-axis reuses it per fiber).
+  # The distinct values with the maximum count, read from the frequency table
+  # (value_counts, which covers numeric / object / fixlen), then sorted
+  # ascending. value_counts already skips masked cells.
+  private def __mode_flat
+    values, counts = value_counts
+    return values if values.elements == 0
+    modes = values[counts.eq(counts.max)]
+    # Records are sorted only by the members their struct declares in
+    # order_by:; without one the modes stay in first-appearance order.
+    return modes if is_a?(CARecord) && data_class.order_by.nil?
+    modes.sort
+  end
+
   # @overload is_mode(axis: nil)
   #   Returns a shape-preserving boolean CArray, true at every cell
   #   that holds a modal value — a value whose occurrence count equals
@@ -77,69 +138,6 @@ class CArray
   def mode (axis: nil)
     # An error from the methods mode is made of (sort, ...) names mode.
     CArray.__name_errors_after_method__(:mode) { mode_answered(axis) }
-  end
-
-  private def mode_answered (axis)
-    if complex?
-      raise CArray::DataTypeError,
-            "mode: the modes are listed in ascending order, and a " \
-            "#{data_type_name} value has no order (complex numbers are not " \
-            "ordered); is_mode marks the cells that hold a mode"
-    end
-    return __mode_flat if axis.nil?
-    k = normalize_axis(axis, "mode")
-
-    # Numeric: the C frequency-table kernel emits the ragged Array<CArray>
-    # directly (reduced CArrays, self.shape with axis k dropped). A 1-D input
-    # reduces to length-1 CArrays, unwrapped to scalars like flat quantile.
-    unless data_type == CA_OBJECT || data_type == CA_FIXLEN
-      cols = __mode_axis__(k)
-      return ndim == 1 ? cols.map { |col| col[0] } : cols
-    end
-
-    # Object / fixlen (rare): per-fiber Ruby path, reusing the flat mode as the
-    # single source of what counts as a mode. Move axis k to the innermost
-    # position and fold the rest to one outer axis, so each row is a fiber.
-    perm = (0...ndim).to_a
-    perm.delete(k)
-    perm << k
-    a2    = (ndim == 1) ? self : transpose(*perm).copy   # (outer..., L)
-    outer = a2.shape[0...-1]
-    m     = outer.empty? ? 1 : outer.inject(:*)
-    flat2 = a2.reshape(m, a2.shape[-1])
-    lists = Array.new(m) { |r| flat2[r, nil].__send__(:__mode_flat).to_a }
-
-    # K = widest fiber's mode count. Emit K reduced CArrays (like quantile's
-    # per-axis Array<CArray>): slot j holds each fiber's j-th smallest mode,
-    # masked where a fiber has fewer than j+1 modes. Stack them to get the
-    # rectangular mask-padded form: CArray.stack(result, axis: k).
-    kk = lists.map(&:size).max || 0
-    (0...kk).map do |j|
-      # Take the column shape from self rather than building it from data_type:
-      # it carries the element width a fixlen array needs, and it keeps a Face
-      # (a time array), whose cells then accept the surface values in `lists`.
-      col = flat2[nil, 0].copy
-      col[] = UNDEF
-      m.times { |r| col[r] = lists[r][j] if j < lists[r].size }
-      outer.empty? ? col[0] : col.reshape(*outer)
-    end
-  end
-
-  private
-
-  # Flat mode: the distinct modal values ascending, 1-D CArray of self's data type.
-  # The single source of what counts as a mode (per-axis reuses it per fiber).
-  # The distinct values with the maximum count, read from the frequency table
-  # (value_counts, which covers numeric / object / fixlen), then sorted
-  # ascending. value_counts already skips masked cells.
-  def __mode_flat
-    values, counts = value_counts
-    return values if values.elements == 0
-    modes = values[counts.eq(counts.max)]
-    # Records are sorted only by the members their struct declares in
-    # order_by:; without one the modes stay in first-appearance order.
-    return modes if is_a?(CARecord) && data_class.order_by.nil?
-    modes.sort
   end
 
 end

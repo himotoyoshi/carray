@@ -93,4 +93,29 @@ class TestIndexAndStoreMessages < Test::Unit::TestCase
     assert_equal [TypeError, "[]=: nil is not a value of a time difference cell; assign UNDEF to mask the cell"],
                  message { d[0] = nil }
   end
+
+  # A CScalar is an array of one cell: a method that reads one value of a
+  # cell refuses it, and says how to take the value.
+  def test_a_cscalar_where_one_value_is_read
+    hint = "; take the value of a CScalar with [0] (UNDEF when it is masked)"
+    [CScalar.int32 { 5 }, CScalar.float64 { 5.0 }].each do |cs|
+      a = CArray.new(cs.data_type, [3])
+      { "fill" => -> { a.fill(cs) },
+        "map!" => -> { a.map! { cs } },
+        "elem_store" => -> { a.elem_store(0, cs) },
+        "unmask" => -> { a.unmask(cs) },
+        "sum" => -> { a.sum(fill_value: cs) } }.each do |name, call|
+        cls, msg = message { call.() }
+        assert_equal TypeError, cls
+        assert(msg.start_with?("#{name}: "), msg)
+        assert(msg.end_with?(hint), msg)
+      end
+    end
+    m = CScalar.int32 { 5 }
+    m[0] = UNDEF
+    assert_equal [UNDEF, UNDEF], CArray.int32(2).fill(m[0]).to_a
+    cls, msg = message { CArray.int32(2).fill(CA_INT32([5])) }
+    assert_equal TypeError, cls
+    assert(! msg.include?("CScalar with [0]"), msg)
+  end
 end

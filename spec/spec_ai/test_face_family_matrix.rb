@@ -443,7 +443,10 @@ class TestFaceFamilyMatrix < Test::Unit::TestCase
       assert_raise(TypeError, "#{face[:name]} took a bare float array (P3)") do
         b[0..1] = CA_FLOAT64([0.5, 1.9])
       end
-      b[0..1] = CA_INT64([1, 2])          # the documented raw-storage escape
+      assert_raise(TypeError, "#{face[:name]} took a bare integer array") do
+        b[0..1] = CA_INT64([1, 2])        # a bare array is values, not storage
+      end
+      b.ticks[0..1] = CA_INT64([1, 2])    # the storage is written through #ticks
       assert_equal [1, 2], b.parent[0..1].to_a
       tested += 1
     end

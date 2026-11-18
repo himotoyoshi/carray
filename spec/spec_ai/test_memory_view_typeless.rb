@@ -30,6 +30,16 @@ class TestMemoryViewTypeless < Test::Unit::TestCase
     assert_equal(ca.to_a, ca2.to_a)
   end
 
+  # A producer that gives no format is read only with data_type:, which the
+  # refusal names.
+  def test_a_typeless_producer_without_data_type_is_refused_naming_data_type
+    require "fiddle"
+    buf = Fiddle::Pointer.malloc(16, Fiddle::RUBY_FREE)
+    e = assert_raise(ArgumentError) { CArray.from_memory_view(buf) }
+    assert_match(/give its data_type with data_type:\z/, e.message)
+    assert_equal [4], CArray.from_memory_view(buf, data_type: :int32).shape
+  end
+
   def test_type_kwarg_mismatch_with_format_raises
     ca = CArray.float64(10).seq
     assert_raise(ArgumentError) do

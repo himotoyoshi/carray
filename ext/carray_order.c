@@ -404,6 +404,27 @@ ca_reshape_search_result (volatile VALUE query, VALUE rraw)
   return rb_ca_reshape((int) cq->ndim, shape_argv, rraw);
 }
 
+/* A Complex with an imaginary part has no place in the order of a real
+   array, so bsearch and search_nearest refuse it (search, which asks for
+   equal cells, finds none). */
+static void
+ca_refuse_unordered_query (VALUE self, VALUE query)
+{
+  CArray *ca;
+  if ( ! RB_TYPE_P(query, T_COMPLEX) || ! rb_obj_is_carray(self) ) {
+    return;
+  }
+  GetCArray(self, ca);
+  if ( ca_is_face(ca) || ! ( ca_is_integer_type(ca) || ca_is_float_type(ca) ) ||
+       RTEST(rb_equal(rb_complex_imag(query), INT2FIX(0))) ) {
+    return;
+  }
+  rb_raise(rb_eTypeError, "%s: %" PRIsVALUE " has no place in the order of %s %s array",
+           ca_calling_method_name(), rb_inspect(query),
+           ( ca_type_name[ca->data_type][0] == 'i' ) ? "an" : "a",
+           ca_type_name[ca->data_type]);
+}
+
 static VALUE
 rb_ca_bsearch_kw (int argc, VALUE *argv, VALUE self)
 {
@@ -411,6 +432,7 @@ rb_ca_bsearch_kw (int argc, VALUE *argv, VALUE self)
   VALUE raxis = Qnil;
   rb_scan_options(ropt, "axis", &raxis);
   rb_check_arity(argc, 1, 1);
+  ca_refuse_unordered_query(self, argv[0]);
 
   if ( NIL_P(raxis) ) {
     VALUE flat = rb_ca_flatten(self);
@@ -428,6 +450,7 @@ rb_ca_bsearch_addr_kw (int argc, VALUE *argv, VALUE self)
   VALUE raxis = Qnil;
   rb_scan_options(ropt, "axis", &raxis);
   rb_check_arity(argc, 1, 1);
+  ca_refuse_unordered_query(self, argv[0]);
 
   if ( NIL_P(raxis) ) {
     /* 1-D self: view-flat addr == axis-local index, so the no-axis
@@ -444,15 +467,14 @@ rb_ca_bsearch_addr_kw (int argc, VALUE *argv, VALUE self)
    to a numeric array.  A value the array can not hold (nil, a String)
    finds nothing, as an Integer outside the array's type does.  The query is asked of the
    cells that matched (none), in the type that holds the answer.  A Face that
-   can not be searched is refused as for any query, and a complex array,
-   which search does not take, goes on to its refusal. */
+   can not be searched is refused as for any query. */
 static void
 ca_search_query_read (VALUE *pself, VALUE *pquery)
 {
   CArray *ca;
   GetCArray(*pself, ca);
   *pquery = ca_truth_as_number(ca, *pquery);
-  if ( ! ca_query_matches_nothing(*pself, ca, *pquery) || ca_is_complex_type(ca) ) {
+  if ( ! ca_query_matches_nothing(*pself, ca, *pquery) ) {
     return;
   }
   if ( ca_is_face(ca) ) {
@@ -533,6 +555,7 @@ rb_ca_search_nearest_kw (int argc, VALUE *argv, VALUE self)
   VALUE raxis = Qnil;
   rb_scan_options(ropt, "axis", &raxis);
   rb_check_arity(argc, 1, 1);
+  ca_refuse_unordered_query(self, argv[0]);
 
   if ( NIL_P(raxis) ) {
     VALUE flat = rb_ca_flatten(self);
@@ -550,6 +573,7 @@ rb_ca_search_nearest_addr_kw (int argc, VALUE *argv, VALUE self)
   VALUE raxis = Qnil;
   rb_scan_options(ropt, "axis", &raxis);
   rb_check_arity(argc, 1, 1);
+  ca_refuse_unordered_query(self, argv[0]);
 
   if ( NIL_P(raxis) ) {
     /* 1-D self: addr == index reuses _ki (not _addr_ki) -- same as bsearch_addr. */

@@ -1,5 +1,14 @@
 class CArray
 
+  #  One index argument per axis: the gathered index on the axis being
+  #  repeated, whole axes everywhere else.
+  private def gather_args (index, along)
+    return [index] unless along
+    args = [nil] * ndim
+    args[along] = index
+    args
+  end
+
   # @overload repeat(count, axis: nil)
   #   @overload repeat(counts, axis: nil)
   #   Returns each element (or each sub-array) of `self` laid down
@@ -87,15 +96,6 @@ class CArray
 
     source = along ? self : (ndim > 1 ? flatten : self)
     source[*gather_args(CArray.segment_index(lengths: counts), along)]
-  end
-
-  #  One index argument per axis: the gathered index on the axis being
-  #  repeated, whole axes everywhere else.
-  private def gather_args (index, along)
-    return [index] unless along
-    args = [nil] * ndim
-    args[along] = index
-    args
   end
 
 end

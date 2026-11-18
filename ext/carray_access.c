@@ -1751,21 +1751,16 @@ ca_face_convert_store_rval (VALUE self, CArray *ca, VALUE val)
          && ca_face_state_compatible(self, ca, val, cval) ) {
       return rb_ca_strip_face_value(val);
     }
-    /* Bare storage escape, integer storage: integer cells only (see above). */
+    /* A bare array into a Face with integer storage holds values, not that
+       storage: it goes in as its values, each through the write hook, as an
+       object array does, so a value the hook refuses (an Integer or a Float
+       into a time) is refused as it is in one cell.  The storage itself is
+       written through the Face's storage accessor (#ticks, #codes). */
     {
       CArray *storage = ca_strip_face(ca);
-      if ( storage && ca_is_integer_type(storage) && ! ca_is_integer_type(cval) ) {
-        const char *method = ca_face_storage_method(self);
-        if ( method ) {
-          rb_raise(rb_eTypeError,
-                   "%"PRIsVALUE" cannot store a bare %s array as raw storage "
-                   "(write the %s storage, which #%s gives, directly)",
-                   rb_obj_class(self), ca_type_name[cval->data_type],
-                   ca_type_name[storage->data_type], method);
-        }
-        rb_raise(rb_eTypeError,
-                 "%"PRIsVALUE" cannot store a bare %s array as raw storage",
-                 rb_obj_class(self), ca_type_name[cval->data_type]);
+      if ( storage && ca_is_integer_type(storage) && ! ca_is_face(cval) ) {
+        return ca_face_convert_store_rval(self, ca,
+                                          rb_funcall(val, rb_intern("to_a"), 0));
       }
     }
     return val;

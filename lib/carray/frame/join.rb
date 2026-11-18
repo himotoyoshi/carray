@@ -168,7 +168,8 @@ class CAFrame
   # +key+ may be a column name or the index axis name. +reference+ is a CArray
   # or an Array; its keys are matched against the source key by value.  An
   # Array is read as values of the key's kind, as +is_in+ reads one: numbers
-  # against a numeric key, Time / Date / String instants against a time key.
+  # against a numeric key, Time / Date / String instants against a time key,
+  # and Strings against a text or categorical key, which the result keeps.
   def align(key, reference)
     key = column_key(key, "align")
     on_index = !@columns.key?(key) && @axis_name == key && @index
@@ -176,7 +177,12 @@ class CAFrame
     # An Array reference is read as values of the key's kind, as is_in reads
     # one: 1 and 2.5 against a float key are numbers, and Time or String
     # values against a time key are instants.
-    ref = reference.is_a?(CArray) ? reference : keys.send(:promote_value_set, reference)[1]
+    ref = if reference.is_a?(CArray)
+            reference
+          else
+            (reference.is_a?(Array) && values_of_key_kind(keys, reference)) ||
+              keys.send(:promote_value_set, reference)[1]
+          end
     unless ref.ndim == 1
       raise ArgumentError,
             "align: the reference has shape #{ref.shape.inspect}; give one key value per row of the result"
@@ -198,6 +204,25 @@ class CAFrame
       CAFrame.new(cols, axis_name: @axis_name,
                         index: @index && project_rows(@index, addr))
     end
+  end
+
+  # An Array of values for a text or categorical key, built as an array of
+  # the key's own kind, or nil for any other key.  promote_value_set builds
+  # it in the key's storage type (object or fixlen), so the result's key
+  # would lose its kind, and against a CAConstString key nothing would match.
+  # A categorical key keeps its labels and gains the values it lacks.
+  private def values_of_key_kind(keys, values)
+    case keys
+    when CACategorical
+      present = values.reject { |v| v.nil? || v.equal?(UNDEF) }
+      CArray.object(values.size).tap { |o| o[] = values }
+            .categorize(labels: keys.labels | present.uniq)
+    when CAConstString  then CArray.const_string(values)
+    when CAFixlenString then CArray.fixlen_string(values)
+    when CAString       then CArray.string(values)
+    end
+  rescue TypeError => e
+    raise TypeError, "align: #{e.message}"
   end
 
   # Paste +other+'s columns beside this frame's, matched by **row position**

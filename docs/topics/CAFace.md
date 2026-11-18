@@ -127,7 +127,7 @@ A Face declares one of two surface choices at setup time:
 | | surface `data_type` | mkkernel numeric dispatch | example |
 |---|---|---|---|
 | **Numeric Face** | `parent->data_type` (e.g. float64) | passes through to numeric kernels | a latitude column: `lat + 0.5` and `lat.mean` are right on the stored numbers |
-| **NonNumeric Face** | `CA_FIXLEN` | hits `ca_*_not_implement` stub → `rb_eCADataTypeError` | `CATime`, `CATimedelta` (`dt + dt`, `sqrt(dur)` are nonsense); an angle in radians (`examples/face/ca_circular.rb`: the arithmetic mean of angles is not their mean) |
+| **NonNumeric Face** | `CA_FIXLEN` | hits `ca_*_not_implement` stub → `rb_eCADataTypeError` | `CATime`, `CATimedelta` (`dt + dt`, `sqrt(dur)` are nonsense); an angle in radians (the arithmetic mean of angles is not their mean) |
 
 The NonNumeric variant leverages the fact that mkkernel emits
 `ca_*_not_implement` raise stubs for `CA_FIXLEN` slots — by declaring
@@ -263,7 +263,8 @@ This is what makes external-gem Faces (`carray-text`,
 `carray-categorical`, `carray-money`, `carray-sparse`, …) tractable
 to build without touching CArray core: the Face substrate provides
 view-chain identity carry, mkkernel gating (via FIXLEN surface),
-mask propagation, MemoryView export, and all the storage plumbing.
+mask propagation, and all the storage plumbing. (MemoryView export is
+not among them: a Face defined outside carray is refused, see §4.5.)
 The Ruby author writes only the semantic layer.
 
 **Use the C-level path** when the Face is part of the core type

@@ -168,7 +168,7 @@ The result keeps this table's index.
 ```ruby
 summary = sales.select("shop", "visitors", "revenue").group_by("shop").sum.reset_index
 p summary.align("shop", ["central", "north", "south", "west"])
-# #<CAFrame nrow=4 columns=[shop:object, visitors:int64, revenue:float64]>
+# #<CAFrame nrow=4 columns=[shop:CAString, visitors:int64, revenue:float64]>
 # shop     visitors   revenue
 # -------  --------  --------
 # central      2675  22113.01

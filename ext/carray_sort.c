@@ -723,7 +723,7 @@ rb_ca_axis2addr (int argc, VALUE *argv, VALUE self)
    cells (a sort, a selection, a ranking, an extremum by key).  A plain
    array is its own key.  An ORDERABLE Face orders by its storage, so the
    key is the storage.  A Face that is not ORDERABLE but defines its own
-   #order (CAConstString, whose cells are offsets; CARecord, whose bytes
+   #rank_index (CAConstString, whose cells are offsets; CARecord, whose bytes
    are no order) is keyed by that order, as a dense rank, so ties stay ties
    and a masked cell stays masked.  A Face that has no order (a CARecord
    without order_by:) raises in that order; any other Face raises here. */

@@ -168,9 +168,13 @@ class TestUndefOperandAndObjectIntegerCast < Test::Unit::TestCase
     assert_equal [1, UNDEF], CA_OBJECT([1, "x"]).to_type(:int64).to_a
   end
 
+  # An object Integer other than 0 / 1, wide or not, is no value of a
+  # boolean cell: to_type makes the cell UNDEF, as it does for a value an
+  # integer cell can not hold, and a read through as_type refuses it.
   def test_a_wide_object_integer_is_refused_as_a_boolean_as_any_other
     [2**70, -2**64, 2**40, 2].each do |v|
-      e = assert_raise(CArray::DataTypeError) { CA_OBJECT([v]).to_type(:boolean) }
+      assert_equal [UNDEF], CA_OBJECT([v]).to_type(:boolean).to_a
+      e = assert_raise(CArray::DataTypeError) { CA_OBJECT([v]).as_type(:boolean).copy }
       assert_match(/can't cast object '#{v}' to <boolean>/, e.message)
     end
     assert_equal [false, true], CA_OBJECT([0, 1]).to_type(:boolean).to_a

@@ -34,12 +34,12 @@ class TestNilQueryMatchesNothing < Test::Unit::TestCase
     end
   end
 
-  def test_complex_compares_and_refuses_what_it_refuses_for_any_query
+  def test_complex_finds_nothing_for_nil
     a = CA_CMPLX128([1, 2])
     assert_equal [false, false], a.eq(nil).to_a
     assert_equal [false, false], a.is_in([nil]).to_a
-    assert_raise(CArray::DataTypeError) { a.count(nil) }
-    assert_raise(CArray::DataTypeError) { a.search(nil) }
+    assert_equal 0, a.count(nil)
+    assert_nil a.search(nil)
   end
 
   def test_a_face_that_can_not_be_searched_still_refuses

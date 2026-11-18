@@ -200,6 +200,7 @@ class CArray
   module LazyDispatch
     def real
       if lazy_view?
+        refuse_partless("real")
         return super() if object?
         if complex?
           float_dt = (data_type == CA_CMPLX64) ? CA_FLOAT32 : CA_FLOAT64
@@ -223,6 +224,7 @@ class CArray
   module LazyDispatch
     def imag
       if lazy_view?
+        refuse_partless("imag")
         imag_i_node = CAMonOp.__build__(self, CAMonOp::OP_IMAG_I)
         if boolean?
           # imag_i reads a boolean as int64; the eager imag stays boolean.
@@ -352,7 +354,9 @@ class CArray
     end
   end
 
-  CArray.send(:define_named_methods, LazyDispatch, LAZY_BINOP_OP_IDS, template: <<~'RUBY')
+  # `**` is written out below, for its Integer exponent.
+  CArray.send(:define_named_methods, LazyDispatch,
+              LAZY_BINOP_OP_IDS.reject { |name, _| name == :** }, template: <<~'RUBY')
     def __NAME__(other)
       if lazy_view? || (other.is_a?(CArray) && other.lazy_view?)
         if face_among_operands?(self, other)
@@ -450,6 +454,11 @@ class CArray
          face_among_operands?(self, other)
         return computed_operand(self) ** computed_operand(other)
       end
+      # An exponent beyond int64 is taken as a Float, as the eager pow does.
+      if other.is_a?(Integer) && (float? || complex?) &&
+         ! other.between?(-2**63, 2**63 - 1)
+        other = other.to_f
+      end
       if other.is_a?(Integer) && (float? || complex?) &&
          (lazy_view? || (other.is_a?(CArray) && other.lazy_view?))
         CABinOp.__build__(self, CScalar.int64.tap { |s| s[0] = other },
@@ -465,15 +474,18 @@ class CArray
   # `pow` is the canonical C method (defined by rb_define_method in
   # ext/ca_op_ipower.c) that `**` is rb_define_alias'd to.  The `**`
   # dispatch in this file does not reach `pow` through the C alias, so
-  # `a.lazy.pow(2)` would fall to eager; `pow` is aliased again here.
-  # An alias copies the method as it is at that moment, so this follows
-  # the integer-exponent `**` above, not the template one.
+  # `a.lazy.pow(2)` would fall to eager; `pow` is defined again here to
+  # call `**`.  It is a method of its own rather than an alias so that a
+  # message names `pow` when `pow` was called (a frame of an alias carries
+  # the original name).
   #
   # An Integer exponent on an integer array is a count before either form
-  # sees it (see CArray::IntegerPowerCount); prepended first, so that the
-  # alias resolves through it.
+  # sees it (see CArray::IntegerPowerCount); prepended first, so that `**`
+  # goes through it.
   prepend IntegerPowerCount
-  alias_method :pow, :**
+  def pow (other)
+    self ** other
+  end
 
   # coerce: when self is a lazy view and the scalar appears on the LEFT
   # (e.g. `2 * a.lazy`), Ruby's Numeric#* calls a.lazy.coerce(2).  The

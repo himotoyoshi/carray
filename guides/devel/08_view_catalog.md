@@ -294,8 +294,7 @@ parents. Layout = CAView prefix + `n_parents` + `parents[]` +
 code falls back to the `CAMultiParent` cast
 ([ch. 2](02_core_data_structures.md)). The Ruby wrapper holds
 `@parents` (the GC anchor); the C `parents[]` is alias-only.
-Constructed via `CArray.stack(list, axis: 0)` /
-`CArray.merge(list, at: -1)`. Refuse-to-materialise design: as much
+Constructed via `CArray.stack(list, axis: 0)`. Refuse-to-materialise design: as much
 gather/scatter as possible runs per-parent via direct ptr aliases
 (`CA_ITER_ALIAS_STACK` in the kernel iterator,
 [ch. 11](11_kernel_iterator.md)). MV refused.

@@ -1,5 +1,15 @@
 class CArray
 
+  # An array to align: a CArray as it is, a Ruby Array refused (it has no
+  # data type, and to_ca would make it an object array, where 2 and 2.0 are
+  # two values), anything else through its to_ca.
+  def self.align_operand (a, name)
+    return a if a.is_a?(CArray)
+    refuse_ruby_array(name, "an array to align") if a.is_a?(Array)
+    a.to_ca
+  end
+  private_class_method :align_operand
+
   # @overload align_addr(*arrays, join: :outer)
   #   Aligns several arrays onto one common set of coordinate values and
   #   returns, for each array, the flat addresses that gather it onto that
@@ -119,13 +129,4 @@ class CArray
     [common, *idxs]
   end
 
-  # An array to align: a CArray as it is, a Ruby Array refused (it has no
-  # data type, and to_ca would make it an object array, where 2 and 2.0 are
-  # two values), anything else through its to_ca.
-  def self.align_operand (a, name)
-    return a if a.is_a?(CArray)
-    refuse_ruby_array(name, "an array to align") if a.is_a?(Array)
-    a.to_ca
-  end
-  private_class_method :align_operand
 end

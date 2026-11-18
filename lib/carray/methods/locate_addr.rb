@@ -3,6 +3,128 @@ require "carray/distance_limit"
 
 class CArray
 
+  # The NaN cells of a key, nil for a key that has none. A NaN in an object
+  # key is the cell that differs from itself.
+  private def nearest_nan_cells(key)
+    return key.is_nan if key.float?
+    return key.ne(key) if key.data_type == CA_OBJECT && !key.face?
+    nil
+  end
+
+  # :round and tol: measure how far a key is from its neighbours. An
+  # object key whose values have no subtraction (a String) is ordered but
+  # has no distance: only :floor and :ceil apply to it.
+  private def nearest_refuse_distanceless(key, direction, limit, subject = "locate_nearest_addr")
+    return unless key.data_type == CA_OBJECT && !key.face?
+    return unless direction == :round || limit
+    value = key.to_a.find { |v| !v.equal?(UNDEF) && v == v }
+    return if value.nil? || value.respond_to?(:-)
+    asked = (direction == :round) ? "direction: :round" : "tol:"
+    raise ArgumentError,
+          "#{subject}: #{asked} measures a distance, and a key of #{value.class} values " \
+          "has none (#{value.class} has no -); use direction: :floor or :ceil without tol:"
+  end
+
+  # Whether each pair of keys lies farther apart than +limit+. A time key is
+  # measured in ticks of the unit both keys meet in, as an integer key is:
+  # two instants an int64 holds can lie farther apart than an int64 holds (a
+  # nanosecond key spanning more than 292 years).
+  private def nearest_beyond(a, b, limit)
+    time_key = (a.is_a?(CATime) || a.is_a?(CATimedelta)) && a.class == b.class
+    r = time_key && CATime::UnitAlgebra.ratio(limit.unit, CATime::UnitAlgebra.diff_unit(a.unit, b.unit))
+    return nearest_distance(a, b) > limit unless r
+    a, b = a.send(:in_common_unit_with, b)
+    threshold = (limit.value * r).floor
+    out = nearest_distance(a.ticks, b.ticks) > [threshold, 2**64 - 1].min
+    out[] = false if threshold >= 2**64 - 1
+    out
+  end
+
+  # How far apart two keys are. Integer keys are measured from the smaller to
+  # the larger, which fits an unsigned integer however far apart they are:
+  # the difference in their own type would wrap.
+  private def nearest_distance(a, b)
+    return (a - b).abs if a.face? || b.face?
+    t = a.send(:query_match_type, b)
+    return (a - b).abs if t == CA_OBJECT
+    a, b = a.to_type(t), b.to_type(t)
+    return (a - b).abs unless a.integer?
+    unless t == CA_UINT64
+      a, b = a.to_type(CA_INT64), b.to_type(CA_INT64)
+    end
+    (a.pmax(b) - a.pmin(b)).to_type(CA_UINT64)
+  end
+
+  # A key held as fixed-length bytes (raw fixlen, or a fixlen string) has
+  # no nearest: the search counts keys as numbers.  A Face whose storage is
+  # a number (a time) is searched by that number.
+  # +subject+ and +remedy+ let a caller (CAFrame#join_asof) say it in its
+  # own words.
+  private def nearest_refuse_bytes(key, subject = nil, remedy = "match exact values with locate_addr")
+    # A Face whose cells encode the value (a const string, a categorical)
+    # is refused later by its own reconcile, which says why.
+    return unless key.is_a?(CArray) && key.__send__(:orderable_storage?)
+    storage = key.face? ? key.__send__(:face_storage) : key
+    return unless storage.data_type == CA_FIXLEN
+    subject ||= "locate_nearest_addr: a #{CArray::Inspector.type_label(key)} key"
+    raise CArray::DataTypeError,
+          "#{subject} is held as fixed-length bytes, which have no nearest; #{remedy}"
+  end
+
+  # The keys locate_nearest_addr orders by: the storage of the sorted
+  # reference and of the query, in one numeric type.  A Face key is first
+  # brought into the reference's space (two time keys of different units
+  # into the finer of the two, which holds both exactly); plain keys meet at
+  # the type CArray.result_type gives, an integer pair of mixed sign at one
+  # that holds both.
+  private def nearest_keys(rs, q)
+    if rs.face? || q.face?
+      rs, q = rs.send(:in_common_unit_with, q) if rs.respond_to?(:to_unit) && q.class == rs.class && q.unit != rs.unit
+      q  = rs.__send__(:reconcile_operand, q, "locate_nearest_addr")
+      rs = rs.__send__(:face_storage)
+    end
+    t = rs.send(:query_match_type, q)
+    rk = (rs.data_type == t) ? rs : rs.to_type(t)
+    qk = (q.data_type  == t) ? q  : q.to_type(t)
+    [rk, qk.flatten]
+  end
+
+  # For each query key, how many of the sorted reference keys are below it
+  # (inclusive: at or below).  A numeric key is binary-searched in C; an
+  # object key is sorted together with the references, a tie putting the
+  # reference first when it counts, and counted against the references met
+  # before it.
+  private def nearest_count_below(rk, qk, inclusive)
+    return rk.send(:__count_below__, qk, inclusive) unless rk.data_type == CA_OBJECT
+    n, m = rk.elements, qk.elements
+    keys = CArray.concatenate([rk, qk])
+    tag  = CArray.int8(n + m)
+    tag[0...n]   = inclusive ? 0 : 1
+    tag[n...n+m] = inclusive ? 1 : 0
+    perm  = CArray.sort_addr(keys, tag)
+    seen  = perm.lt(n).cumsum.int64
+    query = perm.ge(n)
+    count = CArray.int64(m)
+    count[perm[query] - n] = seen[query]
+    count
+  end
+
+  # :round -- an exact match takes its first reference; otherwise the
+  # nearer of the two neighbours, the upper one on a tie.  +lt+ counts the
+  # references below each key, so the upper neighbour is at lt and an exact
+  # match is the reference there.
+  private def nearest_round(rk, qk, lt)
+    lo = rk.project(lt - 1)
+    hi = rk.project(lt)
+    upper = nearest_distance(hi, qk).le(nearest_distance(qk, lo)).strip_mask(false)
+    upper[lo.is_masked] = true if lo.has_mask?
+    upper[hi.is_masked] = false if hi.has_mask?
+    upper[hi.eq(qk).strip_mask(false)] = true
+    si = lt - 1
+    si[upper] = lt[upper]
+    si
+  end
+
   # @!group Sorting and searching
 
   # @overload locate_addr(ref)
@@ -60,10 +182,10 @@ class CArray
     end
     # They meet as a comparison does (comparable_pair).
     if respond_to?(:comparable_pair, true) && !ref.respond_to?(:comparable_pair, true)
-      key, r = comparable_pair(ref)
+      key, r = comparable_pair(ref, lookup: true)
       return key.locate_addr(r)
     elsif ref.respond_to?(:comparable_pair, true) && !respond_to?(:comparable_pair, true)
-      r, key = ref.send(:comparable_pair, self)
+      r, key = ref.send(:comparable_pair, self, lookup: true)
       return key.locate_addr(r)
     end
     unless ref.is_a?(CArray) || ref.respond_to?(:to_ca)
@@ -187,128 +309,6 @@ class CArray
       idx[nearest_beyond(ref.project(idx), self, limit)] = UNDEF
     end
     idx
-  end
-
-  # The NaN cells of a key, nil for a key that has none. A NaN in an object
-  # key is the cell that differs from itself.
-  private def nearest_nan_cells(key)
-    return key.is_nan if key.float?
-    return key.ne(key) if key.data_type == CA_OBJECT && !key.face?
-    nil
-  end
-
-  # :round and tol: measure how far a key is from its neighbours. An
-  # object key whose values have no subtraction (a String) is ordered but
-  # has no distance: only :floor and :ceil apply to it.
-  private def nearest_refuse_distanceless(key, direction, limit, subject = "locate_nearest_addr")
-    return unless key.data_type == CA_OBJECT && !key.face?
-    return unless direction == :round || limit
-    value = key.to_a.find { |v| !v.equal?(UNDEF) && v == v }
-    return if value.nil? || value.respond_to?(:-)
-    asked = (direction == :round) ? "direction: :round" : "tol:"
-    raise ArgumentError,
-          "#{subject}: #{asked} measures a distance, and a key of #{value.class} values " \
-          "has none (#{value.class} has no -); use direction: :floor or :ceil without tol:"
-  end
-
-  # Whether each pair of keys lies farther apart than +limit+. A time key is
-  # measured in ticks of the unit both keys meet in, as an integer key is:
-  # two instants an int64 holds can lie farther apart than an int64 holds (a
-  # nanosecond key spanning more than 292 years).
-  private def nearest_beyond(a, b, limit)
-    time_key = (a.is_a?(CATime) || a.is_a?(CATimedelta)) && a.class == b.class
-    r = time_key && CATime::UnitAlgebra.ratio(limit.unit, CATime::UnitAlgebra.diff_unit(a.unit, b.unit))
-    return nearest_distance(a, b) > limit unless r
-    a, b = a.send(:in_common_unit_with, b)
-    threshold = (limit.value * r).floor
-    out = nearest_distance(a.ticks, b.ticks) > [threshold, 2**64 - 1].min
-    out[] = false if threshold >= 2**64 - 1
-    out
-  end
-
-  # How far apart two keys are. Integer keys are measured from the smaller to
-  # the larger, which fits an unsigned integer however far apart they are:
-  # the difference in their own type would wrap.
-  private def nearest_distance(a, b)
-    return (a - b).abs if a.face? || b.face?
-    t = a.send(:query_match_type, b)
-    return (a - b).abs if t == CA_OBJECT
-    a, b = a.to_type(t), b.to_type(t)
-    return (a - b).abs unless a.integer?
-    unless t == CA_UINT64
-      a, b = a.to_type(CA_INT64), b.to_type(CA_INT64)
-    end
-    (a.pmax(b) - a.pmin(b)).to_type(CA_UINT64)
-  end
-
-  # A key held as fixed-length bytes (raw fixlen, or a fixlen string) has
-  # no nearest: the search counts keys as numbers.  A Face whose storage is
-  # a number (a time) is searched by that number.
-  # +subject+ and +remedy+ let a caller (CAFrame#join_asof) say it in its
-  # own words.
-  private def nearest_refuse_bytes(key, subject = nil, remedy = "match exact values with locate_addr")
-    # A Face whose cells encode the value (a const string, a categorical)
-    # is refused later by its own reconcile, which says why.
-    return unless key.is_a?(CArray) && key.__send__(:orderable_storage?)
-    storage = key.face? ? key.__send__(:face_storage) : key
-    return unless storage.data_type == CA_FIXLEN
-    subject ||= "locate_nearest_addr: a #{CArray::Inspector.type_label(key)} key"
-    raise CArray::DataTypeError,
-          "#{subject} is held as fixed-length bytes, which have no nearest; #{remedy}"
-  end
-
-  # The keys locate_nearest_addr orders by: the storage of the sorted
-  # reference and of the query, in one numeric type.  A Face key is first
-  # brought into the reference's space (two time keys of different units
-  # into the finer of the two, which holds both exactly); plain keys meet at
-  # the type CArray.result_type gives, an integer pair of mixed sign at one
-  # that holds both.
-  private def nearest_keys(rs, q)
-    if rs.face? || q.face?
-      rs, q = rs.send(:in_common_unit_with, q) if rs.respond_to?(:to_unit) && q.class == rs.class && q.unit != rs.unit
-      q  = rs.__send__(:reconcile_operand, q, "locate_nearest_addr")
-      rs = rs.__send__(:face_storage)
-    end
-    t = rs.send(:query_match_type, q)
-    rk = (rs.data_type == t) ? rs : rs.to_type(t)
-    qk = (q.data_type  == t) ? q  : q.to_type(t)
-    [rk, qk.flatten]
-  end
-
-  # For each query key, how many of the sorted reference keys are below it
-  # (inclusive: at or below).  A numeric key is binary-searched in C; an
-  # object key is sorted together with the references, a tie putting the
-  # reference first when it counts, and counted against the references met
-  # before it.
-  private def nearest_count_below(rk, qk, inclusive)
-    return rk.send(:__count_below__, qk, inclusive) unless rk.data_type == CA_OBJECT
-    n, m = rk.elements, qk.elements
-    keys = CArray.concatenate([rk, qk])
-    tag  = CArray.int8(n + m)
-    tag[0...n]   = inclusive ? 0 : 1
-    tag[n...n+m] = inclusive ? 1 : 0
-    perm  = CArray.sort_addr(keys, tag)
-    seen  = perm.lt(n).cumsum.int64
-    query = perm.ge(n)
-    count = CArray.int64(m)
-    count[perm[query] - n] = seen[query]
-    count
-  end
-
-  # :round -- an exact match takes its first reference; otherwise the
-  # nearer of the two neighbours, the upper one on a tie.  +lt+ counts the
-  # references below each key, so the upper neighbour is at lt and an exact
-  # match is the reference there.
-  private def nearest_round(rk, qk, lt)
-    lo = rk.project(lt - 1)
-    hi = rk.project(lt)
-    upper = nearest_distance(hi, qk).le(nearest_distance(qk, lo)).strip_mask(false)
-    upper[lo.is_masked] = true if lo.has_mask?
-    upper[hi.is_masked] = false if hi.has_mask?
-    upper[hi.eq(qk).strip_mask(false)] = true
-    si = lt - 1
-    si[upper] = lt[upper]
-    si
   end
 
   # @!endgroup

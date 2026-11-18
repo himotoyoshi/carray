@@ -28,7 +28,9 @@ class TestFaceUnmaskThroughView < Test::Unit::TestCase
       VIEWS.each do |vname, view|
         r = root
         e = r.copy
-        view.call(face.call(r)).unmask(99)
+        # A time takes a time: the value 99 written as an element.
+        value = face.call(CA_INT64([99]))[0]
+        view.call(face.call(r)).unmask(value)
         view.call(e).unmask(99)
         assert_equal e.to_a, r.to_a, "#{fname} #{vname}"
       end

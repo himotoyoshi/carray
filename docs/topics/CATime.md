@@ -107,17 +107,17 @@ CArray.time_range("2024-06-15T10:00", "2024-06-16T00:00", unit: "10 minutes")
 CArray.time_range("2024-06-15", "2024-06-18", unit: :h, step: "1 day")
 
 # Build from a value or a collection of values (Strings / Times / DateTimes /
-# Integers). A single literal gives a 1-element result; a Ruby
+# elements). A single literal gives a 1-element result; a Ruby
 # Array or a CArray gives a same-shape result parsed per cell.
 CArray.time("2024-06-15", unit: :D)                  # 1-element
 CArray.time(%w[2024-01-15 2024-02-15 2024-03-15], unit: :D)   # Ruby Array
 CArray.time(CA_OBJECT(%w[2024-01-15 2024-02-15]), unit: :D)   # CArray
 CArray.time(%w[15/01/2024 20/06/2024], format: "%d/%m/%Y", unit: :D)
 
-# An Integer counts ticks of the unit from the epoch: seconds by default,
-# minutes with unit: :m.
-CArray.time(CA_INT64([0, 10, 60]), unit: :m)       # 00:00, 00:10, 01:00
-CArray.time(1700000000)                            # 2023-11-14T22:13:20Z
+# Integers are ticks, not times: CArray.time refuses them, and CArray#time
+# reads an integer array as ticks of the unit from the epoch.
+CA_INT64([0, 10, 60]).time(unit: :m)               # 00:00, 00:10, 01:00
+CA_INT64([1700000000]).time                        # 2023-11-14T22:13:20Z
 
 # A time element is an instant already, so it needs no parsing: a `floor` /
 # `ceil` / `to_unit` answer feeds straight back in, as a start or an origin.
@@ -131,9 +131,8 @@ Without `unit:`, `CArray.time` reads the values in the finest unit they
 show, so nothing they hold is cut off: text written to the day is `:D`, to
 the second `:s`, with a fraction `:ms` / `:us` / `:ns` by its digits (as
 `CAFrame#parse_time` reads text); with `format:`, the finest field the
-format writes; an Integer `:s`; a `Time` the finest its value
-needs; a `Date` `:D`. Mixed values take the finest of them, and an Integer
-among them still counts seconds (converted to that unit).
+format writes; a `Time` the finest its value
+needs; a `Date` `:D`. Mixed values take the finest of them.
 
 ```ruby
 CArray.time(%w[2024-01-15 2024-02-15]).unit        # => D
@@ -162,10 +161,13 @@ any string `Date.parse` / `Time.strptime` accepts works here, and
 `Time` / `DateTime` values are taken directly. A date written by its day of
 the year (`"2024-015"`, `%j`), its ISO week (`"2024-W03-1"`, `%G-W%V-%u`) or
 its week of the year (`%U` / `%W` with a weekday) is read as that date. An
-`Integer` counts ticks of
-`unit:` from the epoch (Unix seconds when `unit:` is not given); with
-`format:` it is read as the digits it is written with
-(`CArray.time(20240101, format: "%Y%m%d")`).
+`Integer` is not a time and raises `TypeError` (read ticks with
+`CArray#time`, `CA_INT64([...]).time(unit: :s)`); with `format:` it is
+read as the digits it is written with
+(`CArray.time(20240101, format: "%Y%m%d")`). The same holds wherever an
+instant is asked for: the start and the last of `time_range` /
+`time_series`, and every `origin` (`CArray#time`, `CATime::Grid.new`,
+`floor`, `timesteps`, `CAFrame#to_time`) raise `TypeError` for an `Integer`.
 Passing `format:` switches from the flexible heuristic to strict pattern
 matching against that `strftime`-style template (e.g. `"%d/%m/%Y"`) —
 what you want for an unambiguous day/month order or a non-ISO layout.
@@ -810,6 +812,16 @@ how to convert** — a `CATime::Element` (e.g. `axis[i]`), a Ruby `Time`,
 instants (the value set of `is_in`). It may **not** be a bare number, which
 would touch the hidden storage — see §16.2.
 
+A value no time cell can be — a `Float`, a `Symbol`, `nil` — is not a time
+written in another way, so a question about it has the answer a numeric
+array gives for `nil`: `eq` / `ne` / `count` / `search` find no cell for it,
+`is_in` gives `false` for it as a member of the set, and `locate_addr` gives
+`UNDEF`. Only the order searches (`bsearch`, `search_nearest`) raise
+`TypeError`, because a place in the order needs a value to compare, and so
+do the set operations (`intersection`, `union`, `difference`), whose result
+holds the values. An `Integer` (the raw ticks, §16.2) and a `String` that
+does not read are refused everywhere.
+
 ```ruby
 require "time"
 axis.bsearch(Time.utc(2024, 6, 17))   # => 2     (Time lifted into the axis unit)
@@ -953,7 +965,7 @@ t.linear_fetch(t.linear_section(query))   # == query
 ```
 
 `CATimedelta#linear_fetch` is symmetric (a duration on its own unit), and
-`CAFrame#unmask(col, :linear)` interpolates a time column into a time column on
+`CAFrame#unmask(col, method: :linear)` interpolates a time column into a time column on
 that column's unit. The upshot is that a regrid can treat every axis alike —
 `axis.linear_fetch(idx)` returns something of the same kind, on the same grid,
 whether the axis is a float coordinate or a time. See
@@ -1070,8 +1082,8 @@ past.timesteps(unit: "3 hours", origin: t0)   # => [-1]   (2h before t0 → buck
 `origin` is the **phase** of the bucket grid (not the storage epoch, which stays
 1970-01-01). It accepts a `Time`, an ISO string, or a `CATime::Element`.
 An origin that does not land exactly on the grid the buckets are counted on
-**raises** rather than silently shifting the phase (§11.11), and a bare
-`Integer` origin is rejected (it is epoch-dependent and ambiguous).
+**raises** rather than silently shifting the phase (§11.11), and an
+`Integer` origin raises `TypeError` (it is not an instant).
 
 ### 11.3 `snap` / `floor` / `ceil` / `round` — snap to a bucket head
 
@@ -1246,6 +1258,15 @@ w.floor(unit: "1 week").strftime("%a %Y-%m-%d")
 # => ["Mon 2024-03-11", "Mon 2024-03-11", "Mon 2024-03-18"]
 ```
 
+A `:W` array keeps its own ticks, which count from the epoch Thursday, the same ticks `datetime64[W]` uses. A week step on it still counts from the ISO Monday, as on a day array; its ticks cannot hold a Monday, so `floor` / `ceil` / `round` answer on `:D`:
+
+```ruby
+w = CArray.time(%w[2024-02-29 2024-03-07], unit: :W)   # Thursdays
+w.timesteps.to_a                                   # => [2826, 2827]  (its own ticks)
+w.timesteps(unit: :W).to_a                         # => [2825, 2826]  (weeks from the ISO Monday)
+w.floor(unit: :W).strftime("%a %F").to_a           # => ["Mon 2024-02-26", "Mon 2024-03-04"]
+```
+
 ### 11.9 Time-bucket categoricals → `group_by`
 
 Compose `floor` with `categorize` to turn period heads into an ordered
@@ -1323,7 +1344,7 @@ The step system converts "silently wrong" into a loud error:
 - **Lossy origin.** `origin` is the head of bucket 0, so it has to be a bucket
   head. One that does not land on the grid the buckets are counted on (an `:h`
   axis bucketed by the hour, with a `00:30` origin) raises, rather than
-  truncating the grid phase. A bare `Integer` origin is rejected outright.
+  truncating the grid phase. An `Integer` origin raises `TypeError`.
   When the bucket is finer than the storage tick the grid is the *bucket*
   grid, so a `00:30` origin is fine against a `"1 minute"` bucket — it is
   exactly 30 buckets. On a calendar grid the rule reads as “the 1st at
@@ -1495,16 +1516,16 @@ dt[0] = dt[2]
 dt[0] == dt[2]     # => true
 ```
 
-An `Integer` written into a time is a tick count on the array's grid, as
-`CArray.time` reads one: `dt[0] = 5` on a `:D` axis is 1970-01-06. The
-same holds wherever a value goes into the array's cells — the fill of a
-`fill_value:`, a branch of `then_else` — so `t.min(fill_value: 5)` and
-`cond.then_else(t, 5)` give 1970-01-06 too. Write a `Time`, a `Date`, a
-String or an `Element` to mean an instant.
-
-A bare `Integer` is *not* converted — it is written to storage raw, the
-deliberate storage-space escape (§16.2). A value the unit algebra
-cannot convert (a cross-group instant) raises rather than mis-storing.
+An `Integer` is not a time, and writing one into a time cell raises
+`TypeError`. The same holds wherever a value goes into the array's cells
+— `t[i] = v`, `fill`, `unmask`, the fill of a `fill_value:`, a branch of
+`then_else` — and for a bare numeric array (`t[] = CA_INT64([...])`),
+whose cells are taken as values, not as storage. Write a `Time`, a
+`Date`, a String or an `Element` to mean an instant, and write raw ticks
+through `ticks` (§16.2): `t.ticks[0] = 5` on a `:D` axis is 1970-01-06.
+A `CATimedelta` takes a duration (a String such as `"3 days"` or a
+`CATimedelta::Element`) in the same way. A value the unit algebra cannot
+convert (a cross-group instant) raises rather than mis-storing.
 
 ---
 
@@ -1521,7 +1542,8 @@ axis.ticks.bsearch(19538)   # => OK: explicit storage-space search
 
 `ticks` is the named accessor for the raw `int64` tick indices —
 use it (not the internal `.parent`) when you really do want to operate on
-the storage. A `Time` / `DateTime` / `Element` is *not* a bare number —
+the storage. It is a view, so a write to it (`t.ticks[0] = 5`) writes the
+time's storage. A `Time` / `DateTime` / `Element` is *not* a bare number —
 it carries an absolute instant the axis converts (§10.2), so it is accepted.
 
 ---

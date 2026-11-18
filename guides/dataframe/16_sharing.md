@@ -99,7 +99,7 @@ For example, filling a column fills it for every frame that shares it:
 
 ```ruby
 part = sales.select("shop", "visitors")
-part.group_by("shop").unmask("visitors", :forward)
+part.group_by("shop").unmask("visitors", method: :forward)
 sales["visitors"][7]   # => 102
 ```
 

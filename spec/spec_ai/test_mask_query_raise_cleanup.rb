@@ -33,7 +33,9 @@ class TestMaskQueryRaiseCleanup < Test::Unit::TestCase
     end
   RUBY
 
-  FROZEN_RECORD_MASK = "S = CArray.struct { uint8 :b }; m = CARecord.new(S, 16); S.freeze; "
+  # A masked array is not exported, so taking it as a mask: raises after the
+  # data side's export has been taken.
+  REFUSED_MASK = "m = CArray.boolean(16); m[0] = UNDEF; "
 
   def bytes_per_call (expr, setup, calls: 200)
     bytes = LeakMeter.bytes_per_call(expr, setup: setup, calls: calls)
@@ -55,11 +57,10 @@ class TestMaskQueryRaiseCleanup < Test::Unit::TestCase
     $boom = :created
     assert_raise(RuntimeError) { UnmaskedBoom.new(4, 2)[CA_INT64([1, 0]), nil] }
     $boom = nil
-    s = CArray.struct { uint8 :b }
-    m = CARecord.new(s, 16)
-    s.freeze
-    assert_raise(FrozenError) { CArray.wrap_memory_view(CArray.int8(16), mask: m) }
-    assert_raise(FrozenError) { CArray.from_memory_view(CArray.int8(16), mask: m) }
+    m = CArray.boolean(16)
+    m[0] = UNDEF
+    assert_raise(ArgumentError) { CArray.wrap_memory_view(CArray.int8(16), mask: m) }
+    assert_raise(ArgumentError) { CArray.from_memory_view(CArray.int8(16), mask: m) }
   ensure
     $boom = nil
   end
@@ -78,16 +79,16 @@ class TestMaskQueryRaiseCleanup < Test::Unit::TestCase
                  limit: 65536    # the index copy is 512 KB; the call moves a few KB without it
   end
 
-  # The mask's export raises after the data side's has been taken.
+  # The mask's export is refused after the data side's has been taken.
   def test_wrap_memory_view_with_a_mask_whose_export_raises
     assert_frees "CArray.wrap_memory_view(d, mask: m)",
-                 FROZEN_RECORD_MASK + "d = CArray.int8(16)",
+                 REFUSED_MASK + "d = CArray.int8(16)",
                  limit: 64, calls: 3000
   end
 
   def test_from_memory_view_with_a_mask_whose_export_raises
     assert_frees "CArray.from_memory_view(d, mask: m)",
-                 FROZEN_RECORD_MASK + "d = CArray.int8(16)",
+                 REFUSED_MASK + "d = CArray.int8(16)",
                  limit: 64, calls: 3000
   end
 

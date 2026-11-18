@@ -209,7 +209,8 @@ class CArray
         yield(h) if h
       end
       return nil if attr_computing_view?(ca)
-      if ca.is_a?(CAStack) || ca.is_a?(CAMeld)
+      # The mask of a stack or meld is one too, and holds no parents.
+      if (ca.is_a?(CAStack) || ca.is_a?(CAMeld)) && !ca.mask_array?
         shared = CArray.__send__(:attrs_shared_by, ca.parents)
         yield(shared) unless shared.empty?
         return nil

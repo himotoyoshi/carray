@@ -46,10 +46,11 @@ class TestFaceStoreObjectArray < Test::Unit::TestCase
     assert_equal strings(c), strings(a)
   end
 
-  def test_an_integer_cell_is_a_tick_as_a_single_cell_is
+  def test_an_integer_cell_is_refused_as_a_single_cell_is
     t = times
-    t[] = CA_OBJECT([0, 1, 2])
-    assert_equal %w[1970-01-01 1970-01-02 1970-01-03], strings(t)
+    assert_raise(TypeError) { t[] = CA_OBJECT([0, 1, 2]) }
+    assert_raise(TypeError) { t[0] = 0 }
+    assert_equal %w[2024-01-01 2024-01-02 2024-01-03], strings(t)
   end
 
   def test_a_value_the_hook_refuses_is_refused
@@ -87,10 +88,11 @@ class TestFaceStoreObjectArray < Test::Unit::TestCase
     assert_equal [5, 6, 7], pr.to_a
   end
 
-  def test_a_plain_numeric_array_is_still_the_storage
+  def test_a_plain_numeric_array_is_refused_and_ticks_take_it
     t = times
-    t[] = CA_INT64([0, 1, 2])
-    assert_equal %w[1970-01-01 1970-01-02 1970-01-03], strings(t)
+    assert_raise(TypeError) { t[] = CA_INT64([0, 1, 2]) }
     assert_raise(TypeError) { t[] = CA_FLOAT64([0, 1, 2]) }
+    t.ticks[] = CA_INT64([0, 1, 2])
+    assert_equal %w[1970-01-01 1970-01-02 1970-01-03], strings(t)
   end
 end

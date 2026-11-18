@@ -932,7 +932,7 @@ class TestCAFrameColumnVerbs < Test::Unit::TestCase
   end
 
   def test_promote_keeps_a_uniformly_face_typed_frame_as_is
-    t = CArray.time([0, 1], unit: :s)
+    t = CA_INT64([0, 1]).time(unit: :s)
     df = CAFrame.new("a" => t, "b" => t.copy)
     df = df.promote
     assert_kind_of CATime, df["a"]
@@ -947,7 +947,7 @@ class TestCAFrameColumnVerbs < Test::Unit::TestCase
   end
 
   def test_promote_of_a_face_and_numeric_mix_points_at_object
-    df = CAFrame.new("t" => CArray.time([0, 1], unit: :s), "x" => CA_FLOAT64([1, 2]))
+    df = CAFrame.new("t" => CA_INT64([0, 1]).time(unit: :s), "x" => CA_FLOAT64([1, 2]))
     e = assert_raise(ArgumentError) { df.promote }
     assert_match(/promote\(:object\)/, e.message)
   end
@@ -977,7 +977,7 @@ class TestCAFrameColumnVerbs < Test::Unit::TestCase
   end
 
   def test_promote_of_a_face_column_that_declares_nothing_says_so
-    df = CAFrame.new("t" => CArray.time([0, 1], unit: :s), "x" => CA_FLOAT64([1, 2]))
+    df = CAFrame.new("t" => CA_INT64([0, 1]).time(unit: :s), "x" => CA_FLOAT64([1, 2]))
     e = assert_raise(TypeError) { df.promote(:float64) }
     assert_match(/to_numeric/, e.message)   # the core message, not a frame one
   end

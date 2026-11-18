@@ -37,8 +37,8 @@ class TestComposeRaggedFace < Test::Unit::TestCase
   # ---------------- numeric Face (CATime) ----------------
 
   def test_concatenate_datetime_preserves_face
-    a = CArray.time(2) { |i| "2020-01-0#{i + 1}" }
-    b = CArray.time(2) { |i| "2020-02-0#{i + 1}" }
+    a = CArray.time(%w[2020-01-01 2020-01-02], unit: :D)
+    b = CArray.time(%w[2020-02-01 2020-02-02], unit: :D)
     r = CArray.concatenate([a, b], axis: 0)
     assert_kind_of CATime, r
     assert_equal 8, r.bytes
@@ -47,8 +47,8 @@ class TestComposeRaggedFace < Test::Unit::TestCase
   end
 
   def test_mosaic_datetime_preserves_face
-    a = CArray.time(1) { |i| "2020-01-01" }
-    b = CArray.time(1) { |i| "2020-01-02" }
+    a = CArray.time(%w[2020-01-01], unit: :D)
+    b = CArray.time(%w[2020-01-02], unit: :D)
     r = CArray.mosaic([a, b], [2], axis: 0)
     assert_kind_of CATime, r
     assert_equal 8, r.bytes
@@ -82,7 +82,7 @@ class TestComposeRaggedFace < Test::Unit::TestCase
   # ---------------- heterogeneity is rejected by promote_list ----------------
 
   def test_concatenate_mixed_face_nonface_rejected
-    a = CArray.time(2) { |i| i }
+    a = CA_INT64([0, 1]).time(unit: :s)
     b = CArray.int64(2) { |i| i }
     assert_raise(ArgumentError) do
       CArray.concatenate([a, b], axis: 0)

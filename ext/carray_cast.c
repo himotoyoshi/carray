@@ -593,6 +593,66 @@ ca_decimal_string_store (VALUE str, int8_t data_type, void *out)
   }
 }
 
+/* The words a boolean cell is read from in text: 1 / 0 / true / false in
+   any case, with spaces around them ignored, as CAFrame#cast reads a text
+   column.  1 with the value at out, 0 for any other text. */
+static int
+ca_boolean_text_read (VALUE str, boolean8_t *out)
+{
+  const char *p = RSTRING_PTR(str);
+  long n = RSTRING_LEN(str);
+  while ( n > 0 && ISSPACE(*p) ) { p++; n--; }
+  while ( n > 0 && ISSPACE(p[n-1]) ) { n--; }
+  if ( n == 1 && ( *p == '0' || *p == '1' ) ) {
+    *out = (boolean8_t) ( *p == '1' );
+    return 1;
+  }
+  if ( n == 4 && ! strncasecmp(p, "true", 4) ) {
+    *out = 1;
+    return 1;
+  }
+  if ( n == 5 && ! strncasecmp(p, "false", 5) ) {
+    *out = 0;
+    return 1;
+  }
+  return 0;
+}
+
+/* The to_type reader of a boolean cell: a String by its words, any other
+   value as OBJ2BOOL takes it (true / false / 0 / 1).  1 with the value at
+   out, or 0 for a cell that becomes UNDEF. */
+int
+ca_boolean_value_to (VALUE v, void *out)
+{
+  boolean8_t *b = (boolean8_t *) out;
+  if ( RB_TYPE_P(v, T_STRING) ) {
+    return ca_boolean_text_read(v, b);
+  }
+  if ( v == Qtrue || v == Qfalse ) {
+    *b = (boolean8_t) ( v == Qtrue );
+    return 1;
+  }
+  if ( FIXNUM_P(v) && ( FIX2LONG(v) == 0 || FIX2LONG(v) == 1 ) ) {
+    *b = (boolean8_t) FIX2LONG(v);
+    return 1;
+  }
+  return 0;
+}
+
+/* The store reader of a boolean cell: the value at out, or a raise. */
+void
+ca_boolean_value_store (VALUE v, void *out)
+{
+  if ( RB_TYPE_P(v, T_STRING) ) {
+    if ( ! ca_boolean_text_read(v, (boolean8_t *) out) ) {
+      rb_raise(rb_eArgError, "%s: %+"PRIsVALUE" cannot be read as boolean",
+               ca_calling_method_name(), v);
+    }
+    return;
+  }
+  *(boolean8_t *) out = OBJ2BOOL(v);
+}
+
 /* A Ruby Array given where one value of a cell is read (fill, a search
    query, a weight, a fill_value: ...).  It has no data type of its own, so
    it is not read as several values here either: the caller gives one value,
@@ -614,12 +674,24 @@ ca_refuse_nil_value (const char *kind)
            ca_calling_method_name(), kind);
 }
 
+/* A CScalar is an array of one cell, so a method that reads one value of a
+   cell refuses it as it refuses any CArray.  The refusal says how to take
+   its value: s[0] gives the value, or UNDEF when the cell is masked. */
+static const char *
+ca_cscalar_value_hint (VALUE v)
+{
+  return RTEST(rb_obj_is_kind_of(v, rb_cCScalar))
+    ? "; take the value of a CScalar with [0] (UNDEF when it is masked)"
+    : "";
+}
+
 /* A Ruby value given for a number cell (an integer, float or complex one)
    is a number: a Numeric, or UNDEF.  A String or another object is
    refused, also one with to_i or to_f (a Time): reading text or other
    values as numbers is the work of to_type on an object array.  true,
    false, nil and an Array go on to the cell's reader, which refuses them
-   in its own words. */
+   in its own words.  A boolean cell refuses a String the same way, and
+   leaves any other value to its reader. */
 void
 ca_refuse_non_number_value (int8_t data_type, VALUE v)
 {
@@ -637,14 +709,23 @@ ca_refuse_non_number_value (int8_t data_type, VALUE v)
   else if ( data_type == CA_CMPLX64 || data_type == CA_CMPLX128 ) {
     kind = "a complex";
   }
+  else if ( data_type == CA_BOOLEAN ) {
+    /* text is read into a boolean cell by to_type / as_type only; any
+       other value goes on to OBJ2BOOL */
+    if ( ! RB_TYPE_P(v, T_STRING) ) {
+      return;
+    }
+    kind = "a boolean";
+  }
   else {
     return;
   }
   if ( RTEST(rb_obj_is_kind_of(v, rb_cNumeric)) ) {
     return;
   }
-  rb_raise(rb_eTypeError, "%s: %"PRIsVALUE" (%"PRIsVALUE") is not a value of %s cell",
-           ca_calling_method_name(), rb_inspect(v), rb_obj_class(v), kind);
+  rb_raise(rb_eTypeError, "%s: %"PRIsVALUE" (%"PRIsVALUE") is not a value of %s cell%s",
+           ca_calling_method_name(), rb_inspect(v), rb_obj_class(v), kind,
+           ca_cscalar_value_hint(v));
 }
 
 /* The elements of a Ruby Array (nested ones included) given for number
@@ -671,10 +752,23 @@ static VALUE
 ca_number_of_value (VALUE v, int integer, const char *kind)
 {
   ID conv = integer ? rb_intern("to_int") : rb_intern("to_f");
+  /* A Complex reads as real only with an exact zero imaginary part, as
+     Complex#to_f takes it; otherwise the conversion's RangeError would not
+     name the method. */
+  if ( RB_TYPE_P(v, T_COMPLEX) ) {
+    VALUE im = rb_complex_imag(v);
+    if ( ! ( RB_INTEGER_TYPE_P(im) || RB_TYPE_P(im, T_RATIONAL) ) ||
+         ! RTEST(rb_funcall(im, rb_intern("zero?"), 0)) ) {
+      rb_raise(rb_eRangeError,
+               "%s: %"PRIsVALUE" has an imaginary part; %s cell takes a real number",
+               ca_calling_method_name(), rb_inspect(v), kind);
+    }
+  }
   if ( ! rb_respond_to(v, conv) &&
        ! ( integer && rb_respond_to(v, rb_intern("to_i")) ) ) {
-    rb_raise(rb_eTypeError, "%s: %"PRIsVALUE" (%"PRIsVALUE") is not a value of %s cell",
-             ca_calling_method_name(), rb_inspect(v), rb_obj_class(v), kind);
+    rb_raise(rb_eTypeError, "%s: %"PRIsVALUE" (%"PRIsVALUE") is not a value of %s cell%s",
+             ca_calling_method_name(), rb_inspect(v), rb_obj_class(v), kind,
+             ca_cscalar_value_hint(v));
   }
   return integer ? rb_Integer(v) : rb_Float(v);
 }
@@ -1430,10 +1524,35 @@ rb_ca_object_to_data_class (VALUE self, VALUE rtype, ca_size_t bytes)
 {
   volatile VALUE obj, rval;
   CArray *ca;
-  int i;
+  ca_size_t i;
   ID id_encode = rb_intern("encode");
 
   TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+
+  /* Each cell is an instance of the class, or a String of its bytes.  The
+     check runs before the result is made, so a refusal leaves nothing
+     half-written.  A masked cell stays masked. */
+  for (i=0; i<ca->elements; i++) {
+    rval = rb_ca_fetch_addr(self, i);
+    if ( rval == CA_UNDEF ) {
+      continue;
+    }
+    if ( TYPE(rval) == T_STRING ) {
+      if ( RSTRING_LEN(rval) != bytes ) {
+        rb_raise(rb_eTypeError,
+                 "%s: cell %lld is a String of %ld bytes, not the %lld bytes "
+                 "of one %"PRIsVALUE,
+                 ca_calling_method_name(), (long long) i, RSTRING_LEN(rval),
+                 (long long) bytes, rtype);
+      }
+    }
+    else if ( ! rb_obj_is_kind_of(rval, rtype) ) {
+      rb_raise(rb_eTypeError,
+               "%s: cell %lld is %"PRIsVALUE", not an instance of %"PRIsVALUE
+               " (mask a cell to leave it out)",
+               ca_calling_method_name(), (long long) i, rb_inspect(rval), rtype);
+    }
+  }
 
   if ( ca_is_scalar(ca) ) {
     obj = rb_cscalar_new(CA_FIXLEN, bytes, ca->mask);
@@ -1444,6 +1563,9 @@ rb_ca_object_to_data_class (VALUE self, VALUE rtype, ca_size_t bytes)
 
   for (i=0; i<ca->elements; i++) {
     rval = rb_ca_fetch_addr(self, i);
+    if ( rval == CA_UNDEF ) {
+      continue;
+    }
     if ( TYPE(rval) == T_STRING ) {
       rb_ca_store_addr(obj, i, rval);
     }
@@ -1522,11 +1644,11 @@ ca_to_type_cast (VALUE arg)
                      || ca->data_type == CA_CMPLX64 || ca->data_type == CA_CMPLX128 );
 
   if ( ( ca->data_type == CA_OBJECT
-         && ( to_integer
+         && ( to_integer || cb->data_type == CA_BOOLEAN
               || cb->data_type == CA_FLOAT32 || cb->data_type == CA_FLOAT64
               || cb->data_type == CA_CMPLX64 || cb->data_type == CA_CMPLX128 ) )
        || ( from_float && to_integer ) ) {
-    /* object -> int/float/complex: give the cast a mask buffer so an unparseable
+    /* object -> boolean/int/float/complex: give the cast a mask buffer so an unparseable
        cell becomes UNDEF (see ext/carray_cast_func.rb).  Cast into a
        scratch mask seeded from the source mask, then attach it to the
        output only if some cell ended up masked -- an all-valid cast keeps
@@ -2653,12 +2775,25 @@ ca_scalar_operand_for_op (volatile VALUE *scalar, VALUE array, int how)
 {
   CArray *ca, *cs;
   VALUE value;
+  int8_t data_type;
 
   if ( ! rb_obj_is_carray(array) ) {
     return;
   }
   TypedData_Get_Struct(array, CArray, &carray_data_type, ca);
-  if ( ! ca_is_integer_type(ca) || ca_is_face(ca) ) {
+  if ( ca_is_face(ca) ) {
+    return;
+  }
+  /* A boolean array computes as its 0 / 1 int64 numbers (rb_ca_call_binop
+     promotes it), so a scalar beside it is taken as beside an int64 array.
+     & | ^ read the scalar as true / false before this. */
+  if ( ca->data_type == CA_BOOLEAN && how != CA_SCALAR_FOR_COMPARE ) {
+    data_type = CA_INT64;
+  }
+  else if ( ca_is_integer_type(ca) ) {
+    data_type = ca->data_type;
+  }
+  else {
     return;
   }
 
@@ -2671,11 +2806,11 @@ ca_scalar_operand_for_op (volatile VALUE *scalar, VALUE array, int how)
     }
     TypedData_Get_Struct(*scalar, CArray, &carray_data_type, cs);
     if ( ! ca_is_integer_type(cs) || ca_is_face(cs) || ca_is_any_masked(cs) ||
-         ca_integer_type_within(cs->data_type, ca->data_type) ) {
+         ca_integer_type_within(cs->data_type, data_type) ) {
       return;
     }
     value = rb_ca_fetch_addr(*scalar, 0);
-    if ( ca_integer_fits_type(value, ca->data_type) ) {
+    if ( ca_integer_fits_type(value, data_type) ) {
       return;
     }
     *scalar = value;
@@ -2685,13 +2820,13 @@ ca_scalar_operand_for_op (volatile VALUE *scalar, VALUE array, int how)
     return;
   }
   if ( how == CA_SCALAR_FOR_RING ) {
-    *scalar = ca_integer_tree_wrap(*scalar, ca->data_type);
+    *scalar = ca_integer_tree_wrap(*scalar, data_type);
   }
   else if ( how == CA_SCALAR_FOR_MIN || how == CA_SCALAR_FOR_MAX ) {
-    *scalar = ca_integer_tree_saturate(*scalar, ca->data_type, how);
+    *scalar = ca_integer_tree_saturate(*scalar, data_type, how);
   }
-  else if ( RB_INTEGER_TYPE_P(*scalar) && ! ca_integer_fits_type(*scalar, ca->data_type) ) {
-    ca_check_integer_fits(*scalar, ca->data_type);
+  else if ( RB_INTEGER_TYPE_P(*scalar) && ! ca_integer_fits_type(*scalar, data_type) ) {
+    ca_check_integer_fits(*scalar, data_type);
   }
 }
 
@@ -4121,6 +4256,12 @@ rb_ca_read_text_as_number (int argc, VALUE *argv, VALUE self)
   if ( ca->data_type != CA_OBJECT ) {
     rb_raise(rb_eArgError, "decimal reading needs an object array");
   }
+  /* A Face (CAString) holds no buffer of its own: read the array it is a
+     view of. */
+  while ( ca_is_face(ca) ) {
+    src = rb_funcall(src, rb_intern("parent"), 0);
+    TypedData_Get_Struct(src, CArray, &carray_data_type, ca);
+  }
   if ( ! ca_is_entity(ca) || ! ca->ptr ) {
     src = rb_ca_copy(src);
     TypedData_Get_Struct(src, CArray, &carray_data_type, ca);
@@ -4257,6 +4398,12 @@ rb_ca_infer_number_type_of_text (VALUE self)
   TypedData_Get_Struct(src, CArray, &carray_data_type, ca);
   if ( ca->data_type != CA_OBJECT ) {
     rb_raise(rb_eArgError, "type inference needs an object array");
+  }
+  /* A Face (CAString) copies to a Face, which holds no buffer of its own:
+     read the cells of the array it is a view of. */
+  while ( ca_is_face(ca) ) {
+    src = rb_funcall(src, rb_intern("parent"), 0);
+    TypedData_Get_Struct(src, CArray, &carray_data_type, ca);
   }
   if ( ! ca_is_entity(ca) || ! ca->ptr ) {
     src = rb_ca_copy(src);

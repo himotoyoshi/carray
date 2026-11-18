@@ -187,7 +187,9 @@ class CArray
   #   `accumulate` adds in the array's type and wraps at its width, with
   #   nothing to say that it did (`CA_INT8([127, 1]).accumulate` is
   #   `-128`). For a boolean array it is the parity of the true cells
-  #   (exclusive or). The keywords and masked cells work as in {#sum};
+  #   (exclusive or): a single answer is the number `1` or `0`, and an
+  #   array answer (with `axis` or `keep_axis`) stays boolean, so that an
+  #   `accumulate` of it along another axis is still the parity. The keywords and masked cells work as in {#sum};
   #   with no cells the answer is `0`.
   #   @param axis [Integer, Array<Integer>, nil]
   #   @param keep_axis [Boolean]
@@ -204,10 +206,12 @@ class CArray
   #   (one weight per position along them), or a `CArray` of
   #   `self.shape`. An integer array with integer (or boolean) weights
   #   gives an integer total as {#sum} does: int64, or uint64 when the
-  #   values and the weights are unsigned, and float64 near the exact
+  #   values and the weights are unsigned (an Integer weight counts as
+  #   unsigned when it is not negative), and float64 near the exact
   #   value when the total does not fit (with `axis`, the whole result is
-  #   float64 when any one cell does not fit). A float weight or a float
-  #   array gives float64, and an `:object` array the elements' own
+  #   float64 when any one cell does not fit). A boolean array weighs its
+  #   cells as 0 / 1 and answers as a uint8 array does. A float weight or a
+  #   float array gives float64, and an `:object` array the elements' own
   #   arithmetic. The keywords and masked cells work as in {#sum}. A
   #   masked weight is a masked `CArray` (a `CScalar` that is masked masks
   #   every weight); `UNDEF` itself is no weight and is refused, as `nil`
@@ -220,7 +224,7 @@ class CArray
   #   @return [Integer, Float, Object, CArray]
   #   @raise [TypeError] when `weights` is `UNDEF` or `nil`.
   #   @raise [ArgumentError] when `weights` has another shape.
-  #   @raise [CArray::DataTypeError] for a complex or boolean `data_type`.
+  #   @raise [CArray::DataTypeError] for a complex `data_type`.
   def wsum(weights, axis: nil, keep_axis: false, min_count: 0, fill_value: nil); end
 
   # @overload wmean(weights, axis: nil, keep_axis: false, min_count: 0, fill_value: nil)
@@ -229,8 +233,8 @@ class CArray
   #   `weights` takes the forms {#wsum} takes. A cell that is masked in
   #   `self` or in `weights` is left out of both sums. With no cells, or
   #   a zero sum of weights, the answer is `UNDEF`. The answer is float64
-  #   for integer and float input; an `:object` array divides with `quo`
-  #   as {#mean} does.
+  #   for integer, boolean (cells as 0 / 1) and float input; an `:object`
+  #   array divides with `quo` as {#mean} does.
   #   @param weights [Numeric, CArray]
   #   @param axis [Integer, Array<Integer>, nil]
   #   @param keep_axis [Boolean]
@@ -238,7 +242,7 @@ class CArray
   #   @param fill_value [Object, nil]
   #   @return [Float, Object, CArray]
   #   @raise [ArgumentError] when `weights` has another shape.
-  #   @raise [CArray::DataTypeError] for a complex or boolean `data_type`.
+  #   @raise [CArray::DataTypeError] for a complex `data_type`.
   def wmean(weights, axis: nil, keep_axis: false, min_count: 0, fill_value: nil); end
 
   # @!endgroup

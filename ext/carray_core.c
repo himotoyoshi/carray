@@ -8,6 +8,7 @@
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
+#include "ruby/version.h"
 #include "ca_iter_substrate.h"
 #include "ca_obj_face.h"
 #include <stdarg.h>
@@ -2735,23 +2736,42 @@ ca_window_guard_call (VALUE gv, VALUE object_id)
   return Qnil;
 }
 
+/* Ruby 3.4 corrupts its finalizer table when Ractors define and undefine
+   finalizers at the same time (a Ruby loop of define_finalizer and
+   undefine_finalizer in eight Ractors crashes it), so there only the main
+   Ractor sets the finalizer.  A window in another Ractor whose Fiber is
+   abandoned stays open there. */
+static int
+ca_window_guard_finalizes (void)
+{
+#if RUBY_API_VERSION_MAJOR < 4
+  return ca_in_main_ractor();
+#else
+  return 1;
+#endif
+}
+
 /* Takes ownership of arg (allocated with xmalloc).  Returns the guard and
-   stores the sentinel; the caller keeps both on its frame (RB_GC_GUARD)
-   for as long as the window may be open. */
+   stores the sentinel (nil when no finalizer is set); the caller keeps
+   both on its frame (RB_GC_GUARD) for as long as the window may be open. */
 VALUE
 ca_window_guard_arm (void (*cleanup)(void *), void (*mark)(void *), void *arg,
                      VALUE *sentinel)
 {
   ca_window_guard_t *g;
   volatile VALUE gv, sv;
+
   gv = TypedData_Make_Struct(rb_cCAWindowGuard, ca_window_guard_t,
                              &ca_window_guard_data_type, g);
   g->cleanup = cleanup;
   g->mark    = mark;
   g->arg     = arg;
   g->armed   = 1;
-  sv = rb_class_new_instance(0, NULL, rb_cObject);
-  rb_define_finalizer(sv, gv);
+  sv = Qnil;
+  if ( ca_window_guard_finalizes() ) {
+    sv = rb_class_new_instance(0, NULL, rb_cObject);
+    rb_define_finalizer(sv, gv);
+  }
   *sentinel = sv;
   return gv;
 }
@@ -2764,6 +2784,9 @@ ca_window_guard_disarm (VALUE gv, VALUE sentinel)
   ca_window_guard_t *g;
   TypedData_Get_Struct(gv, ca_window_guard_t, &ca_window_guard_data_type, g);
   g->armed = 0;
+  if ( NIL_P(sentinel) ) {
+    return;
+  }
   /* rb_undefine_finalizer is declared in the headers but not exported by
      every libruby (3.4.1 lacks it), so go through ObjectSpace. */
   rb_funcall(rb_const_get(rb_cObject, rb_intern("ObjectSpace")),

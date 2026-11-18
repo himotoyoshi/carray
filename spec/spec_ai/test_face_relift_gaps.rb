@@ -48,11 +48,13 @@ class TestFaceReliftGaps < Test::Unit::TestCase
     assert_equal Array.new(5, "2024-02-01"), shown(e)
   end
 
-  def test_store_keeps_the_raw_storage_escape
+  # A bare numeric array is not a time; the raw ticks go through #ticks.
+  def test_store_refuses_a_bare_numeric_array
     e = days.copy
-    e[] = CA_INT64([0, 1, 2, 3, 4])
-    assert_equal "1970-01-02", e[1].to_s
+    assert_raise(TypeError) { e[] = CA_INT64([0, 1, 2, 3, 4]) }
     assert_raise(TypeError) { e[] = CA_FLOAT64([0, 1, 2, 3, 4]) }
+    e.ticks[] = CA_INT64([0, 1, 2, 3, 4])
+    assert_equal "1970-01-02", e[1].to_s
   end
 
   # ---- cummax / cummin ------------------------------------------------------
@@ -169,7 +171,7 @@ class TestFaceReliftGaps < Test::Unit::TestCase
     assert_equal %w[2024-01-09 2024-01-01 2024-01-03 2024-01-02 2024-01-04],
                  shown(d.shift(1, fill_value: d[4]))
     t = ticks
-    assert_equal [0, 256, 255, 1, 300], t.shift(1, fill_value: 0).ticks.to_a
+    assert_equal [0, 256, 255, 1, 300], t.shift(1, fill_value: t[0] - t[0]).ticks.to_a
   end
 
 end

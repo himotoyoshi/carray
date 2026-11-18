@@ -230,16 +230,16 @@ class TestCAFrameErrorProneCells < Test::Unit::TestCase
 
   def test_a_fill_writes_only_the_cells_it_filled
     make = -> { a = CArray.float64(2) { |i| i == 0 ? UNDEF : 200.0 }; [a, a[CA_INT64([0, 1, 0])]] }
-    [->(d) { d.unmask("v" => :backward) }, ->(d) { d.unmask(:backward) }, ->(d) { d.unmask(["v"], :backward) }].each do |call|
+    [->(d) { d.unmask(method: { "v" => :backward }) }, ->(d) { d.unmask(method: :backward) }, ->(d) { d.unmask(["v"], method: :backward) }].each do |call|
       a, v = make.call
       call.call(frame(v: v))
       assert_equal [200.0, 200.0], a.to_a
     end
     a, v = make.call
-    frame(g: CA_INT32([0, 0, 0]), v: v).group_by("g").unmask("v", :backward)
+    frame(g: CA_INT32([0, 0, 0]), v: v).group_by("g").unmask("v", method: :backward)
     assert_equal [200.0, 200.0], a.to_a
     a = CArray.float64(3) { |i| [UNDEF, 1.0, 3.0][i] }
-    CAFrame.new({ "v" => a[CA_INT64([1, 0, 2, 0])] }, index: CA_FLOAT64([1, 2, 3, 4])).unmask("v", :linear)
+    CAFrame.new({ "v" => a[CA_INT64([1, 0, 2, 0])] }, index: CA_FLOAT64([1, 2, 3, 4])).unmask("v", method: :linear)
     assert_equal 2.0, a[0]
   end
 
@@ -304,8 +304,8 @@ class TestCAFrameErrorProneCells < Test::Unit::TestCase
   end
 
   def test_fill_refuses_an_unknown_method_with_nothing_to_fill
-    assert_raise(ArgumentError) { CAFrame.new.unmask(:bogus) }
-    assert_raise(ArgumentError) { frame(a: CA_INT32([1])).unmask(:bogus) }
+    assert_raise(ArgumentError) { CAFrame.new.unmask(method: :bogus) }
+    assert_raise(ArgumentError) { frame(a: CA_INT32([1])).unmask(method: :bogus) }
   end
 
   def test_a_window_at_points_refuses_its_key_in_its_own_words

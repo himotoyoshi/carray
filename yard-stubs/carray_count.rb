@@ -38,7 +38,9 @@ class CArray
   #     vocabulary, not a value).
   #   - `v` is `nil`, a String, a Symbol or another value that is not a
   #     number, on an array that is not `:object` or `:fixlen`: `0`.  It
-  #     is no value of such an array, so no cell equals it.
+  #     is no value of such an array, so no cell equals it.  So is a
+  #     `Complex` with an imaginary part on an integer or float array.
+  #   - `self` is complex: cells equal to `v`, as {#eq} compares.
   #   - `v` is a CArray: broadcasts; each `v[k]` is counted
   #     independently and stacked into a result whose trailing axes
   #     have shape `v.shape`.  Not supported when `self.data_type` is

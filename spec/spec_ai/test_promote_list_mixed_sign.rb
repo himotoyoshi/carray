@@ -76,4 +76,32 @@ class TestPromoteListMixedSign < Test::Unit::TestCase
     assert_equal [16_777_217.0, 1.5], c.to_a
     assert_equal :float32, CArray.concatenate([CA_INT16([1]), CA_FLOAT32([1.5])]).data_type
   end
+
+  # float64 holds integers exactly only up to 2**53.  A 64-bit integer array
+  # joined with float64 (or cmplx128) is refused when it holds a value past
+  # that; smaller values join in float64 as before.
+  def test_64_bit_integers_beside_float64
+    big = CA_INT64([2**53 + 1, 2])
+    %w[concatenate meld stack].each do |verb|
+      e = assert_raise(CArray::DataTypeError, verb) {
+        CArray.send(verb, [big, CA_FLOAT64([1.5, 2.5])])
+      }
+      assert_match(/\A#{verb}: int64 and float64 meet in float64, which does not hold 9007199254740993/, e.message)
+      assert_match(/object holds both/, e.message)
+    end
+    assert_raise(CArray::DataTypeError) { big.concatenate(CA_FLOAT64([1.5])) }
+    assert_raise(CArray::DataTypeError) {
+      CArray.concatenate([CA_UINT64([2**63]), CA_CMPLX128([1])])
+    }
+    assert_equal [9007199254740992.0, -9007199254740992.0, 1.5],
+                 CArray.concatenate([CA_INT64([2**53, -2**53]), CA_FLOAT64([1.5])]).to_a
+    assert_equal [2**53 + 1, 2, 1.5],
+                 CArray.concatenate([big, CA_FLOAT64([1.5])], data_type: :object).to_a
+    assert_equal :float64,
+                 CArray.concatenate([big, CA_FLOAT64([1.5])], data_type: :float64).data_type
+    masked = CA_INT64([2**62, 3])
+    masked[0] = UNDEF
+    assert_equal [nil, 3.0, 1.5],
+                 CArray.concatenate([masked, CA_FLOAT64([1.5])]).to_a.map { |v| v == UNDEF ? nil : v }
+  end
 end

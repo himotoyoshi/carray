@@ -40,8 +40,8 @@ class TestMaskGapFillHold < Test::Unit::TestCase
     assert_raise(ArgumentError) { a.strip_mask(method: :ffill) }
     assert_raise(ArgumentError) { a.copy.unmask(method: :bfill) }
     assert_raise(ArgumentError) { a.segments(lengths: [3]).strip_mask(method: :ffill) }
-    assert_raise(ArgumentError) { CAFrame.new("a" => a.copy).unmask("a", :ffill) }
-    assert_equal [1, 1, 3], CAFrame.new("a" => a.copy).unmask("a", :forward)["a"].to_a
+    assert_raise(ArgumentError) { CAFrame.new("a" => a.copy).unmask("a", method: :ffill) }
+    assert_equal [1, 1, 3], CAFrame.new("a" => a.copy).unmask("a", method: :forward)["a"].to_a
   end
 
   def test_leading_masked_stays_masked_forward

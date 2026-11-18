@@ -22,7 +22,7 @@ class CArray
   #   @param shape [Array<Integer>]
   #   @param raw [Boolean] true to leave out the zero fill (default false).
   #   @return [self]
-  #   @raise [TypeError] if `raw` is not true or false.
+  #   @raise [ArgumentError] if `raw` is not true, false or nil.
   # @overload initialize(data_type, shape, bytes:)
   #   For `data_type == :fixlen`, sets the per-element byte size.
   #   Ignored for numeric types.
@@ -151,25 +151,6 @@ class CArray
     #   Equivalent to `CArray.new(:object, shape) { ... }`.
     #   @return [CArray]
     def object(*shape); end
-
-    # @!endgroup
-
-    # @!group External memory wrapping
-
-    # @overload wrap(data_type, shape) { target }
-    #   Wraps an external memory block as a CAWrap. The block must
-    #   return a `target` object that defines `wrap_as_carray(obj)`,
-    #   which receives the freshly allocated CAWrap and is
-    #   responsible for setting its `ptr` field.
-    #
-    #   Use this when bridging to a memory source that does not
-    #   expose the MemoryView protocol (otherwise prefer
-    #   {.wrap_memory_view} / {.from_memory_view}).
-    #   @param data_type [Symbol]
-    #   @param shape [Array<Integer>]
-    #   @yieldreturn [#wrap_as_carray] external buffer holder.
-    #   @return [CAWrap]
-    def wrap(data_type, shape); end
 
     # @!endgroup
   end

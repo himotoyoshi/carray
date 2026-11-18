@@ -188,4 +188,4 @@ CArray rejects MV requests on masked CArrays with
 
 - `ca.value` — MV-exposable CARefer ignoring the mask
 - `ca.mask` — boolean MV of the mask itself
-- `ca.unmask_copy(fill)` — eager copy with fills
+- `ca.strip_mask(fill)` — eager copy with fills

@@ -758,7 +758,7 @@ class CAFrame
   # A new frame with an integer column read as time serial counts (memo
   # §11.2); this frame keeps the integer column. This is the "serial -> time" mode: each value is a count of
   # +unit+ resolution since +origin+ (default the Unix epoch, 1970-01-01 UTC).
-  # +origin+ takes any time literal (String / Time / Integer), so a column
+  # +origin+ takes any time literal (String / Time / Date / element), so a column
   # measured from another origin — a netCDF "hours since 1990-01-01" axis, an
   # Excel serial date (origin "1899-12-30", unit :D) — converts directly.
   #
@@ -792,7 +792,6 @@ class CAFrame
       return self
     end
     if origin
-      # An Integer origin is an instant in Unix seconds, whatever the unit.
       raw = raw + CATime::Literal.to_time_array(origin, CATime::Resolution.parse(unit), nil, :raise).ticks[0]
     end
     @columns[key] = col.__send__(:carry_attrs, raw.time(unit: unit))
@@ -801,16 +800,17 @@ class CAFrame
 
   # Fill the masked cells of a column, in place (the frame's +unmask+, as
   # +CArray#unmask+ is the array's; +strip_mask+ is the form that returns a
-  # new frame).  A Symbol selects a
-  # scan method; anything else is a constant fill value.  The fill is
-  # write-through: it edits the live shared column rather than rebinding a
-  # filled copy (memo §3.8).  Returns self so calls chain.
+  # new frame).  The value or the method is given as CArray#unmask takes
+  # it: a value after the columns, or the method as +method:+.  A positional
+  # Symbol is a value, as in CArray#unmask.  The fill is write-through: it
+  # edits the live shared column rather than rebinding a filled copy.
+  # Returns self so calls chain.
   #
-  #   unmask("temp", :forward)   # forward hold  (carry last valid value)
-  #   unmask("temp", :backward)   # backward hold (carry next valid value)
-  #   unmask("temp", :linear)  # linear interpolation; x = this frame's index
-  #                          # coordinate when present, else the cell position
-  #   unmask("temp", 0.0)      # constant fill
+  #   unmask("temp", method: :forward)    # carry the last present value
+  #   unmask("temp", method: :backward)   # carry the next present value
+  #   unmask("temp", method: :linear)     # linear interpolation; x = this frame's
+  #                                       # index when present, else the row position
+  #   unmask("temp", 0.0)                 # constant fill
   #
   # :forward / :backward work for any writable column data_type (numeric, time,
   # object, fixlen, …); :linear needs a numeric or time (CATime /
@@ -818,23 +818,33 @@ class CAFrame
   # (memo §13.4), so any fill on it raises — rebind a filled copy instead:
   # `df.append(name, df[name].strip_mask(method: :forward))`.
   #
-  # Several columns, or every one, are filled the same way: the method or
-  # value comes last, after the columns as +select+ takes them; alone, it
-  # fills every column that has a masked cell, as +strip_mask+ does. A Hash
-  # fills several columns, each its own way. Every column is checked before
-  # any is filled:
+  # Several columns, or every one, are filled the same way: the columns come
+  # first, as +select+ takes them, then the value (or +method:+); with no
+  # column named, every column that has a masked cell is filled, as
+  # +strip_mask+ does. A Hash fills several columns, each with its own value,
+  # and +method:+ takes a Hash of methods the same way. Every column is
+  # checked before any is filled:
   #
-  #   unmask("temp", "wind", :forward)
+  #   unmask("temp", "wind", method: :forward)
   #   unmask(:numeric, 0)
-  #   unmask(:forward)                          # every column with a masked cell
-  #   unmask("temp" => :linear, "wind" => 0.0)
-  def unmask(*args)
-    plan = fill_arguments(args)
+  #   unmask(method: :forward)                  # every column with a masked cell
+  #   unmask("temp" => 0.0, "wind" => 0.0)
+  #   unmask(method: { "temp" => :linear, "station" => :forward })
+  def unmask(*args, method: nil, **named)
+    plan = fill_arguments(args, named, method)
     return self if plan.nil?
     if plan.is_a?(Hash)
-      return fill_by_map(plan, "unmask") { |frame, key, how| frame.unmask(key, how) }
+      return fill_by_map(plan, "unmask") { |frame, key, how| frame.__send__(:unmask_column, key, how) }
     end
-    name, method_or_value = plan
+    unmask_column(*plan)
+  end
+
+  # How a column is filled by a method (:forward, :backward, :linear), as
+  # against by a value, which is any other object, a Symbol included.
+  FillMethod = Data.define(:name)
+  private_constant :FillMethod
+
+  private def unmask_column (name, how)
     refuse_if_frozen
     key = column_key(name, "unmask")
     refuse_missing_column(key) unless @columns.key?(key)
@@ -842,16 +852,13 @@ class CAFrame
     # An N-D column is filled down the rows: each position on its trailing
     # axes is a series of its own.
     along = col.ndim > 1 ? { axis: 0 } : {}
-    case method_or_value
-    when :forward  then col.unmask(method: :forward, **along)
-    when :backward then col.unmask(method: :backward, **along)
-    when :linear then fill_linear_column(key, col)
-    when Symbol
-      raise ArgumentError,
-            "unmask: unknown method #{method_or_value.inspect} " \
-            "(:forward | :backward | :linear, or a constant fill value)"
+    if how.is_a?(FillMethod)
+      case how.name
+      when :forward, :backward then col.unmask(method: how.name, **along)
+      when :linear then fill_linear_column(key, col)
+      end
     else
-      fill_constant(key, col, method_or_value)
+      fill_constant(key, col, how)
     end
     self
   end
@@ -864,9 +871,13 @@ class CAFrame
     end
     col.unmask(value)
   rescue ArgumentError, TypeError, RangeError, FloatDomainError => e
+    hint = FILL_METHOD_NAMES.include?(value) ? "; to fill by a method, pass method: #{value.inspect}" : ""
     raise e.exception("unmask: column #{key.inspect} (#{CArray::Inspector.type_label(col)}) " \
-                      "cannot take #{value.inspect}: #{e.message}")
+                      "cannot take #{value.inspect}: #{e.message}#{hint}")
   end
+
+  FILL_METHOD_NAMES = %i[forward backward linear].freeze
+  private_constant :FILL_METHOD_NAMES
 
   # A frame with the masked cells filled, this frame left as it is: the
   # sibling of +unmask+ that returns a new frame, as CArray#strip_mask is of
@@ -967,7 +978,7 @@ class CAFrame
   end
 
   private def linear_call (verb, key)
-    return "unmask(#{key.inspect}, :linear)" if verb == "unmask"
+    return "unmask(#{key.inspect}, method: :linear)" if verb == "unmask"
     return "strip_mask(method: :linear) of column #{key.inspect}"
   end
 
@@ -977,25 +988,42 @@ class CAFrame
   # written only when every one has passed: a refusal leaves them all as
   # they were. A read-only column is given to the block as it is, to refuse
   # as a single fill does before anything is written.
-  # What fill's arguments ask for: [name, how] for one column, or a Hash of
-  # name => how for several (the columns named before the method or value,
-  # or, with none named, every column with a masked cell, +key_names+ left
-  # out; nil when there is none).
-  private def fill_arguments (args, key_names = [])
-    return args.first if args.size == 1 && args.first.is_a?(Hash)
-    if args.empty? || args.first.is_a?(Hash)
-      raise ArgumentError,
-            "unmask: give the columns and a method or value, a method or value alone, " \
-            "or one Hash of them"
+  # What unmask's arguments ask for: [name, how] for one column, or a Hash of
+  # name => how for several (the columns named before the value, or named
+  # with method:, or, with none named, every column with a masked cell,
+  # +key_names+ left out; nil when there is none). A method is held as a
+  # FillMethod, and any other +how+ is a value. +named+ is a Hash of values
+  # given as keywords (unmask("temp" => 0.0)).
+  private def fill_arguments (args, named, method, key_names = [])
+    unless named.empty?
+      if !args.empty? || method
+        raise ArgumentError, "unmask: give a Hash of values alone, without other columns or method:"
+      end
+      return named
     end
-    *names, how = args
-    if names.empty?
-      if how.is_a?(String)
+    if method.is_a?(Hash)
+      raise ArgumentError, "unmask: give a Hash of methods alone, without columns" unless args.empty?
+      raise ArgumentError, "unmask: the Hash names no column" if method.empty?
+      method.each_value { |m| refuse_unknown_fill_method(m, "unmask") }
+      return method.transform_values { |m| FillMethod.new(m) }
+    end
+    if method
+      refuse_unknown_fill_method(method, "unmask")
+      names, how = args, FillMethod.new(method)
+    else
+      return args.first if args.size == 1 && args.first.is_a?(Hash)
+      if args.empty? || args.first.is_a?(Hash)
         raise ArgumentError,
-              "unmask: give a method or value after the column #{how.inspect}; " \
+              "unmask: give the columns and a value, a value alone, method:, or one Hash of values"
+      end
+      *names, how = args
+      if names.empty? && how.is_a?(String)
+        raise ArgumentError,
+              "unmask: give a value or method: after the column #{how.inspect}; " \
               "a String alone is a column name"
       end
-      refuse_unknown_fill_method(how, "unmask")
+    end
+    if names.empty?
       map = @columns.select { |key, col| !key_names.include?(key) && col.any_masked? }
                     .keys.to_h { |key| [key, how] }
       return map.empty? ? nil : map
@@ -1005,9 +1033,8 @@ class CAFrame
   end
 
   private def refuse_unknown_fill_method (how, verb)
-    return unless how.is_a?(Symbol) && !%i[forward backward linear].include?(how)
-    raise ArgumentError,
-          "#{verb}: unknown method #{how.inspect} (:forward | :backward | :linear, or a constant fill value)"
+    return if FILL_METHOD_NAMES.include?(how)
+    raise ArgumentError, "#{verb}: unknown method #{how.inspect} (:forward | :backward | :linear)"
   end
 
   private def fill_by_map (map, verb)
@@ -1015,7 +1042,6 @@ class CAFrame
     refuse_if_frozen
     keys = column_keys(map.keys, verb)
     keys.each { |key| refuse_missing_column(key) unless @columns.key?(key) }
-    map.each_value { |how| refuse_unknown_fill_method(how, verb) }
     pairs = keys.zip(map.values)
     pairs.each { |key, how| yield self, key, how if @columns[key].read_only? }
     filled = pairs.map do |key, how|

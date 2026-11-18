@@ -77,8 +77,7 @@ class TestTimeArithmeticGuards < Test::Unit::TestCase
     assert_equal %w[2022-01-01T09:00:00Z 2022-01-01T12:00:00Z],
                  idx.time(unit: "3 hours", origin: "2022-01-01T09:00").to_a.map(&:to_s)
     assert_equal %w[2024-03 2024-04], idx.time(unit: :M, origin: "2024-03-01").to_a.map(&:to_s)
-    assert_equal ["2023-11-14T22:13:20Z"],
-                 CA_INT64([0]).time(unit: :s, origin: 1700000000).to_a.map(&:to_s)
+    assert_raise(TypeError) { idx.time(unit: :s, origin: 1700000000) }
   end
 
 end

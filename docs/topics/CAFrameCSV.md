@@ -14,7 +14,7 @@ CAFrame.from_csv(body)                           # text already in hand
 
 `read_csv` reads a String as a **path**, never as CSV text, and `from_csv` reads it as CSV text, never as a path. Guessing between the two by looking for a newline is the kind of guess that is right until it is not, so the name of the method says which one you meant. An IO is read from wherever it is and left open — the caller opened it, so the caller closes it. One reader drives both forms, so a path and the same bytes in memory cannot come to be read differently; `encoding:` is the exception, since it is an open mode and an IO is already open (there the IO's own encoding governs, and a BOM is the caller's).
 
-The header row supplies column names (Strings). Each column is given the type every one of its present cells can be read as (the rules are below), and stays **a `CAString` of the cell strings** otherwise. Pass `types:` to name the types of some columns on the way in (the rest are still inferred), `types: :string` to read every column raw as text, or call [`cast`](CAFrame.md#8-column-verbs) later. Cells that fail to parse become `UNDEF` automatically (**parse-mask**):
+The header row supplies column names (Strings). Each column is given the type every one of its present cells can be read as (the rules are below), and stays **a `CAString` of the cell strings** otherwise. Pass `types:` to name the types of some columns on the way in (the rest are still inferred), `types: :string` to read every column raw as text, or call [`cast`](CAFrame.md#changing-a-columns-type) later. Cells that fail to parse become `UNDEF` automatically (**parse-mask**):
 
 ```ruby
 df = CAFrame.read_csv("obs.csv", types: :string)
@@ -29,7 +29,7 @@ CAFrame.read_csv("obs.csv", types: { "rh" => :int32 }, on_error: :warn)
 # "xx" is still UNDEF, and a warning names the column and the cells
 ```
 
-Number types are read as decimal numbers (`"010"` is ten), and `on_error:` (`:mask` / `:warn` / `:raise`) works as it does for [`cast`](CAFrame.md#8-column-verbs).
+Number types are read as decimal numbers (`"010"` is ten), and `on_error:` (`:mask` / `:warn` / `:raise`) works as it does for [`cast`](CAFrame.md#changing-a-columns-type).
 
 **Cleaning text.** Because a text column is a `CAString`, the string operations are on the column itself, and the in-place ones write to the frame — there is no need to take the cells out to a Ruby Array and put them back:
 
@@ -111,6 +111,8 @@ File.open("obs.csv", "r:CP932:UTF-8") { |io| CAFrame.read_csv(io) }
 ```
 
 Name both halves. `encoding: "CP932"` alone reads the file but leaves names and cells in CP932, so `df["地点"]` written in UTF-8 source finds no column. Naming plain `Shift_JIS` for an Excel file reads until the first character it lacks, then raises `Encoding::UndefinedConversionError`. Left at the default, a file that is not UTF-8 raises `invalid byte sequence in UTF-8`; both errors say to pass `encoding:`. Which encoding a file is in cannot be told from its bytes, so the message names the option, not a value.
+
+`from_csv` reads text in its String's encoding. Bytes with no encoding (ASCII-8BIT, as `File.binread` and many HTTP bodies give) are read as UTF-8, and refused with `ArgumentError` when they are not UTF-8; give such text its encoding first, as in `CAFrame.from_csv(body.force_encoding("CP932").encode("UTF-8"))`.
 
 For files with a title, a units row, or no header, say on which **lines** the header and the data are. A line is given by its index from 0, as in `File.readlines(path)[i]`:
 

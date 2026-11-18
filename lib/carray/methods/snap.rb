@@ -1,5 +1,21 @@
 class CArray
 
+  # A Ruby Array grid in the type a search query would get: a Float in it
+  # makes an integer array's grid float64 (so 0.5 is not truncated to 0),
+  # otherwise the grid takes self's type, and an Integer that does not fit
+  # it is refused rather than wrapped.
+  private def snap_list(list)
+    vals = list.to_a
+    type = data_type
+    type = CA_FLOAT64 if (integer? || data_type == CA_BOOLEAN) && vals.any? { |v| v.is_a?(Float) }
+    ref = CArray.wrap_readonly(vals, type)
+    if ref.integer?
+      bad = vals.zip(ref.to_a).find { |v, w| v != w }
+      raise RangeError, "snap_to: #{bad[0].inspect} is out of range for #{ref.data_type_name}" if bad
+    end
+    ref
+  end
+
   # @overload snap(step, offset: 0.0, direction: :round)
   #   Returns each element snapped to a point on the uniform grid
   #   `..., -step + offset, offset, step + offset, 2*step + offset, ...`.
@@ -166,24 +182,6 @@ class CArray
     end
 
     out
-  end
-
-  private
-
-  # A Ruby Array grid in the type a search query would get: a Float in it
-  # makes an integer array's grid float64 (so 0.5 is not truncated to 0),
-  # otherwise the grid takes self's type, and an Integer that does not fit
-  # it is refused rather than wrapped.
-  def snap_list(list)
-    vals = list.to_a
-    type = data_type
-    type = CA_FLOAT64 if (integer? || data_type == CA_BOOLEAN) && vals.any? { |v| v.is_a?(Float) }
-    ref = CArray.wrap_readonly(vals, type)
-    if ref.integer?
-      bad = vals.zip(ref.to_a).find { |v, w| v != w }
-      raise RangeError, "snap_to: #{bad[0].inspect} is out of range for #{ref.data_type_name}" if bad
-    end
-    ref
   end
 
 end

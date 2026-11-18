@@ -70,8 +70,8 @@ class TestMemoryView < Test::Unit::TestCase
   def test_fixlen_now_accepted_as_ns
     # PROPOSAL_MV_CONSUMER_FIXLEN_BYTES (2026-06-30): plain CA_FIXLEN
     # (no data_class) now exports as PEP 3118 "Ns"; previously rejected.
-    # Data-classed FIXLEN continues to use the existing T{...} struct
-    # format path (see test_mv_struct_format.rb).
+    # Data-classed FIXLEN continues to use the struct format
+    # path (see test_mv_struct_format.rb).
     ca = CArray.new(:fixlen, [4], bytes: 8)
     assert_true(CArray.memory_view_available?(ca))
   end

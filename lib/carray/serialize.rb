@@ -573,6 +573,151 @@ class CArray
     end
 
   end
+  # Loading this file defines the constant again, which drops the
+  # private_constant set beside the autoload.
+  private_constant :Serializer
+end
+
+class CArray
+
+  # The Marshal payload of `ca` ({#marshal_dump}, and the _dump of a view,
+  # a wrap, a source, a scalar and a mask).
+  def self.marshal_payload (ca)
+    target = (ca.class != CArray and ca.class != CScalar) ? ca.copy : ca
+    if target.data_type == :object
+      return ["object",
+              target.shape,
+              target.value.to_a,
+              (target.has_mask? ? target.mask.to_a : nil),
+              target.attrs.to_h]
+    else
+      return ["portable", CArray.dump(target)]
+    end
+  end
+  private_class_method :marshal_payload
+
+  # The array a {#marshal_dump} payload describes.
+  def self.array_from_marshal_payload (data)
+    tag, *rest = data
+    case tag
+    when "object"
+      shape, values, mask, attrs = rest
+      # The shape is only a claim until the cells are seen to fill it, and
+      # a damaged one can ask for more memory than the machine has.
+      unless marshal_cells_fill_shape?(values, shape) &&
+             (mask.nil? || marshal_cells_fill_shape?(mask, shape))
+        raise ArgumentError, "corrupt CArray Marshal payload (the cells do not fill shape #{shape.inspect})"
+      end
+      ca = CArray.object(*shape)
+      ca[] = values
+      if mask
+        ca.mask = 0
+        ca.mask[] = mask
+      end
+      ca.set_attrs(attrs) if attrs && !attrs.empty?
+      ca
+    when "portable"
+      CArray.load(StringIO.new(rest[0]))
+    when "record"
+      data_class, storage, attrs = rest
+      ca = CARecord.wrap(array_from_marshal_payload(storage), data_class)
+      ca.set_attrs(attrs) if attrs && !attrs.empty?
+      ca
+    else
+      raise TypeError, "unrecognised CArray Marshal payload"
+    end
+  end
+  private_class_method :array_from_marshal_payload
+
+  # Whether `cells`, nested as #to_a nests them, has the extent of every axis
+  # of `shape`.  A cell may itself hold an Array, so only shape.size levels
+  # are counted.
+  def self.marshal_cells_fill_shape? (cells, shape)
+    return false unless shape.is_a?(Array) && !shape.empty? &&
+                        shape.all? { |extent| extent.is_a?(Integer) && extent >= 0 }
+    level = [cells]
+    shape.each do |extent|
+      return false unless level.all? { |row| row.is_a?(Array) && row.size == extent }
+      level = level.flat_map { |row| row }
+      return true if level.empty?
+    end
+    true
+  end
+  private_class_method :marshal_cells_fill_shape?
+
+end
+
+# Marshal of a view, a mask, a wrap, a source and a scalar: the
+# {CArray#marshal_dump} payload, loaded back by the class method rather than
+# into an empty instance.  A view, a wrap, a source and a mask come back as
+# a plain array (a copy owns its memory, as #copy gives); a scalar comes
+# back a scalar.  Marshal writes the class name of what it dumps, and a
+# later version loads it by that name, so a class here that is renamed
+# keeps its old name as a constant that answers _load.
+[CAView, CAWrap, CASource, CScalar, CArray::Mask, CAObject::Mask].each do |klass|
+  klass.class_eval do
+    # Marshal writes the instance variables of an object that has _dump
+    # after the String it returns, unless the String has instance
+    # variables of its own.  A view keeps its parent in one, so a view of
+    # a large array would carry the whole parent, and a parent holding the
+    # view in a cell would be an object cycle.  The String is given one of
+    # its own, which _load ignores.
+    private def dump_payload
+      Marshal.dump(CArray.send(:marshal_payload, self))
+             .tap { |s| s.instance_variable_set(:@carray_payload, true) }
+    end
+
+    # A Face other than a record is refused: the payload would carry its
+    # storage without what makes it the Face (a unit, labels), and load
+    # could not put that back.
+    # @return [String]
+    private def _dump (_level)
+      if face?
+        storage = face_storage_method
+        raise TypeError,
+              "Marshal cannot carry a #{self.class} yet (its Face would be lost); " \
+              "dump its values with to_type(:object)" +
+              (storage ? ", or its storage, which ##{storage} gives" : "")
+      end
+      return dump_payload unless data_type == CA_OBJECT
+      # An object view dumps its cells by a nested Marshal.dump, which does
+      # not know the objects the outer dump has written.  A cell holding the
+      # view again (directly or through other views) would dump it without
+      # end, so dumping the same view from inside its own dump is refused,
+      # as reading such a cell is.
+      refuse_reentry("Marshal.dump") { dump_payload }
+    end
+  end
+end
+
+[CAView, CASource, CArray::Mask, CAObject::Mask].each do |klass|
+  # @return [CArray] the plain array a {#_dump} string describes.
+  # Defined with def, not define_singleton_method: a block's method keeps
+  # the block's self and cannot be called from another Ractor.
+  klass.singleton_class.class_eval do
+    private def _load (str)
+      CArray.send(:array_from_marshal_payload, Marshal.load(str))
+    end
+  end
+end
+
+class CAWrap
+  # A wrap borrows its memory, which Marshal cannot carry to another
+  # process: {#_dump} above writes its values, and the load gives a plain
+  # array that owns a copy of them, as it does for a view of the wrap.
+  private_class_method def self._load (str)
+    CArray.send(:array_from_marshal_payload, Marshal.load(str))
+  end
+end
+
+class CScalar
+  # @return [CScalar] the scalar a {#_dump} string describes.
+  private_class_method def self._load (str)
+    a = CArray.send(:array_from_marshal_payload, Marshal.load(str))
+    s = CScalar.new(a.data_type, bytes: a.bytes)
+    s[0] = a[0]
+    s
+  end
 end
 
 class CArray
@@ -649,16 +794,7 @@ class CArray
   #   owning array.
   #   @return [Array]
   private def marshal_dump ()
-    target = (self.class != CArray and self.class != CScalar) ? self.copy : self
-    if target.data_type == :object
-      ["object",
-       target.shape,
-       target.value.to_a,
-       (target.has_mask? ? target.mask.to_a : nil),
-       target.attrs.to_h]
-    else
-      ["portable", CArray.dump(target)]
-    end
+    return CArray.send(:marshal_payload, self)
   end
 
   # @overload marshal_load(data)
@@ -673,130 +809,6 @@ class CArray
     set_attrs(attrs) unless attrs.empty?
   end
 
-  # The array a {#marshal_dump} payload describes.
-  def self.array_from_marshal_payload (data)
-    tag, *rest = data
-    case tag
-    when "object"
-      shape, values, mask, attrs = rest
-      # The shape is only a claim until the cells are seen to fill it, and
-      # a damaged one can ask for more memory than the machine has.
-      unless marshal_cells_fill_shape?(values, shape) &&
-             (mask.nil? || marshal_cells_fill_shape?(mask, shape))
-        raise ArgumentError, "corrupt CArray Marshal payload (the cells do not fill shape #{shape.inspect})"
-      end
-      ca = CArray.object(*shape)
-      ca[] = values
-      if mask
-        ca.mask = 0
-        ca.mask[] = mask
-      end
-      ca.set_attrs(attrs) if attrs && !attrs.empty?
-      ca
-    when "portable"
-      CArray.load(StringIO.new(rest[0]))
-    when "record"
-      data_class, storage, attrs = rest
-      ca = CARecord.wrap(array_from_marshal_payload(storage), data_class)
-      ca.set_attrs(attrs) if attrs && !attrs.empty?
-      ca
-    else
-      raise TypeError, "unrecognised CArray Marshal payload"
-    end
-  end
-  private_class_method :array_from_marshal_payload
-
-  # Whether `cells`, nested as #to_a nests them, has the extent of every axis
-  # of `shape`.  A cell may itself hold an Array, so only shape.size levels
-  # are counted.
-  def self.marshal_cells_fill_shape? (cells, shape)
-    return false unless shape.is_a?(Array) && !shape.empty? &&
-                        shape.all? { |extent| extent.is_a?(Integer) && extent >= 0 }
-    level = [cells]
-    shape.each do |extent|
-      return false unless level.all? { |row| row.is_a?(Array) && row.size == extent }
-      level = level.flat_map { |row| row }
-      return true if level.empty?
-    end
-    true
-  end
-  private_class_method :marshal_cells_fill_shape?
-
-end
-
-# Marshal of a view, a mask, a wrap, a source and a scalar: the
-# {CArray#marshal_dump} payload, loaded back by the class method rather than
-# into an empty instance.  A view, a wrap, a source and a mask come back as
-# a plain array (a copy owns its memory, as #copy gives); a scalar comes
-# back a scalar.  Marshal writes the class name of what it dumps, and a
-# later version loads it by that name, so a class here that is renamed
-# keeps its old name as a constant that answers _load.
-[CAView, CAWrap, CASource, CScalar, CArray::Mask, CAObject::Mask].each do |klass|
-  klass.class_eval do
-    # A Face other than a record is refused: the payload would carry its
-    # storage without what makes it the Face (a unit, labels), and load
-    # could not put that back.
-    # @return [String]
-    private def _dump (_level)
-      if face?
-        storage = face_storage_method
-        raise TypeError,
-              "Marshal cannot carry a #{self.class} yet (its Face would be lost); " \
-              "dump its values with to_type(:object)" +
-              (storage ? ", or its storage, which ##{storage} gives" : "")
-      end
-      return dump_payload unless data_type == CA_OBJECT
-      # An object view dumps its cells by a nested Marshal.dump, which does
-      # not know the objects the outer dump has written.  A cell holding the
-      # view again (directly or through other views) would dump it without
-      # end, so dumping the same view from inside its own dump is refused,
-      # as reading such a cell is.
-      refuse_reentry("Marshal.dump") { dump_payload }
-    end
-
-    private
-
-    # Marshal writes the instance variables of an object that has _dump
-    # after the String it returns, unless the String has instance
-    # variables of its own.  A view keeps its parent in one, so a view of
-    # a large array would carry the whole parent, and a parent holding the
-    # view in a cell would be an object cycle.  The String is given one of
-    # its own, which _load ignores.
-    def dump_payload
-      Marshal.dump(CArray.instance_method(:marshal_dump).bind_call(self))
-             .tap { |s| s.instance_variable_set(:@carray_payload, true) }
-    end
-  end
-end
-
-[CAView, CASource, CArray::Mask, CAObject::Mask].each do |klass|
-  # @return [CArray] the plain array a {#_dump} string describes.
-  # Defined with def, not define_singleton_method: a block's method keeps
-  # the block's self and cannot be called from another Ractor.
-  klass.singleton_class.class_eval do
-    private def _load (str)
-      CArray.send(:array_from_marshal_payload, Marshal.load(str))
-    end
-  end
-end
-
-class CAWrap
-  # A wrap borrows its memory, which Marshal cannot carry to another
-  # process: {#_dump} above writes its values, and the load gives a plain
-  # array that owns a copy of them, as it does for a view of the wrap.
-  private_class_method def self._load (str)
-    CArray.send(:array_from_marshal_payload, Marshal.load(str))
-  end
-end
-
-class CScalar
-  # @return [CScalar] the scalar a {#_dump} string describes.
-  private_class_method def self._load (str)
-    a = CArray.send(:array_from_marshal_payload, Marshal.load(str))
-    s = CScalar.new(a.data_type, bytes: a.bytes)
-    s[0] = a[0]
-    s
-  end
 end
 
 class CARecord
@@ -807,9 +819,9 @@ class CARecord
   # name to write: it goes through the binary format, whose schema
   # describes flat numeric members only.
   private def marshal_dump
-    return CArray.instance_method(:marshal_dump).bind_call(self) unless data_class.name
+    return CArray.send(:marshal_payload, self) unless data_class.name
     ["record", data_class,
-     CArray.instance_method(:marshal_dump).bind_call(copy.parent), attrs.to_h]
+     CArray.send(:marshal_payload, copy.parent), attrs.to_h]
   end
 
 end

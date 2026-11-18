@@ -151,28 +151,6 @@ class CAStruct
 
 end
 
-class CArray
-
-  # @overload st
-  #   Returns a Ruby `Struct` view exposing every {CAStruct} member
-  #   of `self` as a `Struct` attribute holding the corresponding
-  #   member column. Cached per receiver.
-  #   @return [Struct]
-  #   @raise [CAStruct::Error] when `self` has no `data_class`.
-  def st
-    unless has_data_class?
-      raise CAStruct::Error, "carray does not have a data_class"
-    end
-    unless @struct
-      struct_class = Struct.new(nil, *data_class::MEMBERS)
-      members = data_class::MEMBERS.map{|name| self[name]}
-      @struct = struct_class.new(*members)
-    end
-    return @struct
-  end
-
-end
-
 class CAStruct
 
   include Enumerable
@@ -223,10 +201,21 @@ class CAStruct
 
     # @overload fields
     #   Returns the struct's members as {CAStruct::Field} objects
-    #   in declaration order. Cached on the class.
+    #   in declaration order.
     #   @return [Array<CAStruct::Field>]
     def fields
-      @__fields__ ||= self::MEMBERS.map { |name|
+      return @__fields__ if defined?(@__fields__)
+      list = build_fields
+      # Only the main Ractor may set an instance variable on a class, and a
+      # frozen class takes none; elsewhere the list is built each time.
+      if Ractor.current == Ractor.main and not frozen?
+        @__fields__ = list
+      end
+      return list
+    end
+
+    private def build_fields
+      list = self::MEMBERS.map { |name|
         offset, type, opts = *self::MEMBER_TABLE[name]
         opts ||= {}
         if type == :bitfield
@@ -242,7 +231,8 @@ class CAStruct
                               bytes:  opts[:bytes],
                               endian: opts[:endian])
         end
-      }.freeze
+      }
+      return Ractor.make_shareable(list)
     end
 
     # @overload field_info(name)
@@ -285,42 +275,14 @@ class CAStruct
 
   end
 
-  # @overload initialize(*values)
+  # @!method initialize(*values)
   #   Allocates a new struct record. Members are set from the
   #   trailing positional `values` in declaration order, or from a
   #   single Hash argument keyed by member name.
   #   @param values [Array<Object>, Array<Hash>]
   #   @raise [ArgumentError] on unknown Hash keys or an excess of
   #     positional values.
-  def initialize (*argv)
-    @data = CScalar.new(self.class)
-    mems = members
-    if argv.size == 1 and argv.first.is_a?(Hash)
-      # Validate keys up-front so the caller gets one clear error
-      # listing all unknown keys, rather than a NoMethodError from the
-      # first one and silent partial-init for the rest.
-      known   = self.class::MEMBER_TABLE
-      unknown = argv.first.keys.reject { |k| known.key?(k.to_s) }
-      unless unknown.empty?
-        raise ArgumentError,
-              format("unknown member(s) for %s: %s (known: %s)",
-                     self.class.inspect,
-                     unknown.map(&:inspect).join(", "),
-                     mems.map(&:inspect).join(", "))
-      end
-      argv.first.each do |k, v|
-        self[k] = v
-      end
-    elsif argv.size <= mems.size
-      argv.each_with_index do |v, i|
-        self[mems[i]] = v
-      end
-    else
-      raise ArgumentError,
-            format("too many arguments for %s.new (<%i> for <%i>)",
-                   self.class.inspect, argv.size, mems.size)
-    end
-  end
+  #   Defined in C (ext/carray_struct.c).
 
   # A copy owns its bytes (dup and clone of the struct object would
   # otherwise share the one-record array behind it).
@@ -339,54 +301,23 @@ class CAStruct
   # Member access.  A member is named by a String (`s["lat"]`) or its
   # Integer position (`s[0]`); its accessor (`s.lat`) reads it too.  A
   # Symbol is not a member name here, and a name that is not a member
-  # raises.  These Ruby bodies state the rule; the methods that run are
-  # the C ones installed at the bottom of this file.
-  # @overload [](name)
+  # raises.  `[]`, `[]=` and `initialize` are defined in C
+  # (ext/carray_struct.c).
+  #
+  # @!method [](name)
   #   Returns the value of member `name`.
   #   @param name [String, Integer]
   #   @return [Object]
   #   @raise [TypeError] for a Symbol or another type of name.
   #   @raise [ArgumentError] when `name` is not a member.
-  def [] (name)
-    pair = self.class::DISPATCH_TABLE[member_name(name)]
-    pair[0].call(@data)
-  end
-
-  # @overload []=(name, val)
+  #
+  # @!method []=(name, val)
   #   Sets member `name` to `val`.
   #   @param name [String, Integer]
   #   @param val [Object]
   #   @return [Object] `val`.
   #   @raise [TypeError] for a Symbol or another type of name.
   #   @raise [ArgumentError] when `name` is not a member.
-  def []= (name, val)
-    pair = self.class::DISPATCH_TABLE[member_name(name)]
-    pair[1].call(@data, val)
-  end
-
-  private def member_name (name)
-    case name
-    when Symbol
-      if self.class::MEMBER_TABLE.key?(name.to_s)
-        raise TypeError, "a struct member is named by a String (s[\"#{name}\"]) " \
-                         "or read by its accessor (s.#{name}), not by a Symbol"
-      end
-      raise TypeError, "a struct member is named by a String, not by a Symbol " \
-                       "(#{self.class.inspect} has no member #{name.to_s.inspect} either)"
-    when Integer
-      key = members[name]
-    when String
-      key = name
-    else
-      raise TypeError, "a struct member is named by a String or an Integer " \
-                       "position (got #{name.class})"
-    end
-    unless key && self.class::MEMBER_TABLE.key?(key)
-      raise ArgumentError, "#{self.class.inspect} has no member #{name.inspect} " \
-                           "(members: #{members.inspect})"
-    end
-    key
-  end
 
   # @overload each { |value| ... }
   #   Yields each member value in declaration order (an Enumerator
@@ -586,45 +517,6 @@ class CAUnion < CAStruct
   end
 end
 
-class CArray
-
-  # @overload struct(opt = {}, &block)
-  #   Returns a new {CAStruct} subclass defined by the block via
-  #   {CAStruct::Builder}. Options control alignment, packing, and
-  #   endianness.
-  #
-  #   `order_by:` names the members records are ordered by, compared in
-  #   that order (`order_by: [:lat, :id]` sorts by `lat`, then `id` among
-  #   equal `lat`).  It gives the records `<=>` and the comparison
-  #   operators, and gives a {CARecord} of them `sort`, `min`, `max`,
-  #   `partition_copy` and their index forms.  A struct without it has no
-  #   order, and those raise.  NaN sorts after every number, as in a
-  #   numeric array.
-  #   `pack: 1` places each member right after the previous one; without
-  #   it each member is aligned to its type. No other value is accepted.
-  #   @param opt [Hash] `pack:`, `size:`, `order_by:`.
-  #   @yield DSL calls in {CAStruct::Builder}.
-  #   @return [Class] anonymous {CAStruct} subclass.
-  #   @raise [CAStruct::DefinitionError] when `order_by:` names something
-  #     that is not a member, or a nested record.
-  def self.struct (opt={}, &block)
-    return CAStruct::Builder.new(:struct, opt).define(&block)
-  end
-
-  # @overload union(opt = {}, &block)
-  #   Returns a new {CAUnion} subclass defined by the block. Same
-  #   options and DSL as {.struct} but every member occupies the
-  #   same offset.
-  #   @param opt [Hash]
-  #   @yield DSL calls in {CAStruct::Builder}.
-  #   @return [Class] anonymous {CAUnion} subclass.
-  def self.union (opt={}, &block)
-    return CAStruct::Builder.new(:union, opt).define(&block)
-  end
-
-end
-
-
 class CAStruct
 
   # Renders the struct's layout as the definition source that would rebuild
@@ -704,18 +596,68 @@ class CAStruct
 
 end
 
-# Hand the C extension a reference to CAStruct so it can override
-# `[]` / `[]=` with the fast primitive-aware C path defined in
-# ext/carray_struct.c.
-#
-# CAREFUL: this must run AFTER CAStruct's Ruby [] / []= are defined
-# above (so the C versions can replace them) and AFTER FAST_PRIMITIVES /
-# DISPATCH_TABLE keys are agreed upon (so the per-class struct definition
-# in Builder sets them up before any instance is created).  Subclasses
-# created by Builder later don't need re-installation -- they inherit the
-# C methods from CAStruct.
-if CArray.respond_to?(:install_struct_methods, true)
-  CArray.send(:install_struct_methods, CAStruct)
-end
+# Install the C `[]`, `[]=` and `initialize` (ext/carray_struct.c) on
+# CAStruct.  The subclasses Builder makes inherit them.
+CArray.send(:install_struct_methods, CAStruct)
 
 require 'carray/record_order'
+
+class CArray
+
+  # @overload st
+  #   Returns a Ruby `Struct` view exposing every {CAStruct} member
+  #   of `self` as a `Struct` attribute holding the corresponding
+  #   member column. Cached per receiver.
+  #   @return [Struct]
+  #   @raise [CAStruct::Error] when `self` has no `data_class`.
+  def st
+    unless has_data_class?
+      raise CAStruct::Error, "carray does not have a data_class"
+    end
+    unless @struct
+      struct_class = Struct.new(nil, *data_class::MEMBERS)
+      members = data_class::MEMBERS.map{|name| self[name]}
+      @struct = struct_class.new(*members)
+    end
+    return @struct
+  end
+
+end
+
+class CArray
+
+  # @overload struct(opt = {}, &block)
+  #   Returns a new {CAStruct} subclass defined by the block via
+  #   {CAStruct::Builder}. Options control alignment, packing, and
+  #   endianness.
+  #
+  #   `order_by:` names the members records are ordered by, compared in
+  #   that order (`order_by: [:lat, :id]` sorts by `lat`, then `id` among
+  #   equal `lat`).  It gives the records `<=>` and the comparison
+  #   operators, and gives a {CARecord} of them `sort`, `min`, `max`,
+  #   `partition_copy` and their index forms.  A struct without it has no
+  #   order, and those raise.  NaN sorts after every number, as in a
+  #   numeric array.
+  #   `pack: 1` places each member right after the previous one; without
+  #   it each member is aligned to its type. No other value is accepted.
+  #   @param opt [Hash] `pack:`, `size:`, `order_by:`.
+  #   @yield DSL calls in {CAStruct::Builder}.
+  #   @return [Class] anonymous {CAStruct} subclass.
+  #   @raise [CAStruct::DefinitionError] when `order_by:` names something
+  #     that is not a member, or a nested record.
+  def self.struct (opt={}, &block)
+    return CAStruct::Builder.new(:struct, opt).define(&block)
+  end
+
+  # @overload union(opt = {}, &block)
+  #   Returns a new {CAUnion} subclass defined by the block. Same
+  #   options and DSL as {.struct} but every member occupies the
+  #   same offset.
+  #   @param opt [Hash]
+  #   @yield DSL calls in {CAStruct::Builder}.
+  #   @return [Class] anonymous {CAUnion} subclass.
+  def self.union (opt={}, &block)
+    return CAStruct::Builder.new(:union, opt).define(&block)
+  end
+
+end

@@ -26,6 +26,14 @@
 # `nil` is refused with `TypeError`: it is no data.  An empty array is
 # `CA_INT32([])`.
 #
+# A String is read as words separated by spaces or `,`, with `;` ending a
+# row and `_` for an UNDEF cell: `CA_INT32("1 2; 3 4")` is
+# `[[1, 2], [3, 4]]`.  Each word is read as a cell of the type reads text:
+# a decimal number, or for `CA_BOOLEAN` one of `1` / `0` / `true` /
+# `false` (`CA_BOOLEAN("1 0 1")` is `[true, false, true]`).  A word that
+# does not read raises `ArgumentError`.  `CA_OBJECT` and `CA_FIXLEN` keep
+# the String as one value.
+#
 # `CA_FIXLEN` takes `bytes:` instead of a step; see {#CA_FIXLEN}.
 module Kernel
   # @!group CArray cast shorthands
@@ -92,6 +100,11 @@ class CArray
   #   `infinity` (optional sign, any case) are kept as NaN / ±Infinity for
   #   float types. A cell that is not a String goes through `Integer()` /
   #   `Float()` as before.
+  #
+  #   When `data_type` is `:boolean`, a String cell is read by its words:
+  #   `1` / `0` / `true` / `false` in any case, with spaces around them
+  #   ignored. Any other text becomes UNDEF, as does a value that is not
+  #   `true`, `false`, `0` or `1`.
   #
   #   From a float or complex array to an integer type, a NaN cell (in
   #   either part) becomes UNDEF. A finite value outside the integer type
@@ -183,7 +196,8 @@ class CArray
   #   Note: for an `:object` source the on-the-fly cast to a numeric type
   #   uses the lenient path and does NOT mask parse failures — a
   #   non-numeric string reads as `0.0` (float) and raises for an integer
-  #   target. Use {#to_type} instead for parse-with-mask (an unparseable
+  #   or boolean target (a boolean cell reads `1` / `0` / `true` / `false`
+  #   as {#to_type} does). Use {#to_type} instead for parse-with-mask (an unparseable
   #   cell becomes UNDEF). The `CA_<TYPE>(obj)` construction shorthands
   #   take this same non-masking path.
   #   From a float or complex array to an integer type, reading a NaN cell
@@ -197,7 +211,8 @@ class CArray
   #   A Numeric Face, whose surface *is* its storage, adapts as usual.
   #   @param data_type [Symbol, Class, String] target element type;
   #     a data class (from `CArray.struct`) reads fixlen cells of its size as records (a
-  #     {CARecord}) and refuses other cells.
+  #     {CARecord}) and refuses other cells, and a Face whose storage
+  #     is not its values (a const string).
   #   @param bytes [Integer, nil] element width in bytes, required for
   #     `:fixlen`; another type refuses a
   #     width other than its own.
@@ -324,7 +339,8 @@ class CArray
   #   @param other [CArray, Object] source to wrap.
   #   @param data_type [Symbol, Class, nil] target element type;
   #     `nil` keeps the source type; a data class (from `CArray.struct`) reads fixlen cells of its size as records (a
-  #     {CARecord}) and refuses other cells.
+  #     {CARecord}) and refuses other cells, and a Face whose storage
+  #     is not its values (a const string).
   #   @return [CArray]
   #   @raise [RuntimeError] when `other` is read-only, its MemoryView is
   #     read-only, or its `to_ca` refuses `writable: true`.
@@ -368,7 +384,8 @@ class CArray
   #   @param data_type [Symbol, Class, nil] target element type;
   #     `nil` keeps the source type for a CArray-shaped source, and is
   #     `:object` otherwise; a data class (from `CArray.struct`) reads fixlen cells of its size as records (a
-  #     {CARecord}) and refuses other cells.
+  #     {CARecord}) and refuses other cells, and a Face whose storage
+  #     is not its values (a const string).
   #   @return [CArray]
   #   @raise [TypeError] when `other` is `nil` (an empty array is `[]`).
   #   @raise [ArgumentError] when `other` is a String whose length is no
@@ -422,7 +439,9 @@ class CArray
   #   is `:float32`. Arrays joined value for value ({CArray.stack},
   #   {CArray.meld}, {CArray.concatenate}) refuse that pair through
   #   {.promote_list}, since `float32` does not hold every `int32` exactly,
-  #   and ask for `data_type:`.
+  #   and ask for `data_type:`. They join an `int64` or `uint64` array with
+  #   a `float64` or `cmplx128` one in that type while its integers are
+  #   within 2**53, and refuse the list when one is past it.
   #
   #   Integer args are interpreted as *values*, not as data_type codes:
   #   `result_type(8)` returns `:int64` because the value 8 is an Integer,

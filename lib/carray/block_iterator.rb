@@ -409,8 +409,9 @@ class CABlockIterator < CAIterator
   end
 
   # @!method min_index
-  #   Per-tile position of the minimum, as a flat index within the tile (a
-  #   partial edge tile indexes within its own present cells).
+  #   Per-tile position of the minimum, as a flat index within the tile.  A
+  #   partial edge tile is indexed as a full tile, the shape {#each} yields,
+  #   so every index unravels by the same tile shape.
   #   @return [CArray] tile-grid shaped
   # @!method max_index
   #   Per-tile position of the maximum (tile-local flat index).
@@ -419,7 +420,10 @@ class CABlockIterator < CAIterator
     class_eval <<~RUBY, __FILE__, __LINE__ + 1
       def #{op} (**kw)
         kw = CAIterator.send(:reduce_keywords, :#{op}, kw)
-        assemble { |view, _| view.#{op}(axis: @tile_axes, **kw) }
+        # fill_value: is not a position, so it is put in after the move.
+        fill = kw.delete(:fill_value)
+        out = assemble { |view, tiles| full_tile_index(view.#{op}(axis: @tile_axes, **kw), tiles) }
+        CArray.__fill_undefined_result_cells__(out, fill)
       end
     RUBY
   end
@@ -466,6 +470,22 @@ class CABlockIterator < CAIterator
     end
     out[empty] = fill_value.nil? ? UNDEF : fill_value
     out
+  end
+
+  # A flat index within a cut tile of shape `tiles`, as the flat index of the
+  # same cell within a full tile.  Masked indices stay masked.
+  def full_tile_index (idx, tiles)
+    return idx if tiles == @sizes
+    rest = idx
+    full = nil
+    stride = 1
+    (@sndim - 1).downto(0) do |i|
+      coord = rest % tiles[i]
+      rest  = rest / tiles[i]
+      full  = full.nil? ? coord * stride : full + coord * stride
+      stride *= @sizes[i]
+    end
+    full
   end
 
   # Per-tile source address of the winner. The tile-local flat index (min_index /
@@ -594,8 +614,9 @@ class CABlockIterator < CAIterator
   #   Per-tile five-number summary `[min, Q1, median, Q3, max]` (five CArrays).
   #   @return [Array<CArray>]
   def quantile (*args, **kw)
-    CAIterator.send(:refuse_quantile_arguments, args, kw)
-    order_stat { |v, axis| v.quantile(axis: axis) }
+    CAIterator.send(:refuse_quantile_arguments, args)
+    kw = CAIterator.send(:reduce_keywords, :quantile, kw)
+    order_stat { |v, axis| v.quantile(axis: axis, **kw) }
   end
 
   private

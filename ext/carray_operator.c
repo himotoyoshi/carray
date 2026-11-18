@@ -1985,19 +1985,64 @@ ca_triop_chunk_kernel (ca_chunked_run_t *run, ca_size_t off, ca_size_t n,
   }
 }
 
+/* Whether v leaves the answer in ca's type: an Integer, an integer
+   CScalar, or an array of ca's type.  A Float or an array of another type
+   decides another type of answer. */
+static int
+ca_triop_operand_keeps_type (VALUE v, CArray *ca)
+{
+  CArray *cv;
+  if ( RB_INTEGER_TYPE_P(v) ) {
+    return 1;
+  }
+  if ( ! rb_obj_is_carray(v) ) {
+    return 0;
+  }
+  TypedData_Get_Struct(v, CArray, &carray_data_type, cv);
+  if ( ca_is_face(cv) ) {
+    return 0;
+  }
+  if ( RTEST(rb_obj_is_cscalar(v)) ) {
+    return ca_is_integer_type(cv);
+  }
+  return cv->data_type == ca->data_type;
+}
+
+/* fma and fms are + and *, so a scalar the receiver's type can not hold
+   is taken as + and * take it (modulo 2 ** bits), when no operand of
+   another type decides the type of the answer; otherwise the three
+   operands are left to the promotion. */
+void
+ca_triop_ring_scalar_operands (volatile VALUE *self, volatile VALUE *other2,
+                               volatile VALUE *other3)
+{
+  CArray *ca;
+  if ( ! rb_obj_is_carray(*self) ) {
+    return;
+  }
+  GetCArray(*self, ca);
+  if ( ! ca_triop_operand_keeps_type(*other2, ca) ||
+       ! ca_triop_operand_keeps_type(*other3, ca) ) {
+    return;
+  }
+  ca_scalar_operand_for_op(other2, *self, CA_SCALAR_FOR_RING);
+  ca_scalar_operand_for_op(other3, *self, CA_SCALAR_FOR_RING);
+}
+
 /* clip is max with its lower bound and min with its upper one, so a bound
    the receiver's type can not hold is taken as those take it
-   (ca_scalar_operand_for_op).  fma and fms promote their three operands
-   together and are left to that promotion. */
+   (ca_scalar_operand_for_op). */
 static void
 ca_triop_scalar_operands (volatile VALUE *self, volatile VALUE *other2,
                           volatile VALUE *other3, ca_triop_func_t func[])
 {
-  if ( func != ca_triop_clip ) {
-    return;
+  if ( func == ca_triop_clip ) {
+    ca_scalar_operand_for_op(other2, *self, CA_SCALAR_FOR_MAX);
+    ca_scalar_operand_for_op(other3, *self, CA_SCALAR_FOR_MIN);
   }
-  ca_scalar_operand_for_op(other2, *self, CA_SCALAR_FOR_MAX);
-  ca_scalar_operand_for_op(other3, *self, CA_SCALAR_FOR_MIN);
+  else if ( func == ca_triop_fma || func == ca_triop_fms ) {
+    ca_triop_ring_scalar_operands(self, other2, other3);
+  }
 }
 
 VALUE
@@ -2478,6 +2523,21 @@ ca_bincmp_plain_integer_array (VALUE v, int8_t *dt)
   return ca_is_unsigned_integer_dt(*dt) || ca_is_signed_integer_dt(*dt);
 }
 
+/* An array an Integer is compared with by value: a plain integer array in
+   its own type, and a boolean array as its 0 / 1 int64 numbers, so an
+   Integer beyond int64 answers as it does beside an int64 array. */
+static int
+ca_bincmp_integer_scalar_reference (VALUE v, int8_t *dt)
+{
+  CArray *ca;
+  if ( ca_bincmp_plain_integer_array(v, dt) ) return 1;
+  if ( ! rb_obj_is_carray(v) ) return 0;
+  TypedData_Get_Struct(v, CArray, &carray_data_type, ca);
+  if ( ca_is_face(ca) || ca->data_type != CA_BOOLEAN ) return 0;
+  *dt = CA_INT64;
+  return 1;
+}
+
 /* Prepares the operands of comparison op_id (CA_BINCMP_*).  Returns
      0  nothing to do,
      1  every cell answers true,  2  every cell answers false
@@ -2498,14 +2558,14 @@ ca_bincmp_integer_prepare (volatile VALUE *self, volatile VALUE *other,
   ca_scalar_operands_for_op(self, other, CA_SCALAR_FOR_COMPARE);
 
   if ( RB_INTEGER_TYPE_P(*other) &&
-       ca_bincmp_plain_integer_array(*self, &dt1) ) {
+       ca_bincmp_integer_scalar_reference(*self, &dt1) ) {
     side = ca_integer_range_side(*other, dt1);
     if ( side == 0 ) return 0;
     *other = *self;
     return ca_bincmp_ordered_answer(op_id, side > 0) ? 1 : 2;
   }
   if ( RB_INTEGER_TYPE_P(*self) &&
-       ca_bincmp_plain_integer_array(*other, &dt2) ) {
+       ca_bincmp_integer_scalar_reference(*other, &dt2) ) {
     side = ca_integer_range_side(*self, dt2);
     if ( side == 0 ) return 0;
     *self = *other;
@@ -2524,6 +2584,58 @@ ca_bincmp_integer_prepare (volatile VALUE *self, volatile VALUE *other,
   }
   *signed_side = ca_is_signed_integer_dt(dt1) ? 1 : 2;
   return 3;
+}
+
+/* is_close / is_equiv between integers.  The kernel takes the difference
+   of two cells of one integer type exactly; this finds the operands no
+   common integer type holds.  Returns
+     0  the kernel answers,
+     1  the kernel answers once the arrays are taken to int64 (an Integer
+        beyond a narrower array's type, or a signed array beside an
+        unsigned one of 4 bytes or fewer),
+     2  the answer is computed by value (is_close_by_value /
+        is_equiv_by_value): an Integer beyond int64 or beside a uint64
+        array, or a signed array beside a uint64 array.
+   A boolean array beside an Integer is read as its 0 / 1 int64 numbers. */
+int
+ca_bincmp_tolerance_integer_prepare (VALUE self, VALUE other)
+{
+  int8_t dt1, dt2, dtu;
+
+  if ( RB_INTEGER_TYPE_P(self) ) {
+    VALUE tmp = self; self = other; other = tmp;
+  }
+  if ( RB_INTEGER_TYPE_P(other) ) {
+    if ( ! ca_bincmp_integer_scalar_reference(self, &dt1) ) return 0;
+    if ( ca_integer_range_side(other, dt1) == 0 ) return 0;
+    return ( dt1 != CA_UINT64 && ca_integer_range_side(other, CA_INT64) == 0 )
+           ? 1 : 2;
+  }
+  if ( ! ca_bincmp_plain_integer_array(self, &dt1) ||
+       ! ca_bincmp_plain_integer_array(other, &dt2) ) {
+    return 0;
+  }
+  if ( ca_is_unsigned_integer_dt(dt1) == ca_is_unsigned_integer_dt(dt2) ) {
+    return 0;
+  }
+  if ( ! ca_is_unsigned_integer_dt(ca_promote_type(dt1, dt2)) ) {
+    return 0;
+  }
+  dtu = ca_is_unsigned_integer_dt(dt1) ? dt1 : dt2;
+  return ( dtu == CA_UINT64 ) ? 2 : 1;
+}
+
+/* The answer of is_close (is_equiv = 0) or is_equiv computed by value. */
+VALUE
+ca_bincmp_tolerance_by_value (VALUE self, VALUE other, int is_equiv,
+                              double tol)
+{
+  if ( ! rb_obj_is_carray(self) ) {
+    VALUE tmp = self; self = other; other = tmp;
+  }
+  return rb_funcall(self, rb_intern(is_equiv ? "is_equiv_by_value"
+                                             : "is_close_by_value"),
+                    2, other, rb_float_new(tol));
 }
 
 static int
@@ -2645,6 +2757,24 @@ rb_ca_call_bincmp (volatile VALUE self, volatile VALUE other,
      via to_comparable (e.g. unit alignment).  No-op for non-Face self and
      for fixlen-storage Faces (memcmp is already correct there). */
   ca_face_reconcile_comparison(&self, &other);
+
+  if ( func == ca_bincmp_is_close || func == ca_bincmp_is_equiv ) {
+    switch ( ca_bincmp_tolerance_integer_prepare(self, other) ) {
+    case 1:
+      if ( rb_obj_is_carray(self) ) {
+        self = rb_funcall(self, rb_intern("to_type"), 1,
+                          ID2SYM(ca_data_type_sym[CA_INT64]));
+      }
+      if ( rb_obj_is_carray(other) ) {
+        other = rb_funcall(other, rb_intern("to_type"), 1,
+                           ID2SYM(ca_data_type_sym[CA_INT64]));
+      }
+      break;
+    case 2:
+      return ca_bincmp_tolerance_by_value(self, other,
+                                          func == ca_bincmp_is_equiv, tol);
+    }
+  }
 
   {
     int op_id = ca_bincmp_op_id_of(func);

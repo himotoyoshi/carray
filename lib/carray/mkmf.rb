@@ -5,18 +5,19 @@ require 'mkmf'
 # top of a companion gem's `extconf.rb`.
 #
 # @return [Boolean] whether every required piece was found.
-def have_carray 
+def have_carray
   begin
     require 'carray'
-  rescue LoadError
-    abort "Ruby/CArray is not installed"
+  rescue LoadError => e
+    abort "Ruby/CArray could not be loaded: #{e.message}"
   end
-  $LOAD_PATH.each do |path|
-    if File.exist? File.join(path, 'carray.h')
-      dir_config("carray", path, path)
-      break
-    end
-  end
+  # The header next to the carray_ext that was loaded, so that the two are
+  # of one build when several carrays are on the load path; otherwise the
+  # first carray.h on it.
+  loaded = $LOADED_FEATURES.find { |f| File.basename(f, ".*") == "carray_ext" }
+  dirs = [loaded && File.dirname(loaded), *$LOAD_PATH].compact
+  dir = dirs.find { |path| File.exist?(File.join(path, 'carray.h')) }
+  dir_config("carray", dir, dir) if dir
   status = true
   status &= have_header("carray.h")
   if /cygwin|mingw/ =~ RUBY_PLATFORM
@@ -27,22 +28,21 @@ end
 
 # @!visibility private
 def possible_prefix (*postfixes)
+  # In the home directory only ~/.local is probed, on the ground of the XDG
+  # Base Directory layout, which puts a user's own files under ~/.local
+  # (~/.local/bin, ~/.local/share).  XDG says nothing of lib or include;
+  # they are there when a library is installed with
+  # --prefix=$HOME/.local, as pip --user does.  A library installed
+  # elsewhere in the home directory is given with --with-<name>-dir.
   dirs = [
     ENV["CONDA_PREFIX"],           ### active conda / mamba env
     ENV["HOMEBREW_PREFIX"],        ### Homebrew (non-standard install path)
-    File.expand_path("~/usr"),     ### user's home / usr
-    File.expand_path("~/local"),   ### user's home / local
-    File.expand_path("~/.local"),  ### user's home / .local (XDG, pip --user)
-    File.expand_path("~"),         ### user's home
+    File.expand_path("~/.local"),  ### XDG's ~/.local, the user's own installs
     "/opt/local",                  ### MacPorts
     "/opt/homebrew",               ### Homebrew (Apple Silicon)
     "/opt",                        ### UNIX
-    "/sw/local",                   ### Mac Fink
-    "/sw/",                        ### Mac Fink
-    "/usr/X11R6",                  ### UNIX X11
     "/usr/local",                  ### UNIX
     "/usr",                        ### UNIX
-    "/"                            ### UNIX
   ].compact
   if postfixes
     dirs = postfixes.inject(dirs) { |list, postfix|
@@ -51,9 +51,6 @@ def possible_prefix (*postfixes)
   end 
   return dirs.select{|d| File.directory?(d)}
 end
-
-# @!visibility private
-POSSIBLE_PREFIX = possible_prefix()
 
 # @!visibility private
 def possible_libs (*postfixes)

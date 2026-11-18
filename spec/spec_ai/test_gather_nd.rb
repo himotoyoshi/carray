@@ -111,20 +111,20 @@ class TestGatherNd < Test::Unit::TestCase
   def test_gather_nd_indices_bad_type
     # neither a CArray nor an Array of per-axis coordinates
     a = CArray.float64(3, 3).seq
-    assert_raise(ArgumentError) { a.gather_nd("nope") }
+    assert_raise(TypeError) { a.gather_nd("nope") }
   end
 
   def test_gather_nd_per_axis_bad_entry
     # per-axis list entries must be CArray or Integer
     a = CArray.float64(3, 3).seq
-    assert_raise(ArgumentError) { a.gather_nd([CA_INT64([0, 1]), "x"]) }
+    assert_raise(TypeError) { a.gather_nd([CA_INT64([0, 1]), "x"]) }
   end
 
   def test_gather_nd_per_axis_rejects_ruby_array_entry
     # Ruby Array coordinates are rejected: this is a copy-free gather path,
     # wrap array literals with CA_INT64 yourself.
     a = CArray.float64(3, 4).seq
-    assert_raise(ArgumentError) { a.gather_nd([[0, 2]]) }
+    assert_raise(TypeError) { a.gather_nd([[0, 2]]) }
   end
 
   # ---------- per-axis form: Array of coordinate arrays ----------
@@ -183,12 +183,12 @@ class TestGatherNd < Test::Unit::TestCase
     # non-integer indices must raise rather than silently truncate via
     # float % / int64 cast (coordinates must be exact integers).
     a = CArray.float64(3, 3).seq
-    assert_raise(ArgumentError) { a.gather_nd(CA_FLOAT64([[1.9, 2.1]])) }
+    assert_raise(IndexError) { a.gather_nd(CA_FLOAT64([[1.9, 2.1]])) }
   end
 
   def test_put_nd_rejects_float_indices
     a = CArray.float64(3, 3).seq
-    assert_raise(ArgumentError) { a.put_nd(CA_FLOAT64([[0.0, 1.0]]), 5.0) }
+    assert_raise(IndexError) { a.put_nd(CA_FLOAT64([[0.0, 1.0]]), 5.0) }
   end
 
   def test_gather_nd_single_coordinate_1d_indices

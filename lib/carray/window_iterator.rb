@@ -979,8 +979,9 @@ class CAWindowIterator < CAIterator
   #   as `CArray#quantile`.
   #   @return [Array<CArray>]
   def quantile (*args, **kw)
-    CAIterator.send(:refuse_quantile_arguments, args, kw)
-    order_stat { |view, axis| view.quantile(axis: axis) }
+    CAIterator.send(:refuse_quantile_arguments, args)
+    kw = CAIterator.send(:reduce_keywords, :quantile, kw)
+    order_stat { |view, axis| view.quantile(axis: axis, **kw) }
   end
 
   private
@@ -1254,6 +1255,11 @@ class CArray
   #     temp.windows(on: time, before: "1 hour").mean
   #     temp.windows(on: time, at: hours, after: "3 hours", exclude: :upper).mean
   #   @return [CAKeyWindowIterator]
+  # The keywords of a window on a key (on: aside), which an offset window
+  # refuses as needing on:.
+  KEY_WINDOW_KEYWORDS = %i[before after exclude by interval at].freeze
+  private_constant :KEY_WINDOW_KEYWORDS
+
   def windows (*ranges, on: nil, **key_window)
     unless on.nil?
       unless ranges.empty?
@@ -1271,9 +1277,16 @@ class CArray
     end
     bounds     = key_window.delete(:bounds)
     fill_value = key_window.delete(:fill_value)
-    unless key_window.empty?
+    keyed = key_window.keys & KEY_WINDOW_KEYWORDS
+    unknown = key_window.keys - KEY_WINDOW_KEYWORDS
+    unless unknown.empty?
       raise ArgumentError,
-            "windows: #{key_window.keys.map { |k| "#{k}:" }.join(', ')} " \
+            "windows: unknown keyword#{unknown.size > 1 ? 's' : ''}: " \
+            "#{unknown.map(&:inspect).join(', ')}"
+    end
+    unless keyed.empty?
+      raise ArgumentError,
+            "windows: #{keyed.map { |k| "#{k}:" }.join(', ')} " \
             "need on:, the key the widths are measured on"
     end
     CAWindowIterator.new(self, *ranges, bounds: bounds, fill_value: fill_value)

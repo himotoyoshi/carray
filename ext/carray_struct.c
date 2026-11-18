@@ -415,10 +415,16 @@ ca_struct_member_name (VALUE klass, VALUE name)
     VALUE str = rb_sym2str(name);
     if ( ! NIL_P(rb_hash_aref(rb_const_get(klass, rb_intern("MEMBER_TABLE")),
                               str)) ) {
+      /* The accessors are the only public methods the struct class defines
+         itself; a member named like an existing method has none. */
+      VALUE hint = RTEST(rb_funcall(klass, rb_intern("public_method_defined?"),
+                                    2, name, Qfalse))
+        ? rb_sprintf(" or read by its accessor (s.%"PRIsVALUE")", str)
+        : rb_str_new_cstr("");
       rb_raise(rb_eTypeError,
-               "a struct member is named by a String (s[\"%"PRIsVALUE"\"]) or "
-               "read by its accessor (s.%"PRIsVALUE"), not by a Symbol",
-               str, str);
+               "a struct member is named by a String (s[\"%"PRIsVALUE"\"])"
+               "%"PRIsVALUE", not by a Symbol",
+               str, hint);
     }
     rb_raise(rb_eTypeError,
              "a struct member is named by a String, not by a Symbol "

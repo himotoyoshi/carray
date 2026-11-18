@@ -241,7 +241,7 @@ class TestDatetimeStepSystem < Test::Unit::TestCase
 
   def test_integer_origin_rejected
     dt = CA_INT64([0]).time(unit: :h)
-    assert_raise(ArgumentError) { dt.timesteps(unit: :h, origin: 100) }
+    assert_raise(TypeError) { dt.timesteps(unit: :h, origin: 100) }
   end
 
   def test_a_calendar_element_origin_on_a_fixed_grid
@@ -260,12 +260,13 @@ class TestDatetimeStepSystem < Test::Unit::TestCase
     assert_equal ["2020-08-15T00:00:00Z"],
                  h.floor(unit: "1 day", origin: m).strftime("%FT%TZ").to_a
 
-    # a month head is still not on a week grid, and a bare Integer is still
+    # a month head is not on a week array's ticks, so a week bucket from it
+    # is answered on days, as it is on a day array; a bare Integer is still
     # ambiguous -- accepting the element changes neither
-    assert_raise(ArgumentError) do
-      CA_INT64([0]).time(unit: :W).timesteps(unit: "1 week", origin: m)
-    end
-    assert_raise(ArgumentError) { h.timesteps(unit: "1 hour", origin: 100) }
+    w = CA_INT64([0]).time(unit: :W)
+    assert_equal w.to_unit(:D).timesteps(unit: "1 week", origin: m).to_a,
+                 w.timesteps(unit: "1 week", origin: m).to_a
+    assert_raise(TypeError) { h.timesteps(unit: "1 hour", origin: 100) }
   end
 
   # -- (bucket, storage) acceptance table ----------------------------------

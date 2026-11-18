@@ -34,11 +34,6 @@ class CArray
   def self.cast_string (type, v)
     if type == CA_OBJECT
       return CScalar.new(CA_OBJECT) { v }
-    elsif type == CA_BOOLEAN
-      v = v.dup
-      v.tr!('^01',"1")
-      v.tr!('01',"\x0\x1")
-      return CArray.boolean(v.length).load_binary(v)
     else
       case v
       when /;/
@@ -48,7 +43,8 @@ class CArray
         v = v.strip.split(/\s+|\s*,\s*/).map{|x| x=='_' ? UNDEF : x}
       end
       # The words are text, which a store into a number cell does not take;
-      # the object array is read as numbers, as as_type reads text.
+      # the object array is read as numbers, as as_type reads text (a
+      # boolean cell reads 1 / 0 / true / false).
       words = CArray.new(CA_OBJECT, CArray.guess_array_shape(v)).tap { |a| a[] = v }
       return words.as_type(type).copy
     end
@@ -86,7 +82,9 @@ class CArray
   # products, so they answer as CArray#wsum does: an integer total where it
   # is in range.  Returns [products, unsigned] (unsigned: whether the total
   # is uint64 rather than int64), or +nil+ for weights that are not integer.
+  # A boolean array weighs its 0/1 cells, as uint8.
   def integer_weighted_products (weights)
+    return to_type(CA_UINT8).send(:integer_weighted_products, weights) if boolean? && ! face?
     return nil unless integer? && ! face?
     wint = weights.is_a?(Integer) ||
            (weights.is_a?(CArray) && ! weights.face? && (weights.integer? || weights.boolean?))
@@ -142,11 +140,40 @@ class CArray
   # ascending axis order), or an array of self.shape.  +opts+ is the trailing
   # options Hash (axis:/keep_axis:/min_count:/fill_value:) forwarded verbatim
   # by the C escape; it goes straight to +sum+.
-  def wsum_object (weights, opts = {}) # :nodoc:
+  def wsum_object (weights, *rest) # :nodoc:
+    opts = object_weighted_options(rest, "wsum")
     weights = weights_over_self_shape(weights, opts[:axis], "wsum")
     return (self * weights).sum(**opts)
   end
   private :wsum_object
+
+  # is_close and is_equiv between integers no single integer type holds
+  # (an Integer beyond int64 or beside a uint64 array, a signed array beside
+  # a uint64 array), computed on Ruby Integers so the difference is exact.
+  # +tol+ is a Float, zero, positive or infinite (the C entry checked it).
+  def is_close_by_value (other, tol)
+    integer_distance(other) <= tol
+  end
+  private :is_close_by_value
+
+  # |a - b| <= tol * max(|a|, |b|), compared as Rationals.
+  def is_equiv_by_value (other, tol)
+    d = integer_distance(other)
+    return d <= tol if tol.infinite?
+    r = tol.to_r
+    (d <= to_type(:object).abs * r) | (d <= object_operand(other).abs * r)
+  end
+  private :is_equiv_by_value
+
+  def integer_distance (other)
+    (to_type(:object) - object_operand(other)).abs
+  end
+  private :integer_distance
+
+  def object_operand (v)
+    v.is_a?(CArray) ? v.to_type(:object) : v
+  end
+  private :object_operand
 
   # CA_OBJECT escape for the weighted-mean kernel.  Weighted mean is
   # +Σ(w*v) / Σw+ over the cells valid after mask overlay (a masked value OR a
@@ -154,7 +181,8 @@ class CArray
   # an empty / all-masked slab or weights summing to zero yields UNDEF (the
   # object analogue of the numeric kernel's 0/0 -> NaN, since objects have no
   # NaN).  Weight forms and +opts+ as in {#wsum_object}.
-  def wmean_object (weights, opts = {}) # :nodoc:
+  def wmean_object (weights, *rest) # :nodoc:
+    opts = object_weighted_options(rest, "wmean")
     axis      = opts[:axis]
     keep_axis = opts[:keep_axis]
     weights = weights_over_self_shape(weights, axis, "wmean")
@@ -178,6 +206,20 @@ class CArray
     CArray.__fill_undefined_result_cells__(result, opts[:fill_value])
   end
   private :wmean_object
+
+  # The options Hash the generated dispatcher forwards after the weights.
+  # Anything else is a second positional argument, which the numeric
+  # kernels refuse in the same words.
+  def object_weighted_options (rest, name) # :nodoc:
+    opts = rest.last.is_a?(Hash) ? rest.pop : {}
+    unless rest.empty?
+      raise ArgumentError,
+            "#{name}: takes no positional arguments (given #{rest.size}); give " \
+            "the axis as a keyword, e.g. a.#{name}(axis: 0) or a.#{name}(axis: [0, 1])"
+    end
+    opts
+  end
+  private :object_weighted_options
 
   # The weights of wsum / wmean as a scalar or an array of self.shape.  A
   # CScalar is a scalar; any other array, one with a single element included,
@@ -257,13 +299,41 @@ class CArray
 
   # CArray.promote_list, its refusal named after the verb that gave it the
   # list (stack, meld, concatenate, ...), not after promote_list.
+  #
+  # Without data_type:, a 64-bit integer array meets a float64 or cmplx128
+  # one in that type, which holds every integer only up to 2**53. The pieces
+  # are joined value for value, so an integer past 2**53 would be rounded:
+  # that list is refused, as promote_list refuses a pair whose common type
+  # changes values (int32 with float32). Smaller integers join as before.
   def self.promote_list_for (verb, list, data_type: nil)
-    CArray.promote_list(list, data_type: data_type)
-  rescue ArgumentError, TypeError, CArray::DataTypeError => e
-    raise unless e.message.start_with?("promote_list: ")
-    raise e.class, "#{verb}: #{e.message.delete_prefix("promote_list: ")}"
+    out = begin
+      CArray.promote_list(list, data_type: data_type)
+    rescue ArgumentError, TypeError, CArray::DataTypeError => e
+      raise unless e.message.start_with?("promote_list: ")
+      raise e.class, "#{verb}: #{e.message.delete_prefix("promote_list: ")}"
+    end
+    refuse_rounded_64bit_integers(verb, list, out) if data_type.nil?
+    out
   end
   private_class_method :promote_list_for
+
+  def self.refuse_rounded_64bit_integers (verb, list, out)
+    common = out.first&.data_type
+    return unless common == CA_FLOAT64 || common == CA_CMPLX128
+    list.each do |piece|
+      next unless piece.is_a?(CArray)
+      next unless piece.data_type == CA_INT64 || piece.data_type == CA_UINT64
+      next if piece.count_not_masked == 0
+      big = [piece.min.abs, piece.max.abs].max
+      next if big <= 2**53
+      raise CArray::DataTypeError,
+            "#{verb}: #{CArray.data_type_name(piece.data_type)} and " \
+            "#{CArray.data_type_name(common)} meet in " \
+            "#{CArray.data_type_name(common)}, which does not hold #{big} " \
+            "(past 2**53); name the type to join them in (object holds both)"
+    end
+  end
+  private_class_method :refuse_rounded_64bit_integers
 
 end
 

@@ -2,7 +2,7 @@
 
 A Ractor can use CArray as the main Ractor does: build arrays, take views of them, compute, reduce, sort, and use CAFrame, structs, CATime and `fuse`. Two things decide how a program is laid out. Arrays cross between Ractors as copies, except a frozen array, which is shared; views stay in the Ractor that made them. And on Ruby 3.x, the parts of CArray that are loaded on first use are loaded in the main Ractor, before other Ractors use them.
 
-What this page says was measured on Ruby 3.4.5; loading from other Ractors was measured on Ruby 4.0.7 and 4.1.0dev. Ractor itself is still marked experimental by Ruby.
+What this page says was measured on Ruby 3.4.5 and 3.4.1; loading from other Ractors was measured on Ruby 4.0.7 and 4.1.0dev. Ractor itself is still marked experimental by Ruby.
 
 ---
 
@@ -18,6 +18,8 @@ Everything that does not cross a Ractor boundary works as it does in the main Ra
 
 Each Ractor keeps its own working memory for these (the lazy arena, the kernel iterator's scratch), so Ractors computing at the same time do not share it.
 
+A method that runs a block over the cells (`map!`, `convert`, `each_slab`, `map_slab`, …) and is stopped for good part way, as an Enumerator stopped with `next` and dropped, is finished by carray when the Enumerator is collected. On Ruby 3.x it is finished only in the main Ractor: in another Ractor, the writes the block made before it stopped may not reach the array.
+
 ---
 
 ## What crosses between Ractors
@@ -28,10 +30,12 @@ Each Ractor keeps its own working memory for these (the lazy arena, the kernel i
 | an array that is not frozen | a copy, as Ruby copies other objects; writes to it stay in that Ractor |
 | an object array | a copy, when every element is shareable (Integers, Symbols, frozen Strings, …); otherwise `Ractor::Error: can not copy CArray object` |
 | a view | refused: `Ractor::Error: can not copy CABlock object` (or the view's class) |
+| a Face (a time, a duration, a string array, a categorical, a record array) or another CAObject | refused: `Ractor::Error: can not copy CACategorical object` (or the class of what is under the Face, such as `CAStride` for a time) |
+| a CAFrame | a copy when every column can be copied (numbers); a frame with a Face column is refused as that column is |
 | any array with `move: true` | refused: `can not move CArray object` |
-| the value a Ractor returns | a copy |
+| the value a Ractor returns | the same object, not a copy: an array and a view of it come back as they were |
 
-`Ractor.make_shareable(a)` freezes an array that is not frozen and shares it, as for any Ruby object. Given a view, it refuses: `Ractor::Error: can not make shareable object for <CABlock.int32(1) ...>`.
+`Ractor.make_shareable(a)` freezes an array that is not frozen and shares it, as for any Ruby object. Given a view or a Face, it refuses: `Ractor::Error: can not make shareable object for <CABlock.int32(1) ...>`.
 
 ---
 

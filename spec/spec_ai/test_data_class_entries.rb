@@ -9,8 +9,8 @@
 #   An object array of the class's instances becomes records by to_type.
 # - Another array is refused when the call is made, not when a cell is read.
 # - An entry that makes a new array from nothing refuses and names
-#   CARecord.new: CArray.new, template, CArray.wrap, CAObject.new, the
-#   data_type: of map_slab.  convert names to_type.
+#   CARecord.new: CArray.new, template, CAObject.new, the data_type: of
+#   map_slab.  convert names to_type.
 # - CScalar.new takes the class: a struct element keeps its bytes in one.
 
 require "test/unit"
@@ -49,6 +49,29 @@ class TestDataClassEntries < Test::Unit::TestCase
     assert_same r, CArray.wrap_readonly(r, S)
   end
 
+  # A Face whose storage is not its values (a const string keeps the
+  # positions of its strings) is not read as records, though the storage
+  # cells are fixlen of the class's size; its #parent is the way down.
+  def test_a_face_whose_storage_is_not_its_values_is_refused
+    s16 = CArray.struct(pack: 1) { int64 :a; int64 :b }
+    cs = CArray.const_string(["abcd", "efgh"])
+    %i[as_type fake].each do |m|
+      e = assert_raise(TypeError) { cs.public_send(m, s16) }
+      assert_match(/#{m}: CAConstString has no view of its values/, e.message)
+    end
+    assert_raise(TypeError) { CArray.wrap_readonly(cs, s16) }
+    assert_raise(TypeError) { CArray.wrap_writable(cs, s16) }
+    assert_equal CARecord, cs.parent.as_type(s16).class
+  end
+
+  def test_a_face_whose_storage_is_its_values_is_read_as_records
+    fs = CArray.fixlen_string(["abcdefgh", "ijklmnop"])
+    assert_equal CARecord, fs.as_type(S).class
+    r = fixlen.refer(S, [2])
+    t = CArray.struct { int32 :x; int32 :y }
+    assert_equal [1, 3], r.as_type(t).to_a.map(&:x)
+  end
+
   def test_an_object_array_of_instances_becomes_records_by_to_type
     o = CA_OBJECT([S.new(1, 2), S.new(3, 4)])
     assert_records o.to_type(S)
@@ -67,12 +90,14 @@ class TestDataClassEntries < Test::Unit::TestCase
 
   def test_entries_that_make_a_new_array_refuse_and_name_carecord_new
     u = CA_INT32([1, 2])
-    {
-      "template"     => -> { u.template(S) },
-      "CArray.wrap"  => -> { CArray.wrap(S, [2]) { "x" * 16 } },
-      "CAObject.new" => -> { CAObject.new(S, [2]) },
-      "map_slab"     => -> { CArray.int32(2, 2).map_slab(axis: 1, data_type: S) { |r| r } },
-    }.each do |name, call|
+    a = CArray.int32(2, 2)
+    [
+      ["template",     -> { u.template(S) }],
+      ["CAObject.new", -> { CAObject.new(S, [2]) }],
+      ["map_slab",     -> { a.map_slab(axis: 1, data_type: S) { |r| r } }],
+      ["reduce_slab",  -> { a.reduce_slab(axis: 1, data_type: S) { |r| r } }],
+      ["reduce_slab",  -> { a.reduce_slab(axis: 1, init: 0, data_type: S) { |acc, r| acc } }],
+    ].each do |name, call|
       e = assert_raise(ArgumentError, name) { call.call }
       assert_match(/#{Regexp.escape(name)}: .*CARecord\.new/, e.message)
     end

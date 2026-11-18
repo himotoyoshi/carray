@@ -230,8 +230,8 @@ module MkKernel
   # `defeps * fabs(val)`, S.3 PROPOSAL_SEARCH_AXIS).
   def self.eps_default_for(src)
     case src
-    when :f32 then "FLT_EPSILON"
-    when :f64 then "DBL_EPSILON"
+    when :f32, :cmplx64  then "FLT_EPSILON"
+    when :f64, :cmplx128 then "DBL_EPSILON"
     else            "0"
     end
   end
@@ -372,6 +372,7 @@ module MkKernel
                   face_gate: nil,
                   object_escape: nil,
                   integer_total: nil,
+                  bool_as: nil,
                   identity_on_empty: false,
                   all_nan_result: nil,
                   undefined_if: nil,
@@ -448,6 +449,13 @@ module MkKernel
     # float64 total where it is not.
     if integer_total
       raise "#{name}: integer_total must be a Symbol" unless integer_total.is_a?(Symbol)
+    end
+    # bool_as: the data type a boolean array is read as at the dispatcher
+    # entry (its 0/1 cells, mask kept), for a kernel whose source list has
+    # no :bool body.  The answer is then the one that data type gives.
+    if bool_as
+      raise "#{name}: bool_as must be a source data_type" unless source.include?(bool_as)
+      raise "#{name}: bool_as and source: :bool are mutually exclusive" if source.include?(:bool)
     end
     raise "duplicate kernel #{name}" if KERNELS.any? { |k| k[:name] == name }
     source.each do |s|
@@ -697,6 +705,7 @@ module MkKernel
       face_gate:       face_gate,
       object_escape:   object_escape,
       integer_total:   integer_total,
+      bool_as:         bool_as,
       identity_on_empty: identity_on_empty,
       all_nan_result:  all_nan_result,
       undefined_if:    undefined_if,
@@ -1037,12 +1046,15 @@ module MkKernel
     when String
       # uniform body
     when Hash
-      allowed = %i[int float object fixlen]
+      allowed = %i[int float complex object fixlen]
       unless (body.keys - allowed).empty? && body.key?(:int) && body.key?(:float)
-        raise "search: body Hash must have :int and :float keys (plus optional :object / :fixlen), got #{body.keys.inspect}"
+        raise "search: body Hash must have :int and :float keys (plus optional :complex / :object / :fixlen), got #{body.keys.inspect}"
       end
       unless body.values.all? { |v| v.is_a?(String) }
         raise "search: body Hash values must be String"
+      end
+      if (source & CMPLX_DTYPES).any? && !body.key?(:complex)
+        raise "search: a complex source needs a :complex body"
       end
     else
       raise "search: body must be a String or Hash {int:, float:}, got #{body.class}"
@@ -3743,6 +3755,7 @@ module MkKernel
       io.puts "{"
       io.puts "  CArray *src;"
       io.puts "  GetCArray(self, src);"
+      emit_reduce_bool_as(io, k[:bool_as]) if k[:bool_as]
       io.puts "  if ( ca_is_integer_type(src) && ! ca_is_face(src) ) {"
       io.puts "    return ca_integer_total(argc, argv, self, #{general},"
       io.puts "                            rb_ca_#{k[:integer_total]}_ki, CA_INTEGER_TOTAL_#{name.to_s.upcase});"
@@ -3759,6 +3772,7 @@ module MkKernel
     io.puts "{"
     io.puts "  CArray *src;"
     io.puts "  GetCArray(self, src);"
+    emit_reduce_bool_as(io, k[:bool_as]) if k[:bool_as] && ! k[:integer_total]
 
     if k[:object_escape]
       # CA_OBJECT escape: the Ruby composition helper gets the original
@@ -4880,7 +4894,7 @@ module MkKernel
       io.puts "      }"
       io.puts "      *(#{oi[:c]} *) (po + buf[r].i * ostride) = (#{oi[:c]}) out_r;"
       io.puts "    }"
-      # dense == 2 (from CArray#order only): descending dense ranks, the
+      # dense == 2 (from rank_index(descending: true, method: :dense)): descending dense ranks, the
       # largest value 0, the NaN cells (sorted to the end) after the numbers.
       nan_test = if is_object then "CA_OBJ_ISNAN(buf[nan_start - 1].v)"
                  elsif FLOAT_DTYPES.include?(src) then "isnan(buf[nan_start - 1].v)"
@@ -4960,6 +4974,15 @@ module MkKernel
   # self/src are rebound to storage.  When
   # `relift` is set (value-returning kernels), the original Face is saved to
   # the function-scope `_reduce_face` so the dispatcher can re-lift the output.
+  # A boolean array is read as `bool_as` (its 0/1 cells, mask kept), so the
+  # answer is the one that data type gives.
+  def self.emit_reduce_bool_as(io, bool_as)
+    io.puts "  if ( src->data_type == CA_BOOLEAN && ! ca_is_face(src) ) {"
+    io.puts "    self = rb_ca_wrap_readonly(self, INT2NUM(#{DTYPES[bool_as][:ca]}));"
+    io.puts "    GetCArray(self, src);"
+    io.puts "  }"
+  end
+
   def self.emit_reduce_face_gate(io, name, relift)
     if relift
       io.puts "  volatile VALUE _reduce_face = Qnil;   /* original Face, for output re-lift */"
@@ -5384,6 +5407,12 @@ module MkKernel
     is_float  = float_data_type?(src)
     is_object = (src == :object)
     is_fixlen = (src == :fixlen)
+    is_cmplx  = CMPLX_DTYPES.include?(src)
+    # The default tolerance is eps_def times the size of the query: |q| for
+    # a real query, the modulus for a complex one.
+    eps_scale = is_cmplx ?
+      "(isfinite(creal(query_val)) && isfinite(cimag(query_val)) ? (double)(EPS) * cabs((ca_u_cmplx128_t) query_val) : 0.0)" :
+      "(isfinite((double)query_val) ? (double)(EPS) * fabs((double)query_val) : 0.0)"
     # eps / distance arithmetic is ill-defined for both CA_OBJECT and
     # CA_FIXLEN (arbitrary objects / byte blobs), so they share the
     # "no eps" branches below.
@@ -5399,6 +5428,7 @@ module MkKernel
     # ca->bytes, the same total order fixlen bincmp uses).
     body_kind = if is_object then :object
                 elsif is_fixlen then :fixlen
+                elsif is_cmplx then :complex
                 elsif is_float then :float
                 else :int
                 end
@@ -5427,7 +5457,7 @@ module MkKernel
                     <<~C.chomp
                       int eps_is_default = NIL_P(reps);
                       double user_eps    = eps_is_default ? 0.0 : NUM2DBL(reps);
-                      double query_eps   = eps_is_default ? (isfinite((double)query_val) ? (double)(#{eps_def}) * fabs((double)query_val) : 0.0) : user_eps;
+                      double query_eps   = eps_is_default ? #{eps_scale.sub("EPS", eps_def)} : user_eps;
                     C
                   elsif has_eps && no_eps
                     "(void) reps;  /* #{is_fixlen ? "CA_FIXLEN" : "CA_OBJECT"}: eps ignored, exact match only */\n          double query_eps = 0.0; (void) query_eps;"
@@ -5442,7 +5472,7 @@ module MkKernel
                      ""
                    end
     eps_percell  = if has_eps && !no_eps
-                     "double query_eps = eps_is_default ? (isfinite((double)query_val) ? (double)(#{eps_def}) * fabs((double)query_val) : 0.0) : user_eps;"
+                     "double query_eps = eps_is_default ? #{eps_scale.sub("EPS", eps_def)} : user_eps;"
                    else
                      "double query_eps = 0.0; (void) query_eps;"
                    end
@@ -7977,6 +8007,7 @@ MkKernel.reduce :wsum,
   mask_policy:     :min_count,
   identity_on_empty: true,       # ERI.2: empty / all-masked -> 0.0 (weighted sum identity)
   object_escape:   :wsum_object,   # CA_OBJECT -> (w*self).sum (runtime.rb)
+  bool_as:         :u8,            # a boolean array weighs its 0/1 cells
   integer_total:   :wsum_wrapping, # integer values and weights: the exact total, float64 past the range
   bind_ruby:       true,
   public_method: true
@@ -8030,6 +8061,7 @@ MkKernel.reduce :wmean,
                      shape: :rev5_strict, mask: :overlay },
   mask_policy:     :min_count,
   object_escape:   :wmean_object,  # CA_OBJECT -> weighted mean via runtime.rb
+  bool_as:         :u8,            # a boolean array weighs its 0/1 cells
   bind_ruby:       true,
   public_method: true
 
@@ -8436,7 +8468,7 @@ MkKernel.search :bsearch,
 # no-axis (flat) surface routes here via flatten + axis 0
 # (PROPOSAL_SEARCH_SEMANTICS_UNIFY S2/S3; the legacy flat scan was removed).
 MkKernel.search :search,
-  source:    MkKernel::ALL_NUMERIC + [:bool, :object, :fixlen],
+  source:    MkKernel::ALL_NUMERIC + MkKernel::CMPLX_DTYPES + [:bool, :object, :fixlen],
   output:    :ca_size,
   body:      {
     int: <<~C,
@@ -8454,6 +8486,15 @@ MkKernel.search :search,
         if ( mask_in && mask_in[i * slab_mask_stride] ) continue;
         T_LOAD v = *(T_LOAD *)(slab_ptr + i * slab_stride);
         if ( v == query_val || fabs((double)(v - query_val)) <= query_eps ) { result = i; break; }
+      }
+    C
+    complex: <<~C,
+      /* complex: equal, or within query_eps of the query in modulus */
+      result = (ca_size_t) -1;
+      for ( ca_size_t i = 0; i < slab_n; i++ ) {
+        if ( mask_in && mask_in[i * slab_mask_stride] ) continue;
+        T_LOAD v = *(T_LOAD *)(slab_ptr + i * slab_stride);
+        if ( v == query_val || cabs((ca_u_cmplx128_t)(v - query_val)) <= query_eps ) { result = i; break; }
       }
     C
     object: <<~C,
@@ -8654,7 +8695,7 @@ MkKernel.search :bsearch_addr,
   semantics: :view_flat
 
 MkKernel.search :search_addr,
-  source:    MkKernel::ALL_NUMERIC + [:bool, :object, :fixlen],
+  source:    MkKernel::ALL_NUMERIC + MkKernel::CMPLX_DTYPES + [:bool, :object, :fixlen],
   output:    :ca_size,
   body:      {
     int: <<~C,
@@ -8672,6 +8713,15 @@ MkKernel.search :search_addr,
         if ( mask_in && mask_in[i * slab_mask_stride] ) continue;
         T_LOAD v = *(T_LOAD *)(slab_ptr + i * slab_stride);
         if ( v == query_val || fabs((double)v - (double)query_val) <= query_eps ) { result = i; break; }
+      }
+    C
+    complex: <<~C,
+      /* complex: equal, or within query_eps of the query in modulus */
+      result = (ca_size_t) -1;
+      for ( ca_size_t i = 0; i < slab_n; i++ ) {
+        if ( mask_in && mask_in[i * slab_mask_stride] ) continue;
+        T_LOAD v = *(T_LOAD *)(slab_ptr + i * slab_stride);
+        if ( v == query_val || cabs((ca_u_cmplx128_t)(v - query_val)) <= query_eps ) { result = i; break; }
       }
     C
     object: <<~C,
@@ -10169,14 +10219,27 @@ MkKernel.alias_bincmp :"=~", :match
 #           NaN-safe via (#1) == (#2) short-circuit for identical values
 #           including 0 / 0 (= legacy semantics).
 #
-# Integer ops cast through double to avoid unsigned wrap on subtract.
-# Complex ops use cabs() consistent with legacy hand-written behavior.
+# Integer ops take the difference exactly.  Below 8 bytes it is a double
+# (|a - b| < 2**33); for 8-byte types it is a uint64 (|a - b| of two cells
+# of one type is below 2**64), compared with tol without rounding it to
+# double.  Operands no single integer type holds are answered before the
+# kernel (ca_bincmp_tolerance_integer_prepare).
+# Complex ops use cabs().
 
 MkKernel.bincmp :is_close,
   source:    MkKernel::ALL_NUMERIC + MkKernel::CMPLX_DTYPES,
   tolerance: true,
   expr: {
-    int:     "(#3) = (fabs((double)(#1) - (double)(#2)) <= tol) ? 1 : 0;",
+    int:     %{
+      if ( sizeof(<type>) < 8 ) {
+        (#3) = ( fabs((double)(#1) - (double)(#2)) <= tol ) ? 1 : 0;
+      }
+      else {
+        uint64_t d = ( (#1) >= (#2) ) ? (uint64_t)(#1) - (uint64_t)(#2)
+                                      : (uint64_t)(#2) - (uint64_t)(#1);
+        (#3) = ( tol >= 18446744073709551616.0 || d <= (uint64_t) tol ) ? 1 : 0;
+      }
+    },
     float:   "(#3) = (fabs((#1) - (#2)) <= tol) ? 1 : 0;",
     complex: "(#3) = (cabs((#1) - (#2)) <= tol) ? 1 : 0;",
   }
@@ -10189,7 +10252,15 @@ MkKernel.bincmp :is_equiv,
       double a = (double)(#1), b = (double)(#2);
       double aa = fabs(a), ab = fabs(b);
       double m = (aa > ab) ? aa : ab;
-      (#3) = ( (#1) == (#2) || (m > 0 && fabs(a - b) / m <= tol) ) ? 1 : 0;
+      double d;
+      if ( sizeof(<type>) < 8 ) {
+        d = fabs(a - b);
+      }
+      else {
+        d = (double) ( ( (#1) >= (#2) ) ? (uint64_t)(#1) - (uint64_t)(#2)
+                                        : (uint64_t)(#2) - (uint64_t)(#1) );
+      }
+      (#3) = ( (#1) == (#2) || (m > 0 && d / m <= tol) ) ? 1 : 0;
     },
     float:   %{
       <type> aa = fabs((#1)), ab = fabs((#2));

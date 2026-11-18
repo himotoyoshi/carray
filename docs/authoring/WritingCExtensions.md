@@ -2692,10 +2692,12 @@ end
 
 `have_carray` (from `lib/carray/mkmf.rb`):
 
-1. `require`s `carray`, aborting with a clear message if CArray is not
-   installed;
-2. scans `$LOAD_PATH` for `carray.h` and runs `dir_config` on the
-   directory it finds, so the compiler's include path picks it up;
+1. `require`s `carray`, aborting with the reason if CArray cannot be
+   loaded;
+2. runs `dir_config` on the directory of the `carray.h` that sits next to
+   the loaded `carray_ext` (the first `carray.h` on `$LOAD_PATH` when
+   there is none), so the header and the library are of one build even
+   when several CArrays are on the load path;
 3. confirms `carray.h` is reachable with `have_header`, and on
    Cygwin/MinGW additionally links `libcarray`.
 
@@ -2728,10 +2730,14 @@ If your extension *also* wraps a third-party numerical library, add
 that library's own `dir_config` / `have_library` / `have_header`
 checks in the usual mkmf way alongside `have_carray`. CArray's
 `carray/mkmf` provides `possible_prefix` / `possible_includes` /
-`carray_dir_config` helpers that probe common install prefixes (conda,
-Homebrew, MacPorts, `/usr/local`, …) and prefer a `.pc` pkg-config
-description when one exists — convenient for hand-rolled scientific
-libraries that ship no `.pc` file.
+`carray_dir_config` helpers that probe common install prefixes and
+prefer a `.pc` pkg-config description when one exists — convenient for
+hand-rolled scientific libraries that ship no `.pc` file.  The prefixes
+are the active conda environment (`$CONDA_PREFIX`), `$HOMEBREW_PREFIX`,
+`~/.local`, `/opt/local` (MacPorts), `/opt/homebrew`, `/opt`,
+`/usr/local` and `/usr`; a library installed anywhere else is found by
+passing its place to `extconf.rb` the usual mkmf way, as in
+`gem install my_ext -- --with-foo-dir=$HOME/opt/foo`.
 
 ### 18.2 Detecting CArray version / feature presence
 

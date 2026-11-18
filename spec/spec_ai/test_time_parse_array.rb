@@ -112,10 +112,8 @@ class TestTimeParseArray < Test::Unit::TestCase
     assert_equal ["2000-01-01", UNDEF], CArray.time(x, format: f, unit: :D).to_a.map { |v| UNDEF.equal?(v) ? v : v.to_s }
     assert_equal ["2000-01-01"], CArray.time(20000101, format: f, unit: :D).to_a.map(&:to_s)
     assert_equal ["2000-01-01"], CArray.time([20000101], format: f, unit: :D).to_a.map(&:to_s)
-    # Without a format an Integer counts ticks of the unit: days with unit: :D,
-    # seconds with no unit.
-    assert_equal ["1970-01-02"], CArray.time(CA_INT64([1]), unit: :D).to_a.map(&:to_s)
-    assert_equal ["1970-01-02T00:00:00Z"], CArray.time(CA_INT64([86400])).to_a.map(&:to_s)
+    # Without a format an Integer is not a time.
+    assert_raise(TypeError) { CArray.time(CA_INT64([1]), unit: :D) }
     assert_equal ["2023-11-14T22:13:20Z"],
                  CArray.time(CA_INT64([1700000000]), format: "%s", unit: :s).to_a.map(&:to_s)
     assert_equal ["2023-11-14T22:13:20.123Z"],
@@ -133,7 +131,6 @@ class TestTimeParseArray < Test::Unit::TestCase
     assert_equal "ms", unit.(["Aug 1 2013 10:00:00.25"])
     assert_equal "D", unit.(CA_INT64([20240101]), format: "%Y%m%d")
     assert_equal "ms", unit.(["2024-01-01 10:00:00.123"], format: "%Y-%m-%d %H:%M:%S.%L")
-    assert_equal "s", unit.(1700000000)
     assert_equal "ms", unit.(Time.utc(2024, 1, 1, 0, 0, 0.5r))
     assert_equal "D", unit.(Date.new(2024, 1, 1))
     assert_equal "s", unit.([Date.new(2024, 1, 1), "2024-01-01T10:00"])
@@ -155,25 +152,40 @@ class TestTimeParseArray < Test::Unit::TestCase
     assert_equal ["2024-03-01", "2024-03-05"],
                  CAFrame.from_records([{ "t" => m }, { "t" => d }])["t"].to_a.map(&:to_s)
   end
-  def test_an_integer_counts_ticks_of_the_unit
+  # Ticks are read by CArray#time; CArray.time refuses them.
+  def test_an_integer_is_read_as_ticks_by_carray_time_only
     ts = ->(t) { t.to_a.map(&:to_s) }
     assert_equal ["1970-01-01T00:00:00Z", "1970-01-01T00:10:00Z", "1970-01-01T01:00:00Z"],
-                 ts.(CArray.time(CA_INT64([0, 10, 60]), unit: :m))
+                 ts.(CA_INT64([0, 10, 60]).time(unit: :m))
     assert_equal ts.(CA_INT64([0, 1, 2]).time(unit: "10 minutes")),
-                 ts.(CArray.time(CA_INT32([0, 1, 2]), unit: "10 minutes"))
-    assert_equal ["1970-01-01T03:00:00Z"], ts.(CArray.time(3, unit: :h))
-    assert_equal ["1970-01-03", "2024-01-01"], ts.(CArray.time([2, "2024-01-01"], unit: :D))
-    assert_equal ["1970-02"], ts.(CArray.time(CA_INT64([1]), unit: :M))
+                 ts.(CA_INT32([0, 1, 2]).time(unit: "10 minutes"))
     a = CA_INT64([1, 2])
     a[1] = UNDEF
-    assert_equal ["1970-01-02", UNDEF], CArray.time(a, unit: :D).to_a.map { |v| UNDEF.equal?(v) ? v : v.to_s }
-    # no unit: seconds, as before
-    assert_equal ["2023-11-14T22:13:20Z"], ts.(CArray.time(1700000000))
+    assert_equal ["1970-01-02", UNDEF], a.time(unit: :D).to_a.map { |v| UNDEF.equal?(v) ? v : v.to_s }
+    [3, CA_INT64([1]), [2, "2024-01-01"]].each do |x|
+      assert_raise(TypeError) { CArray.time(x, unit: :h) }
+    end
   end
 
-  def test_an_integer_instant_elsewhere_is_still_unix_seconds
-    assert_equal ["1970-01-01T01:00:00Z", "1970-01-01T02:00:00Z"],
-                 CArray.time_series(3600, count: 2, unit: :h).to_a.map(&:to_s)
-    assert_equal "#<CATime::Grid hours since 1970-01-01 02:00:00>", CATime::Grid.new(:h, 7200).inspect
+  # An Integer is not an instant anywhere one is asked for: a start, a
+  # last, an origin.  With a format it is read as its digits.
+  def test_an_integer_instant_elsewhere_is_refused
+    e = assert_raise(TypeError) { CArray.time_series(3600, count: 2, unit: :h) }
+    assert_match(/\Atime_series: an Integer is not a time/, e.message)
+    assert_raise(TypeError) { CArray.time_range(0, 7200, unit: :h) }
+    assert_raise(TypeError) { CArray.time_range("1970-01-01", 7200, unit: :h) }
+    assert_raise(TypeError) { CArray.time_series(86400, count: 2, unit: :M) }
+    assert_raise(TypeError) { CATime::Grid.new(:h, 7200) }
+    assert_raise(TypeError) { CATime::Grid.new("1 month", 0) }
+    assert_raise(TypeError) { CA_INT64([0]).time(unit: :D, origin: 86400) }
+    assert_raise(TypeError) { CA_INT64([0]).time(unit: :M, origin: 0) }
+    f = CAFrame.new("t" => CA_INT64([1]))
+    assert_raise(TypeError) { f.to_time("t", unit: :h, origin: 3600) }
+    assert_equal ["1970-01-02", "1970-01-03"],
+                 CArray.time_series(19700102, count: 2, unit: :D, format: "%Y%m%d").to_a.map(&:to_s)
+    assert_equal "#<CATime::Grid hours since 1970-01-01 02:00:00>",
+                 CATime::Grid.new(:h, "1970-01-01T02:00").inspect
+    assert_equal "#<CATime::Grid weeks since 1970-01-01 00:00:00>",
+                 CArray.time(["2024-02-29"], unit: :W).grid.inspect
   end
 end

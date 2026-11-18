@@ -107,7 +107,8 @@ module CATime::UnitAlgebra
   # (element_to_storage).  The hook runs under the store, and a store may run
   # under another CArray method (scatter_replace! stores through []=), so the
   # name is that of the outermost frame in the run of CArray methods above
-  # the hook.
+  # the hook.  The stub that loads an autoloaded method on its first call
+  # is in the run but is not a method the user called, so it is passed over.
   #
   # A frame is in the run when its label names a CArray class (Ruby 3.4 and
   # later write labels as "CArray#[]="), when it runs carray's own Ruby code,
@@ -122,13 +123,16 @@ module CATime::UnitAlgebra
              f.path.to_s.start_with?(CARRAY_LIB_DIR) ||
              (outer && f.path == outer.path && f.lineno == outer.lineno)
       break unless ours
-      run << f
+      run << f unless f.path == AUTOLOAD_STUB_PATH
     end
     (run.last || frames.first).base_label
   end
 
   # The directory that holds carray's Ruby code.
-  CARRAY_LIB_DIR = File.expand_path("..", __dir__) + File::SEPARATOR
+  CARRAY_LIB_DIR = (File.expand_path("..", __dir__) + File::SEPARATOR).freeze
+
+  # The file whose stub loads an autoloaded method on its first call.
+  AUTOLOAD_STUB_PATH = File.join(__dir__, "autoload_method_extension.rb").freeze
 
   # An operand of a time or duration operator, taken through its to_ca when
   # it exports MemoryView and defines one (an Apache Arrow duration array, given
@@ -648,9 +652,15 @@ module CATime::OperandValues
   # is_in and the set operations meet.  A value that is not of this kind is
   # refused as to_comparable refuses it.  An assignment, which has to land on
   # the reference's grid, reconciles with to_comparable instead.
+  #
+  # With `lookup: true` (is_in, locate_addr and the joins built on them) a
+  # value no cell of this kind can be (foreign_value?: a Float, a Symbol,
+  # nil) is a masked cell, which matches nothing, as such a value matches
+  # nothing in a numeric array.  An Integer and a String that does not read
+  # are refused all the same.
   # @api private
-  private def comparable_pair (operand)
-    lifted = lift_operand(operand)
+  private def comparable_pair (operand, lookup: false)
+    lifted = lift_operand(operand, lookup)
     return [self, lifted] if lifted.unit == unit
     narrowed = lifted.to_unit(unit)
     if narrowed.to_unit(lifted.unit).parent.eq(lifted.parent).all
@@ -712,21 +722,24 @@ module CATime::OperandValues
   # The operand as an array of this kind in its own unit: one value read as
   # it is written, an Array or an array of another kind read value by value
   # in the unit they share, an UNDEF or a masked cell kept masked.
-  def lift_operand (operand)
+  def lift_operand (operand, lookup = false)
     return operand if operand.is_a?(self.class)
     case operand
     when Array
       # A nested Array keeps its shape; reading it row by row would land
       # each row as one value.
-      return lift_operand(CA_OBJECT(operand)) if operand.any?(Array)
-      lifted = operand.map { |v| UNDEF.equal?(v) ? nil : lift_operand(v) }
+      return lift_operand(CA_OBJECT(operand), lookup) if operand.any?(Array)
+      lifted = operand.map { |v|
+        UNDEF.equal?(v) || (lookup && foreign_value?(v)) ? nil : lift_operand(v, lookup)
+      }
       units  = lifted.compact.map(&:unit)
       u = units.empty? ? unit : units.reduce { |a, b| common_unit(a, b) }
       self.class.wrap(CA_INT64(lifted.map { |x| x ? x.to_unit(u).parent[0] : UNDEF }),
                       unit: u)
     when CArray
-      lift_operand(operand.to_a.flatten).reshape(*operand.shape)
+      lift_operand(operand.to_a.flatten, lookup).reshape(*operand.shape)
     else
+      return lift_operand([operand], true) if lookup && foreign_value?(operand)
       lift_value(operand) || to_comparable(operand)
     end
   end
@@ -1209,7 +1222,9 @@ class CATime
   # @overload ticks
   #   Returns the underlying int64 CArray of tick counts since the
   #   Unix epoch (1970-01-01 UTC) — the k-th tick of this array's
-  #   resolution (see §4 of docs/CATime.md).
+  #   resolution (see §4 of docs/CATime.md).  It is a view of the
+  #   storage: writing it (`t.ticks[0] = 5`) writes the time.  A cell of
+  #   the time itself takes an instant, not an Integer.
   #   @return [CArray]
   def ticks
     face_storage
@@ -1577,16 +1592,16 @@ class CATime
   #   store round-trips with a fetch.  A {Element} / `Time` / `Date` /
   #   `DateTime` / `String` is reconciled to self's unit via {#to_comparable}
   #   (same lossless discipline: a cross-group unit or a non-exact
-  #   finer->coarser cast raises).  A bare Integer (the documented `.parent`
-  #   raw-storage escape) passes through unchanged to the storage cast.
-  #   @param surface [Element, Time, Date, DateTime, Integer, String]
+  #   finer->coarser cast raises).  An Integer is not an instant and
+  #   raises; the raw tick is written through {#ticks}.
+  #   @param surface [Element, Time, Date, DateTime, String]
   #   @return [Integer, Object] the storage-domain value, or `surface`
   #     unchanged for a pass-through type.
   #   @raise [TypeError, ArgumentError] on an unreconcilable surface / unit.
   private def element_to_storage (surface)
     case surface
     when Integer
-      surface
+      raise TypeError, "#{CATime::UnitAlgebra.method_called_by_user}: an Integer is not a time; write an instant (a Time, Date, String or CATime::Element), or the raw tick through #ticks"
     when nil
       raise TypeError, "#{CATime::UnitAlgebra.method_called_by_user}: nil is not a value of a time cell; assign UNDEF to mask the cell"
     else
@@ -2356,17 +2371,17 @@ class CATimedelta
   #   scalar store round-trips with a fetch.  A {Element} is reconciled to
   #   self's unit via {#to_comparable} (lossless discipline; a `Time` /
   #   `DateTime` is an absolute instant, not a duration, so it raises there).
-  #   A String that names a duration (`"3 days"`) is read as one.  A bare
-  #   Integer (the `.parent` raw-storage escape) and any other String pass
-  #   through unchanged.
-  #   @param surface [Element, Integer, String]
+  #   A String that names a duration (`"3 days"`) is read as one.  An
+  #   Integer is not a duration and raises; the raw tick is written through
+  #   {#ticks}.
+  #   @param surface [Element, String]
   #   @return [Integer, Object] the storage-domain value, or `surface`
   #     unchanged for a pass-through type.
   #   @raise [TypeError, ArgumentError] on an unreconcilable surface / unit.
   private def element_to_storage (surface)
     case surface
     when Integer
-      surface
+      raise TypeError, "#{CATime::UnitAlgebra.method_called_by_user}: an Integer is not a time difference; write a duration (a String such as \"3 days\" or a CATimedelta::Element), or the raw tick through #ticks"
     when nil
       raise TypeError, "#{CATime::UnitAlgebra.method_called_by_user}: nil is not a value of a time difference cell; assign UNDEF to mask the cell"
     when String
@@ -2431,7 +2446,7 @@ class CATimedelta
   end
 end
 
-# Reads a time literal (Time / DateTime / Integer unix-seconds / String) into
+# Reads a time literal (Time / Date / DateTime / String / element) into
 # the pieces the CATime constructors need.  All parsing is UTC (an explicit
 # offset is honoured; otherwise UTC) and DateTime-independent (Date._parse +
 # a civil-date kernel).  Internal to the time surface: nothing here is part
@@ -2600,11 +2615,15 @@ module CATime::Literal
   end
 
   # Exact Rational seconds since the Unix epoch for a start literal (Time /
-  # Date / DateTime / Integer unix-seconds / String).  UTC default.
+  # Date / DateTime / String / element).  UTC default.  An Integer is not
+  # an instant and raises, except with a format, which reads its digits.
   def epoch_seconds(spec, format = nil)
     case spec
     when Time     then spec.to_r
-    when Integer  then Rational(spec)
+    when Integer
+      # With a format an Integer is its digits, as CArray.time reads it.
+      return epoch_seconds(spec.to_s, format) if format
+      raise TypeError, "#{CATime::UnitAlgebra.method_called_by_user}: an Integer is not a time; write an instant (a Time, Date, String or CATime::Element)"
     when CATime::Element
       # A time element is already an instant, so it needs no parsing: a
       # fixed unit counts seconds directly, and a calendar one names the
@@ -2640,7 +2659,9 @@ module CATime::Literal
   def year_month(spec, format = nil)
     case spec
     when Time    then t = spec.utc; [t.year, t.month]
-    when Integer then t = Time.at(spec, in: 'UTC'); [t.year, t.month]
+    when Integer
+      return year_month(spec.to_s, format) if format
+      raise TypeError, "#{CATime::UnitAlgebra.method_called_by_user}: an Integer is not a time; write an instant (a Time, Date, String or CATime::Element)"
     when CATime::Element
       # A calendar element is a month ordinal already, so read it as one
       # rather than going out through Time (which a :Y / :M element would
@@ -2787,7 +2808,7 @@ module CATime::Literal
   # otherwise each String is parsed into fields here. Either way the fields
   # become ticks for the whole array at once, and a cell that is not a
   # String goes through tick_index.
-  def ticks_from_cells(x, res, format, on_error, seconds: false)
+  def ticks_from_cells(x, res, format, on_error)
     kind, per = tick_kind(res)
     return nil unless kind
     if format.is_a?(String)
@@ -2807,6 +2828,8 @@ module CATime::Literal
     direct = {}
     cells.each_with_index do |s, i|
       next if s.nil? || UNDEF.equal?(s)
+      # An Integer is not a parse failure, so on_error: :mask does not mask it.
+      raise TypeError, "time: an Integer is not a time; build times from ticks with CArray#time (CA_INT64([...]).time(unit: :s)), or give a format: that reads its digits" if s.is_a?(Integer) && format.nil?
       begin
         if s.is_a?(String)
           h = parse_date_fields(s, format)
@@ -2817,10 +2840,6 @@ module CATime::Literal
           frac[i] = (h[:sec_fraction] * 1_000_000_000).floor if h[:sec_fraction]
           off[i] = h[:offset] if h[:offset]
           present[i] = 1
-        elsif s.is_a?(Integer) && format.nil?
-          # an Integer counts ticks of the unit given, or seconds when the
-          # unit is chosen from the values
-          direct[i] = seconds ? tick_index(s, res) : s
         else
           direct[i] = tick_index(s, res, format)
         end
@@ -2889,7 +2908,6 @@ module CATime::Literal
     end
     cells.each do |v|
       case v
-      when Integer then units << :s
       when CATime::Element then units << v.unit
       when Time then units << CATime::Literal.exact_instant(v).unit
       when Date
@@ -2972,9 +2990,10 @@ class CArray
   #   bucket head (toward the past); the phase is anchored at `start`, and
   #   `last` is a bound rather than a member -- the series stops at the last
   #   step at or before it.
-  #   @param start [Time, String, Integer, DateTime, CATime::Element] first
-  #     instant.
-  #   @param last [Time, String, Integer, DateTime, CATime::Element] last
+  #   @param start [Time, String, DateTime, CATime::Element] first
+  #     instant.  An Integer raises `TypeError` (it is not an instant)
+  #     unless `format:` is given, which reads its digits.
+  #   @param last [Time, String, DateTime, CATime::Element] last
   #     instant (inclusive).
   #   @param unit [Resolution, Symbol, String] grid resolution (tick).
   #   @param step [Resolution, Symbol, String, nil] spacing between elements
@@ -3000,8 +3019,9 @@ class CArray
   #   is stored on and `step` is the spacing, so an hourly grid sampled once
   #   a day is `unit: :h, step: "1 day"`.  With no `step` the spacing is one
   #   `unit` tick (consecutive ticks, as before).
-  #   @param start [Time, String, Integer, DateTime, CATime::Element] first
-  #     instant.
+  #   @param start [Time, String, DateTime, CATime::Element] first
+  #     instant.  An Integer raises `TypeError` (it is not an instant)
+  #     unless `format:` is given, which reads its digits.
   #   @param count [Integer] number of elements.
   #   @param unit [Resolution, Symbol, String] grid resolution (tick).
   #   @param step [Resolution, Symbol, String, nil] spacing between elements
@@ -3021,26 +3041,26 @@ class CArray
 
   # @overload time(x, unit: nil, format: nil, on_error: :raise)
   #   Builds a {CATime} on the `unit` grid from time value(s).  `x`
-  #   is either a single literal (Time / ISO 8601 String / Integer /
-  #   DateTime) — giving a 1-element result — or a CArray of such
+  #   is either a single literal (Time / ISO 8601 String / DateTime /
+  #   element) — giving a 1-element result — or a CArray of such
   #   literals — giving a same-shape result parsed per cell.  Parsing is UTC
-  #   and DateTime-independent.  An Integer counts ticks of `unit` from
-  #   the epoch, so it is Unix seconds when `unit` is not given (also among
-  #   values that make the chosen unit finer):
-  #   `CArray.time(CA_INT64([0, 10]), unit: :m)` is 00:00 and 00:10.
+  #   and DateTime-independent.  An Integer is not a time and raises
+  #   `TypeError`; ticks are read by {CArray#time}
+  #   (`CA_INT64([0, 10]).time(unit: :m)` is 00:00 and 00:10), and with a
+  #   `format:` an Integer is read as its digits.
   #
   #   A value that cannot be parsed raises by default (`on_error: :raise`);
   #   pass `on_error: :mask` to make it an UNDEF cell instead.  A masked /
   #   `nil` input cell is a *missing* value (not a parse failure) and always
   #   becomes UNDEF, regardless of `on_error`.
-  #   @param x [Time, String, Integer, DateTime, CATime::Element, Array, CArray] a literal, a
+  #   @param x [Time, String, DateTime, CATime::Element, Array, CArray] a literal, a
   #     Ruby Array of literals, or a CArray of literals.
   #   @param unit [Resolution, Symbol, String, nil] target grid resolution;
   #     by default the finest the values show, so nothing they hold is cut
   #     off: text written to the day is `:D`, to the second `:s`, with a
   #     fraction `:ms` / `:us` / `:ns` by its digits (as
   #     `CAFrame#parse_time` reads text); with a format, the finest field
-  #     the format writes; an Integer `:s`; a Time the finest
+  #     the format writes; a Time the finest
   #     its value needs; a Date `:D`; an element its own unit.
   #   @param format [String, nil] optional strptime format for String input.
   #     With a format, an Integer is read as its decimal digits
@@ -3048,6 +3068,7 @@ class CArray
   #   @param on_error [:raise, :mask] parse-failure policy (default `:raise`).
   #   @return [CATime] shape `[1]` for a literal, else `x`'s shape.
   #   @raise [ArgumentError] on an unparseable value when `on_error: :raise`.
+  #   @raise [TypeError] on an Integer without a `format:`, whatever `on_error:`.
   #
   # @example
   #   CArray.time("2024-06-15", unit: :D)                    # 1-element
@@ -3062,16 +3083,15 @@ class CArray
     # read as "%Y%m%d"), not a count of ticks: a format describes text.
     x = CATime::Literal.integers_as_text(x) if format
     res = unit ? CATime::Resolution.parse(unit) : CATime::Literal.unit_shown(x, format)
-    # Without a format, an Integer counts ticks of the unit from the epoch:
-    # seconds by default, minutes with unit: :m.
-    if format.nil?
-      return CA_INT64([x]).time(unit: res) if x.is_a?(Integer)
-      return (x.data_type == CA_INT64 ? x.copy : x).time(unit: res) if x.is_a?(CArray) && !x.face? && x.integer?
+    # Without a format, an Integer is not a time: ticks are read by
+    # CArray#time, which says that it reads them.
+    if format.nil? and (x.is_a?(Integer) or (x.is_a?(CArray) && !x.face? && x.integer?))
+      raise TypeError, "time: an Integer is not a time; build times from ticks with CArray#time (CA_INT64([...]).time(unit: :s)), or give a format: that reads its digits"
     end
     unless x.is_a?(CArray)
       return CATime::Literal.to_time_array(x, res, format, on_error)
     end
-    raw = CATime::Literal.ticks_from_cells(x, res, format, on_error, seconds: unit.nil?)
+    raw = CATime::Literal.ticks_from_cells(x, res, format, on_error)
     return raw.time(unit: res) if raw
     raw = CArray.int64(*x.shape)
     x.each_index do |*idx|
@@ -3080,8 +3100,9 @@ class CArray
         raw[*idx] = UNDEF        # missing input -> missing output (no phantom epoch)
         next
       end
+      raise TypeError, "time: an Integer is not a time; build times from ticks with CArray#time (CA_INT64([...]).time(unit: :s)), or give a format: that reads its digits" if s.is_a?(Integer) && format.nil?
       begin
-        raw[*idx] = s.is_a?(Integer) && format.nil? && unit ? s : CATime::Literal.tick_index(s, res, format)
+        raw[*idx] = CATime::Literal.tick_index(s, res, format)
       rescue ArgumentError, TypeError
         raise if on_error == :raise
         raw[*idx] = UNDEF        # opt-in parse-mask
@@ -3092,17 +3113,18 @@ class CArray
 
   # @overload time(unit: :s, origin: nil)
   #   Returns `self` as a {CATime} on the `unit` grid; by default the values
-  #   count seconds, as an Integer does in {CArray.time}.  With `origin`
+  #   count seconds.  With `origin`
   #   nil, `self`'s int64 values are taken as tick indices already anchored
   #   to the Unix epoch (zero-copy Face wrap).  With `origin` given, `self`'s
   #   indices are relative to `origin` and are rebased to the epoch (a new
   #   int64 array is built; the origin is not stored).
   #   @param unit [Resolution, Symbol, String] grid resolution.
-  #   @param origin [Time, String, Integer, DateTime, CATime::Element, nil] base instant that
-  #     `self`'s indices are counted from (default: the Unix epoch); an
-  #     Integer is Unix seconds.  It has to be a point of the `unit` grid.
+  #   @param origin [Time, String, DateTime, CATime::Element, nil] base instant that
+  #     `self`'s indices are counted from (default: the Unix epoch).  It has
+  #     to be a point of the `unit` grid.
   #   @return [CATime]
   #   @raise [ArgumentError] when `origin` falls between two ticks of `unit`.
+  #   @raise [TypeError] when `origin` is an Integer (it is not an instant).
   #   @note An `int64` receiver is wrapped zero-copy.  A narrower integer type
   #     is widened to `int64` first (a copy); a `Float` / non-integer type
   #     raises (cast it explicitly if the truncation is intended).
@@ -3114,7 +3136,6 @@ class CArray
     else
       # The origin is a point of the grid: one between two ticks has no
       # index, so it raises rather than moving to the tick before it.
-      origin = Time.at(origin, in: "UTC") if origin.is_a?(Integer)
       o = CATime::Timestep.resolve_origin_ticks(origin, res, res)
       CATime::UnitAlgebra.checked_add(src, o).time(unit: res)
     end
@@ -3233,6 +3254,18 @@ module CATime::Timestep
     CATime::Civil.days_from_civil(yy, mm, CArray.int64(*k.shape) { 1 }) * tpd
   end
 
+  # Whether a calendar `origin` is a month head that the ticks of `res`
+  # (a :Y / :M resolution) cannot hold: a bucket of N months whose origin
+  # is not N months from the epoch, or a year bucket that starts in a month
+  # other than January.  Such an origin is answered on month storage.
+  def calendar_origin_off_grid?(res, origin)
+    return false if origin.nil? or not %i[Y M].include?(res.base)
+    y, m = check_calendar_origin(origin, nil)
+    ord  = y * 12 + (m - 1) - 1970 * 12
+    months = res.count * (res.base == :Y ? 12 : 1)
+    ord % months != 0
+  end
+
   # Month ordinal (year*12 + month-1) of origin; day / time ignored.
   # Default (nil) is the epoch month 1970-01.
   def origin_month_ordinal(origin)
@@ -3268,8 +3301,8 @@ module CATime::Timestep
 
   # origin -> integer tick count in storage ticks.  Default (nil) is the
   # epoch, except a week bucket defaults to ISO Monday (1970-01-05).  A lossy
-  # conversion (origin not landing exactly on the storage grid) raises; a
-  # bare Integer is rejected (epoch-dependent, ambiguous).
+  # conversion (origin not landing exactly on the storage grid) raises; an
+  # Integer is not an instant and raises TypeError.
   def resolve_origin_ticks(origin, step_res, storage_res)
     if origin.nil?
       if step_res.base == :W && SU_LE_DAY.include?(storage_res.base)
@@ -3301,18 +3334,10 @@ module CATime::Timestep
     end
   end
 
-  # Exact Rational seconds since the Unix epoch for a fixed-storage origin.
-  # Everything but a bare Integer goes through the shared entry point, so
-  # an origin reads the same here as it does for a start literal.
+  # Exact Rational seconds since the Unix epoch for a fixed-storage origin,
+  # read as a start literal is (an Integer raises there).
   def origin_seconds_exact(origin)
-    case origin
-    when Integer
-      raise ArgumentError,
-            "origin: a bare Integer is ambiguous (epoch-dependent); pass a " \
-            "Time / String / CATime scalar"
-    else
-      CATime::Literal.epoch_seconds(origin)  # Time / String / DateTime / Element
-    end
+    CATime::Literal.epoch_seconds(origin)
   end
 
   # Whether `origin` sits exactly on the head of its month (the 1st at
@@ -3351,14 +3376,7 @@ module CATime::Timestep
 
   # [year, month] of a calendar-storage origin (finer fields ignored).
   def origin_year_month(origin)
-    case origin
-    when Integer
-      raise ArgumentError,
-            "origin: a bare Integer is ambiguous (epoch-dependent); pass a " \
-            "Time / String / CATime scalar"
-    else
-      CATime::Literal.year_month(origin)  # Time / String / DateTime / Element
-    end
+    CATime::Literal.year_month(origin)
   end
 end
 
@@ -3522,7 +3540,6 @@ class CATime
       @unit    = Resolution.parse(unit)
       @origin  = origin
       @storage = resolve_storage
-      # An Integer origin is an instant in Unix seconds, whatever the unit.
       @origin  = CATime::Literal.to_time_array(origin, @storage, nil, :raise)[0] if origin
       freeze
     end
@@ -3608,10 +3625,13 @@ class CATime
     private
 
     # The coarsest storage holding both the unit's tick and the origin's
-    # phase without truncation.  A calendar grid is addressed by month, so
-    # its origin is already pinned to a month head and the unit serves.
+    # phase without truncation.  A calendar grid is addressed by month and
+    # its origin is a month head: the unit serves when its ticks hold the
+    # origin, and months serve when they do not (3 months from February).
     def resolve_storage
-      return @unit if calendar?
+      if calendar?
+        return CATime::Timestep.calendar_origin_off_grid?(@unit, @origin) ? Resolution.new(1, :M) : @unit
+      end
       # With no origin a week counts from the ISO Monday, which the epoch
       # week ticks (Thursdays) cannot hold; days can.
       return Resolution.new(1, :D) if @unit.base == :W and @origin.nil?
@@ -3639,7 +3659,7 @@ class CATime
   def grid
     # A grid with no origin means the default one, which for a week is the
     # ISO Monday; week ticks count from the epoch, so say so.
-    unit.base == :W ? Grid.new(unit, 0) : Grid.new(unit)
+    unit.base == :W ? Grid.new(unit, "1970-01-01") : Grid.new(unit)
   end
 
   # @overload timesteps(unit: self.unit, origin: nil)
@@ -3654,8 +3674,8 @@ class CATime
   #     (default: this array's own storage resolution).
   #   @param origin [Time, String, CATime::Element, DateTime, nil] head of
   #     bucket 0 (default: the Unix epoch, or ISO Monday for a week bucket
-  #     on day-or-finer storage -- a week grid counts from the epoch
-  #     Thursday and cannot hold a Monday, so it keeps its own ticks).
+  #     -- a week array counts its ticks from the epoch Thursday, so a
+  #     week bucket on it is answered on days).
   #     It has to be a bucket head itself: on a calendar grid, the 1st at
   #     00:00.
   #   @return [CArray] int64 timesteps.
@@ -3663,7 +3683,15 @@ class CATime
   #     storage-resolution) pair or a lossy origin.
   def timesteps(unit: nil, origin: nil)
     unit, origin = Grid.resolve(unit, origin, "timesteps")
-    unit = self.unit if unit.nil?
+    # No unit means this array's own grid, whose week ticks count from
+    # the epoch.
+    if unit.nil?
+      unit = self.unit
+      origin = grid.origin if origin.nil?
+    end
+    if (days = week_bucket_on_days(unit, origin))
+      return days.timesteps(unit: unit, origin: origin)
+    end
     g = resolve_timestep_grid(unit, origin)
     return calendar_bucket(:index, g[1], origin) if g[0] == :civil
     su, mul, step_ticks, o = g
@@ -3679,8 +3707,8 @@ class CATime
   #   @param unit [String, Symbol, Resolution] bucket resolution.
   #   @param origin [Time, String, CATime::Element, DateTime, nil] head of
   #     bucket 0 (default: the Unix epoch, or ISO Monday for a week bucket
-  #     on day-or-finer storage -- a week grid counts from the epoch
-  #     Thursday and cannot hold a Monday, so it keeps its own ticks).
+  #     -- a week array counts its ticks from the epoch Thursday, so a
+  #     week bucket on it is answered on days).
   #     It has to be a bucket head itself: on a calendar grid, the 1st at
   #     00:00.
   #   @return [CATime]
@@ -3697,8 +3725,8 @@ class CATime
   #   @param unit [String, Symbol, Resolution, Grid] bucket resolution.
   #   @param origin [Time, String, CATime::Element, DateTime, nil] head of
   #     bucket 0 (default: the Unix epoch, or ISO Monday for a week bucket
-  #     on day-or-finer storage -- a week grid counts from the epoch
-  #     Thursday and cannot hold a Monday, so it keeps its own ticks).
+  #     -- a week array counts its ticks from the epoch Thursday, so a
+  #     week bucket on it is answered on days).
   #     It has to be a bucket head itself: on a calendar grid, the 1st at
   #     00:00.
   #   @param direction [:round, :floor, :ceil] rounding rule.
@@ -3716,6 +3744,9 @@ class CATime
   # floor / ceil / round report themselves.
   private def snap_to(unit, origin, direction, name)
     unit, origin = Grid.resolve(unit, origin, name)
+    if (days = week_bucket_on_days(unit, origin))
+      return days.send(:snap_to, unit, origin, direction, name)
+    end
     g = resolve_timestep_grid(unit, origin)
     return calendar_bucket(direction, g[1], origin) if g[0] == :civil
     su, mul, step_ticks, o = g
@@ -3777,6 +3808,14 @@ class CATime
             "grid's ticks, so its last tick is not on the grid"
     end
     head = floor(unit: step, origin: origin)
+    # A week bucket on a week array is answered on days (see
+    # #week_bucket_on_days); its last tick on this grid is the one its last
+    # day falls in.
+    if head.unit != self.unit
+      last = head + CATimedelta::Element.new(step.count, step.base) -
+             CATimedelta::Element.new(1, :D)
+      return last.to_unit(self.unit)
+    end
     head + CATimedelta::Element.new(step.count, step.base) -
       CATimedelta::Element.new(self.unit.count, self.unit.base)
   end
@@ -3808,13 +3847,16 @@ class CATime
   #   @param unit [String, Symbol, Resolution] bucket resolution.
   #   @param origin [Time, String, CATime::Element, DateTime, nil] head of
   #     bucket 0 (default: the Unix epoch, or ISO Monday for a week bucket
-  #     on day-or-finer storage -- a week grid counts from the epoch
-  #     Thursday and cannot hold a Monday, so it keeps its own ticks).
+  #     -- a week array counts its ticks from the epoch Thursday, so a
+  #     week bucket on it is answered on days).
   #     It has to be a bucket head itself: on a calendar grid, the 1st at
   #     00:00.
   #   @return [CArray] boolean.
   def is_righttime(unit: nil, origin: nil)
     unit, origin = Grid.resolve(unit, origin, "is_righttime")
+    if (days = week_bucket_on_days(unit, origin))
+      return days.is_righttime(unit: unit, origin: origin)
+    end
     g = resolve_timestep_grid(unit, origin)
     return calendar_bucket(:on, g[1], origin) if g[0] == :civil
     su, mul, step_ticks, o = g
@@ -3854,6 +3896,12 @@ class CATime
     end
     res = Resolution.parse(unit)
     out = res.base == :W ? Resolution.new(1, :D) : res
+    # A calendar origin off the unit's own grid ("3 months since
+    # 2024-02-01", a year from March) is one {#timesteps} and {#floor}
+    # take; the unit's ticks cannot hold it, so answer on months.
+    if CATime::Timestep.calendar_origin_off_grid?(res, origin)
+      out = Resolution.new(1, :M)
+    end
     kk  = k.is_a?(CArray) ? k.int64 : CArray.int64(1) { Integer(k) }
     _mul, step_ticks, o = CATime::Timestep.resolve_integer_grid(res, out, origin)
     raw = o + kk * step_ticks
@@ -3861,6 +3909,21 @@ class CATime
   end
 
   private
+
+  # This array on days, when it is stored in weeks and asked for a week
+  # bucket whose head its ticks cannot hold; nil otherwise.  Week ticks
+  # count from the epoch, a Thursday, while a week bucket with no origin
+  # starts on the ISO Monday, as it does on a day array.  Days hold every
+  # week head, so the bucket is answered there.
+  def week_bucket_on_days(step, origin)
+    return nil unless unit.base == :W and step
+    return nil unless Resolution.parse(step).base == :W
+    unless origin.nil?
+      tick = CATime::Timestep.origin_seconds_exact(origin) / unit.tick_ratio
+      return nil if tick.denominator == 1
+    end
+    to_unit(Resolution.new(1, :D))
+  end
 
   # Resolve the grid for an instance: [storage_res, mul, step_ticks,
   # origin_ticks] for the integer path, or [:civil, bucket_res] for the

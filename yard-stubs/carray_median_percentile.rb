@@ -109,15 +109,17 @@ class CArray
   #     `method`, or invalid option combinations.
   def percentile(*); end
 
-  # @overload quantile(axis: nil, keep_axis: false)
+  # @overload quantile(axis: nil, keep_axis: false, min_count: nil, fill_value: nil)
   #   Returns the five quartile percentiles
   #   `[p0, p25, p50, p75, p100]` — shorthand for
-  #   `percentile([0, 25, 50, 75, 100], axis: axis, keep_axis: keep_axis)`.
+  #   `percentile([0, 25, 50, 75, 100], ...)` with the same keywords.
   #   Accepts no positional arguments. Flat form returns
   #   `Array<Float>` of length 5; per-axis form returns `Array<CArray>`
   #   of length 5, each CArray reduced along `axis`.
   #   @param axis [Integer, nil]
   #   @param keep_axis [Boolean]
+  #   @param min_count [Integer, nil] as for {#percentile}.
+  #   @param fill_value [Object, nil] as for {#percentile}.
   #   @return [Array<Float>, Array<CArray>]
   #   @raise [ArgumentError] on any positional argument.
   def quantile(*); end

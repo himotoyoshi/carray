@@ -283,12 +283,53 @@ class CArray
   # @overload <=>(other)
   #   Returns an element-wise 3-way comparison: `+1` where
   #   `self > other`, `-1` where `self < other`, `0` where equal.
-  #   Output `data_type` is `CA_INT8`.
+  #   Output `data_type` is `CA_INT8`. A number on the left (`2 <=> a`)
+  #   answers element-wise too, except a Rational: its `<` `<=` `>` `>=`
+  #   read `<=>` as one value, so `Rational(1, 3) <=> a` and
+  #   `Rational(1, 3) < a` raise TypeError. Put the array on the left:
+  #   `a > Rational(1, 3)`.
   #   @param other [CArray, Numeric] operand to compare against.
   #   @return [CArray]
   def <=> (other)
     (self > other).as_int8 - (self < other).as_int8
   end
+
+  # Marks the scalar made from a Rational, whose comparison operators come
+  # from Comparable and reach the array through this scalar's <=>.
+  module MarkScalarFromRational
+    def coerce (other)
+      pair = super
+      if other.is_a?(Rational) && pair[0].is_a?(CScalar)
+        pair[0].instance_variable_set(:@coerced_from_rational, true)
+      end
+      pair
+    end
+  end
+  private_constant :MarkScalarFromRational
+  prepend MarkScalarFromRational
+
+end
+
+class CScalar
+
+  # Refuses a 3-way comparison with an array for a scalar made from a
+  # Rational. Comparable reads the answer of `<=>` as one value, so
+  # `Rational(1,3) > a` would read the element-wise answer as a single truth
+  # value and be `true` for any `a`. Other scalars (`2 <=> a`) answer
+  # element-wise as before.
+  def <=> (other)
+    if instance_variable_defined?(:@coerced_from_rational) &&
+       other.is_a?(CArray) && !other.is_a?(CScalar)
+      raise TypeError,
+            "<=>: a Rational does not compare with an array as one value; " \
+            "put the array on the left (a > x, not x < a)"
+    end
+    super
+  end
+
+end
+
+class CArray
 
   # @!group Elementwise math
 
@@ -490,6 +531,8 @@ class CArray
   #   @raise [ArgumentError] when both `min` and `max` are `nil`,
   #     when either is `UNDEF` or has a masked cell, or when `min`
   #     exceeds `max`.
+  #   @raise [TypeError] on a numeric array, when a bound is a Ruby value
+  #     that is not a real number (true, a String, a Complex).
   #   @example
   #     a.clip(0, 10)                          # strict clamp
   #     a.clip(0, 10, fill_value: -1)          # both ends -> -1
@@ -508,6 +551,14 @@ class CArray
                            "unbounded, and UNDEF as the fill masks the cells out of range)"
     end
     return face_clip(min, max, fill_value, lfill, ufill) if face?
+    if numeric?
+      [min, max].each do |bound|
+        next if bound.nil? || bound.is_a?(CArray) || bound.is_a?(Array)
+        next if bound.is_a?(Numeric) && bound.real?
+        raise TypeError, "clip: #{bound.inspect} (#{bound.class}) is not a bound; " \
+                         "a bound is a real number or a CArray"
+      end
+    end
     if !min.nil? && !max.nil?
       # A Ruby Array bound is refused by the clamp below (the operand rule
       # of pmax / pmin), so it is not compared here.
@@ -604,6 +655,7 @@ class CArray
             "  (B) N labels distributed uniformly over range values:\n" \
             "      CArray.int32(N).seq * (b - a + 1) / N + a"
     end
+    CArray.send(:refuse_non_real_bounds, "span!", range.begin, range.end)
     first = range.begin.to_r
     last  = range.end.to_r
     step = range.exclude_end? ? (last-first)/elements : (last-first)/(elements-1)
@@ -618,6 +670,7 @@ class CArray
   #   @return [CArray]
   #   @raise [ArgumentError] when `self` is not a float array.
   def span (range)
+    CArray.send(:refuse_non_real_bounds, "span", range.begin, range.end)
     return template.span!(range)
   end
 
@@ -628,10 +681,23 @@ class CArray
   #   @param xb [Numeric] last value.
   #   @return [self]
   def scale! (xa, xb)
+    CArray.send(:refuse_non_real_bounds, "scale!", xa, xb)
     xa = xa.to_f
     xb = xb.to_f
     seq!(xa, (xb-xa)/(elements-1))
   end
+
+  # The ends of an evenly spaced range (linspace, span!, scale!) are read as
+  # real numbers. Anything else that answers to_f (nil, a String, a Time)
+  # would be read as a number it is not, so it is refused.
+  def self.refuse_non_real_bounds (name, *values)
+    values.each do |v|
+      next if v.is_a?(Numeric) && v.real?
+      hint = v.is_a?(Time) ? "; for times use CArray.time_range" : ""
+      raise TypeError, "#{name}: a bound must be a real number (got #{v.inspect})#{hint}"
+    end
+  end
+  private_class_method :refuse_non_real_bounds
 
   # @overload scale(xa, xb)
   #   Returns a fresh CArray shaped like `self` holding `elements`
@@ -640,6 +706,7 @@ class CArray
   #   @param xb [Numeric] last value.
   #   @return [CArray]
   def scale (xa, xb)
+    CArray.send(:refuse_non_real_bounds, "scale", xa, xb)
     template.scale!(xa, xb)
   end
 

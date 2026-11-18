@@ -15,7 +15,7 @@ class TestCAFrameNDColumns < Test::Unit::TestCase
 
   def test_fill_runs_down_the_rows
     { forward: :forward, backward: :backward, linear: :linear }.each do |m, core|
-      got = CAFrame.new("w" => gappy).unmask("w", m)["w"]
+      got = CAFrame.new("w" => gappy).unmask("w", method: m)["w"]
       want = gappy.strip_mask(method: core, axis: 0)
       assert_equal want.to_a, got.to_a, m.to_s
     end
@@ -23,7 +23,7 @@ class TestCAFrameNDColumns < Test::Unit::TestCase
 
   def test_linear_fill_takes_the_index_for_each_position
     w = gappy
-    CAFrame.new("w" => w, index: CA_FLOAT64([0, 1, 3, 4])).unmask("w", :linear)
+    CAFrame.new("w" => w, index: CA_FLOAT64([0, 1, 3, 4])).unmask("w", method: :linear)
     assert_in_delta 1 + 2.0 / 3, w[1, 0], 1e-12
     assert_in_delta 20 + 20 * 2.0 / 3, w[2, 1], 1e-12
     assert_equal UNDEF, w[0, 1]
@@ -32,7 +32,7 @@ class TestCAFrameNDColumns < Test::Unit::TestCase
   def test_linear_fill_of_a_time_column_with_an_index
     t = CArray.int64(4, 2).seq!.time(unit: :D)
     t[1, 0] = UNDEF
-    CAFrame.new("t" => t, index: CA_FLOAT64([0, 1, 3, 4])).unmask("t", :linear)
+    CAFrame.new("t" => t, index: CA_FLOAT64([0, 1, 3, 4])).unmask("t", method: :linear)
     assert_equal %w[1970-01-01 1970-01-02 1970-01-05 1970-01-07], t[nil, 0].to_a.map(&:to_s)
   end
 

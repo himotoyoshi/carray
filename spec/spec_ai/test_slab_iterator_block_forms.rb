@@ -39,8 +39,8 @@ class TestIteratorQuantileKeywords < Test::Unit::TestCase
   def test_unknown_keyword_is_named
     a = CA_FLOAT64([[1, 2, 3], [4, 5, 6]])
     [a[nil, :>], a.blocks(1, 3), a.windows(0..0, -1..1)].each do |it|
-      e = assert_raise(ArgumentError) { it.quantile(min_count: 1) }
-      assert_equal "unknown keyword: :min_count", e.message
+      e = assert_raise(ArgumentError) { it.quantile(zzz: 1) }
+      assert_match(/unknown keyword: :zzz/, e.message)
     end
   end
 end

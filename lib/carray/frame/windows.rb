@@ -61,7 +61,7 @@ class CAWindowedFrame
   #   Returns the CAKeyWindowIterator of one column.
   #   @return [CAKeyWindowIterator]
   def [] (name)
-    @plan.for_value(@frame.__send__(:named_column, @frame.__send__(:column_key, name, "windows"), "windows"))
+    @plan.send(:for_value, @frame.__send__(:named_column, @frame.__send__(:column_key, name, "windows"), "windows"))
   end
 
   # What each window covered, one value per row: see CAKeyWindowIterator.
@@ -112,12 +112,16 @@ class CAWindowedFrame
   #
   # @param names [Array<String>] the columns; default every column that has
   #   a quantile.
+  # @param min_count [Integer, nil] as for {#percentile}.
+  # @param fill_value [Object, Hash, nil] as for {#percentile}.
   # @return [CAFrame]
-  def quantile (*names, **keywords)
-    refuse_keywords(keywords)
+  def quantile (*names, min_count: nil, fill_value: nil)
+    refuse_unknown_fill_columns(:quantile, fill_value)
     named = {}
     over_named_columns(:quantile, names, @key_names) do |col, name|
-      named[name] = @plan.for_value(col).quantile
+      fill = fill_value.is_a?(Hash) ? fill_value[name] : fill_value
+      kw = { min_count: min_count, fill_value: fill }.compact
+      named[name] = @plan.send(:for_value, col).quantile(**kw)
     end
     cols = CAFrame.__send__(:quantile_columns, named)
     return CAFrame.new(cols, axis_name: @frame.axis_name, index: @frame.index&.copy) unless @at
@@ -161,9 +165,9 @@ class CAWindowedFrame
       named[name] =
         if %i[first last].include?(reduction) && col.ndim == 1 && args.empty? && kw.empty? &&
            col.face? && !col.__send__(:holds_new_values?)
-          col[@plan.for_value(present_rows(col)).public_send(reduction)].copy
+          col[@plan.send(:for_value, present_rows(col)).public_send(reduction)].copy
         else
-          @plan.for_value(col).public_send(reduction, *args, **kw)
+          @plan.send(:for_value, col).public_send(reduction, *args, **kw)
         end
     end
     out = named if @at && !names.empty?

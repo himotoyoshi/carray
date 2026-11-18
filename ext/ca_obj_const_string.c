@@ -752,7 +752,7 @@ ca_const_string_bytesize_body (ca_const_string_scan_t *scan, void *arg)
   return vout;
 }
 
-/* CAConstString#byte_length → int64 CArray of per-element byte lengths. */
+/* CAConstString#bytesize → int64 CArray of per-element byte lengths. */
 static VALUE
 rb_ca_const_string_bytesize (VALUE self)
 {

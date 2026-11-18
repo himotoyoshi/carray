@@ -41,8 +41,8 @@ class TestComposeAxisKwarg < Test::Unit::TestCase
 
   def test_bind_positional_now_rejected
     # 3.0 breaking: positional `at` no longer accepted.
-    assert_raise(ArgumentError) { CArray.meld([@a, @b, @c], 0) }
-    assert_raise(ArgumentError) { CArray.meld([@a, @b, @c], 1) }
+    assert_raise(TypeError) { CArray.meld([@a, @b, @c], 0) }
+    assert_raise(TypeError) { CArray.meld([@a, @b, @c], 1) }
   end
 
   def test_concatenate_axis_kwarg_with_data_type

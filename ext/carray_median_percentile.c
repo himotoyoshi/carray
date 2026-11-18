@@ -1426,7 +1426,8 @@ rb_ca_percentile_m_body (int argc, VALUE *argv, VALUE self)
   return rb_ca_percentile_kw(argc, argv, ropt, self);
 }
 
-/* [entry] quantile(axis:, keep_axis:) = percentile([0, 25, 50, 75, 100], ...).
+/* [entry] quantile(axis:, keep_axis:, min_count:, fill_value:) =
+   percentile([0, 25, 50, 75, 100], ...), with the same keywords.
    The five p values go in as one Array, so the answer is an Array of five:
    Floats (flat) or CArrays (per-axis). */
 static VALUE
@@ -1435,11 +1436,14 @@ rb_ca_quantile_m_body (int argc, VALUE *argv, VALUE self)
   VALUE ropt = rb_pop_options(&argc, &argv);
   if ( argc != 0 )
     rb_raise(rb_eArgError, "quantile: takes no positional arguments (got %d); for the value at p percent, use percentile(p)", argc);
-  VALUE raxis = Qnil, rkeep = Qfalse;
-  rb_scan_options(ropt, "axis,keep_axis", &raxis, &rkeep);
+  VALUE raxis = Qnil, rkeep = Qfalse, rmin = Qnil, rfill = Qnil;
+  rb_scan_options(ropt, "axis,keep_axis,min_count,fill_value",
+                  &raxis, &rkeep, &rmin, &rfill);
   VALUE opts = rb_hash_new();
   if ( !NIL_P(raxis) ) rb_hash_aset(opts, ID2SYM(rb_intern("axis")), raxis);
   rb_hash_aset(opts, ID2SYM(rb_intern("keep_axis")), rkeep);
+  if ( !NIL_P(rmin) ) rb_hash_aset(opts, ID2SYM(rb_intern("min_count")), rmin);
+  if ( !NIL_P(rfill) ) rb_hash_aset(opts, ID2SYM(rb_intern("fill_value")), rfill);
   VALUE pa[1] = { rb_ary_new_from_args(5, INT2FIX(0), INT2FIX(25), INT2FIX(50),
                                        INT2FIX(75), INT2FIX(100)) };
   VALUE answer = rb_ca_percentile_kw(1, pa, opts, self);

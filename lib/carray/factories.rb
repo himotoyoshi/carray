@@ -88,9 +88,10 @@ class CArray
     #   both endpoints are hit exactly when `x1` and `x2` are
     #   integer-valued.
     #
-    #   Without `data_type:`, the result is float64 (integer inputs
-    #   included). A Complex `x1` or `x2` is refused; for points along a
-    #   line in the complex plane, fill a complex array with {#seq}.
+    #   Without `data_type:`, the result is float64 (integer, Rational
+    #   and BigDecimal inputs included). `x1` and `x2` must be real
+    #   numbers. A Complex is refused; for points along a line in the
+    #   complex plane, fill a complex array with {#seq}.
     #
     #   @param x1 [Numeric] first value.
     #   @param x2 [Numeric] last value.
@@ -98,14 +99,13 @@ class CArray
     #   @param data_type [Symbol, String, Integer, nil] element type.
     #   @return [CArray]
     #   @raise [RangeError] if a value does not fit in `data_type`.
-    #   @raise [TypeError] if `x1` or `x2` is a Complex.
+    #   @raise [TypeError] if `x1` or `x2` is not a real number (a Complex,
+    #     nil, a String, a Time, ...).
     def linspace (x1, x2, n = 100, data_type: nil)
       raise TypeError, "linspace: n must be an Integer (got #{n.class})" unless n.is_a?(Integer)
       refuse_complex_bounds("linspace", x1, x2)
-      unless data_type
-        data_type = guess_data_type_from_values(x1, x2)
-        data_type = CA_FLOAT64 if data_type == CA_INT64
-      end
+      refuse_non_real_bounds("linspace", x1, x2)
+      data_type ||= CA_FLOAT64
       #  span is float-only ("N evenly-spaced integers" is ambiguous --
       #  see basics.rb).  Another target goes through a float64 span and
       #  is cast; an integer target is floored first.
@@ -148,6 +148,7 @@ class CArray
     # @raise [TypeError] if an argument is a Complex: the exclusive stop
     #   needs an order, which a complex value has not; fill a complex
     #   array with {#seq} instead.
+    # @raise [TypeError] if an argument is not a number (a String, nil).
     def arange (*args, data_type: nil)
       case args.size
       when 3
@@ -162,8 +163,12 @@ class CArray
       else
         raise ArgumentError, "wrong number of arguments (given #{args.size}, expected 1..3)"
       end
-      raise ArgumentError, "step must not be 0" if step == 0
       refuse_complex_bounds("arange", start, stop, step)
+      [start, stop, step].each do |v|
+        next if v.is_a?(Numeric)
+        raise TypeError, "arange: #{v.inspect} (#{v.class}) is not a number"
+      end
+      raise ArgumentError, "step must not be 0" if step == 0
       data_type ||= guess_data_type_from_values(start, stop, step)
       #  The element count comes from the arguments as given, not from
       #  the target data type: arange(0, 1, 0.25, data_type: :int32)

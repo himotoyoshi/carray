@@ -9,7 +9,7 @@ require "fiddle"
 # be exported is exported, and one that cannot says why.
 #
 # A Face is exported only when its storage bytes carry its values on their
-# own (CARecord as a T{...} struct, CAFixlenString as "Ns").  A Face whose
+# own (CARecord in Ruby's struct format, CAFixlenString as "Ns").  A Face whose
 # values need the Face to be read (a time needs its unit, a categorical its
 # labels, a const string its buffer) is refused; its storage is exported
 # by asking for the storage.
@@ -62,7 +62,7 @@ class TestMemoryViewExportMatrix < Test::Unit::TestCase
   end
 
   # Fiddle asks for a contiguous view; CArray's own consumer asks for
-  # strides but does not read T{...} yet.  Either one getting the view is
+  # strides but does not read a record's format.  Either one getting the view is
   # an export.
   def exported?(v)
     Fiddle::MemoryView.new(v).release
@@ -109,6 +109,20 @@ class TestMemoryViewExportMatrix < Test::Unit::TestCase
     assert_equal([3], m.shape)
     assert_equal(r.parent.copy.dump_binary, m.to_s)
     m.release
+  end
+
+  # A frozen data class cannot keep the format it would cache; the record
+  # is exported all the same.
+  def test_record_of_a_frozen_data_class_exports
+    s = CArray.struct(pack: 1) { int32 :a; float64 :b }.freeze
+    r = CARecord.new(s, 2)
+    assert_true(CArray.memory_view_available?(r))
+    assert_nil(CArray.memory_view_reject_reason(r))
+    2.times do
+      m = Fiddle::MemoryView.new(r)
+      assert_equal("id", m.format)
+      m.release
+    end
   end
 
   def test_record_slice_exports_the_slice

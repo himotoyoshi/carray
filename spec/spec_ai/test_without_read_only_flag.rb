@@ -48,9 +48,9 @@ class TestWithoutReadOnlyFlag < Test::Unit::TestCase
     w = CArray.int32(4) { |i| i }
     w.set_read_only_flag
 
-    assert_raise(CArray::DataTypeError) do
+    assert_raise(TypeError) do
       w.send(:without_read_only_flag) do
-        # An uncastable value raises DataTypeError partway through mask=
+        # A value no mask cell can be raises partway through mask=
         w.mask = "not a mask"
       end
     end

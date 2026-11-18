@@ -338,14 +338,14 @@ super(data_type, dim, **options)
 
 | Argument     | Meaning                                                                                       |
 |--------------|-----------------------------------------------------------------------------------------------|
-| `data_type`  | A CArray data_type symbol (`:float64`, `:int32`, …), `CA_OBJECT`, or a fixlen struct class. Under `face: true` it names the storage, which must be `parent.data_type`, unless `:storage` is given; then it is the *surface* `data_type` the dispatcher sees. See §3.5. |
+| `data_type`  | A CArray data_type symbol (`:float64`, `:int32`, …), `CA_OBJECT`, or a fixlen struct class. Under `face: true` it names the storage, which must be `parent.data_type`, unless `:storage` is given; then it is the *surface* `data_type` the dispatcher sees. See §3.2. |
 | `dim`        | Shape as an array, e.g. `[100, 200]`.                                                         |
 | `:bytes`     | Element size in bytes. **Should** be passed for `CA_FIXLEN` (see note below); otherwise inferred from `data_type`. Under `face: true`, must equal `parent.bytes`. |
 | `:read_only` | If truthy, marks the array as read-only (`CA_FLAG_READ_ONLY`).                                |
-| `:parent`    | Optional CArray. When this `CAObject` is logically derived from a single parent, pass it here (§3.4). Required when `face: true` (= storage owner). |
-| `:face`      | If truthy, declares the instance a Face (= `CA_FLAG_IS_FACE` set). Requires `:parent`. See §3.5 for the Face contract. |
-| `:storage`   | Only valid with `face: true`. Names the storage (`parent.data_type`) so that `data_type` can name a different surface. See §3.5. |
-| `:numeric`   | Only valid with `face: true` and a numeric storage, and not with `:storage`. `true` lets arithmetic, math and reductions compute on the stored numbers (a Numeric Face). See §3.5. |
+| `:parent`    | Optional CArray. When this `CAObject` is logically derived from a single parent, pass it here (§3.1). Required when `face: true` (= storage owner). |
+| `:face`      | If truthy, declares the instance a Face (= `CA_FLAG_IS_FACE` set). Requires `:parent`. See §3.2 for the Face contract. |
+| `:storage`   | Only valid with `face: true`. Names the storage (`parent.data_type`) so that `data_type` can name a different surface. See §3.2. |
+| `:numeric`   | Only valid with `face: true` and a numeric storage, and not with `:storage`. `true` lets arithmetic, math and reductions compute on the stored numbers (a Numeric Face). See §3.2. |
 
 **Note on `CA_FIXLEN` + `:bytes`.** Omitting `:bytes` for a `CA_FIXLEN`
 array does *not* raise. It silently produces a degenerate `bytes = 0`
@@ -357,55 +357,13 @@ pass `:bytes` explicitly when you mean a non-trivial fixlen element.
 
 ---
 
-## 3. Real examples (`examples/caobject/`)
+## 3. One parent, and the Face
 
-Three subclasses live under `examples/caobject/` as canonical patterns.
-They are not part of the library; each is small enough to read in one
-sitting and meant to be copied.
+A `CAObject` whose cells come from one other CArray names it with
+`:parent` (§3.1). A Face is a `CAObject` over one parent that gives the
+parent's storage a meaning of its own (§3.2).
 
-### `CALink` — a derived array from a block
-
-```ruby
-link = CALink.new(ca_a, ca_b) { |a, b| a + 2 * b }
-link[0, 0]   # => evaluator is called with a[0,0], b[0,0]
-link.copy    # => fully evaluated CArray
-```
-
-Pattern: lazily computed array. `fetch_addr` evaluates the block for
-one element; `copy_data` evaluates it for the whole shape using
-vectorised CArray operations (much faster than per-element).
-
-### `CANestedArray` — wrap nested Ruby Arrays as a CArray
-
-```ruby
-a = CANestedArray.new([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-a.shape       # => [2, 3]
-a[1, 2]       # => 6.0
-a.copy        # => CArray.float64(2, 3) snapshot
-a[0, 0] = 9.0
-a.nested      # => [[9.0, 2.0, 3.0], [4.0, 5.0, 6.0]]
-```
-
-Pattern: rectangular nested Ruby Array as the authoritative store. The
-class implements the full template set (`fetch_index` / `store_index` /
-`fetch_addr` / `store_addr` / `copy_data` / `sync_data` / `fill_data`
-+ empty `create_mask`) so it works on every access path — per-cell,
-bulk, and partial-region materialisation through view chains
-(`a[range, range].copy`, `a.transpose.copy`) without ever
-materialising the whole nested structure.
-
-### `CAPack` — pack multiple CArrays into a struct array
-
-```ruby
-packed = CArray.pack(ca_r, ca_g, ca_b)   # => N x M array of struct(r, g, b)
-packed[0, 0]   # => struct instance with r/g/b filled from ca_r/g/b[0, 0]
-```
-
-Pattern: multi-parent assembly. The "parent" relationship is held in a
-Ruby `@list` ivar, not in the C-level `parent` field, because the
-built-in view hierarchy assumes a single parent.
-
-### 3.4 Single-parent CAObject (`:parent` option)
+### 3.1 Single-parent CAObject (`:parent` option)
 
 When your subclass is logically derived from **one** CArray (a
 computed view, a per-element transform, a typed reinterpretation,
@@ -448,13 +406,12 @@ sq.read_only?           # => true   (inherited from frozen base)
 sq.frozen?              # => false  (read-only, not frozen)
 ```
 
-The `:parent` slot accepts **one** CArray. `CALink` and `CAPack` above
-hold their sources in plain Ruby ivars instead — they are structurally
-multi-source (multiple block arguments, list of CArrays) and don't fit
-the single canonical-parent slot. Use `:parent` only when there is a clear
-single antecedent.
+The `:parent` slot accepts **one** CArray. A `CAObject` that reads
+several CArrays (a block over several arguments, a list of arrays) holds
+them in plain Ruby instance variables instead. Use `:parent` only when
+there is a clear single antecedent.
 
-### 3.5 Face mode (`face: true`)
+### 3.2 Face mode (`face: true`)
 
 `CAObject` is the Ruby-level path for defining a Face — a semantic
 identity layered on top of a storage CArray. The `face: true` option
@@ -474,10 +431,7 @@ are **all bypassed**; the `ca_face_*` thin-forward helpers in
 A complete Face subclass therefore needs only `initialize`,
 optionally `copy_state`, optionally `storage_to_element` /
 `element_to_storage` (scalar read/write conversion), plus whatever
-domain methods you want — zero storage-callback boilerplate. See
-`examples/face/ca_circular.rb` and `examples/face/ca_fixed_point.rb`:
-both define a fully functional Face without a single `fetch_*` /
-`store_*` / `copy_data` method.
+domain methods you want — zero storage-callback boilerplate.
 
 Over a numeric storage, a Face is NonNumeric unless it says otherwise.
 
@@ -626,7 +580,7 @@ magnitude more than a native CArray view access. That is fine for:
 - prototyping a new view kind before committing to a C implementation,
 - glue code that runs once or a few times per request,
 - arrays where the *computation* dominates and the dispatch cost is
-  noise (e.g. `CALink` over heavy block work).
+  noise (e.g. a block that does heavy work for each cell).
 
 Reach for a different mechanism when:
 
@@ -638,9 +592,7 @@ Reach for a different mechanism when:
   C speed with no callback;
 - the pattern is joining several arrays along an axis — use
   `CArray.stack` or `CArray.meld`, which return the C views `CAStack`
-  and `CAMeld`. `CAPack` in `examples/caobject/` does something
-  different: it packs several arrays into the members of a struct
-  array.
+  and `CAMeld`.
 
 `CAObject` is deliberately the slow, flexible end of the design.
 Built-in C views are deliberately the fast, constrained end. CArray
@@ -789,8 +741,7 @@ implement must agree on the value for any given address**. A fetcher
 that answers `UNDEF` also marks the cell, and the next read of the mask
 from your hooks decides what the mask is.
 
-This family is rarely used in practice. The examples under
-`examples/caobject/` do not define any of these. Reach for them only
+This family is rarely used in practice. Reach for it only
 when:
 
 - the mask is genuinely *computed* (not stored), and
@@ -804,8 +755,6 @@ faster.
 
 ## 7. See also
 
-- `examples/caobject/` — the canonical examples (`nested.rb`, `link.rb`,
-  `pack.rb`, `recurrence.rb`; all under ~130 lines).
 - `ext/ca_obj_object.c` — the C-side dispatcher; the comment header
   enumerates every template method the engine looks for.
 - `docs/Composition.md` — `bind` / `merge` / `combine` / `composite` /

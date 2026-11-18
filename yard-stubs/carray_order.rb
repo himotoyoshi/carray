@@ -178,9 +178,9 @@ class CArray
 
   # @overload search(val, tol: nil)
   #   Returns the flat address of the first element of `self` equal
-  #   to `val`. For float types, `tol:` sets the largest accepted
-  #   distance `|cell - val|`; without it, a cell within machine epsilon
-  #   times `|val|` matches. A negative or NaN `tol:` raises
+  #   to `val`. For float and complex types, `tol:` sets the largest
+  #   accepted distance `|cell - val|` (the modulus for a complex array);
+  #   without it, a cell within machine epsilon times `|val|` matches. A negative or NaN `tol:` raises
   #   `ArgumentError`. Returns `nil` if no match.
   #
   #   `val` is compared in the type both share, as `self.eq(val)`
@@ -199,7 +199,11 @@ class CArray
   #   `nil` is no value of an array that is not `:object`, so it finds
   #   nothing there; an `:object` array looks for it like any other value.
   #   {#bsearch} and {#search_nearest} need an order or a distance, which
-  #   `nil` does not have, and raise.
+  #   `nil` does not have, and raise.  A `Complex` with an imaginary part
+  #   is no value of an integer or float array either: {#search} finds
+  #   nothing, and {#bsearch} and {#search_nearest} raise `TypeError`,
+  #   since it has no place in the array's order.  One whose imaginary
+  #   part is `0` is its real part.
   #
   #   A time array (`CATime`, `CATimedelta`) takes a value of another
   #   unit, a `Time` or a String: when it is off the array's grid the

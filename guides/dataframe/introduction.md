@@ -94,7 +94,7 @@ Every column name is a String: `df["revenue"]`, `group_by("shop")`. A Symbol giv
 
 ### A column is always a full column
 
-`df["flag"] = 0` raises an error: a column needs one value per row. Make the column you mean, such as `CArray.int8(df.nrow) { 0 }`.
+`CAFrame.new("a" => [1, 2], "flag" => 0)` raises an error: a column given to `CAFrame.new` needs one value per row. Make the column you mean, such as `CArray.int8(2) { 0 }`. Assigning a single value to a column of a frame, `df["flag"] = 0`, is different: every row then holds that value.
 
 ### Times, categories and text keep their kind
 

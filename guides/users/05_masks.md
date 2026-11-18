@@ -153,9 +153,9 @@ t.count_masked         #  => 0
 An array that has no mask answers `mask` with `0`, not with an array. The `0` stands for a mask in which no cell is masked, so it can be used where a mask is expected:
 
 ```ruby
-b = CA_DOUBLE([1.0, 2.0, 3.0])
+b = CA_FLOAT64([1.0, 2.0, 3.0])
 b[1] = UNDEF
-x = CA_DOUBLE([4.0, 5.0, 6.0])   #  no mask
+x = CA_FLOAT64([4.0, 5.0, 6.0])   #  no mask
 
 x.mask                 #  => 0
 x.mask | b.mask        #  => [ 0, 1, 0 ]

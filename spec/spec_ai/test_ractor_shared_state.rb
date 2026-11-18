@@ -232,4 +232,82 @@ class TestRactorSharedState < Test::Unit::TestCase
     assert_not_equal :timeout, st, "child did not finish"
     assert_equal 0, st.exitstatus, "child ended with #{st.inspect}"
   end
+
+  # Methods that yield to a block in a window (map!, convert, the slab
+  # iterators) run in Ractors at once.  Ruby 3.4 corrupts its finalizer
+  # table when Ractors define and undefine finalizers together.
+  def test_block_methods_in_parallel_ractors
+    assert_ractors_agree <<~'BODY'
+      bad = 0
+      1000.times do
+        a = CArray.int32(4).seq
+        a.map! { |x| x + 1 }
+        bad += 1 unless a.to_a == [1, 2, 3, 4]
+        bad += 1 unless a.convert(:int32) { |x| x * 2 }.to_a == [2, 4, 6, 8]
+        bad += 1 unless CArray.int32(2, 2).seq.map_slab(axis: 1) { |s| s * 2 }.to_a == [[0, 2], [4, 6]]
+      end
+      bad
+    BODY
+  end
+
+  # A CAObject (a categorical array among them) is refused when it would be
+  # copied into another Ractor, as a view is.
+  def test_a_caobject_is_not_copied_into_a_ractor
+    omit "Ractor not available" unless defined?(Ractor)
+    src = <<~'RUBY'
+      require "carray"
+      Warning[:experimental] = false
+      cat = CArray.int32(4).seq.categorize
+      msgs = [-> { Ractor.new(cat) { |c| c } }, -> { Ractor.new(cat.freeze) { |c| c } }].map do |f|
+        begin
+          f.call
+          nil
+        rescue Ractor::Error => e
+          e.message
+        end
+      end
+      exit(msgs.all? { |m| m&.include?("can not copy") } ? 0 : 3)
+    RUBY
+    st = run_child(src)
+    assert_not_equal :timeout, st, "child did not finish"
+    assert_equal 0, st.exitstatus, "child ended with #{st.inspect}"
+  end
+
+  # A struct's fields are read in any Ractor, for a struct defined in the
+  # main Ractor and never used there, and for one defined in the Ractor.
+  def test_struct_fields_in_a_ractor
+    omit "Ractor not available" unless defined?(Ractor)
+    src = <<~'RUBY'
+      require "carray"
+      Warning[:experimental] = false
+      require "carray/struct"
+      require "carray/serialize"
+      S = CArray.struct { int32 :a; float64 :b }
+      r = Ractor.new do
+        t = CArray.struct { int16 :x }
+        [S.fields.map(&:name), CArray.dump(CARecord.new(S, 2)).bytesize > 0,
+         t.fields.map(&:name), CArray.dump(CARecord.new(t, 1)).bytesize > 0]
+      end
+      v = r.respond_to?(:value) ? r.value : r.take
+      exit(v == [["a", "b"], true, ["x"], true] ? 0 : 3)
+    RUBY
+    st = run_child(src)
+    assert_not_equal :timeout, st, "child did not finish"
+    assert_equal 0, st.exitstatus, "child ended with #{st.inspect}"
+  end
+
+  # A store that CATime refuses says why in a Ractor too.
+  def test_a_refused_time_store_in_a_ractor
+    assert_ractors_agree <<~'BODY'
+      t = CArray.time(["2024-01-01"])
+      begin
+        t[0] = 5
+        1
+      rescue TypeError, ArgumentError
+        0
+      rescue Exception
+        2
+      end
+    BODY
+  end
 end

@@ -938,17 +938,7 @@ ca_scan_construct_args (int argc, VALUE *argv, int8_t *data_type,
   rb_scan_args(argc, argv, "21", (VALUE *)&rtype, (VALUE *) &rdim, (VALUE *) &ropt);
   rb_scan_options(ropt, "bytes,raw", &rbytes, &rraw);
 
-  if ( NIL_P(rraw) || rraw == Qfalse ) {
-    *raw = 0;
-  }
-  else if ( rraw == Qtrue ) {
-    *raw = 1;
-  }
-  else {
-    rb_raise(rb_eTypeError,
-             "CArray.new: raw: takes true or false, not %"PRIsVALUE,
-             rb_inspect(rraw));
-  }
+  *raw = ca_bool_arg(rraw, "raw");
 
   /* data_class may only be attached to a CARecord (= Face), so
      constructing a data_class-bearing entity with `CArray.new(MyStruct,
@@ -1248,6 +1238,12 @@ rb_ca_initialize_copy (VALUE self, VALUE other)
   if ( cs->ptr ) {
     memcpy(ca->ptr, cs->ptr, ca_length(cs));
   }
+  else if ( cs->obj_type == CA_OBJ_ARRAY_WRAP ) {
+    /* A wrap that borrows no memory yet (the one a CAObject keeps for its
+       cells) has no values to copy.  Ruby's Ractor copy clones it, then
+       refuses the CAObject that holds it. */
+    memset(ca->ptr, 0, ca_length(cs));
+  }
   else {
     /* An entity cold at rest (a CAObject's mask, a source) is read
        through its slots. */
@@ -1350,47 +1346,6 @@ rb_ca_wrap_clone (int argc, VALUE *argv, VALUE self)
   if ( RTEST(rfreeze) || ( NIL_P(rfreeze) && OBJ_FROZEN(self) ) ) {
     rb_obj_freeze(obj);
   }
-  return obj;
-}
-
-/* @overload wrap (data_type, dim, bytes=0) { target }
-
-[TBD] (Construction)
-target should have method "wrap_as_carray(obj)"
-*/
-
-static VALUE
-rb_ca_s_wrap (int argc, VALUE *argv, VALUE self)
-{
-  volatile VALUE obj, target, rtype, rdim, ropt, rbytes = Qnil;
-  CArray *ca;
-  int8_t data_type, ndim;
-  ca_size_t dim[CA_RANK_MAX];
-  ca_size_t bytes;
-  int8_t i;
-
-  rb_scan_args(argc, argv, "21", (VALUE *) &rtype, (VALUE *) &rdim, (VALUE *) &ropt);
-  rb_scan_options(ropt, "bytes", &rbytes);
-  ca_refuse_type_number(rtype);
-  ca_refuse_data_class(rtype, "CArray.wrap");
-
-  rb_ca_guess_type_and_bytes(rtype, rbytes, &data_type, &bytes);
-
-  Check_Type(rdim, T_ARRAY);
-  CA_CHECK_RANK_GIVEN(RARRAY_LEN(rdim));     /* before dim[] is filled */
-  ndim = RARRAY_LEN(rdim);
-  for (i=0; i<ndim; i++) {
-    dim[i] = ca_integer_arg(rb_ary_entry(rdim, i), "a dimension", NULL);
-  }
-
-  target = rb_yield_values(0);
-
-  obj = TypedData_Make_Struct(rb_cCAWrap, CAWrap, &cawrap_data_type, ca);
-  ca_wrap_setup_null(ca, data_type, ndim, dim, bytes, NULL);
-
-  rb_funcall(target, rb_intern("wrap_as_carray"), 1, obj);
-  rb_ivar_set(obj, rb_intern("referred_object"), target);
-
   return obj;
 }
 
@@ -1725,7 +1680,6 @@ Init_ca_obj_array (void)
   rb_define_method(rb_cCArray, "initialize_clone", rb_ca_initialize_clone, -1);
   rb_define_method(rb_cCAWrap, "dup",   rb_ca_wrap_dup, 0);
   rb_define_method(rb_cCAWrap, "clone", rb_ca_wrap_clone, -1);
-  rb_define_singleton_method(rb_cCArray, "wrap", rb_ca_s_wrap, -1);
 
   /* ------------------------------------------------------------------- */
 

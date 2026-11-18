@@ -457,7 +457,7 @@ Methods marked **!** also have an in-place bang form that writes the result back
 | `a % b`       | `a.mod(b)`        | ✓     | Modulo. The result carries the sign of the divisor, as Ruby's `%` does, and pairs with `/` above so that `(a / b) * b + a % b == a` for integers |
 |               | `a.fmod(b)`       | ✓     | Truncated remainder — the sign of the dividend, as C's `fmod` and `%` do. Integers and floats both |
 |               | `a.divmod(b)`     |       | `[quotient, remainder]`, the quotient floored. Returns a two-element Array, not a CArray |
-| `a ** b`      | `a.pow(b)` or `a.power(b)` | ✓ | Exponent                                       |
+| `a ** b`      | `a.pow(b)`        | ✓     | Exponent                                           |
 |               | `a.copysign(b)`   | ✓     | Magnitude of `a` with sign of `b`                  |
 |               | `a.nextafter(b)`  | ✓     | Next representable float from `a` toward `b`       |
 |               | `a.logaddexp(b)`  | ✓     | `log(exp(a) + exp(b))`, numerically stable         |

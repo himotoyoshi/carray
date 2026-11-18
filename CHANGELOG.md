@@ -34,6 +34,92 @@ and a newer one. The 1.x history, up to the 2.0.0 release, is in
      neighbour ("as well", "the producer above") or leave unnamed the
      method, class or keyword it is about. -->
 
+## 3.0.11
+
+This release continues the tidying of the public surface for 3.1: most
+entries below refuse an input that was read in a way the caller may not
+have meant, or make a method take the same keywords as its neighbours.
+The C ABI is the one fixed in 3.0.10.
+
+- New: `quantile` takes `min_count:` and `fill_value:` on arrays,
+  iterators and frames, as `percentile` and `median` do.
+
+- New: `count(v)`, `search` and `search_addr` take a complex array. The
+  `tol:` of `search` is a distance in modulus.
+
+- New: `wsum` and `wmean` take a boolean array and weigh its cells as 0
+  and 1.
+
+- New: a boolean array reads text by its words: `1`, `0`, `true` and
+  `false` in any case, so `CA_BOOLEAN("1 0 1")` is `[true, false, true]`.
+  `to_type(:boolean)` reads a String cell the same way and makes any
+  other text UNDEF.
+
+- Change: removed `CArray.wrap`. Ruby code wraps memory with
+  `CArray.wrap_memory_view`; a C extension calls `rb_carray_wrap_ptr`.
+
+- Change: `CAFrame#unmask` takes its fill method as `method:`, as
+  `CArray#unmask` and `CAFrame#strip_mask` do. A Symbol given as the
+  second positional argument is now a value to fill with.
+
+- Change: a time or a duration cell refuses an Integer. Write a raw tick
+  through `#ticks`. `CArray.time` refuses an Integer (with `format:`, an
+  Integer is still read as its digits), and a start or an origin of a
+  time refuses one. `CArray#time` still reads an integer array as ticks.
+
+- Change: on a `:W` time array, `timesteps(unit: :W)` and week buckets
+  count from the ISO Monday, as `from_timesteps` and a day array do. The
+  array's own ticks are unchanged.
+
+- Change: `min_index` and `max_index` of `blocks` index an edge tile as a
+  full tile, as `each` and `elements` see it.
+
+- Change: `CArray.stack`, `meld`, `concatenate` and the other methods
+  that join arrays refuse to join an `int64` or `uint64` array with a
+  `float64` or `cmplx128` one when an integer in it is past 2\*\*53. Give
+  the type with `data_type:`.
+
+- Change: `linspace`, `span!` and `scale!` take only real numbers as
+  their ends. `linspace` answers in float64 for Rational and BigDecimal
+  ends.
+
+- Change: `then_else`, `conditional` and `CArray.select` answer an
+  object array when `true` or `false` stands beside numeric values.
+
+- Change: these refuse an argument of the wrong kind instead of reading
+  it: `gather_nd`, `put_nd`, `meld` and `windows(on:)` with `TypeError`
+  (and float coordinates with `IndexError`); `raw:` that is not `true`
+  or `false`, with `ArgumentError`; a `clip` bound that is not a real
+  number on a numeric array; an `arange` argument that is not a number;
+  `real` and `imag` on a fixlen array and a Face; a second positional
+  argument to `wsum` and `wmean` of an object array; and a `percentile`
+  that is not a number in the segment-based iterators.
+
+- Change: `CAFrame.from_csv` reads binary text as UTF-8 and refuses it
+  when it is not UTF-8. CSV reading and writing refuse a line end as
+  `quote:`.
+
+- Change: `as_type` with a data class refuses a Face whose storage is not
+  its values, such as a const string. Use `#parent` to reach the
+  storage. A record and a fixlen string are unchanged.
+
+- Change: C extensions only. `have_carray` from `carray/mkmf` configures
+  with the `carray.h` installed beside the loaded `carray_ext`.
+  `possible_includes` and `possible_libs` no longer search the home
+  directory, `~/usr`, `~/local`, `/sw`, `/usr/X11R6` or `/`; give such a
+  library with `--with-<name>-dir`. `POSSIBLE_PREFIX` is removed.
+
+- Fix: `is_close` and `is_equiv` compare integers by value. An `int64`
+  array near 2\*\*62 matched a neighbouring integer, and a signed array
+  beside an unsigned one was compared in the unsigned type.
+
+- Fix: `CAFrame#align` given a Ruby Array keeps the kind of a text or
+  categorical key, so a `CAConstString` key matches its values.
+
+- Fix: in a Ractor other than the main one, the block methods, a
+  `CAObject`, the fields of a struct and its `Marshal`, and the error
+  from a refused time store work as in the main Ractor.
+
 ## 3.0.10
 
 This release fixes the C ABI for the rest of 3.x. Ruby code needs no
@@ -110,8 +196,9 @@ Each says what to write instead.
   `keep_empty:`. The distance of a match in `search` is `tol:`. The fill
   of `clip`, `lookup` and `project` is `fill_value:` (`clip` also takes
   `lfill:` and `ufill:`). The hold fill is `:forward` / `:backward` only.
-  The filled margin of `windows` and `window` is `bounds: :fill`, which
-  needs `fill_value:`; `window` takes `bounds:` as a Symbol only.
+  The filled margin of `windows` and `window` is `bounds: :fill`.
+  `windows` needs `fill_value:` with it; `window` fills with 0 unless
+  `fill_value:` is given, and takes `bounds:` as a Symbol only.
   `meshgrid(indexing:)` takes `:xy` or `:ij`, not a String.
 
 - Change: changed argument forms. `CArray.full(*shape, fill_value:,
@@ -321,11 +408,11 @@ in a way the caller may not have meant; each says what to write instead.
 - Change: `CAFrame#parse_to_time` is `parse_time`, and the `epoch:`
   keyword of `CAFrame#to_time` is `origin:`.
 
-- Change: `percentile` answers in the form `p` is written in, on arrays,
-  iterators and frames: one `p` (a Numeric or a CScalar) gives one
-  answer, an Array of `p` an Array, and several `p` or a CArray of `p`
-  one CArray with the `p` axes in front. An Array of one `p` used to give
-  a bare answer.
+- Change: `percentile` answers in the form `p` is written in, on arrays
+  and iterators: one `p` (a Numeric or a CScalar) gives one answer, an
+  Array of `p` an Array, and several `p` or a CArray of `p` one CArray
+  with the `p` axes in front. An Array of one `p` used to give a bare
+  answer. A frame takes one `p` only (a Numeric or a CScalar).
 
 - Change: `roll` needs one shift per axis, as `shift` does. `a.roll(1)`
   on a 2-D array used to roll axis 0 alone; write `a.roll(1, 0)`.

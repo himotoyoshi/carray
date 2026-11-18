@@ -139,7 +139,7 @@ class CAStruct::Builder  # :nodoc:
   # word reaches past DATA_SIZE -- the existing build_bitfield_dispatcher
   # raises in that case at definition time; here we just bow out and
   # let DISPATCH_TABLE raise).
-  def self.build_fast_bitfield_entry (opts, data_size)
+  private_class_method def self.build_fast_bitfield_entry (opts, data_size)
     bits       = opts[:bits]
     bit_offset = opts[:bit_offset]
     start_byte = bit_offset / 8
@@ -159,7 +159,7 @@ class CAStruct::Builder  # :nodoc:
   # an actual byte swap on the current host.  Matches CArray#endian's
   # short-circuit logic: :preserve and :native are always identity;
   # :big / :little are identity when the host already matches.
-  def self.endian_needs_swap? (endian_sym, host_endian)
+  private_class_method def self.endian_needs_swap? (endian_sym, host_endian)
     case endian_sym
     when :preserve, :native then false
     when :big, :little then host_endian != endian_sym
@@ -201,7 +201,7 @@ class CAStruct::Builder  # :nodoc:
 
   # -- per-kind dispatcher builders -------------------------------------
 
-  def self.build_bitfield_dispatcher (name, opts, data_size)
+  private_class_method def self.build_bitfield_dispatcher (name, opts, data_size)
     bits       = opts[:bits]
     bit_offset = opts[:bit_offset]
     start_byte = bit_offset / 8
@@ -239,7 +239,7 @@ class CAStruct::Builder  # :nodoc:
   # parent's own bytes (a field view), so writing to it writes to the
   # parent, as writing to an array member does.  A frozen parent gives a
   # frozen nested element.
-  def self.build_nested_struct_dispatcher (offset, nested_class)
+  private_class_method def self.build_nested_struct_dispatcher (offset, nested_class)
     reader = ->(data) {
       element = nested_class.allocate
       element.instance_variable_set(:@data, data.field(offset, nested_class).send(:face_storage))
@@ -251,14 +251,14 @@ class CAStruct::Builder  # :nodoc:
   end
 
   # @!visibility private
-  def self.build_carray_template_dispatcher (offset, template)
+  private_class_method def self.build_carray_template_dispatcher (offset, template)
     reader = ->(data) { data.field(offset, template)[0, false] }
     writer = ->(data, val) { data.field(offset, template)[0, false] = val }
     [reader, writer].freeze
   end
 
   # @!visibility private
-  def self.build_primitive_dispatcher (offset, type, opts)
+  private_class_method def self.build_primitive_dispatcher (offset, type, opts)
     # Specialise the reader/writer to the smallest amount of work
     # this particular member needs: no opts → 2-arg field; opts with
     # only :bytes → 3-arg field; opts with :endian → 3-arg field +
@@ -292,7 +292,7 @@ class CAStruct::Builder  # :nodoc:
   # Shared with every Ractor when it can be.  A member whose type is an
   # array template holds a CArray, which cannot be shared, and its struct
   # is then used in the main Ractor only.
-  def self.shareable (object)
+  private_class_method def self.shareable (object)
     Ractor.make_shareable(object)
   rescue Ractor::Error
     object.freeze
@@ -308,7 +308,7 @@ class CAStruct::Builder  # :nodoc:
   # Raises ArgumentError when `opt` names a key outside `allowed`.  The
   # options are read one key at a time, so a misspelt key would otherwise
   # be ignored and the layout would change without a word.
-  def self.check_keys! (opt, allowed, where)
+  private_class_method def self.check_keys! (opt, allowed, where)
     unknown = opt.keys - allowed
     return if unknown.empty?
     raise ArgumentError, "#{where}: unknown keyword#{unknown.size > 1 ? "s" : ""}: " +
@@ -320,7 +320,7 @@ class CAStruct::Builder  # :nodoc:
   NESTED_KEYS  = (BUILDER_KEYS + [:type, :offset]).freeze
 
   def initialize (type, opt = {})
-    CAStruct::Builder.check_keys!(opt, BUILDER_KEYS, type.to_s)
+    CAStruct::Builder.send(:check_keys!, opt, BUILDER_KEYS, type.to_s)
     # pack: 1 places each member right after the previous one; nil aligns
     # each member to its type. A packing bound other than 1 is not
     # implemented, so it is refused rather than read as 1.
@@ -379,6 +379,7 @@ class CAStruct::Builder  # :nodoc:
       @bit_offset = 0
     end
   end
+  private :flush_bit_offset
 
   # @!visibility private
   def define (&block)
@@ -466,9 +467,9 @@ class CAStruct::Builder  # :nodoc:
     end
     table.freeze
     names.freeze
-    klass.const_set(:MEMBER_TABLE, self.class.shareable(table))   ### required element as data class
-    klass.const_set(:MEMBERS, self.class.shareable(names))
-    klass.const_set(:ORDER_BY, self.class.shareable(order_keys(table))) if @order_by
+    klass.const_set(:MEMBER_TABLE, self.class.send(:shareable, table))   ### required element as data class
+    klass.const_set(:MEMBERS, self.class.send(:shareable, names))
+    klass.const_set(:ORDER_BY, self.class.send(:shareable, order_keys(table))) if @order_by
     # ---
     # Step 3 dispatch table: precompute a per-member [reader, writer]
     # Proc pair so `record[name]` is one Hash lookup + one Proc call,
@@ -476,7 +477,7 @@ class CAStruct::Builder  # :nodoc:
     # checks and view-shape decisions happen here, once, at class
     # definition time.
     klass.const_set(:DISPATCH_TABLE,
-                    self.class.shareable(self.class.build_dispatch_table(table, @offset)))
+                    self.class.send(:shareable, self.class.build_dispatch_table(table, @offset)))
     # Also precompute FAST_PRIMITIVES, the subset of members that the
     # C-side `[]` / `[]=` can handle without
     # allocating a CAField view.  Entries are `[offset, type_code]`;
@@ -567,7 +568,7 @@ class CAStruct::Builder  # :nodoc:
   #   @param opt [Hash] member options (`:offset`, `:bytes`, `:endian`, ...).
   #   @return [Member]
   def member (data_type, id = nil, opt = {})
-    CAStruct::Builder.check_keys!(opt, MEMBER_KEYS, "member")
+    CAStruct::Builder.send(:check_keys!, opt, MEMBER_KEYS, "member")
     opt = opt.clone
     # If a bit member sequence was in flight, round up to a clean byte
     # boundary before placing this byte-typed member.
@@ -623,7 +624,7 @@ class CAStruct::Builder  # :nodoc:
   #     `type:` is provided.
   def struct (*args, &block)
     opt = args.last.is_a?(Hash) ? args.pop : {}
-    CAStruct::Builder.check_keys!(opt, NESTED_KEYS, "struct")
+    CAStruct::Builder.send(:check_keys!, opt, NESTED_KEYS, "struct")
     if block
       inner = {:pack => @align}.update(opt.slice(*BUILDER_KEYS))
       st = self.class.new(:struct, inner).define(&block)
@@ -650,7 +651,7 @@ class CAStruct::Builder  # :nodoc:
   #     `type:` is provided.
   def union (*args, &block)
     opt = args.last.is_a?(Hash) ? args.pop : {}
-    CAStruct::Builder.check_keys!(opt, NESTED_KEYS, "union")
+    CAStruct::Builder.send(:check_keys!, opt, NESTED_KEYS, "union")
     if block
       inner = {:pack => @align}.update(opt.slice(*BUILDER_KEYS))
       st = self.class.new(:union, inner).define(&block)
@@ -675,7 +676,7 @@ class CAStruct::Builder  # :nodoc:
   #     CArray template.
   def array (*args)
     opt = args.last.is_a?(Hash) ? args.pop : {}
-    CAStruct::Builder.check_keys!(opt, [:type, :offset], "array")
+    CAStruct::Builder.send(:check_keys!, opt, [:type, :offset], "array")
     if not opt[:type] or not opt[:type].kind_of?(CArray)
       raise CAStruct::DefinitionError,
             "no :type given for array member (expected a CArray template)"
@@ -741,7 +742,7 @@ class CAStruct::Builder  # :nodoc:
   # Validate the `endian:` option on a typed-member declaration.
   # `allow` is false for non-numeric types (e.g. fixlen) where a
   # byte-swap view would mangle the value.
-  def self.validate_endian! (opt, typename, allow)
+  private_class_method def self.validate_endian! (opt, typename, allow)
     return unless opt.key?(:endian)
     unless allow
       raise CAStruct::DefinitionError,
@@ -778,8 +779,8 @@ class CAStruct::Builder  # :nodoc:
                 "#{typename} requires at least one member name " \
                 "(use nil for anonymous padding)"
         end
-        CAStruct::Builder.check_keys!(opt, MEMBER_KEYS, "#{typename}")
-        CAStruct::Builder.validate_endian!(opt, "#{typename}", #{allow_endian})
+        CAStruct::Builder.send(:check_keys!, opt, MEMBER_KEYS, "#{typename}")
+        CAStruct::Builder.send(:validate_endian!, opt, "#{typename}", #{allow_endian})
         args.each do |arg|
           member(:#{typename}, arg, opt)
         end

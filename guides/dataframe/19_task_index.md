@@ -94,10 +94,10 @@ The chapters are arranged in the order an analysis usually goes. This index is a
 | make a code such as `-1` missing | `mask` | 8 |
 | make cells matching a condition missing | `df["x"][cond] = UNDEF` | 8 |
 | mark whole rows as missing | `df[rows] = UNDEF` | 8 |
-| fill gaps with the previous or next value | `unmask(name, :forward)`, `:backward` | 8 |
+| fill gaps with the previous or next value | `unmask(name, method: :forward)`, `:backward` | 8 |
 | fill gaps within each group only | `group_by(...).unmask(...)` | 8, 10 |
-| interpolate gaps along dates | `set_index` then `unmask(name, :linear)` | 9, 11 |
-| interpolate gaps within each group | `group_by(...).unmask(name, :linear)` | 10, 11 |
+| interpolate gaps along dates | `set_index` then `unmask(name, method: :linear)` | 9, 11 |
+| interpolate gaps within each group | `group_by(...).unmask(name, method: :linear)` | 10, 11 |
 | keep the original and add a filled copy | `strip_mask` | 8 |
 | a filled copy of the whole frame | `df.strip_mask(value)`, `df.strip_mask(method: ...)` | 8 |
 | refuse a summary with too few values | `min_count:` | 8, 10 |

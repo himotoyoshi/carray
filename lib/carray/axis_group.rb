@@ -19,22 +19,6 @@
 #                    many arrays.
 #    CArray::GroupLabels  -- lazy, factorized label view returned by g.labels.
 
-class CArray
-
-  # ------------------------------------------------------------------------
-  #  CArray#axis_group(cat_or_nil, ...) -- build an CAAxisGroup spec.
-  #
-  #  Slot position = source axis.  A CACategorical slot consumes cat.ndim source
-  #  axes (rank-1 = one axis, rank-N = several axes collapsed into one group
-  #  axis); a nil slot is a band (held) axis.  ALL axes must be given
-  #  explicitly -- the rank-sum must equal self.ndim, trailing omission / nil
-  #  fill is forbidden (explicit > implicit).  The value is used as a
-  #  shape TEMPLATE only (its data is never read).
-  def axis_group (*slots)
-    CAAxisGroup.new(self, slots)
-  end
-end
-
 # ----------------------------------------------------------------------------
 #  CAAxisGroup -- value-independent grouping spec.
 # ----------------------------------------------------------------------------
@@ -345,6 +329,14 @@ class CAGroupIterator
 
   def ndim
     spec.send(:nslots)
+  end
+
+  # @overload inspect
+  #   Returns a one-line summary -- the result shape and the grouping --
+  #   instead of the source array the iterator reads.
+  #   @return [String]
+  def inspect
+    "#<#{self.class} shape=#{shape.inspect} #{spec.inspect}>"
   end
 
   # The C dispatcher every reduction shares takes keywords only, so the
@@ -871,7 +863,6 @@ class CAGroupIterator
     self.class.send(:build_for, value, spec)
   end
 
-
   # Build the composite categorical over the group block (the sub-array spanning
   # every group axis). Each group slot -- rank-1 or rank-N -- contributes its
   # per-axis codes; the slot codes are broadcast into the group-block rank (size
@@ -1159,3 +1150,19 @@ end
 
 require "carray/categorical"
 CArray.send(:register_axis_group_classes, CACategorical, CAAxisGroup)
+
+class CArray
+
+  # ------------------------------------------------------------------------
+  #  CArray#axis_group(cat_or_nil, ...) -- build an CAAxisGroup spec.
+  #
+  #  Slot position = source axis.  A CACategorical slot consumes cat.ndim source
+  #  axes (rank-1 = one axis, rank-N = several axes collapsed into one group
+  #  axis); a nil slot is a band (held) axis.  ALL axes must be given
+  #  explicitly -- the rank-sum must equal self.ndim, trailing omission / nil
+  #  fill is forbidden (explicit > implicit).  The value is used as a
+  #  shape TEMPLATE only (its data is never read).
+  def axis_group (*slots)
+    CAAxisGroup.new(self, slots)
+  end
+end

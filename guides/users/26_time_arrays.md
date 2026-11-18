@@ -82,7 +82,7 @@ With a `step:` wider than one tick, the phase is anchored at `start` and `last` 
 
 ### From values: `CArray.time`
 
-`CArray.time` builds an array from a value or a collection of values — strings, Ruby `Time` / `DateTime` objects, or integers. An integer counts ticks of `unit:` from the epoch — seconds when there is no `unit:`, so `CArray.time(CA_INT64([0, 10]), unit: :m)` is 00:00 and 00:10. A single literal gives a 1-element result; a Ruby `Array` or a CArray gives a same-shape result parsed per cell.
+`CArray.time` builds an array from a value or a collection of values — strings, Ruby `Time` / `DateTime` objects, or time elements. An integer is not a time, so `CArray.time` raises `TypeError` for one; integers that count ticks of a unit from the epoch are read by `CArray#time` (below), so `CA_INT64([0, 10]).time(unit: :m)` is 00:00 and 00:10. A single literal gives a 1-element result; a Ruby `Array` or a CArray gives a same-shape result parsed per cell.
 
 ```ruby
 CArray.time("2024-06-15", unit: :D)                            # 1-element
@@ -91,7 +91,7 @@ CArray.time(CA_OBJECT(%w[2024-01-15 2024-02-15]), unit: :D)    # CArray
 CArray.time(%w[15/01/2024 20/06/2024], format: "%d/%m/%Y", unit: :D)
 ```
 
-Without `unit:`, the values are read in the finest unit they show, so nothing they hold is cut off: text written to the day comes back in `:D`, to the second in `:s`, and with a fraction in `:ms`, `:us` or `:ns` by its digits — the same reading `parse_time` gives a frame's text column. With `format:`, it is the finest field the format writes; an Integer is `:s`, a `Time` the finest its value needs, a `Date` `:D`.
+Without `unit:`, the values are read in the finest unit they show, so nothing they hold is cut off: text written to the day comes back in `:D`, to the second in `:s`, and with a fraction in `:ms`, `:us` or `:ns` by its digits — the same reading `parse_time` gives a frame's text column. With `format:`, it is the finest field the format writes; a `Time` the finest its value needs, a `Date` `:D`.
 
 ```ruby
 CArray.time(%w[2024-01-15 2024-02-15]).unit   # => D
@@ -242,7 +242,7 @@ dt.ticks.to_a       # => [0, 86400, 172800, 259200, 345600]
 dt.ticks.class      # => CArray  (plain int64, shared storage)
 ```
 
-Writes through `ticks` reach the same storage as the time array. The same accessor exists on `CATimedelta`.
+Writes through `ticks` reach the same storage as the time array. A cell of the time array itself takes an instant, so an Integer written there raises `TypeError` (`dt[0] = 5` raises; `dt.ticks[0] = 5` writes the tick), and so does a plain integer array (`dt[] = CA_INT64([...])`). The same accessor exists on `CATimedelta`, whose cells take a duration.
 
 ## Arithmetic: the algebra of instants and durations
 
@@ -586,7 +586,7 @@ past = CArray.time(CA_OBJECT(["2024-03-09T22:00:00Z"]), unit: :h)
 past.timesteps(unit: "3 hours", origin: t0)   # => [-1]
 ```
 
-`origin` sets the **phase** of the bucket grid (the storage epoch stays 1970-01-01). It accepts a `Time`, an ISO string, or a `CATime::Element`. An origin that does not land exactly on the grid the buckets are counted on raises rather than silently shifting the phase, and a bare `Integer` origin is rejected.
+`origin` sets the **phase** of the bucket grid (the storage epoch stays 1970-01-01). It accepts a `Time`, an ISO string, or a `CATime::Element`. An origin that does not land exactly on the grid the buckets are counted on raises rather than silently shifting the phase, and an `Integer` origin raises `TypeError`, as it does everywhere an instant is asked for (the start of `time_series` / `time_range`, the origin of `CArray#time` and `CATime::Grid.new`).
 
 ### `snap` / `floor` / `ceil` / `round` — snap to a bucket head
 
@@ -675,6 +675,15 @@ fy.timesteps(unit: "1 year", origin: "2024-07-01")
 w = CArray.time(CA_OBJECT(["2024-03-13", "2024-03-16", "2024-03-18"]), unit: :D)
 w.floor(unit: "1 week").strftime("%a %Y-%m-%d").to_a
 # => ["Mon 2024-03-11", "Mon 2024-03-11", "Mon 2024-03-18"]
+```
+
+A `:W` array keeps its own ticks, which count from the epoch Thursday, the same ticks `datetime64[W]` uses. A week step on it still counts from the ISO Monday, as on a day array; its ticks cannot hold a Monday, so `floor` / `ceil` / `round` answer on `:D`:
+
+```ruby
+w = CArray.time(%w[2024-02-29 2024-03-07], unit: :W)   # Thursdays
+w.timesteps.to_a                                   # => [2826, 2827]  (its own ticks)
+w.timesteps(unit: :W).to_a                         # => [2825, 2826]  (weeks from the ISO Monday)
+w.floor(unit: :W).strftime("%a %F").to_a           # => ["Mon 2024-02-26", "Mon 2024-03-04"]
 ```
 
 ### Which steps are allowed

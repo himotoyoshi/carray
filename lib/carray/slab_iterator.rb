@@ -271,13 +271,14 @@ class CASlabIterator < CAIterator
   #   Per-slab five-number summary `[min, Q1, median, Q3, max]` (five CArrays),
   #   as `CArray#quantile`.
   #   @return [Array<CArray>]
-  def quantile (*args, **kw)
-    CAIterator.send(:refuse_quantile_arguments, args, kw)
+  def quantile (*args, min_count: nil, fill_value: nil)
+    CAIterator.send(:refuse_quantile_arguments, args)
+    opts = reduce_options(min_count, fill_value)
     if @slab_axes.size == 1
-      @source.quantile(axis: @slab_axes[0])
+      @source.quantile(axis: @slab_axes[0], **opts)
     else
       [0, 25, 50, 75, 100].map { |p|
-        @source.reduce_slab(axis: @slab_axes) { |s| s.percentile(p) }
+        @source.reduce_slab(axis: @slab_axes) { |s| s.percentile(p, **opts) }
       }
     end
   end

@@ -203,6 +203,17 @@ class TestCAFrameCSVMalformed < Test::Unit::TestCase
     assert_raise(ArgumentError) { read("a\n1\n") { |r| r.skip "x"; r.data } }
   end
 
+  # A quote that is a line end would end every record it opens, as a
+  # separator that is one would; both are refused, for reading and writing.
+  def test_a_quote_cannot_be_a_line_end
+    ["\n", "\r"].each do |q|
+      e = assert_raise(ArgumentError) { read("a,b\n1,2\n", quote: q) }
+      assert_match(/quote: cannot be a line end/, e.message)
+      df = CAFrame.from_csv("a,b\n\"x,y\",1\n")
+      assert_raise(ArgumentError) { df.to_csv(quote: q) }
+    end
+  end
+
   # A line of only spaces used to be a short row in a file of several
   # columns; it is a blank line there, as an empty one is.
   def test_a_line_of_spaces_is_blank_in_a_file_of_several_columns

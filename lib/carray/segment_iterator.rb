@@ -233,6 +233,11 @@ class CASegmentIterator < CAIterator
     unless kernel_reads?
       return per_segment(core_reduce_kind(:percentile, p)) { |s| s.percentile(p) }
     end
+    # The kernel takes a Float; read p as CArray#percentile does, rather
+    # than let to_f turn nil or a String into 0.
+    unless p.is_a?(Numeric) or p.is_a?(CScalar)
+      raise ArgumentError, "percentile: p must be Numeric in [0,100] (got #{p.inspect})"
+    end
     out = CArray.float64(@k)
     grouped.send(:__reduceat_percentile__, @offsets, p.to_f, out)
     out
@@ -245,8 +250,10 @@ class CASegmentIterator < CAIterator
   #   MASKED. For a single fraction q in 0..1 use `percentile(q * 100)`.
   #   @param axis [Integer, nil] as for {#percentile}.
   #   @return [Array<CArray>]
-  def quantile (*args, axis: nil)
+  def quantile (*args, axis: nil, **kw)
     CAIterator.send(:refuse_quantile_arguments, args)
+    # min_count: / fill_value: are those of percentile, which takes them.
+    return percentile([0, 25, 50, 75, 100], axis: axis, **kw) unless kw.empty?
     return CArray.__name_errors_after_method__(:quantile) { [0, 25, 50, 75, 100].map { |p| percentile(p, axis: axis) } } if axis
     unless kernel_reads?
       return CArray.__name_errors_after_method__(:quantile) { [0, 25, 50, 75, 100].map { |p| percentile(p) } }
@@ -519,7 +526,7 @@ class CASegmentIterator < CAIterator
   #   @return [CArray]
   def wsum (weights, axis: nil)
     return axis_wsum_wmean(weights, axis, :wsum)[0] if axis
-    if integer_payload? && weights.is_a?(CArray)
+    if weights.is_a?(CArray)
       products, unsigned = @source.send(:integer_weighted_products, weights)
       if products
         total = scatter_weights(products, false).segments(offsets: @bounds).sum
@@ -1015,8 +1022,9 @@ class CASegmentIterator < CAIterator
   # slice cannot be taken directly, and an empty array carries the same reduction
   # contract we want (identity for sum, UNDEF for ratios).
   def segment_slice (c)
+    g = grouped                       # raises for a per-fiber-only iterator
     lo, hi = @bounds[c], @bounds[c + 1]
-    hi > lo ? grouped[lo...hi] : @empty
+    hi > lo ? g[lo...hi] : @empty
   end
 
   # Single-pass reduceat moments (count / sum / min / max per segment), computed

@@ -15,7 +15,7 @@ require "test/unit"
 class TestFaceObjectCast < Test::Unit::TestCase
 
   def test_time_casts_to_its_elements
-    t = CArray.time([0, 1], unit: :s)
+    t = CA_INT64([0, 1]).time(unit: :s)
     o = t.to_type(:object)
     assert_equal :object, o.data_type
     assert_equal t.to_a, o.to_a
@@ -23,7 +23,7 @@ class TestFaceObjectCast < Test::Unit::TestCase
   end
 
   def test_timedelta_casts_to_its_elements
-    td = CArray.time([5, 20], unit: :s) - CArray.time([0, 10], unit: :s)
+    td = CA_INT64([5, 20]).time(unit: :s) - CA_INT64([0, 10]).time(unit: :s)
     o = td.to_type(:object)
     assert_equal td.to_a, o.to_a
     assert_kind_of CATimedelta::Element, o[0]
@@ -50,7 +50,7 @@ class TestFaceObjectCast < Test::Unit::TestCase
   end
 
   def test_mask_is_carried
-    t = CArray.time([0, 1, 2], unit: :s)
+    t = CA_INT64([0, 1, 2]).time(unit: :s)
     t[1] = UNDEF
     o = t.to_type(:object)
     assert_equal UNDEF, o[1]
@@ -58,14 +58,14 @@ class TestFaceObjectCast < Test::Unit::TestCase
   end
 
   def test_shape_is_carried
-    t = CArray.time([[0, 1], [2, 3]], unit: :s)
+    t = CA_INT64([[0, 1], [2, 3]]).time(unit: :s)
     o = t.to_type(:object)
     assert_equal [2, 2], o.shape
     assert_equal t[1, 1], o[1, 1]
   end
 
   def test_scalar_face_casts_to_a_scalar_object
-    o = CArray.time([0, 1], unit: :s)[0..0].to_type(:object)
+    o = CA_INT64([0, 1]).time(unit: :s)[0..0].to_type(:object)
     assert_equal :object, o.data_type
     assert_kind_of CATime::Element, o[0]
   end
@@ -78,7 +78,7 @@ class TestFaceObjectCast < Test::Unit::TestCase
   end
 
   def test_the_storage_stays_reachable_through_parent
-    t = CArray.time([0, 1], unit: :s)
+    t = CA_INT64([0, 1]).time(unit: :s)
     assert_equal [0, 1], t.parent.to_type(:object).to_a
   end
 
@@ -86,7 +86,7 @@ class TestFaceObjectCast < Test::Unit::TestCase
     # A time is not a number, so CATime declares no #to_numeric; the refusal
     # now comes from that rule (TestFaceNumericCast below) rather than from
     # the cast table, and says what is missing.
-    t = CArray.time([0, 1], unit: :s)
+    t = CA_INT64([0, 1]).time(unit: :s)
     e = assert_raise(TypeError) { t.to_type(:int64) }
     assert_match(/to_numeric/, e.message)
   end
@@ -119,7 +119,7 @@ class TestFaceObjectCast < Test::Unit::TestCase
   end
 
   def test_a_view_of_a_face_casts_through_the_surface_too
-    t = CArray.time([0, 1, 2, 3], unit: :s)
+    t = CA_INT64([0, 1, 2, 3]).time(unit: :s)
     assert_equal t[1..2].to_a, t[1..2].to_type(:object).to_a
   end
 end
@@ -185,7 +185,7 @@ class TestFaceNumericCast < Test::Unit::TestCase
 
   def test_in_core_faces_declare_nothing_and_so_raise
     # Their values are not numbers; the message names the two explicit routes.
-    assert_raise(TypeError) { CArray.time([0, 1], unit: :s).to_type(:fixlen) }
+    assert_raise(TypeError) { CA_INT64([0, 1]).time(unit: :s).to_type(:fixlen) }
     assert_raise(TypeError) { CA_OBJECT(["p", "q"]).categorize.to_type(:int32) }
     assert_raise(TypeError) { CArray.const_string(["ab"]).to_type(:int32) }
   end
@@ -225,7 +225,7 @@ end
 class TestFaceTypeAdaptView < Test::Unit::TestCase
 
   def setup
-    @t = CArray.time([0, 1], unit: :s)
+    @t = CA_INT64([0, 1]).time(unit: :s)
   end
 
   def test_as_type_refuses_and_names_both_ways_down

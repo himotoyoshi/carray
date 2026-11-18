@@ -55,7 +55,11 @@ class CAKeyWindowIterator < CAIterator
   def initialize (value, on:, before: nil, after: nil, exclude: :lower,
                   by: nil, interval: nil, at: nil)
     @source = value
-    unless on.is_a?(CArray) && on.ndim == 1 && on.elements == value.shape[0]
+    unless on.is_a?(CArray)
+      raise TypeError,
+            "windows: on: is a CArray of one key per row (got #{on.class})"
+    end
+    unless on.ndim == 1 && on.elements == value.shape[0]
       raise ArgumentError,
             "windows: on: is a CArray of one key per row " \
             "(#{value.shape[0]} rows)"
@@ -160,6 +164,7 @@ class CAKeyWindowIterator < CAIterator
     other.instance_variable_set(:@segments, segments_of(value))
     other
   end
+  private :for_value
 
   # @overload inspect
   #   Returns a one-line summary.

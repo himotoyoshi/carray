@@ -84,12 +84,12 @@ weekend["visitors"].to_a   # => [341, 322]
 
 ### Interpolating along it
 
-`unmask(name, :linear)` interpolates against the index when the frame has one. With a date index, a gap is filled in proportion to the time elapsed, so a series with uneven gaps between dates is handled correctly:
+`unmask(name, method: :linear)` interpolates against the index when the frame has one. With a date index, a gap is filled in proportion to the time elapsed, so a series with uneven gaps between dates is handled correctly:
 
 ```ruby
 t = north.copy
 t["visitors"][3..4] = UNDEF
-t.unmask("visitors", :linear)
+t.unmask("visitors", method: :linear)
 t["visitors"].to_a   # => [182, 175, 190, 240, 291, 341, 322, 188]
 ```
 

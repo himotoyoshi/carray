@@ -179,8 +179,10 @@ rb_ca_count (int argc, VALUE *argv, VALUE self)
 
   /* An array that can not hold the value (nil, a String) counts no cell
      for it: the cells that matched, none, are counted the way count(true)
-     counts a mask. */
-  if ( ca_query_matches_nothing(self, src, rval) && ! ca_is_complex_type(src) ) {
+     counts a mask.  A complex array, which has no count kernel, counts the
+     cells eq finds the same way. */
+  if ( ( ca_is_complex_type(src) && ! rb_obj_is_carray(rval) ) ||
+       ca_query_matches_nothing(self, src, rval) ) {
     VALUE *nargv = ALLOCA_N(VALUE, argc);
     MEMCPY(nargv, argv, VALUE, argc);
     nargv[0] = Qtrue;

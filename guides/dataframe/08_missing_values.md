@@ -174,16 +174,16 @@ df["revenue"].count_masked   # => 3
 
 | `unmask(name, …)` | each missing cell gets |
 |---|---|
-| `:forward` | the last value before it |
-| `:backward` | the next value after it |
-| `:linear` | a value interpolated between its neighbours, against the index when there is one |
-| a value | that value |
+| `method: :forward` | the last value before it |
+| `method: :backward` | the next value after it |
+| `method: :linear` | a value interpolated between its neighbours, against the index when there is one |
+| a value (a Symbol included) | that value |
 
 ```ruby
 s = CAFrame.new("v" => [1.0, nil, nil, 4.0, nil])
-s.copy.unmask("v", :forward)["v"].to_a    # => [1.0, 1.0, 1.0, 4.0, 4.0]
-s.copy.unmask("v", :backward)["v"].to_a    # => [1.0, 4.0, 4.0, 4.0, UNDEF]
-s.copy.unmask("v", :linear)["v"].to_a   # => [1.0, 2.0, 3.0, 4.0, UNDEF]
+s.copy.unmask("v", method: :forward)["v"].to_a    # => [1.0, 1.0, 1.0, 4.0, 4.0]
+s.copy.unmask("v", method: :backward)["v"].to_a    # => [1.0, 4.0, 4.0, 4.0, UNDEF]
+s.copy.unmask("v", method: :linear)["v"].to_a   # => [1.0, 2.0, 3.0, 4.0, UNDEF]
 s.copy.unmask("v", 0.0)["v"].to_a       # => [1.0, 0.0, 0.0, 4.0, 0.0]
 ```
 
@@ -195,11 +195,11 @@ Whether to fill, and how, is a decision about your data. A visitor count that wa
 
 ```ruby
 df = sales.copy
-df.group_by("shop").unmask("visitors", :forward)
+df.group_by("shop").unmask("visitors", method: :forward)
 df["visitors"][7]   # => 102
 ```
 
-Several columns are filled the same way by naming them before the method — `unmask("visitors", "rating", :forward)` — and a method alone fills every column that has a missing cell: `df.group_by("shop").unmask(:forward)`.
+Several columns are filled the same way by naming them before `method:` — `unmask("visitors", "rating", method: :forward)` — and `method:` with no column named fills every column that has a missing cell: `df.group_by("shop").unmask(method: :forward)`.
 
 The south shop's missing count for 6 March took the south shop's 5 March figure, not the value in the row above it. Linear interpolation in time is shown in chapter 11.
 
