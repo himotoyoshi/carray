@@ -1,7 +1,7 @@
 require "test/unit"
 require_relative "../../lib/carray"
 
-# PROPOSAL_WINDOW_ITERATOR_3_0: the Ruby CAWindowIterator built on
+# The Ruby CAWindowIterator built on
 # pad + sliding_windows + core window-axis reduction (replaces the 2.0 C
 # engine, ext/ca_iter_window.c).  Covers the boundary policies (:skip /
 # :nearest / :truncate), the named reduction spectrum (min_count / fill_value),
@@ -241,7 +241,7 @@ class TestWindowIterator30BackwardCompat < Test::Unit::TestCase
 end
 
 
-# Differential test (proposal §10): each named reduction must agree with a
+# Differential test: each named reduction must agree with a
 # naive per-anchor reference implementation that materializes each window and
 # folds it with the same-named CArray reduction.
 class TestWindowIterator30Differential < Test::Unit::TestCase

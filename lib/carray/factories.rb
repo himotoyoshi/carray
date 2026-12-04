@@ -30,7 +30,7 @@ class CArray
     #     of the result.
     #   @param data_type [Symbol, String, Integer] element type.
     #   @return [CArray]
-    def zeros (*args, data_type: CA_FLOAT64)
+    def zeros(*args, data_type: CA_FLOAT64)
       CArray.new(data_type, factory_shape(args)).zero
     end
 
@@ -40,7 +40,7 @@ class CArray
     #   @param shape [Array<Integer>, Array<Array<Integer>>]
     #   @param data_type [Symbol, String, Integer] element type.
     #   @return [CArray]
-    def ones (*args, data_type: CA_FLOAT64)
+    def ones(*args, data_type: CA_FLOAT64)
       CArray.new(data_type, factory_shape(args)).one
     end
 
@@ -53,7 +53,7 @@ class CArray
     #     diagonal, negative below).
     #   @param data_type [Symbol, String, Integer] element type.
     #   @return [CArray] shape `(n, m)`.
-    def eye (n, m = nil, k = 0, data_type: CA_FLOAT64)
+    def eye(n, m = nil, k = 0, data_type: CA_FLOAT64)
       m ||= n
       mat = CArray.new(data_type, [n, m])
       if k >= 0
@@ -74,7 +74,7 @@ class CArray
     #   @param n [Integer] matrix size.
     #   @param data_type [Symbol, String, Integer] element type.
     #   @return [CArray] shape `(n, n)`.
-    def identity (n, data_type: CA_FLOAT64)
+    def identity(n, data_type: CA_FLOAT64)
       mat = CArray.new(data_type, [n, n])
       mat[(0..) % (n + 1)] = 1
       mat
@@ -86,7 +86,7 @@ class CArray
     #   step `(x2 - x1) / (n - 1)`. For an integer `data_type` they are
     #   then floored (rounded toward -infinity, not toward zero), so
     #   both endpoints are hit exactly when `x1` and `x2` are
-    #   integer-valued.
+    #   integer-valued. With `n == 1` the one value is `x1`.
     #
     #   Without `data_type:`, the result is float64 (integer, Rational
     #   and BigDecimal inputs included). `x1` and `x2` must be real
@@ -101,7 +101,7 @@ class CArray
     #   @raise [RangeError] if a value does not fit in `data_type`.
     #   @raise [TypeError] if `x1` or `x2` is not a real number (a Complex,
     #     nil, a String, a Time, ...).
-    def linspace (x1, x2, n = 100, data_type: nil)
+    def linspace(x1, x2, n = 100, data_type: nil)
       raise TypeError, "linspace: n must be an Integer (got #{n.class})" unless n.is_a?(Integer)
       refuse_complex_bounds("linspace", x1, x2)
       refuse_non_real_bounds("linspace", x1, x2)
@@ -149,7 +149,7 @@ class CArray
     #   needs an order, which a complex value has not; fill a complex
     #   array with {#seq} instead.
     # @raise [TypeError] if an argument is not a number (a String, nil).
-    def arange (*args, data_type: nil)
+    def arange(*args, data_type: nil)
       case args.size
       when 3
         start, stop, step = *args
@@ -197,7 +197,7 @@ class CArray
     #   @param fill_value [Object] value used to fill the array.
     #   @param data_type [Symbol, String, Integer, nil] element type.
     #   @return [CArray]
-    def full (*args, fill_value:, data_type: nil)
+    def full(*args, fill_value:, data_type: nil)
       data_type ||= guess_data_type_from_values(fill_value)
       CArray.new(data_type, factory_shape(args)).fill(fill_value)
     end
@@ -218,7 +218,7 @@ class CArray
     #   @return [CArray]
     #   @raise [ArgumentError] if a block is given -- filling an array is
     #     what `CArray.new` is for.
-    def empty (*args, data_type: CA_FLOAT64, bytes: nil, &block)
+    def empty(*args, data_type: CA_FLOAT64, bytes: nil, &block)
       if block
         raise ArgumentError,
               "CArray.empty does not take a block " \
@@ -231,7 +231,7 @@ class CArray
 
     # arange stops before stop, which needs an order, and linspace spans a
     # real interval; a complex value has neither.
-    def refuse_complex_bounds (name, *values)
+    def refuse_complex_bounds(name, *values)
       return unless values.any? { |v| v.is_a?(Complex) }
       raise TypeError,
             "#{name}: a Complex bound or step is not accepted; fill a complex " \
@@ -241,7 +241,7 @@ class CArray
     # Integer, Float and Complex values together take the widest of
     # int64 < float64 < cmplx128 (arange(0, 5, 0.5) is float64). Any
     # other value (Rational, String, nil, ...) makes the result object.
-    def guess_data_type_from_values (*values)
+    def guess_data_type_from_values(*values)
       if values.all? {|v| v == true || v == false }
         CA_BOOLEAN
       elsif !values.all? { |v| v.is_a?(Integer) || v.is_a?(Float) || v.is_a?(Complex) }
@@ -256,7 +256,7 @@ class CArray
     end
 
     # Accept both foo(3, 4) and foo([3, 4]).
-    def factory_shape (args)
+    def factory_shape(args)
       if args.size == 1 && args.first.is_a?(Array)
         args.first
       else

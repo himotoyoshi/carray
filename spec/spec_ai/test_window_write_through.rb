@@ -1,7 +1,7 @@
 # A window that covers whole inner axes points into its parent's storage.
-# A write through it reaches the parent however the write opens the
-# window: attach (fill, bang methods) or allocate (seq!, a store that
-# converts).
+# A write through it reaches the parent however the write takes the
+# window's memory: by attach (fill, bang methods) or by allocate (seq!, a
+# store that converts).
 
 require 'test/unit'
 require 'carray'

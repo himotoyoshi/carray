@@ -23,7 +23,7 @@ class TestAutoloadStub < Test::Unit::TestCase
     found = []
     ObjectSpace.each_object(Class).each do |k|
       next if k.name.nil?     # the throwaway class the next test builds
-      next unless (k.singleton_class.include?(CArray::AutoloadMethodExtension) rescue false)
+      next unless (k.singleton_class.include?(CArray.const_get(:AutoloadMethodExtension)) rescue false)
       pairs = k.singleton_class.instance_methods(false).map { |m| [k.singleton_class, m, "#{k}.#{m}"] }
       pairs += k.instance_methods(false).map { |m| [k, m, "#{k}##{m}"] }
       pairs.each do |owner, m, label|
@@ -52,7 +52,7 @@ class TestAutoloadStub < Test::Unit::TestCase
     # the stub cannot know in advance, so it checks after the require: the
     # point is that it names the method and the library rather than recursing
     klass = Class.new do
-      extend CArray::AutoloadMethodExtension
+      extend CArray.const_get(:AutoloadMethodExtension)
       autoload_method "self.never_defined", "carray/serialize"
       autoload_method "also_never_defined", "carray/serialize"
     end

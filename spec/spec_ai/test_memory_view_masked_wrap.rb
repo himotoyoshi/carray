@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# PROPOSAL_MV_MASKED_WRAP: wrap/from_memory_view with paired mask buffer.
+# wrap/from_memory_view with paired mask buffer.
 # These tests use CArrays as both data and mask MV producers; the path is
 # identical for any PEP 3118 producer pair (numpy.ma data + mask buffers,
 # Arrow validity bitmap → byte mask, etc.).

@@ -22,14 +22,14 @@ class CARecord
   #   `order_by:` members.  With no `axis:` the array is flattened first.
   #   @return [CARecord]
   #   @raise [ArgumentError] when the struct declares no `order_by:`.
-  def sort (*args, **kw)
+  def sort(*args, **kw)
     addr = record_rank.sort_addr(*args, **kw)
     kw[:axis].nil? ? self[addr.flatten] : self[addr]
   end
 
   # @overload sort_copy(axis: nil, kind: :quick, masked_position: :last)
   #   @return [CARecord] an owned sorted copy.
-  def sort_copy (*args, **kw)
+  def sort_copy(*args, **kw)
     sort(*args, **kw).copy
   end
 
@@ -55,7 +55,7 @@ class CARecord
   #   records; UNDEF when every record is masked.  With `axis:` a
   #   {CARecord} of the smallest along that axis.
   #   @return [CAStruct, CARecord]
-  def min (axis: nil, keep_axis: false, min_count: nil, fill_value: nil)
+  def min(axis: nil, keep_axis: false, min_count: nil, fill_value: nil)
     keep_axis = CArray.send(:bool_arg, keep_axis, "keep_axis", "min")
     record_extreme_kept(:min_index, axis, keep_axis, min_count, fill_value)
   end
@@ -63,14 +63,14 @@ class CARecord
   # @overload max(axis: nil, keep_axis: false, min_count: nil, fill_value: nil)
   #   The largest record; see {#min}.
   #   @return [CAStruct, CARecord]
-  def max (axis: nil, keep_axis: false, min_count: nil, fill_value: nil)
+  def max(axis: nil, keep_axis: false, min_count: nil, fill_value: nil)
     keep_axis = CArray.send(:bool_arg, keep_axis, "keep_axis", "max")
     record_extreme_kept(:max_index, axis, keep_axis, min_count, fill_value)
   end
 
   # @overload minmax(axis: nil, keep_axis: false)
   #   @return [Array] `[min, max]`.
-  def minmax (axis: nil, keep_axis: false)
+  def minmax(axis: nil, keep_axis: false)
     keep_axis = CArray.send(:bool_arg, keep_axis, "keep_axis", "minmax")
     [min(axis: axis, keep_axis: keep_axis), max(axis: axis, keep_axis: keep_axis)]
   end
@@ -78,7 +78,7 @@ class CARecord
   # @overload partition_copy(kth, axis: nil)
   #   @return [CARecord] partitioned about the `kth` record in the declared
   #     order.  With no `axis:` the array is flattened first.
-  def partition_copy (kth, axis: nil)
+  def partition_copy(kth, axis: nil)
     if axis.nil?
       flat = flatten
       return flat[flat.send(:record_rank).partition_index(kth)].copy
@@ -123,7 +123,7 @@ class CARecord
     record_rank_of(self).reshape(*shape)
   end
 
-  def record_rank_of (records)
+  def record_rank_of(records)
     rank = nil
     record_order_by.each do |key|
       r = records[key].flatten.rank_index(method: :dense)
@@ -139,7 +139,7 @@ class CARecord
   end
 
   # Ranks of self and `other` in one ordering, so they can be compared.
-  def record_rank_with (other)
+  def record_rank_with(other)
     case other
     when CARecord
       unless other.data_class.equal?(data_class)
@@ -165,7 +165,7 @@ class CARecord
   # The record at each min_index / max_index, gathered from self.
   # An extreme under the reduction keywords every extreme takes: UNDEF where
   # fewer than `min_count` cells are present, then `fill_value` for UNDEF.
-  def record_extreme_kept (index_op, axis, keep_axis, min_count, fill_value)
+  def record_extreme_kept(index_op, axis, keep_axis, min_count, fill_value)
     out  = record_extreme(index_op, axis, keep_axis)
     name = index_op.to_s.sub("_index", "").to_sym
     need = CArray.__present_cells_needed_per_result_cell__(name, min_count, 0)
@@ -185,7 +185,7 @@ class CARecord
     CArray.__fill_undefined_result_cells__(out, fill_value)
   end
 
-  def record_extreme (index_op, axis, keep_axis)
+  def record_extreme(index_op, axis, keep_axis)
     rank = record_rank
     if axis.nil?
       i = rank.flatten.public_send(index_op)
@@ -218,7 +218,7 @@ class CARecord
   end
 
   # Over several axes: the reduced axes are moved last and merged into one.
-  def record_extreme_over (index_op, axes, keep_axis)
+  def record_extreme_over(index_op, axes, keep_axis)
     keep = (0...ndim).to_a - axes
     kept_shape = shape.values_at(*keep)
     if keep.empty?

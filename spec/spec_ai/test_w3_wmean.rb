@@ -163,8 +163,8 @@ class TestW3Wmean < Test::Unit::TestCase
   # ---- shape / data_type validation ---------------------------------------
 
   def test_shape_mismatch_raises
-    # rev5 strict (PROPOSAL_REDUCTION_PER_FIBER_AUX_OPERAND): shape validation
-    # raises ArgumentError (= Ruby idiom)。legacy RuntimeError から flip。
+    # Shape validation raises ArgumentError (= Ruby idiom), not the
+    # legacy RuntimeError.
     a = CArray.float64(3) { |i| i.to_f }
     w = CArray.float64(4) { |i| i.to_f }
     assert_raise(ArgumentError) { a.wmean(w) }

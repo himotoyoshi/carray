@@ -23,8 +23,6 @@
 # - case 1/2 WRITE L1 only: 4 cases
 # - chained parent (CABlock × case 3 × masked) = 1 case
 # - WRITE skip semantics edge = 1 case
-#
-# Prep doc: devel/PROPOSAL_T1_STEP10_CAREFER_HARDENING.md rev1.1.
 
 require "test/unit"
 require_relative "../../lib/carray"

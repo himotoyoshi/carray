@@ -1,5 +1,5 @@
-# MEMO_GALAPAGOS_ESCAPE.md 2026-05-28: stat-fn mask-threshold options
-# consolidated into a single `:min_count` knob in 3.0.  `:mask_limit` is
+# Stat-fn mask-threshold options
+# consolidated into a single `:min_count` option in 3.0.  `:mask_limit` is
 # removed.  `:min_count` accepts only non-negative absolute counts;
 # negative values (old elements-relative spelling) are rejected.
 #

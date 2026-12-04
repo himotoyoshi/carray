@@ -254,8 +254,8 @@ Masking a `CAStack` is self-similar — the mask of a `CAStack` is itself a
 mask as soon as any parent has one.  A parent without a mask is read as
 all-unmasked and is left alone: asking the stack about its mask, copying
 it or reducing it does not give that parent a mask.  A parent that gains a
-mask later shows through.  Writing UNDEF through the stack gives every
-parent that has none an all-unmasked mask.
+mask later shows through.  Writing UNDEF through the stack gives a mask
+only to the parents whose cells the write reaches.
 
 ```ruby
 x = CArray.float64(3) { |i| i }        # no mask
@@ -270,7 +270,7 @@ s.has_mask?   #=> false
 s[0, 0] = UNDEF                        # mask one cell of the stack
 
 x.has_mask?   #=> true
-y.has_mask?   #=> true   ← all-unmasked, given by the write
+y.has_mask?   #=> false  ← the write did not reach y
 
 puts s.inspect
 #=> <CAStack.float64(2,3): elem=6 mask=1 mem=48b

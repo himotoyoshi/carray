@@ -3,7 +3,6 @@ require 'carray'
 
 # ============================================================
 # MkKernel.reduce array_arg path acceptance expansion test
-# (PROPOSAL_REDUCTION_PER_FIBER_AUX_OPERAND rev1)
 #
 # acceptance set (= 3 forms):
 #   W-A1  scalar / 0-D / single-element CArray  -> 全要素同重み

@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# PROPOSAL_LINEAR_INTERP_AXIS L.1+L.2 — kernel-level tests for
+# Kernel-level tests for
 # linear_section_binary_ki / linear_section_linear_ki / linear_fetch_ki.
 # These exercise the mkkernel `search` form with output: :f64 + NaN
 # sentinel (= no_match_check: "isnan(op[0])" hook added in L.1).

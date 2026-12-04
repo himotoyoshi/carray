@@ -1,6 +1,4 @@
 # CAStack — outer-axis-only stack view tests
-# PROPOSAL_CASTACK.md S.1 acceptance criteria (AC1.1 - AC1.8)
-# Design ref: devel/MEMO_CASTACK_DESIGN.md
 
 require 'test/unit'
 require 'carray'
@@ -223,11 +221,11 @@ class TestCAStack < Test::Unit::TestCase
     end
   end
 
-  # ---- PROPOSAL_CASTACK_LOOP_INTERCHANGE rev4 (= ALIAS_STACK tile cache) ----
+  # ---- ALIAS_STACK tile cache ----
   # CAStack + CA_SLAB_AXES + slab_axes == [0] (= K-axis reduce) engages the
   # CA_ITER_ALIAS_STACK direct-per-parent-ptr-access path with internal
-  # tile cache unconditionally (rev4 撤廃 the 256 MiB size-threshold gate
-  # and its CARRAY_CASTACK_DIRECT_THRESHOLD_MB env var; engage condition
+  # tile cache unconditionally (the 256 MiB size-threshold gate and its
+  # CARRAY_CASTACK_DIRECT_THRESHOLD_MB env var are gone; engage condition
   # is now CAStack identity + no-mask + axis:0 + READ).
 
   def test_castack_direct_ptr_path_correctness_K_small
@@ -366,7 +364,7 @@ class TestCAStack < Test::Unit::TestCase
   end
 
   # ============================================================
-  # PROPOSAL_CASTACK_XFER_OPT_LAYERING P.2 Case A
+  # Outer-K alias path
   # ============================================================
   # CA_ITER_ALIAS_STACK_OUTER_K: slab_axes excludes axis 0 (= K-axis
   # in outer iter), engine aliases parents[k]->ptr + parent_off

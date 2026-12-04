@@ -1,7 +1,7 @@
 require 'carray'
 require 'test/unit'
 
-# PROPOSAL_XFER_PROTOCOL step 3 (fold_stride): sometimes-fold participants
+# fold_stride: sometimes-fold participants
 # (CAWindow interior, CAGrid all-STRIDE / singleton-INDEX) collapse into the
 # CAStride compose-fold chain instead of materialising the whole view.  This
 # must be value-equivalent to the non-folded (descriptor / attach) path.

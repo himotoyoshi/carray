@@ -155,7 +155,7 @@ CArray.time(CA_OBJECT(["2024-01-01", "oops"]), unit: :D, on_error: :mask)
 All generators interpret naive strings as **UTC** by default. An
 explicit timezone suffix such as `"+09:00"` is respected.
 
-Parsing uses Ruby's own date parser under the hood — `Date._parse` for
+Parsing uses Ruby's own date parser internally — `Date._parse` for
 the flexible default and `Date._strptime` when you pass `format:` — so
 any string `Date.parse` / `Time.strptime` accepts works here, and
 `Time` / `DateTime` values are taken directly. A date written by its day of
@@ -477,8 +477,8 @@ dt_ms < dt_s      # OK: :s lifted to :ms (coarser → finer is always exact)
 dt_s  < dt_ms     # OK: 10000/20000 ms are whole seconds
 
 dt_off = CArray.int64(2) {|i| [10500, 20000][i] }.time(unit: :ms)  # 10.5s
-dt_s < dt_off     # => [true, false]: 10 s < 10.5 s, compared in :ms
-dt_s.eq(dt_off)   # => [false, true]
+dt_s < dt_off     # => [ 1, 0 ]    10 s < 10.5 s, compared in :ms
+dt_s.eq(dt_off)   # => [ 0, 1 ]
 ```
 
 Comparison, search, and arithmetic all **reconcile** cross-unit operands
@@ -515,8 +515,11 @@ The surface of `CATime::Element`:
   exactly — no 30.5-day drift)
 - `to_date` — UTC `Date` (sub-day units floor to the day)
 - `to_s` — **unit-aware**: `:Y` → `"2024"`, `:M` → `"2024-03"`, `:D` →
-  `"2024-03-01"`, `:h` and finer → ISO 8601 with time. This keeps
-  `(value, unit)` recoverable (a `:M` and a `:D` scalar print differently).
+  `"2024-03-01"`, `:h` and finer → ISO 8601 with time, so a `:M` and a
+  `:D` scalar print differently. The text does not always tell the unit:
+  a `:W` scalar prints the date of its first day, as a `:D` scalar does,
+  and `:h`, `:m`, `:s` and a multiple such as `"10 minutes"` share one
+  form (`"2024-06-15T01:00:00Z"`). `inspect` shows the unit.
 - `inspect` — `to_s` plus the raw `(value, unit)`
 - `<=>` / `==` (via `Comparable`) compare by **instant**, reconciling a
   different unit — so a `:s` and a `:ms` scalar at the same moment are `==`, and
@@ -657,7 +660,7 @@ With `axis:` the same members return a `CATime` (or `CATimedelta` for a
 spread) instead of an `Element`, and the multi-`p` forms return an `Array`
 of those — the shapes plain `CArray` uses.
 
-### Spreads and the price of the rule
+### Spreads and the cost of the rule
 
 A spread is not a lattice point, so it pays more for the rounding than a
 centroid does. On a coarse unit the answer can be several percent off, and
@@ -734,7 +737,7 @@ dt.flip
 dt.roll(2)
 dt.sort                 # chronological sort
 dt.copy                 # entity copy
-dt.strip_mask(0)
+dt.strip_mask("1970-01-01")
 dt.flatten
 dt.window(0..3)
 dt.shift(1)
@@ -857,12 +860,12 @@ axis_h = CArray.time_series("2024-06-15", count: 72, unit: :h)  # hourly
 q_D    = CArray.time_series("2024-06-16", count: 2, unit: :D)    # daily
 
 axis_h.bsearch(q_D)          # => [24, 48]   (:D lifted to :h, x24)
-axis_h.to_comparable(q_D)    # => the operand as a :h CATime
 ```
 
-Note the receiver: `to_comparable` is called on the **axis (reference)** with
-the operand as the argument — the axis owns the conversion, so a foreign
-operand like a `Time` needs no method of its own.
+The **axis (reference)** owns the conversion: `bsearch` calls the axis's
+`to_comparable` with the operand, so a foreign operand like a `Time` needs no
+method of its own. `to_comparable` is a private hook of the Face; it is not
+called directly.
 
 The cast rules (operand → axis unit):
 
@@ -1432,7 +1435,7 @@ dt.to_a                       # => [s0, s1, UNDEF, s3, s4]
 dt[2]                         # => UNDEF
 dt.is_masked.to_a             # => [false, false, true, false, false]
 dt.min                        # ignores masked elements
-dt.strip_mask(0)              # => CATime with masked cells filled with 0
+dt.strip_mask("1970-01-01")   # => CATime with masked cells filled with that day
 ```
 
 Gap-fill (`unmask` / `strip_mask` with `method:`) works too, and returns a

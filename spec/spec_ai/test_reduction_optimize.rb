@@ -1,10 +1,10 @@
 require "test/unit"
 require "carray"
 
-# Edge-case tests for the OPTIMIZE_REDUCTION fast paths.
+# Edge-case tests for the reduction fast paths.
 #
-# Phase 1+2 (this commit) added a contiguous + no-mask fast path to
-# every ca_proc_*_<type> in ext/carray_stat_proc.rb.  The fast path
+# A contiguous + no-mask fast path to
+# every ca_proc_*_<type> in ext/carray_stat_proc.rb was added.  The fast path
 # drops `volatile`, the `*(p + *a)` indirection, and the iterator_succ
 # branch so GCC/clang can auto-vectorise the accumulator.
 #

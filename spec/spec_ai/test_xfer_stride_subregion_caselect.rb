@@ -1,6 +1,5 @@
-# X.6 (PROPOSAL_XFER_STRIDE_PER_REGION_GAPS.md §4.6):
 # CASelect xfer_stride opportunistic path correctness pin (1-D INDEX
-# over flat-parent, X.5 simplified).
+# over flat-parent).
 #
 # Tests:
 #   - whole-view byte parity

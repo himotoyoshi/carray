@@ -233,7 +233,7 @@ post-3.0 topic and out of scope here.
 ## Related
 
 - [CAFace](../topics/CAFace.md) — the semantic-identity view mechanism `CARecord` is
-  built on, and the `CAStruct` / `CAField` building blocks.
+  built on, and the `CAStruct` / `CAField` classes.
 - [FaceOrderingSearch](../authoring/FaceOrderingSearch.md) — how fixlen Faces sort and
   search, and the memcmp-vs-object ordering gate.
 - [Serialization](../topics/Serialization.md) — serialize / deserialize via the `_CARRAY3` binary format.

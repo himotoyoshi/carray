@@ -301,7 +301,7 @@ precision surprise. Integer weights keep their integer values (widened
 losslessly to double); float weights are not truncated.
 
 The generalisation for a kernel author writing a new array_arg:
-**decide whether the argument's C storage type is a knob or a
+**decide whether the argument's C storage type is a choice or a
 consequence.** If the reduce body reads it as `double` regardless
 (computation-typed), `:promote` is right. If the reduce body needs the
 native cell type (e.g. an index passed to `ca_ptr_at_addr`), match a

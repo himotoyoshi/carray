@@ -1,4 +1,4 @@
-# Y.1.b (PROPOSAL_XFER_ADDRS_PER_REGION_GAPS.md §4): CAGrid xfer_addrs
+# CAGrid xfer_addrs
 # slot opportunistic axis_dispatch fast path.  Pins byte parity for
 # whole-view (production hot) and arbitrary addrs (legacy path).
 

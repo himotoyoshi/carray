@@ -5,7 +5,7 @@ require "carray"
 # READONLY lift used by interop bridges (canonical example: attaching a
 # validity mask onto the read-only CAWrap returned by wrap_memory_view).
 #
-# Contract (see devel/PROPOSAL_WITHOUT_READ_ONLY_FLAG.md):
+# Contract:
 #   - block-only, rb_ensure guarantees the flag is restored on both normal
 #     return and raise
 #   - self and its mask (does not walk parent chains)

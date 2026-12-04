@@ -1,43 +1,46 @@
-# Lint: every attach window opened by hand says why it is safe.
+# Lint: every ca_attach / ca_allocate called by hand says why its detach
+# cannot be skipped.
 #
-# Between ca_attach (or ca_allocate) and ca_detach, a raise skips the
-# detach and leaves the array attached, with any buffer it materialised.
-# A window inside which Ruby can run -- a block, a conversion of the
+# A raise between ca_attach (or ca_allocate) and ca_detach skips the detach
+# and leaves the array attached, with any buffer it materialised.  Code that
+# runs Ruby while the array is attached -- a block, a conversion of the
 # caller's value, an object cell's method -- goes through a helper that
-# closes it however it is left: ca_attach_window, ca_iter_ensure, or an
-# rb_ensure of its own.  This check finds the direct calls
+# detaches on a raise: ca_attach_window, ca_iter_ensure, or an rb_ensure of
+# its own.  This check finds the direct calls
 #
 #   ca_attach(  ca_allocate(  ca_attach_n(  ca_allocate_n(
 #
 # and requires each one outside the attach machinery itself to carry a
 # note, in a comment on the same line or the line above, of the form
 #
-#   /* window: <why nothing can leave it open> */
+#   /* attach: <why the detach is not skipped> */
 #
-# e.g. "window: nothing raises inside" or "window: closed by the rb_ensure
-# in foo_run".  Running out of memory is not counted: "nothing raises
-# inside" means nothing but a failed allocation.  The machinery is exempt: carray_core.c, which implements
-# the windows; the kernel iterator and sweep engines, which close their own
-# on the way out; and the operation-table slots of the views
-# (*_func_attach, *_func_sync, ...), whose attach is released by the
-# matching detach slot.  A slot that raises before publishing ca->ptr has no
-# detach slot called for it; utils/check_attach_then_alloc.rb checks that
-# an attach / allocate slot does not allocate after attaching its parent.
+# e.g. "attach: nothing raises before the detach" or "attach: detached by
+# the rb_ensure in foo_run".  Running out of memory or of machine stack is
+# not counted: "nothing raises" means nothing but a failed allocation, or
+# the SystemStackError of ca_check_stack_room.  The machinery is exempt:
+# carray_core.c, which implements attach and detach; the kernel iterator and
+# sweep engines, which detach what they attached on the way out; and the
+# operation-table slots of the views (*_func_attach, *_func_sync, ...), whose
+# attach is released by the matching detach slot.  A slot that raises before
+# publishing ca->ptr has no detach slot called for it;
+# utils/check_attach_then_alloc.rb checks that an attach / allocate slot does
+# not allocate after attaching its parent.
 #
 # The generated carray_kernels_*.c are not read; their templates in
 # ext/mkkernel.rb are, with the same note (a C comment in the template or a
 # Ruby comment next to it).
 #
-# Run via `rake attach_window_check`, or `ruby utils/check_attach_windows.rb`.
+# Run via `rake attach_note_check`, or `ruby utils/check_attach_notes.rb`.
 # Given paths (files, or directories searched for *.c), it checks those
 # instead -- a C extension built on carray can run it on its own sources:
 #
-#   ruby path/to/carray/utils/check_attach_windows.rb ext/
+#   ruby path/to/carray/utils/check_attach_notes.rb ext/
 
 ROOT = File.expand_path("..", __dir__)
 
 CALL = /\bca_(?:attach|allocate)(?:_n)?\s*\(/
-NOTE = /window:\s*\S/
+NOTE = /\battach:\s*\S/
 
 EXEMPT_FILES = %w[
   ext/carray_core.c
@@ -127,7 +130,7 @@ else
 end
 
 if offenders.empty?
-  puts "attach_window_check: every hand-opened window carries a note"
+  puts "attach_note_check: every ca_attach / ca_allocate called by hand carries a note"
   exit 0
 end
 
@@ -135,9 +138,9 @@ offenders.each do |path, line, owner, text|
   puts "#{path}:#{line}: [#{owner}] #{text}"
 end
 puts
-puts "attach_window_check: #{offenders.size} window(s) opened without a note."
-puts "Run what can raise under rb_ensure, closing the window there (inside"
-puts "carray, ca_attach_window; a kernel iterator walk, ca_iter_ensure), or,"
-puts "when nothing inside can raise, say so next to the call:"
-puts "  /* window: nothing raises inside */"
+puts "attach_note_check: #{offenders.size} call(s) without a note."
+puts "Run what can raise under rb_ensure, detaching there (inside carray,"
+puts "ca_attach_window; a kernel iterator walk, ca_iter_ensure), or, when"
+puts "nothing before the detach can raise, say so next to the call:"
+puts "  /* attach: nothing raises before the detach */"
 exit 1

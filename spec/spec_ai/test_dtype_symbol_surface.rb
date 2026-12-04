@@ -2,7 +2,7 @@
 #
 # spec_ai/test_data_type_symbol_surface.rb
 #
-# S.3.B — Symbol surface acceptance tests for PROPOSAL_DTYPE_SYMBOL_FLIP.
+# Symbol data_type surface acceptance tests.
 #
 # Pins the core contract of the Symbol flip (post-flip only):
 #   - ca.data_type returns Symbol (e.g. :int64)

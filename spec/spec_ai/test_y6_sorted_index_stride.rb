@@ -1,4 +1,4 @@
-# Y.6 (PROPOSAL_XFER_ADDRS_PER_REGION_GAPS.md §4.6): CSA / CASelect
+# CSA / CASelect
 # producer-side STRIDE promotion.  When indices form a constant-step
 # sequence (= consecutive TRUE block, all-TRUE, equally-spaced mask),
 # describe_axes emits STRIDE kind instead of INDEX, unlocking engine's

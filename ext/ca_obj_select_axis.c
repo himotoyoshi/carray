@@ -811,14 +811,14 @@ ca_select_axis_func_fill_data (void *ap, void *val)
      sync.  Where that attach is a gather rather than an alias, the cells this
      view did not select make the round trip for nothing -- and through a
      lossy layer they do not come back the same.  Hand each slab to the parent
-     as a region instead.  (PROPOSAL_PARTIAL_FILL_WHOLE_ROOT_WRITEBACK.md) */
+     as a region instead. */
   if ( !ca_is_attached(ca->parent) && !ca_attach_is_alias(ca->parent) ) {
     ca_axis_dispatch_fill_value_via_parent(ca->parent, pdims, desc, ca->ndim,
                                            ca->bytes, ca->elements, val);
     return;
   }
 
-  ca_attach(ca->parent);   /* window: nothing raises inside */
+  ca_attach(ca->parent);   /* attach: nothing raises before the detach */
   ca_axis_dispatch_fill_value(ca->parent, pdims, desc, ca->ndim, ca->bytes,
                               ca->elements, val);
   ca_sync_detach(ca->parent);
@@ -864,7 +864,7 @@ rb_ca_select_axis_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_select_axis_initialize_copy (VALUE self, VALUE other)
+rb_ca_select_axis_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CASelectAxis *ca, *cs;
   TypedData_Get_Struct(self,  CASelectAxis, &caselectaxis_data_type, ca);
@@ -887,8 +887,8 @@ rb_ca_select_axis_initialize_copy (VALUE self, VALUE other)
    are ignored.  Intended for testing only; production dispatch runs
    through rb_ca_select_axis (from the `[]` indexer in carray_access.c). */
 static VALUE
-rb_ca_select_axis_s_new_debug (VALUE klass, VALUE rparent, VALUE rindirect,
-                                VALUE rselector, VALUE rap_start,
+rb_ca_select_axis_s_new_debug (VALUE klass, volatile VALUE rparent, VALUE rindirect,
+                                volatile VALUE rselector, VALUE rap_start,
                                 VALUE rap_count, VALUE rap_step)
 {
   CArray *parent, *selector;
@@ -903,8 +903,8 @@ rb_ca_select_axis_s_new_debug (VALUE klass, VALUE rparent, VALUE rindirect,
   Check_Type(rap_count, T_ARRAY);
   Check_Type(rap_step,  T_ARRAY);
 
-  TypedData_Get_Struct(rparent,   CArray, &carray_data_type, parent);
-  TypedData_Get_Struct(rselector, CArray, &carray_data_type, selector);
+  GetCArray(rparent, parent);
+  GetCArray(rselector, selector);
 
   ndim = parent->ndim;
   if ( RARRAY_LEN(rap_start) != ndim ||
@@ -947,7 +947,7 @@ rb_ca_select_axis_s_new_debug (VALUE klass, VALUE rparent, VALUE rindirect,
    Other configurations (interleaved AP+INDIRECT, indirect inner, AP with
    step != 1) are routed to CAGrid to avoid regressions. */
 int
-rb_ca_select_axis_eligible_p (int argc, VALUE *argv, VALUE self)
+rb_ca_select_axis_eligible_p (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *ca;
   int i;
@@ -961,7 +961,7 @@ rb_ca_select_axis_eligible_p (int argc, VALUE *argv, VALUE self)
   if ( ! rb_obj_is_carray(argv[0]) ) return 0;
   if ( ! rb_ca_is_boolean_type(argv[0]) ) return 0;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( argc != ca->ndim ) return 0;
 
   /* axis 0 is the boolean (indirect).  The rest are read as the indexer
@@ -981,7 +981,7 @@ rb_ca_select_axis_eligible_p (int argc, VALUE *argv, VALUE self)
 /* Construct a CASelectAxis from the indexer's argc/argv.  Assumes
    rb_ca_select_axis_eligible_p has already returned 1. */
 VALUE
-rb_ca_select_axis (int argc, VALUE *argv, VALUE self)
+rb_ca_select_axis (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *parent;
   CArray *selector = NULL;
@@ -994,7 +994,7 @@ rb_ca_select_axis (int argc, VALUE *argv, VALUE self)
   CASelectAxis *ca;
   int i;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, parent);
+  GetCArray(self, parent);
 
   if ( argc != parent->ndim ) {
     rb_raise(rb_eArgError,
@@ -1009,7 +1009,7 @@ rb_ca_select_axis (int argc, VALUE *argv, VALUE self)
                         &ap_start[i], &ap_count[i], &ap_step[i]);
     }
     else if ( rb_obj_is_carray(arg) && rb_ca_is_boolean_type(arg) ) {
-      TypedData_Get_Struct(arg, CArray, &carray_data_type, selector);
+      GetCArray(arg, selector);
       indirect_axis = (int8_t) i;
       rselector_keep = arg;
       ap_start[i] = 0;
@@ -1089,14 +1089,14 @@ ca_select_axis_describe_axes (void *ap, ca_axis_desc_t *out,
  * or `CARRAY_DEV=1 rake build_ext`).  They expose the per-axis descriptor
  * and the engine's raw output to Ruby so spec_ai can pin them; nothing in
  * lib/ or the rest of ext/ consumes them.  CAGrid carries the same four
- * under the same fence.
+ * under the same #ifdef.
  * ============================================================ */
 
 /* Returns an Array of per-axis Arrays:
      STRIDE axis -> [:stride, count, start, step]
      INDEX  axis -> [:index,  count, [indices...]] */
 static VALUE
-rb_ca_select_axis_describe_axes (VALUE self)
+rb_ca_select_axis_describe_axes (volatile VALUE self)
 {
   CASelectAxis *ca;
   ca_axis_desc_t desc[CA_RANK_MAX];
@@ -1135,7 +1135,7 @@ rb_ca_select_axis_describe_axes (VALUE self)
    Compared against `view.to_ca.dump_binary` in tests to verify binary
    equality with the existing attach path. */
 static VALUE
-rb_ca_select_axis_dispatch_attach_debug (VALUE self)
+rb_ca_select_axis_dispatch_attach_debug (volatile VALUE self)
 {
   CASelectAxis *ca;
   ca_axis_desc_t desc[CA_RANK_MAX];
@@ -1146,7 +1146,7 @@ rb_ca_select_axis_dispatch_attach_debug (VALUE self)
   TypedData_Get_Struct(self, CASelectAxis, &caselectaxis_data_type, ca);
   ca_select_axis_describe_axes(ca, desc, pdims);
 
-  ca_attach(ca->parent);   /* window: nothing raises inside */
+  ca_attach(ca->parent);   /* attach: nothing raises before the detach */
   buf = ca_axis_dispatch_attach(ca->parent, pdims, desc, ca->ndim, ca->bytes,
                                 ca->elements, NULL);
   ca_detach(ca->parent);
@@ -1161,7 +1161,7 @@ rb_ca_select_axis_dispatch_attach_debug (VALUE self)
    compare the resulting parent state against the same scatter performed
    through the view's sync path. */
 static VALUE
-rb_ca_select_axis_dispatch_scatter_debug (VALUE self, VALUE in_str)
+rb_ca_select_axis_dispatch_scatter_debug (volatile VALUE self, volatile VALUE in_str)
 {
   CASelectAxis *ca;
   ca_axis_desc_t desc[CA_RANK_MAX];
@@ -1180,7 +1180,7 @@ rb_ca_select_axis_dispatch_scatter_debug (VALUE self, VALUE in_str)
   ca_size_t pdims[CA_RANK_MAX];
   ca_select_axis_describe_axes(ca, desc, pdims);
 
-  ca_attach(ca->parent);   /* window: nothing raises inside */
+  ca_attach(ca->parent);   /* attach: nothing raises before the detach */
   ca_axis_dispatch_scatter(ca->parent, pdims, desc, ca->ndim, ca->bytes,
                            ca->elements, RSTRING_PTR(in_str));
   ca_sync_detach(ca->parent);
@@ -1190,7 +1190,7 @@ rb_ca_select_axis_dispatch_scatter_debug (VALUE self, VALUE in_str)
 /* Broadcasts a String of length == bytes (one value) into every selected
    parent cell through ca_axis_dispatch_fill_value. */
 static VALUE
-rb_ca_select_axis_dispatch_fill_value_debug (VALUE self, VALUE val_str)
+rb_ca_select_axis_dispatch_fill_value_debug (volatile VALUE self, volatile VALUE val_str)
 {
   CASelectAxis *ca;
   ca_axis_desc_t desc[CA_RANK_MAX];
@@ -1207,7 +1207,7 @@ rb_ca_select_axis_dispatch_fill_value_debug (VALUE self, VALUE val_str)
   ca_size_t pdims[CA_RANK_MAX];
   ca_select_axis_describe_axes(ca, desc, pdims);
 
-  ca_attach(ca->parent);   /* window: nothing raises inside */
+  ca_attach(ca->parent);   /* attach: nothing raises before the detach */
   ca_axis_dispatch_fill_value(ca->parent, pdims, desc, ca->ndim, ca->bytes,
                               ca->elements, RSTRING_PTR(val_str));
   ca_sync_detach(ca->parent);

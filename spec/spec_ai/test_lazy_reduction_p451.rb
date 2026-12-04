@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 4.5 P.4.5.1 — SRC_ATTACH
+# SRC_ATTACH
 # classification for lazy view family.
 #
 # Before P.4.5.1: `(a.lazy + b).sum` raises "kernel_iterator init
@@ -205,8 +205,7 @@ class TestLazyReductionP451 < Test::Unit::TestCase
   # === argmin / argmax ===
 
   def test_min_index_lazy
-    # CArray uses *_index for "返り値が位置" methods (= CLAUDE.md「設計の
-    # 前提: 位置を返す method は `*_index`、`arg*` 系は採用しない」).
+    # A method that answers a position is named *_index.
     a = CArray.float64(N) { |k| ((k - 30) * 1.0).abs }
     eager = a.min_index
     lazy  = (a.lazy + 0.0).min_index

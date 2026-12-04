@@ -332,6 +332,7 @@ static void ca_window_func_xfer_index (void *ap, ca_size_t *idx, void *data, int
    transposed / sub-sampled leaf) fall back to per-cell delivery (correct,
    no whole-view attach).  data is contiguous (semantics b).  The wiring
    guards ndim == window ndim.  window.bytes == parent.bytes (no reinterpret). */
+/* recursion: re-enters at most once, once the parent is attached */
 static void
 ca_window_func_xfer_stride (void *ap, ca_size_t *starts, ca_size_t *counts,
                             ca_size_t *strides, void *data, int dir)
@@ -418,9 +419,11 @@ ca_window_func_xfer_stride (void *ap, ca_size_t *starts, ca_size_t *counts,
     if ( parent->ptr ) {
       ca_window_func_xfer_stride(ap, starts, counts, strides, data, dir);
       if ( dir == CA_XFER_PUT ) {
-        ca_sync(parent);
+        ca_sync_detach(parent);
       }
-      ca_detach(parent);
+      else {
+        ca_detach(parent);
+      }
       return;
     }
     ca_detach(parent);
@@ -1272,9 +1275,11 @@ ca_window_func_xfer_all (void *ap, void *data, int dir)
     ca_attach(ca->parent);
     ca_window_func_run_fast_path(ca, (char *) data, dir);
     if ( dir == CA_XFER_PUT ) {
-      ca_sync(ca->parent);
+      ca_sync_detach(ca->parent);
     }
-    ca_detach(ca->parent);
+    else {
+      ca_detach(ca->parent);
+    }
     return;
   }
   /* Second chance: ca_attach_is_alias reads the leaf view's own strides, so
@@ -1354,6 +1359,7 @@ ca_window_func_xfer_all (void *ap, void *data, int dir)
    fill_data, which continues compose-fold (covering
    CAStride-of-CAWindow-of-CAStride chains) and runs the merge + tight-fill
    inner loop.  PERIODIC / REFLECT windows fall through to the engine path. */
+/* recursion: fills a stride view over the root, an entity */
 static void
 ca_window_func_fill_data (void *ap, void *ptr)
 {
@@ -1487,8 +1493,8 @@ ca_window_func_create_mask (void *ap)
     m->obj_type   = ca->obj_type;
     m->mask_owner = (CArray *) ca;
     if ( pmask == ca->mask_standin ) {
-      /* writes inside an attach window reach the stand-in through the
-         sync, where they can give way to the parent's mask */
+      /* writes made while this view is attached reach the stand-in
+         through the sync, where they can give way to the parent's mask */
       m->embed_alias_eligible = 0;
     }
     ca->mask = (CArray *) m;
@@ -1621,7 +1627,7 @@ ca_window_describe_axes (void *ap, ca_axis_desc_t *out,
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_window_new (VALUE cary,
+rb_ca_window_new (volatile VALUE cary,
                 ca_size_t *start, ca_size_t *count, int8_t bounds, char *fill)
 {
   /* Scalar-bounds wrapper for the Ruby surface: fan the single policy out
@@ -1632,7 +1638,7 @@ rb_ca_window_new (VALUE cary,
   uint8_t bounds_arr[CA_RANK_MAX];
   int8_t i;
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
   for (i = 0; i < parent->ndim; i++) bounds_arr[i] = (uint8_t) bounds;
   ca = ca_window_new(parent, start, count, bounds_arr, fill);
   obj = ca_wrap_struct(ca);
@@ -1641,9 +1647,12 @@ rb_ca_window_new (VALUE cary,
 }
 
 VALUE
-rb_ca_window (int argc, VALUE *argv, VALUE self)
+rb_ca_window (int argc, VALUE *argv, volatile VALUE self)
 {
-  volatile VALUE obj, ropt, rfval = CA_UNSPECIFIED, rbounds = Qnil, rcs;
+  volatile VALUE obj, ropt;
+  VALUE rfval = CA_UNSPECIFIED;
+  VALUE rbounds_arg = Qnil;
+  volatile VALUE rbounds, rcs;
   CArray *ca;
   CScalar *cs;
   ca_size_t start[CA_RANK_MAX];
@@ -1653,10 +1662,11 @@ rb_ca_window (int argc, VALUE *argv, VALUE self)
   char *cbounds;
   ca_size_t i;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   ropt = rb_pop_options(&argc, &argv);
-  rb_scan_options(ropt, "bounds,fill_value", &rbounds, &rfval);
+  rb_scan_options(ropt, "bounds,fill_value", &rbounds_arg, &rfval);
+  rbounds = rbounds_arg;
 
   if ( argc != ca->ndim ) {
     rb_raise(rb_eArgError, "ndim mismatch");
@@ -1749,7 +1759,7 @@ rb_ca_window_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_window_initialize_copy (VALUE self, VALUE other)
+rb_ca_window_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAWindow *ca, *cs;
 
@@ -1773,13 +1783,14 @@ rb_ca_window_initialize_copy (VALUE self, VALUE other)
 }
 
 static VALUE
-rb_ca_window_idx2addr0 (int argc, VALUE *argv, VALUE self)
+rb_ca_window_idx2addr0 (int argc, VALUE *argv, volatile VALUE self)
 {
   CAWindow *cw;
   ca_size_t addr;
   int8_t i;
   ca_size_t idxi;
 
+  rb_reject_options(rb_pop_options(&argc, &argv));
   TypedData_Get_Struct(self, CAWindow, &cawindow_data_type, cw);
 
   if ( argc != cw->ndim ) {
@@ -1803,7 +1814,7 @@ rb_ca_window_idx2addr0 (int argc, VALUE *argv, VALUE self)
 }
 
 static VALUE
-rb_ca_window_addr2addr0 (VALUE self, VALUE raddr)
+rb_ca_window_addr2addr0 (volatile VALUE self, VALUE raddr)
 {
   CAWindow *cw;
   ca_size_t addr = NUM2SIZE(raddr);
@@ -1829,7 +1840,7 @@ rb_ca_window_addr2addr0 (VALUE self, VALUE raddr)
 
 
 static VALUE
-rb_ca_window_get_fill_value (VALUE self)
+rb_ca_window_get_fill_value (volatile VALUE self)
 {
   CAWindow *cw;
   TypedData_Get_Struct(self, CAWindow, &cawindow_data_type, cw);
@@ -1855,7 +1866,7 @@ ca_window_bounds_symbol (int8_t bounds)
 }
 
 static VALUE
-rb_ca_window_get_bounds (VALUE self)
+rb_ca_window_get_bounds (volatile VALUE self)
 {
   /* bounds is per-axis, but CArray#window fans one rule out across all
      axes, so axis 0 reproduces the rule that was passed in. */
@@ -1868,13 +1879,13 @@ rb_ca_window_get_bounds (VALUE self)
    for axis 0 only, which is all CArray#window sets; a shift with `roll:`
    on some axes sets them one by one. */
 static VALUE
-rb_ca_window_axis_bounds (VALUE self)
+rb_ca_window_axis_bounds (volatile VALUE self)
 {
   volatile VALUE ary;
   CAWindow *cw;
   int8_t i;
   TypedData_Get_Struct(self, CAWindow, &cawindow_data_type, cw);
-  ary = rb_ary_new2(cw->ndim);
+  ary = rb_ary_new_capa(cw->ndim);
   for (i=0; i<cw->ndim; i++) {
     rb_ary_store(ary, i, ca_window_bounds_symbol(cw->bounds[i]));
   }
@@ -1882,13 +1893,13 @@ rb_ca_window_axis_bounds (VALUE self)
 }
 
 #define rb_cw_get_attr_ary(name)    \
-  rb_cw_## name (VALUE self)        \
+  rb_cw_## name (volatile VALUE self) \
   {                                 \
     volatile VALUE ary;             \
     CAWindow *cw;                    \
     int8_t i;                              \
     TypedData_Get_Struct(self, CAWindow, &cawindow_data_type, cw);     \
-    ary = rb_ary_new2(cw->ndim);            \
+    ary = rb_ary_new_capa(cw->ndim);            \
     for (i=0; i<cw->ndim; i++) {                    \
       rb_ary_store(ary, i, SIZE2NUM(cw->name[i]));  \
     }                                               \
@@ -1907,15 +1918,15 @@ static VALUE rb_cw_get_attr_ary(size0);
    `extconf.rb --enable-dev-build` or `CARRAY_DEV=1 rake build_ext`.
 
    Polymorphic over CAWindow / CAShift: both share the same C struct layout
-   (CAShift is a typedef of CAWindow) but use distinct TypedData types.
-   DATA_PTR is safe here because Ruby method dispatch has already restricted
-   self to one of those two classes. */
+   (CAShift is a typedef of CAWindow), and the data type of CAShift has the
+   data type of CAWindow as parent, so the get below accepts both. */
 VALUE
-rb_ca_window_embed_descriptor (VALUE self)
+rb_ca_window_embed_descriptor (volatile VALUE self)
 {
-  CAWindow *ca = (CAWindow *) DATA_PTR(self);
+  CAWindow *ca;
   VALUE hash, ps_ary, ec_ary, oo_ary;
   int8_t k;
+  TypedData_Get_Struct(self, CAWindow, &cawindow_data_type, ca);
 
   ps_ary = rb_ary_new_capa(ca->ndim);
   ec_ary = rb_ary_new_capa(ca->ndim);

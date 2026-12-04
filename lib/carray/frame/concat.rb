@@ -1,4 +1,4 @@
-# CAFrame row concatenation (memo §5, spine = addressing + gather).
+# CAFrame row concatenation (memo §5; the core is addressing + gather).
 #
 # Two entry points, mirroring the CArray-level taxonomy:
 #

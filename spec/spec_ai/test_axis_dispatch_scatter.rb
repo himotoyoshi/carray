@@ -4,8 +4,6 @@
 #
 # D5 unit tests: per-axis descriptor common scatter engine.
 #
-# See devel/PROPOSAL_AXIS_DESCRIPTOR_FRAMEWORK.md §4 D5 / §6 R5.
-#
 # Correctness criterion: writing a buffer back through
 # ca_axis_dispatch_scatter must produce the same final parent state as
 # the view's existing sync path (CSA: xfer_general scatter; CAGrid:

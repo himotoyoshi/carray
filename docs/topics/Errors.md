@@ -27,6 +27,20 @@ A message opens with the name of the method that was called, as in `sum: axis 5 
 | A write to a frozen array | `FrozenError` | `a.freeze; a[0] = 1` |
 | An operation an iterator does not provide | `NotImplementedError` | `min_index` of a group iterator (use `min_addr`) |
 
+## Classes CArray defines
+
+Besides `CArray::DataTypeError`, these classes belong to CArray. Each is a `StandardError`, so a bare `rescue` catches it, and the parent classes below are safe to name in a `rescue`.
+
+| Class | Parent | Raised when |
+|---|---|---|
+| `CArray::DataTypeError` | `TypeError` | An operation is given a data type it does not take |
+| `CAStruct::Error` | `StandardError` | The parent of the two classes below; rescue it to catch either |
+| `CAStruct::DefinitionError` | `CAStruct::Error` | A struct or union definition is not well formed (a member name used twice, a member with no type) |
+| `CAStruct::DecodeError` | `CAStruct::Error` | `decode` or `encode` is given data that is not the struct's binary form |
+| `CAFrame::UnreadableColumn` | `StandardError` | The contents of a column do not read as asked: a cell that is not the type `cast` or `types:` names, a cell `parse_time` cannot read, a column with no time format that fits. The message names the column and the cell |
+| `CAFrame::AmbiguousTimeFormat` | `StandardError` | More than one time format fits every cell of a column (`"01/02/2024"`); `formats` gives the candidates |
+| `CAFrame::CSVParser::MalformedCSV` | `StandardError` | `read_csv` meets text that is not CSV as written. The message opens with the path and line; `path`, `lineno` and `record` give the same to a program |
+
 ## Two notes
 
 `CArray::DataTypeError` is a subclass of `TypeError`, so `rescue TypeError` catches it too.

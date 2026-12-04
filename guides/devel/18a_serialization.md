@@ -212,7 +212,7 @@ Encoding is **UTF-8 YAML in flow style** — one line that reads like JSON but
 with native `.inf` / `-.inf` / `.nan` literals, so non-finite Float
 attributes survive (JSON proper cannot express them, which is why YAML was
 chosen). Decoding uses `Psych.safe_load` with an empty permitted-class list
-and aliases off — the symmetric guardrail that refuses `!ruby/object:` tags,
+and aliases off — the matching check on the read side that refuses `!ruby/object:` tags,
 so a hostile trailer cannot instantiate arbitrary Ruby objects.
 
 ```yaml
@@ -271,7 +271,7 @@ Three design points:
   `initialize_copy`, so the loaded object is a plain entity.
 - **The numeric path is the portable format**, tagged `"portable"` — one
   wire format to maintain, and Marshal inherits its endian handling and
-  trailer semantics for free.
+  trailer semantics with no extra code.
 - **CA_OBJECT arrays exist only here.** They are rejected by the portable
   format (no fixed-width representation, nothing to put in
   `data_type_code`'s raw region), but Marshal is Ruby-only anyway, so the

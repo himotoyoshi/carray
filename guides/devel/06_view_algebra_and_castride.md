@@ -5,7 +5,7 @@
 
 This chapter opens Part II. It covers the CAStride family — the base for every
 linearly-strided view — how six historical view classes were unified onto it,
-the two subclass patterns, the gather fast-path ladder, and how to add a new
+the two subclass patterns, the gather fast paths, and how to add a new
 strided view.
 
 ## What CAStride expresses
@@ -74,7 +74,7 @@ iterator that advances `start[]` recomputes `base_offset` via
 `ca_block_sync_base_offset`, or the view silently reads wrong data. The failure
 symptom for getting each of these wrong is in "Common pitfalls" below.
 
-## The gather fast-path ladder
+## The gather fast paths
 
 When a CAStride view is attached and must gather (or scatter) its data, the
 engine in `ca_obj_stride.c` picks the most efficient of several paths per call.
@@ -94,7 +94,7 @@ Tier A overlay path consult it to decide whether `ca_attach` will be cheap. A
 `dim[k] == 1` axis contributes no displacement, so its stride is a don't-care in
 the contiguity test.
 
-This ladder is also why a deep view chain stays cheap: compose-fold
+These fast paths are also why a deep view chain stays cheap: compose-fold
 ([ch. 4](04_attach_lifecycle.md)) folds the chain's strides down to the root, and
 the folded view then takes one of these paths against the root in a single pass.
 
@@ -285,7 +285,7 @@ void ca_block_sync_base_offset (CABlock *cb);
 void ca_stride_xfer_with_layout (CAStride *ca, int scatter, char *base,
                                  /* … layout args … */);
         /* Internal: lets the descriptor engine reuse the CAStride
-           xfer fast-path ladder while supplying its own destination
+           xfer fast paths while supplying its own destination
            layout. Called from ca_axis_dispatch_* when a descriptor
            is innermost-STRIDE. */
 
@@ -331,7 +331,7 @@ ca_operation_function_t ca_stride_func = {
 };
 ```
 
-attach / sync / detach run the same fast-path ladder (the alias / P1 /
+attach / sync / detach run the same fast paths (the alias / P1 /
 P2 / P3 / naive branches inside `ca_stride_*`).
 
 A pure-typedef subclass installs the **same** table under its own
@@ -392,10 +392,10 @@ ca_flip_setup (CAStride *ca, CArray *parent)
 
 No tail, no overrides — `clone` / `allocate` / `dsize` use the CAStride
 defaults. Two lines of math, one call to `ca_stride_setup`, and you
-have a complete view that benefits from the entire fast-path ladder,
+have a complete view that benefits from all the fast paths,
 compose-fold, and the descriptor framework's STRIDE-axis recognition.
 
-## The `create_mask` skeleton
+## The `create_mask` template
 
 `create_mask` is the op-table slot that builds a view's **mask sibling** — the
 view that a masked parent projects onto the mask array ([ch. 5](05_mask_and_undef.md)).

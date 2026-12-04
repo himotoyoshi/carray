@@ -1,7 +1,7 @@
-# PROPOSAL_STRING_FACE_TRIO.md P.1 — CAString (identity Face over CA_OBJECT
+# CAString (identity Face over CA_OBJECT
 # storage) working-class test matrix.
 #
-# Pins the §1.6 common surface contract for CAString, minus the deferred
+# Pins the common surface contract for CAString, minus the deferred
 # str_* / conversion rows.  Regression sweep is `rake spec_ai`.
 
 require "test/unit"

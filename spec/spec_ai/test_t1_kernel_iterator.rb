@@ -4,7 +4,7 @@
 #
 # T1 kernel_iterator MVP — Phase 1 step 1 + step 2 smoke tests.
 #
-# Cumulative coverage (PROPOSAL_T1_KERNEL_ITERATOR.md §10.3):
+# Cumulative coverage:
 #   step 1: alias path     — entity / CAStride contig
 #   step 2: scratch path   — CAStride family non-contig
 #
@@ -562,7 +562,6 @@ class TestT1KernelIterator < Test::Unit::TestCase
   # ====================================================================
   # step 4 — WRITE path
   #
-  # See devel/PROPOSAL_T1_WRITE_SEMANTICS.md.
   #   (a) alias path uses direct write (case A), sync_slab no-op
   #   (b) scratch path scatters back via ca_sync_data in sync_slab
   #   (c) kernel raise leaves alias path partially-written, scratch
@@ -649,7 +648,7 @@ class TestT1KernelIterator < Test::Unit::TestCase
     assert_equal [1.0, 3.0, 7.0, 8.0], a[nil, 2].to_a
   end
 
-  # ----- exception safety (proposal §(c)) -----
+  # ----- exception safety -----
 
   def test_write_l1_alias_partial_write_on_raise
     omit "asserts the iterator's route" if CArray.__iter_by_transfer_only__
@@ -719,8 +718,8 @@ class TestT1KernelIterator < Test::Unit::TestCase
   # ----- step 6: mask delivery to kernel -----
 
   def test_step6_unmasked_source_mask_ptr_is_null
-    # No mask on source → out_mask is NULL at next_slab (proposal §3.2
-    # contract).  Smoke records this as mask_seen = false.
+    # No mask on source → out_mask is NULL at next_slab.
+    # Smoke records this as mask_seen = false.
     a = CArray.float64(5).seq
     r = CArray.t1_smoke_with_mask(a)
     assert_equal CArray::T1_ITER_OK, r[:rc]
@@ -781,7 +780,7 @@ class TestT1KernelIterator < Test::Unit::TestCase
   end
 
   # ====================================================================
-  # step 7 — CA_KERNEL_NO_MASK flag enforcement (proposal §6.3)
+  # step 7 — CA_KERNEL_NO_MASK flag enforcement
   # ====================================================================
 
   NO_MASK            = CArray::T1_KERNEL_NO_MASK

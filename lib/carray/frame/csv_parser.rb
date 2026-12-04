@@ -58,6 +58,8 @@ class CAFrame
         super(detail)
       end
 
+      # @return [String] the detail, with the file and the line it was
+      #   found at in front when they are known.
       def message
         return super if @detail.nil?
         where =
@@ -773,7 +775,7 @@ class CAFrame
     # The attributes the named headers give the columns +result+ returns, as
     # [{key => value}, ...] in the same order. A column of the file the
     # selection left out takes no part.
-    def column_attrs (ncol)
+    def column_attrs(ncol)
       return nil unless @named_headers
       indexes = @selection ? selected_indexes(@names, ncol) : (0...ncol).to_a
       attrs = indexes.map { {} }

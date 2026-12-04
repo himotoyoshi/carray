@@ -1022,8 +1022,10 @@ class CArray
   #   while `a.and(b).not` stays masked where `b` is.
   #
   #   On a boolean array, `other` is `true` / `false`, a boolean array,
-  #   or the integer `1` / `0`, which is read as `true` / `false`. Any
-  #   other number, and an array of numbers, has no truth value here and
+  #   or the integer `1` / `0`, which is read as `true` / `false`. The
+  #   cells of an object array are read by the same rule, and the result
+  #   is boolean. Any other value in an object array raises. Any other
+  #   number, and an array of numbers, has no truth value here and
   #   raises: compare it (`ne(0)`) for its truth, or cast the boolean
   #   array (`to_type`) for integer bits.
   #   @param other [CArray, Integer, true, false] the other operand,
@@ -1032,7 +1034,7 @@ class CArray
   #     promoted integer `data_type`.
   #   @raise [CArray::DataTypeError] for a float or complex array, and
   #     for a boolean array beside a number other than `1` / `0` or
-  #     an array of numbers.
+  #     an array of numbers, or an object array holding anything else.
   def &(other); end
 
   # @overload bit_and(other)
@@ -1049,8 +1051,10 @@ class CArray
   #   `true`.
   #
   #   On a boolean array, `other` is `true` / `false`, a boolean array,
-  #   or the integer `1` / `0`, which is read as `true` / `false`. Any
-  #   other number, and an array of numbers, has no truth value here and
+  #   or the integer `1` / `0`, which is read as `true` / `false`. The
+  #   cells of an object array are read by the same rule, and the result
+  #   is boolean. Any other value in an object array raises. Any other
+  #   number, and an array of numbers, has no truth value here and
   #   raises: compare it (`ne(0)`) for its truth, or cast the boolean
   #   array (`to_type`) for integer bits.
   #   @param other [CArray, Integer, true, false] the other operand,
@@ -1059,7 +1063,7 @@ class CArray
   #     promoted integer `data_type`.
   #   @raise [CArray::DataTypeError] for a float or complex array, and
   #     for a boolean array beside a number other than `1` / `0` or
-  #     an array of numbers.
+  #     an array of numbers, or an object array holding anything else.
   def |(other); end
 
   # @overload bit_or(other)
@@ -1078,8 +1082,10 @@ class CArray
   #   gives a masked result.
   #
   #   On a boolean array, `other` is `true` / `false`, a boolean array,
-  #   or the integer `1` / `0`, which is read as `true` / `false`. Any
-  #   other number, and an array of numbers, has no truth value here and
+  #   or the integer `1` / `0`, which is read as `true` / `false`. The
+  #   cells of an object array are read by the same rule, and the result
+  #   is boolean. Any other value in an object array raises. Any other
+  #   number, and an array of numbers, has no truth value here and
   #   raises: compare it (`ne(0)`) for its truth, or cast the boolean
   #   array (`to_type`) for integer bits.
   #   @param other [CArray, Integer, true, false] the other operand,
@@ -1088,7 +1094,7 @@ class CArray
   #     promoted integer `data_type`.
   #   @raise [CArray::DataTypeError] for a float or complex array, and
   #     for a boolean array beside a number other than `1` / `0` or
-  #     an array of numbers.
+  #     an array of numbers, or an object array holding anything else.
   def ^(other); end
 
   # @overload bit_xor(other)

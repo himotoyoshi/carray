@@ -1,4 +1,4 @@
-# M5 (PROPOSAL_RESHAPE_STRIDE_REWRITE): pin existing CARefer behavior
+# Pin existing CARefer behavior
 # across all 6 roles before the reshape stride rewrite refactor.
 #
 # Roles audited:

@@ -1,4 +1,4 @@
-# PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 2 (P.2.5) — DAG property test.
+# Lazy binop DAG property test.
 #
 # Random expression-tree generator over a fixed set of monop + binop
 # operators with shared-subexpression rate = 30% (= DAG, not tree).

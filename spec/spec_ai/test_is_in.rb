@@ -1,6 +1,6 @@
 # Test for CArray#is_in (value-hash discovery family, 2-array membership member).
 #
-# Contract (PROPOSAL_ISIN_SET_OPS):
+# Contract:
 #   - Returns a boolean CArray of self.shape, true where self's value is in the
 #     set `values` (any shape / Array / Range, flattened to one seen-set).
 #   - Single argument; a few immediate values are passed as an Array.

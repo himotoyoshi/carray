@@ -1,11 +1,11 @@
-# PROPOSAL_SLAB_FAMILY β.2 — map_slab live tests
+# map_slab live tests
 #
-# Scope (= β.2 first cut, proposal §5.3 acceptance):
+# Scope:
 #   - single-axis slab (axis: Integer / negative / -1 / 0 / inner / outer)
 #   - data_type default = self.data_type; data_type: kwarg override (Symbol)
 #   - block returns CArray (same shape) → scatter, with cast on mismatch
 #   - block returns Numeric scalar → broadcast fill
-#   - CA_OBJECT output → any VALUE broadcast (proposal §1.2 待ち customer)
+#   - CA_OBJECT output → any VALUE broadcast
 #   - error: shape mismatch / wrong type / missing block / bad axis
 #   - 2-D / 3-D source
 #   - axis-0 (= non-contig slab, F.6 PER_FIBER_FUSED path) parity
@@ -158,7 +158,7 @@ class TestMapSlabBeta2 < Test::Unit::TestCase
     assert_equal ["apple-1", "mango-1", "zebra-1"], b[1, nil].to_a
   end
 
-  # ---- error cases (= proposal §3.1 strict contract)
+  # ---- error cases (= strict contract)
 
   def test_raises_without_block
     a = CArray.float64(3, 4).seq!

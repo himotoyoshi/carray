@@ -8,7 +8,7 @@ class CArray
   #   bits per element.
   #   @param nb [Integer] bits per element.
   #   @return [String] byte string of length `ceil(nb * elements / 8)`.
-  def to_bit_string (nb)
+  def to_bit_string(nb)
     hex = CArray.uint8(((nb*elements)/8.0).ceil)
     hex.bitarray[nil].paste([0], self.bitarray[false, (nb-1)..0].flatten)
     hex.bitarray[] = hex.bitarray[nil, -1..0]
@@ -27,7 +27,7 @@ class CArray
   #     padding bits of the last byte also become elements; pass `shape:`
   #     to get back exactly the elements that were packed.
   #   @return [CArray]
-  def self.from_bit_string (bstr, nb, data_type: :int32, shape: nil)
+  def self.from_bit_string(bstr, nb, data_type: :int32, shape: nil)
     shape ||= [((bstr.bytesize*8)/nb.to_f).floor]
     obj = CArray.new(data_type, shape)
     hex = CArray.uint8(bstr.bytesize).load_binary(bstr)

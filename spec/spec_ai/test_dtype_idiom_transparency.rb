@@ -2,7 +2,7 @@
 #
 # spec_ai/test_data_type_idiom_transparency.rb
 #
-# S.3.A — idiom transparency tests for PROPOSAL_DTYPE_SYMBOL_FLIP.
+# Idiom transparency tests for the Symbol data_type surface.
 #
 # These tests pin that existing user-code idioms involving CA_* data_type
 # constants and ca.data_type continue to work *identically* before and

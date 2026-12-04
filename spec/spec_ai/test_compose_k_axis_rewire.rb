@@ -1,6 +1,6 @@
-# K.5/K.6 (PROPOSAL_CASTACK_K_AXIS): compose family chain depth
+# Compose family chain depth
 # verification.  bind / merge / composite previously returned chains of
-# CAStack(axis: 0) + (transpose +) reshape.  K.5/K.6 collapse to:
+# CAStack(axis: 0) + (transpose +) reshape.  They now collapse to:
 #
 #   merge(at)       -> CAStack(axis: at)                   (depth 1)
 #   bind(at)        -> CAStack(axis: at) + reshape         (depth 2)

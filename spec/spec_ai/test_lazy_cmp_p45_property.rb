@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 4 P.4.5 — DAG property test.
+# Lazy comparison DAG property test.
 #
 # Random boolean-expression tree generator: combines bincmp + moncmp +
 # arithmetic + bitwise nodes over a small operand pool, asserts byte

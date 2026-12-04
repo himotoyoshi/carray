@@ -236,8 +236,7 @@ ca_string_check_cells (VALUE parent_val, CArray *parent)
   }
   else {
     volatile VALUE list =
-      rb_funcall(rb_funcall(parent_val, rb_intern("flatten"), 0),
-                 rb_intern("to_a"), 0);
+      rb_funcall(rb_ca_flatten(parent_val), rb_intern("to_a"), 0);
     volatile VALUE values = Qnil, raw = Qnil;
     long n = RARRAY_LEN(list), j;
     for (j = 0; j < n; j++) {
@@ -278,14 +277,14 @@ ca_string_element_to_storage (VALUE self, VALUE v)
 
 /* CAString.wrap(object_array) — zero-copy Face wrap of a CA_OBJECT array */
 VALUE
-rb_ca_string_wrap (VALUE parent_val)
+rb_ca_string_wrap (volatile VALUE parent_val)
 {
   volatile VALUE obj;
   CArray *parent;
   CAString *ca;
 
   rb_check_carray_object(parent_val);
-  TypedData_Get_Struct(parent_val, CArray, &carray_data_type, parent);
+  GetCArray(parent_val, parent);
 
   ca_string_setup(NULL, parent);
   ca_string_check_cells(parent_val, parent);
@@ -310,7 +309,7 @@ rb_ca_string_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_string_initialize_copy (VALUE self, VALUE other)
+rb_ca_string_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAString *ca, *cs;
   TypedData_Get_Struct(self,  CAString, &castring_data_type, ca);

@@ -109,7 +109,7 @@ ca_count_each_body (VALUE arg)
     } else if ( rb_obj_is_kind_of(sub, rb_cCArray) ) {
       CArray *csub;
       GetCArray(sub, csub);
-      ca_attach(csub);   /* window: the inner count answered an entity; nothing raises inside */
+      ca_attach(csub);   /* attach: the inner count answered an entity; nothing raises before the detach */
       int64_t *sub_ptr = (int64_t *) csub->ptr;
       boolean8_t *sub_mask = (csub->mask) ? (boolean8_t *) csub->mask->ptr : NULL;
       for (ca_size_t i = 0; i < base_elements; i++) {
@@ -131,15 +131,16 @@ ca_count_each_body (VALUE arg)
   return Qnil;
 }
 
+/* recursion: re-enters once or twice, with the arguments rewritten */
 static VALUE
-rb_ca_count (int argc, VALUE *argv, VALUE self)
+rb_ca_count (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *src;
   GetCArray(self, src);
 
   /* count (no value argument) == count_not_masked: present-cell
-     cardinality ("how many are there"), the arity-0 rung of the dispatch
-     ladder.  kwargs reach a -1 C method as a trailing options hash, so a
+     cardinality ("how many are there"), the arity-0 case of dispatch by
+     arity.  kwargs reach a -1 C method as a trailing options hash, so a
      bare `count(axis: k)` arrives as argc==1 with argv[0] a Hash; discount
      that trailing hash (same convention as the CArray-broadcast branch
      below) before deciding there is no positional value.  A Hash passed
@@ -314,11 +315,11 @@ rb_ca_count (int argc, VALUE *argv, VALUE self)
     /* Allocate output i64 CArray. */
     volatile VALUE vout = rb_funcall(rb_cCArray, rb_intern("new"), 2,
                             ID2SYM(ca_data_type_sym[CA_INT64]),
-                            rb_ary_new4(out_ndim,
-                                        ({ VALUE *tmp = ALLOCA_N(VALUE, out_ndim);
-                                           for (int k = 0; k < out_ndim; k++)
-                                             tmp[k] = SIZE2NUM(out_dim[k]);
-                                           tmp; })));
+                            rb_ary_new_from_values(out_ndim,
+                                                   ({ VALUE *tmp = ALLOCA_N(VALUE, out_ndim);
+                                                      for (int k = 0; k < out_ndim; k++)
+                                                        tmp[k] = SIZE2NUM(out_dim[k]);
+                                                      tmp; })));
     CArray *cout;
     GetCArray(vout, cout);
 
@@ -337,7 +338,8 @@ rb_ca_count (int argc, VALUE *argv, VALUE self)
 
     /* Iterate v in flat order, call self.count(vk, *axes, **opts)
        recursively, place result at output[..., k].  v is held attached
-       for the fetches while Ruby runs, so the loop is a window body. */
+       for the fetches while Ruby runs, so the loop runs through
+       ca_attach_window. */
     {
       ca_count_each_ctx_t c;
       c.self          = self;

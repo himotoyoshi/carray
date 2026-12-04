@@ -71,7 +71,7 @@ module CATime::Civil
   # all the time in a bulk column parse used to go (170k rows: 3.5 s, of
   # which 3.1 s was this).  Ruby's Integer `/` floors, as CArray's does,
   # so the two forms read alike and agree everywhere.
-  def days_from_civil_1 (y, m, d)
+  def days_from_civil_1(y, m, d)
     y  -= 1 if m <= 2
     era = y / 400
     yoe = y - era * 400
@@ -603,7 +603,7 @@ module CATime::SurfaceFill
 
   private
 
-  def with_surface_fill (opts)
+  def with_surface_fill(opts)
     fill = opts[:fill_value]
     return yield(opts) if fill.nil? || fill.equal?(UNDEF)
     o = opts.reject { |k, _| k == :fill_value }
@@ -619,7 +619,7 @@ module CATime::SurfaceFill
   end
 
   # `kept` is the shape to return to, or nil to keep the reduced axes.
-  def surface_fill (r, fill, kept)
+  def surface_fill(r, fill, kept)
     case r
     when Array then r.map { |x| surface_fill(x, fill, kept) }
     when CArray
@@ -659,7 +659,7 @@ module CATime::OperandValues
   # nothing in a numeric array.  An Integer and a String that does not read
   # are refused all the same.
   # @api private
-  private def comparable_pair (operand, lookup: false)
+  private def comparable_pair(operand, lookup: false)
     lifted = lift_operand(operand, lookup)
     return [self, lifted] if lifted.unit == unit
     narrowed = lifted.to_unit(unit)
@@ -680,7 +680,7 @@ module CATime::OperandValues
   #   @param other [CATime, CATimedelta, CATime::Element, CATimedelta::Element, Time, Date, String]
   #   @return [CATime, CATimedelta]
   #   @raise [TypeError] when `other` is not of this kind.
-  def pmax (other)
+  def pmax(other)
     pick_by_order(__callee__, other) { |a, b| a < b }
   end
 
@@ -689,7 +689,7 @@ module CATime::OperandValues
   #   @param other [CATime, CATimedelta, CATime::Element, CATimedelta::Element, Time, Date, String]
   #   @return [CATime, CATimedelta]
   #   @raise [TypeError] when `other` is not of this kind.
-  def pmin (other)
+  def pmin(other)
     pick_by_order(__callee__, other) { |a, b| a > b }
   end
 
@@ -702,7 +702,7 @@ module CATime::OperandValues
 
   # `other` where the block says self's cell loses to it, else self's cell.
   # UNDEF is no value to compare with; a masked operand is a masked array.
-  def pick_by_order (verb, other)
+  def pick_by_order(verb, other)
     raise ArgumentError, "#{verb}: comparison of #{self.class} with UNDEF failed" if UNDEF.equal?(other)
     a, b = comparable_pair(other)
     b = b[0] unless other.is_a?(CArray) || other.is_a?(Array)
@@ -711,7 +711,7 @@ module CATime::OperandValues
 
   # Both branches of a selection in the unit a comparison meets them in, so
   # the finer unit wins whichever branch it is.
-  def branches_in_common (x, y)
+  def branches_in_common(x, y)
     other, base = y.is_a?(CArray) && !y.scalar? ? [x, y] : [y, x]
     return [x, y] if other.nil? || UNDEF.equal?(other)
     a, b = base.send(:comparable_pair, other)
@@ -722,7 +722,7 @@ module CATime::OperandValues
   # The operand as an array of this kind in its own unit: one value read as
   # it is written, an Array or an array of another kind read value by value
   # in the unit they share, an UNDEF or a masked cell kept masked.
-  def lift_operand (operand, lookup = false)
+  def lift_operand(operand, lookup = false)
     return operand if operand.is_a?(self.class)
     case operand
     when Array
@@ -744,7 +744,7 @@ module CATime::OperandValues
     end
   end
 
-  def reconcile_values (operand)
+  def reconcile_values(operand)
     to_comparable(lift_operand(operand))
   end
 
@@ -845,7 +845,7 @@ class CATime
 
     # A year past four digits carries its sign, which is what tells it from a
     # date written without separators when the text is read back.
-    private def signed_past_four_digits (text)
+    private def signed_past_four_digits(text)
       text.start_with?("-") || to_date.year < 10000 ? text : "+#{text}"
     end
 
@@ -1134,7 +1134,7 @@ class CATimedelta
     #   Lets a duration stand on the right of a number, so `2 * d` is `d * 2`.
     #   @param number [Numeric]
     #   @return [Array]
-    def coerce (number)
+    def coerce(number)
       [LeftFactor.new(number), self]
     end
 
@@ -1349,14 +1349,14 @@ class CATime
   # duration on a time whose grid is fixed-length.  A time on a month or year
   # grid adds it as months already, and a fixed duration on a calendar grid
   # is refused by the scale conversion.
-  private def moved_by_months? (td)
+  private def moved_by_months?(td)
     CATime::UnitAlgebra::CALENDAR.key?(td.unit.base) &&
       !CATime::UnitAlgebra::CALENDAR.key?(unit.base)
   end
 
   # self moved by the months of +td+ (+sign+ 1 to add, -1 to subtract), as
   # Ruby's Date#>> moves a date: the day is kept unless the month is shorter.
-  private def shifted_by_months (td, sign)
+  private def shifted_by_months(td, sign)
     months = td.parent.int64 * (sign * CATime::UnitAlgebra.months_per_tick(td.unit))
     months = months[0] if td.scalar?
     CATime::UnitAlgebra.shift_months(face_storage, unit, months).time(unit: unit)
@@ -1529,18 +1529,18 @@ class CATime
   # the joins on them) meets there, so it does not depend on which array is
   # the receiver.
   # @api private
-  private def in_common_unit_with (other)
+  private def in_common_unit_with(other)
     return [self, other] if other.unit == unit
     u = CATime::UnitAlgebra.diff_unit(unit, other.unit)
     [to_unit(u), other.to_unit(u)]
   end
 
-  private def common_unit (a, b)
+  private def common_unit(a, b)
     CATime::UnitAlgebra.diff_unit(a, b)
   end
 
   # One instant as a length-1 time array in its own unit, or nil.
-  private def lift_value (operand)
+  private def lift_value(operand)
     case operand
     when CATime::Element
       CATime.wrap(CA_INT64([operand.value]), unit: operand.unit)
@@ -1553,7 +1553,7 @@ class CATime
   # it, as a numeric array finds none for nil.  A time, a String (a time
   # written out, which is read and refused when it does not read) and an
   # Integer (the raw ticks, refused with a pointer to #ticks) are asked.
-  private def foreign_value? (value)
+  private def foreign_value?(value)
     case value
     when CATime::Element, CATimedelta::Element, Time, Date, String, Integer, Array, CArray
       false
@@ -1562,7 +1562,7 @@ class CATime
     end
   end
 
-  private def to_comparable (operand)
+  private def to_comparable(operand)
     case operand
     when CATime
       return operand if operand.unit == unit
@@ -1598,7 +1598,7 @@ class CATime
   #   @return [Integer, Object] the storage-domain value, or `surface`
   #     unchanged for a pass-through type.
   #   @raise [TypeError, ArgumentError] on an unreconcilable surface / unit.
-  private def element_to_storage (surface)
+  private def element_to_storage(surface)
     case surface
     when Integer
       raise TypeError, "#{CATime::UnitAlgebra.method_called_by_user}: an Integer is not a time; write an instant (a Time, Date, String or CATime::Element), or the raw tick through #ticks"
@@ -1640,7 +1640,7 @@ class CATime
   #   @param axis [Integer, nil]
   #   @return [Element, CATime] an {Element} for a scalar `addr`, `nil` when
   #     that single answer is undetermined.
-  def linear_fetch (addr, **opts)
+  def linear_fetch(addr, **opts)
     r = face_storage.float64.linear_fetch(addr, **opts)
     case r
     when CArray
@@ -2065,17 +2065,17 @@ class CATimedelta
 
   # A number on the left of a duration: only `n * duration` has an answer.
   class LeftFactor
-    def initialize (factor)
+    def initialize(factor)
       @factor = factor
     end
 
-    def * (duration) = duration * @factor
+    def *(duration) = duration * @factor
 
-    def method_missing (op, duration, *)
+    def method_missing(op, duration, *)
       raise TypeError, "#{@factor.class} #{op} #{duration.class} is not allowed"
     end
 
-    def respond_to_missing? (*) = true
+    def respond_to_missing?(*) = true
   end
   private_constant :LeftFactor
 
@@ -2083,7 +2083,7 @@ class CATimedelta
   #   Lets a duration stand on the right of a number, so `2 * td` is `td * 2`.
   #   @param number [Numeric]
   #   @return [Array]
-  def coerce (number)
+  def coerce(number)
     number.is_a?(Numeric) ? [LeftFactor.new(number), self] : super
   end
 
@@ -2149,7 +2149,7 @@ class CATimedelta
   # whenever the true sum fits int64, whatever order the cells were added
   # in.  Whether it fits is read from the float64 sum, whose error is far
   # inside the factor of 2 between 2**62 and 2**63.
-  def exact_sum_relift (exact, approx)
+  def exact_sum_relift(exact, approx)
     past = case approx
            when Numeric then approx.abs > 2.0**62
            when CArray  then (approx.abs > 2.0**62).any
@@ -2305,7 +2305,7 @@ class CATimedelta
   # array is the receiver.  A calendar and a fixed-length duration have no
   # common unit and raise.
   # @api private
-  private def in_common_unit_with (other)
+  private def in_common_unit_with(other)
     return [self, other] if other.unit == unit
     unless CATime::UnitAlgebra.same_group?(unit, other.unit)
       raise ArgumentError,
@@ -2316,12 +2316,12 @@ class CATimedelta
     [to_unit(u), other.to_unit(u)]
   end
 
-  private def common_unit (a, b)
+  private def common_unit(a, b)
     CATime::UnitAlgebra.finer(a, b)
   end
 
   # One duration as a length-1 duration array in its own unit, or nil.
-  private def lift_value (operand)
+  private def lift_value(operand)
     case operand
     when CATimedelta::Element
       CATimedelta.wrap(CA_INT64([operand.value]), unit: operand.unit)
@@ -2334,7 +2334,7 @@ class CATimedelta
   # A value no time difference cell can be: eq, ne, count and search find
   # no cell for it.  A duration, a String (read as one) and an Integer (the
   # raw ticks) are asked.
-  private def foreign_value? (value)
+  private def foreign_value?(value)
     case value
     when CATimedelta::Element, String, Integer, Array, CArray
       false
@@ -2343,7 +2343,7 @@ class CATimedelta
     end
   end
 
-  private def to_comparable (operand)
+  private def to_comparable(operand)
     case operand
     when CATimedelta
       return operand if operand.unit == unit
@@ -2378,7 +2378,7 @@ class CATimedelta
   #   @return [Integer, Object] the storage-domain value, or `surface`
   #     unchanged for a pass-through type.
   #   @raise [TypeError, ArgumentError] on an unreconcilable surface / unit.
-  private def element_to_storage (surface)
+  private def element_to_storage(surface)
     case surface
     when Integer
       raise TypeError, "#{CATime::UnitAlgebra.method_called_by_user}: an Integer is not a time difference; write a duration (a String such as \"3 days\" or a CATimedelta::Element), or the raw tick through #ticks"
@@ -2411,7 +2411,7 @@ class CATimedelta
   #   @param axis [Integer, nil]
   #   @return [Element, CATimedelta] an {Element} for a scalar `addr`, `nil`
   #     when that single answer is undetermined.
-  def linear_fetch (addr, **opts)
+  def linear_fetch(addr, **opts)
     r = face_storage.float64.linear_fetch(addr, **opts)
     case r
     when CArray  then r.mask_invalid.round.int64.timedelta(unit: unit)
@@ -3181,7 +3181,7 @@ end
 # Projects an absolute time onto an integer "step index" -- the k-th
 # fixed-width bucket of `step` counted from `origin` -- and the inverse /
 # rounding / on-grid operators built on it.  All storage-domain int64 and
-# vectorized; the crown jewel is that bucketing, matching, and positional
+# vectorized; the main benefit is that bucketing, matching, and positional
 # addressing across differently-scaled series all become integer arithmetic.
 #
 # Integer path covers: fixed-length step on fixed-length storage, and Y/M
@@ -3481,8 +3481,8 @@ class CATime
   #   t.timesteps(unit: g)                   # which tick each element falls in
   #   g.at(CA_INT64([0, 1, 2]))        # and back
   #
-  # Proleptic Gregorian, UTC.  There is no calendar seam here on purpose: a
-  # swappable calendar taxes every operation that touches a time, and the
+  # Proleptic Gregorian, UTC.  The calendar is not replaceable, on purpose: a
+  # replaceable calendar costs time in every operation that touches a time, and the
   # benefit does not follow.
   class Grid
 

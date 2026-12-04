@@ -854,6 +854,109 @@ cag_holed_xfer_stride (CAGrid *g, const ca_size_t *starts, const ca_size_t *coun
   ALLOCV_END(holder);
 }
 
+/* The two branches of ca_grid_func_xfer_stride that do not recurse into the
+   parent live in their own frames.  A chain of grids recurses through the
+   per-row branch, and every level of the chain carries the frame of
+   ca_grid_func_xfer_stride; the arrays these branches need would otherwise
+   be part of that frame at every level, and a chain on a Fiber's stack
+   would run out of room sooner. */
+
+/* The request is not an axis-aligned box: deliver it cell by cell. */
+NOINLINE(static void
+cag_xfer_stride_by_cells (CAGrid *g, ca_size_t *starts, ca_size_t *counts,
+                          ca_size_t *strides, ca_size_t *gnative,
+                          char *d, int dir));
+static void
+cag_xfer_stride_by_cells (CAGrid *g, ca_size_t *starts, ca_size_t *counts,
+                          ca_size_t *strides, ca_size_t *gnative,
+                          char *d, int dir)
+{
+  int8_t    ndim = g->ndim;
+  int8_t    k;
+  ca_size_t idx[CA_RANK_MAX], doff = 0, base = 0;
+  for (k = 0; k < ndim; k++) base += starts[k] * gnative[k];
+  for (k = 0; k < ndim; k++) idx[k] = 0;
+  /* empty: the slot returns on an empty region at its entry */
+  while (1) {
+    ca_size_t goff = base, gidx[CA_RANK_MAX];
+    for (k = 0; k < ndim; k++) goff += idx[k] * strides[k];
+    ca_addr2index((CArray *) g, goff / g->bytes, gidx);
+    ca_grid_func_xfer_index(g, gidx, d + doff, dir);
+    doff += g->bytes;
+    k = ndim - 1;
+    while (k >= 0) { if (++idx[k] < counts[k]) break; idx[k] = 0; k--; }
+    if (k < 0) break;
+  }
+}
+
+/* The parent is attached: hand the sub-region to the descriptor engine. */
+NOINLINE(static void
+cag_xfer_stride_from_attached_parent (CAGrid *g, ca_size_t *starts,
+                                      ca_size_t *counts, ca_size_t *src_step,
+                                      char *d, int dir));
+static void
+cag_xfer_stride_from_attached_parent (CAGrid *g, ca_size_t *starts,
+                                      ca_size_t *counts, ca_size_t *src_step,
+                                      char *d, int dir)
+{
+  CArray   *parent = g->parent;
+  int8_t    ndim = g->ndim;
+  int8_t    k;
+  ca_axis_desc_t sub_axes[CA_RANK_MAX];
+  ca_size_t      parent_axis_dims[CA_RANK_MAX];
+  ca_size_t     *index_bufs[CA_RANK_MAX];
+  volatile VALUE holders[CA_RANK_MAX];
+  ca_size_t      total_elements = 1;
+  ca_size_t      j;
+  int8_t         have_alloc = 0;
+
+  for (k = 0; k < ndim; k++) { index_bufs[k] = NULL; holders[k] = Qnil; }
+
+  for (k = 0; k < ndim; k++) {
+    parent_axis_dims[k] = parent->dim[k];
+    total_elements *= counts[k];
+    if (g->axes[k].kind == CAG_AXIS_STRIDE) {
+      sub_axes[k].kind    = CA_AXIS_KIND_STRIDE;
+      sub_axes[k].count   = counts[k];
+      sub_axes[k].start   = g->axes[k].start + starts[k] * g->axes[k].step;
+      sub_axes[k].step    = g->axes[k].step * src_step[k];
+      sub_axes[k].indices = NULL;
+    } else {
+      sub_axes[k].kind    = CA_AXIS_KIND_INDEX;
+      sub_axes[k].count   = counts[k];
+      sub_axes[k].start   = 0;
+      sub_axes[k].step    = 0;
+      if (src_step[k] == 1) {
+        /* zero-copy: pointer offset into the original indices */
+        sub_axes[k].indices = g->axes[k].indices + starts[k];
+      } else {
+        /* sub-sampled or reversed: materialise sub-indices */
+        index_bufs[k] = ALLOCV_N(ca_size_t, holders[k], counts[k]);
+        for (j = 0; j < counts[k]; j++) {
+          index_bufs[k][j] =
+            g->axes[k].indices[starts[k] + j * src_step[k]];
+        }
+        sub_axes[k].indices = index_bufs[k];
+        have_alloc = 1;
+      }
+    }
+  }
+
+  if (dir == CA_XFER_GET) {
+    ca_axis_dispatch_gather(parent, parent_axis_dims, sub_axes, ndim,
+                            g->bytes, total_elements, NULL, d);
+  } else {
+    ca_axis_dispatch_scatter(parent, parent_axis_dims, sub_axes, ndim,
+                             g->bytes, total_elements, d);
+  }
+
+  if (have_alloc) {
+    for (k = 0; k < ndim; k++) {
+      if (index_bufs[k] != NULL) ALLOCV_END(holders[k]);
+    }
+  }
+}
+
 /* xfer_stride: structural region delivery when CAGrid is the (declining)
    fold boundary -- a multi-element INDEX axis.  Instead of materialising
    the whole grid, deliver only the requested region using the per-axis
@@ -920,20 +1023,7 @@ ca_grid_func_xfer_stride (void *ap, ca_size_t *starts, ca_size_t *counts,
   }
 
   if (!aligned) {
-    ca_size_t idx[CA_RANK_MAX], doff = 0, base = 0;
-    for (k = 0; k < ndim; k++) base += starts[k] * gnative[k];
-    for (k = 0; k < ndim; k++) idx[k] = 0;
-    /* empty: the slot returns on an empty region at its entry */
-    while (1) {
-      ca_size_t goff = base, gidx[CA_RANK_MAX];
-      for (k = 0; k < ndim; k++) goff += idx[k] * strides[k];
-      ca_addr2index((CArray *) g, goff / g->bytes, gidx);
-      ca_grid_func_xfer_index(g, gidx, d + doff, dir);
-      doff += g->bytes;
-      k = ndim - 1;
-      while (k >= 0) { if (++idx[k] < counts[k]) break; idx[k] = 0; k--; }
-      if (k < 0) break;
-    }
+    cag_xfer_stride_by_cells(g, starts, counts, strides, gnative, d, dir);
     return;
   }
 
@@ -952,59 +1042,7 @@ ca_grid_func_xfer_stride (void *ap, ca_size_t *starts, ca_size_t *counts,
 
      Parent unattached falls through to the legacy per-row outer loop. */
   if (parent->ptr) {
-    ca_axis_desc_t sub_axes[CA_RANK_MAX];
-    ca_size_t      parent_axis_dims[CA_RANK_MAX];
-    ca_size_t     *index_bufs[CA_RANK_MAX];
-    volatile VALUE holders[CA_RANK_MAX];
-    ca_size_t      total_elements = 1;
-    ca_size_t      j;
-    int8_t         have_alloc = 0;
-
-    for (k = 0; k < ndim; k++) { index_bufs[k] = NULL; holders[k] = Qnil; }
-
-    for (k = 0; k < ndim; k++) {
-      parent_axis_dims[k] = parent->dim[k];
-      total_elements *= counts[k];
-      if (g->axes[k].kind == CAG_AXIS_STRIDE) {
-        sub_axes[k].kind    = CA_AXIS_KIND_STRIDE;
-        sub_axes[k].count   = counts[k];
-        sub_axes[k].start   = g->axes[k].start + starts[k] * g->axes[k].step;
-        sub_axes[k].step    = g->axes[k].step * src_step[k];
-        sub_axes[k].indices = NULL;
-      } else {
-        sub_axes[k].kind    = CA_AXIS_KIND_INDEX;
-        sub_axes[k].count   = counts[k];
-        sub_axes[k].start   = 0;
-        sub_axes[k].step    = 0;
-        if (src_step[k] == 1) {
-          /* zero-copy: pointer offset into the original indices */
-          sub_axes[k].indices = g->axes[k].indices + starts[k];
-        } else {
-          /* sub-sampled or reversed: materialise sub-indices */
-          index_bufs[k] = ALLOCV_N(ca_size_t, holders[k], counts[k]);
-          for (j = 0; j < counts[k]; j++) {
-            index_bufs[k][j] =
-              g->axes[k].indices[starts[k] + j * src_step[k]];
-          }
-          sub_axes[k].indices = index_bufs[k];
-          have_alloc = 1;
-        }
-      }
-    }
-
-    if (dir == CA_XFER_GET) {
-      ca_axis_dispatch_gather(parent, parent_axis_dims, sub_axes, ndim,
-                              g->bytes, total_elements, NULL, d);
-    } else {
-      ca_axis_dispatch_scatter(parent, parent_axis_dims, sub_axes, ndim,
-                               g->bytes, total_elements, d);
-    }
-
-    if (have_alloc) {
-      for (k = 0; k < ndim; k++) {
-        if (index_bufs[k] != NULL) ALLOCV_END(holders[k]);
-      }
-    }
+    cag_xfer_stride_from_attached_parent(g, starts, counts, src_step, d, dir);
     return;
   }
 
@@ -1205,14 +1243,14 @@ ca_grid_func_fill_data (void *ap, void *ptr)
      sync.  Where that attach is a gather rather than an alias, the cells this
      view did not select make the round trip for nothing -- and through a
      lossy layer they do not come back the same.  Hand each slab to the parent
-     as a region instead.  (PROPOSAL_PARTIAL_FILL_WHOLE_ROOT_WRITEBACK.md) */
+     as a region instead. */
   if ( !ca_is_attached(ca->parent) && !ca_attach_is_alias(ca->parent) ) {
     ca_axis_dispatch_fill_value_via_parent(ca->parent, pdims, desc, ca->ndim,
                                            ca->bytes, ca->elements, ptr);
     return;
   }
 
-  ca_attach(ca->parent);   /* window: nothing raises inside */
+  ca_attach(ca->parent);   /* attach: nothing raises before the detach */
   ca_axis_dispatch_fill_value(ca->parent, pdims, desc, ca->ndim, ca->bytes,
                               ca->elements, ptr);
   ca_sync_detach(ca->parent);
@@ -1267,13 +1305,13 @@ ca_operation_function_t ca_grid_func = {
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_grid_new (VALUE cary, int8_t ndim, cag_axis_t *protos)
+rb_ca_grid_new (volatile VALUE cary, int8_t ndim, cag_axis_t *protos)
 {
   volatile VALUE obj;
   CArray *parent;
   CAGrid *ca;
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
   ca = ca_grid_new(parent, ndim, protos);
   obj = ca_wrap_struct(ca);
   rb_ca_set_parent(obj, cary);
@@ -1346,8 +1384,9 @@ ca_grid_drop_scalar_axes (VALUE obj, int argc, VALUE *argv)
    must be as long as the axis).  Every other key is read as the indexer
    reads it (ca_index_axis_key): an Integer picks one cell and drops the
    axis, a Range / ArithmeticSequence / Array form a run, nil the axis. */
+/* recursion: re-enters once, with the flattened array */
 VALUE
-rb_ca_grid (int argc, VALUE *argv, VALUE self)
+rb_ca_grid (int argc, VALUE *argv, volatile VALUE self)
 {
   volatile VALUE obj, rval;
   volatile VALUE list = rb_ary_new();
@@ -1358,7 +1397,8 @@ rb_ca_grid (int argc, VALUE *argv, VALUE self)
   long n;
   ca_size_t i;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  rb_reject_options(rb_pop_options(&argc, &argv));
+  GetCArray(self, ca);
 
   n = ca_index_expand_rubber(ca->ndim, argc, argv, expanded);
   if ( n >= 0 ) {
@@ -1378,7 +1418,7 @@ rb_ca_grid (int argc, VALUE *argv, VALUE self)
     for (i=0; i<rndim; i++) {
       rval = argv[i];
       if ( rb_obj_is_carray(rval) ) {
-        TypedData_Get_Struct(rval, CArray, &carray_data_type, cv);
+        GetCArray(rval, cv);
         rdim[i] = 1;
         for (k=0; k<cv->ndim; k++) {
           if ( j >= ca->ndim ) {
@@ -1440,7 +1480,7 @@ rb_ca_grid (int argc, VALUE *argv, VALUE self)
       /* An index array picks cells along its one axis.  One of more axes
          states a shape the axis does not have. */
       CArray *cs;
-      TypedData_Get_Struct(rval, CArray, &carray_data_type, cs);
+      GetCArray(rval, cs);
       if ( cs->ndim > 1 ) {
         volatile VALUE sshape = rb_ary_new();
         int k;
@@ -1453,7 +1493,7 @@ rb_ca_grid (int argc, VALUE *argv, VALUE self)
     }
     if ( rb_ca_is_boolean_type(rval) ) {
       CArray *cb;
-      TypedData_Get_Struct(rval, CArray, &carray_data_type, cb);
+      GetCArray(rval, cb);
       if ( cb->elements != dim_size ) {
         rb_raise(rb_eArgError,
                  "%s: boolean selector of %lld elements for axis %d of length "
@@ -1464,7 +1504,7 @@ rb_ca_grid (int argc, VALUE *argv, VALUE self)
       rval = rb_ca_where(rval);
     }
 
-    /* INDEX axis: converted here, read once the window below opens */
+    /* INDEX axis: converted here, read once it is attached below */
     ca_check_index_array(rval);
     ci[i] = ca_wrap_readonly(rval, CA_SIZE);
     rb_ary_push(list, rval);
@@ -1472,8 +1512,9 @@ rb_ca_grid (int argc, VALUE *argv, VALUE self)
 
   /* The index arrays are read with all of them attached, and building
      the view checks every index against the parent -- an index out of
-     range raises there.  So the reads and the build are a window body,
-     which detaches the caller's index arrays however it ends. */
+     range raises there.  So the reads and the build run as the body of
+     ca_attach_window, which detaches the caller's index arrays however it
+     ends. */
   {
     ca_grid_build_ctx_t c;
     char modes[CA_RANK_MAX + 1];
@@ -1499,7 +1540,7 @@ rb_ca_grid_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_grid_initialize_copy (VALUE self, VALUE other)
+rb_ca_grid_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAGrid *ca, *cs;
 
@@ -1563,13 +1604,13 @@ ca_grid_describe_axes (void *ap, ca_axis_desc_t *out,
  * or `CARRAY_DEV=1 rake build_ext`).  They expose the per-axis descriptor
  * and the engine's raw output to Ruby so spec_ai can pin them; nothing in
  * lib/ or the rest of ext/ consumes them.  CASelectAxis carries the same
- * four under the same fence.
+ * four under the same #ifdef.
  * ============================================================ */
 
 /* Returns the per-axis descriptor as an Array, one entry per axis:
    [:stride, count, start, step] or [:index, count, indices]. */
 static VALUE
-rb_ca_grid_describe_axes (VALUE self)
+rb_ca_grid_describe_axes (volatile VALUE self)
 {
   CAGrid *ca;
   ca_axis_desc_t desc[CA_RANK_MAX];
@@ -1606,7 +1647,7 @@ rb_ca_grid_describe_axes (VALUE self)
 
 /* Returns the attach engine's gathered buffer as a String. */
 static VALUE
-rb_ca_grid_dispatch_attach_debug (VALUE self)
+rb_ca_grid_dispatch_attach_debug (volatile VALUE self)
 {
   CAGrid *ca;
   ca_axis_desc_t desc[CA_RANK_MAX];
@@ -1617,7 +1658,7 @@ rb_ca_grid_dispatch_attach_debug (VALUE self)
   TypedData_Get_Struct(self, CAGrid, &cagrid_data_type, ca);
   ca_grid_describe_axes(ca, desc, pdims);
 
-  ca_attach(ca->parent);   /* window: nothing raises inside */
+  ca_attach(ca->parent);   /* attach: nothing raises before the detach */
   buf = ca_axis_dispatch_attach(ca->parent, pdims, desc, ca->ndim, ca->bytes,
                                 ca->elements, NULL);
   ca_detach(ca->parent);
@@ -1629,7 +1670,7 @@ rb_ca_grid_dispatch_attach_debug (VALUE self)
 
 /* Drives the scatter engine with a view-shaped input String. */
 static VALUE
-rb_ca_grid_dispatch_scatter_debug (VALUE self, VALUE in_str)
+rb_ca_grid_dispatch_scatter_debug (volatile VALUE self, volatile VALUE in_str)
 {
   CAGrid *ca;
   ca_axis_desc_t desc[CA_RANK_MAX];
@@ -1648,7 +1689,7 @@ rb_ca_grid_dispatch_scatter_debug (VALUE self, VALUE in_str)
   ca_size_t pdims[CA_RANK_MAX];
   ca_grid_describe_axes(ca, desc, pdims);
 
-  ca_attach(ca->parent);   /* window: nothing raises inside */
+  ca_attach(ca->parent);   /* attach: nothing raises before the detach */
   ca_axis_dispatch_scatter(ca->parent, pdims, desc, ca->ndim, ca->bytes,
                            ca->elements, RSTRING_PTR(in_str));
   ca_sync_detach(ca->parent);
@@ -1657,7 +1698,7 @@ rb_ca_grid_dispatch_scatter_debug (VALUE self, VALUE in_str)
 
 /* Drives the fill_value engine with a one-element String. */
 static VALUE
-rb_ca_grid_dispatch_fill_value_debug (VALUE self, VALUE val_str)
+rb_ca_grid_dispatch_fill_value_debug (volatile VALUE self, volatile VALUE val_str)
 {
   CAGrid *ca;
   ca_axis_desc_t desc[CA_RANK_MAX];
@@ -1674,7 +1715,7 @@ rb_ca_grid_dispatch_fill_value_debug (VALUE self, VALUE val_str)
   ca_size_t pdims[CA_RANK_MAX];
   ca_grid_describe_axes(ca, desc, pdims);
 
-  ca_attach(ca->parent);   /* window: nothing raises inside */
+  ca_attach(ca->parent);   /* attach: nothing raises before the detach */
   ca_axis_dispatch_fill_value(ca->parent, pdims, desc, ca->ndim, ca->bytes,
                               ca->elements, RSTRING_PTR(val_str));
   ca_sync_detach(ca->parent);

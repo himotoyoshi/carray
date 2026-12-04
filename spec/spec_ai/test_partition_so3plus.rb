@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 #
-# SO.3+ — partition family backed by quickselect kernel
-# (PROPOSAL_SORT_AXIS rev8).
+# partition family backed by quickselect kernel.
 #
 # Pins:
 #   - partition(kth, axis: k) returns CARemap view via C-level

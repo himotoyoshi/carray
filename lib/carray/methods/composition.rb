@@ -72,7 +72,7 @@ class CArray
   # shape obtained by tiling `list` over `tdim` starting at `axis`, with
   # per-piece dim sizes summed along each tile axis (= block-matrix
   # consistency required across rows / columns).
-  def self.__ragged_paste (list, tdim, axis, data_type, name)
+  def self.__ragged_paste(list, tdim, axis, data_type, name)
     list.each { |a| refuse_ruby_array(name, "an array to join") if a.is_a?(Array) }
     shared_attrs = attrs_shared_by(list)
     list = promote_list_for(name, list, data_type: data_type)
@@ -179,7 +179,7 @@ class CArray
   #   @return [CArray] fresh CArray with per-piece `axis` sizes summed.
   #   @raise [ArgumentError] when `list` is empty or piece shapes are
   #     inconsistent.
-  def self.concatenate (list, axis: 0, data_type: nil)
+  def self.concatenate(list, axis: 0, data_type: nil)
     raise ArgumentError, "concatenate: list must not be empty" if list.empty?
     axis = 0 if axis.nil?
     __ragged_paste(list, [list.size], axis, data_type, "concatenate")
@@ -196,7 +196,7 @@ class CArray
   #     inferred via `result_type` when `nil`.
   #   @return [CArray] fresh CArray.
   #   @raise [ArgumentError] when no `others` are given.
-  def concatenate (*others, axis: 0, data_type: nil)
+  def concatenate(*others, axis: 0, data_type: nil)
     raise ArgumentError, "concatenate: at least one other array required" if others.empty?
     CArray.concatenate([self, *others], axis: axis, data_type: data_type)
   end
@@ -217,7 +217,7 @@ class CArray
   #     per-tile sizes.
   #   @raise [ArgumentError] when `list` is empty, `tdim` is
   #     ill-formed, or piece shapes violate block-matrix consistency.
-  def self.mosaic (list, tdim, axis: 0, data_type: nil)
+  def self.mosaic(list, tdim, axis: 0, data_type: nil)
     raise ArgumentError, "mosaic: list must not be empty" if list.empty?
     unless tdim.is_a?(Array) && tdim.size > 0
       raise ArgumentError, "mosaic: tdim must be a non-empty Array of Integer"
@@ -260,7 +260,7 @@ class CArray
   #     c2 = CA_FLOAT64([4.5, 5.5, 6.5])
   #     CArray.tabulate([c1, c2])                      # float64 (3, 2)
   #     CArray.tabulate([c1, c2], data_type: :int32)   # int32 (3, 2)
-  def self.tabulate (columns, data_type: nil)
+  def self.tabulate(columns, data_type: nil)
     raise ArgumentError, "tabulate: columns must not be empty" if columns.empty?
     blocks = columns.map do |c|
       unless c.is_a?(CArray) && (c.ndim == 1 || c.ndim == 2)

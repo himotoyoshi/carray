@@ -4,7 +4,7 @@
 #
 # Formal test suite for CASelectAxis (Phase 1, 2026-05-22).
 #
-# Scope (per PROPOSAL_CASELECT_AXIS.md + handoff):
+# Scope:
 #   - dispatch eligibility (mask at axis 0, all AP step == 1, argc == ndim)
 #   - 2-D and 3-D parent with mask + AP (nil / Integer / Range)
 #   - round-trip write-back through the view
@@ -387,7 +387,7 @@ class TestCASelectAxis < Test::Unit::TestCase
   end
 
   def test_selector_copied_at_construction
-    # Selector is copied (per PROPOSAL_CASELECT_AXIS.md); mutating the original
+    # Selector is copied at construction; mutating the original
     # boolean CArray after building the view must not change the view.
     a = CArray.int32(4, 3).seq
     m = CArray.boolean(4).tap { |__a| __a[] = [1, 0, 1, 1] }

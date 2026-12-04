@@ -188,7 +188,7 @@ VALUE rb_cCAByteSwap;
 int
 ca_byte_swap_setup (CAByteSwap *ca, CArray *parent, VALUE data_class)
 {
-  CA_CHECK_DATA_TYPE_GIVEN(parent->data_type);
+  CA_CHECK_DATA_TYPE(parent->data_type);
 
   if ( parent->data_type == CA_OBJECT ) {
     rb_raise(rb_eCADataTypeError, "%s: an object array can't be byte-swapped",
@@ -475,7 +475,7 @@ ca_byte_swap_func_sync (void *ap)
   CAByteSwap *ca = (CAByteSwap *) ap;
   /* Swap is involutive, so applying it once to a copy of the view buffer
      restores the parent byte order.  Not the view buffer in place: the
-     window stays open after a sync, and a second sync (a stack holding
+     view stays attached after a sync, and a second sync (a stack holding
      this view twice) would swap it again.  The swap of a record calls
      Ruby, so it runs on the copy and reaches the parent only whole. */
   volatile VALUE holder;
@@ -604,18 +604,14 @@ ca_operation_function_t ca_byte_swap_func = {
 
 /* ------------------------------------------------------------------- */
 
-/* Defined in ca_obj_monop.c (single-op CAMonOp builder).
-   Called below for primitive-numeric byte swap. */
-extern VALUE rb_ca_monop_build (VALUE cary, uint16_t op_id);
-
 VALUE
-rb_ca_byte_swap_new (VALUE cary)
+rb_ca_byte_swap_new (volatile VALUE cary)
 {
   volatile VALUE obj, data_class;
   CArray *parent;
   CAByteSwap *ca;
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
 
   /* Primitive numeric routes to CAMonOp(byte_swap), which owns the
      numeric byte_swap kernel and its writable lifecycle.  CAByteSwap
@@ -656,7 +652,7 @@ rb_ca_byte_swap_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_byte_swap_initialize_copy (VALUE self, VALUE other)
+rb_ca_byte_swap_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAByteSwap *ca, *cs;
   TypedData_Get_Struct(self,  CAByteSwap, &cabyteswap_data_type, ca);
@@ -700,6 +696,7 @@ rb_ca_endian (VALUE self, VALUE byte_order)
   if ( sym == rb_intern("preserve") || sym == rb_intern("native") ) {
     return self;
   }
+  /* swap_bytes is called as a method, so a Face that defines it is used */
   if ( sym == rb_intern("big") ) {
     return (ca_endian == CA_BIG_ENDIAN) ? self : rb_funcall(self, rb_intern("swap_bytes"), 0);
   }
@@ -714,12 +711,13 @@ rb_ca_endian (VALUE self, VALUE byte_order)
    exposed as a Ruby method; the CA_FIXLEN + data_class branches in
    ca_byte_swap_apply / _one call this to walk into each field of a
    struct. */
+/* recursion: one level per member of a struct type, as deep as its definition */
 VALUE
-rb_ca_swap_bytes_bang (VALUE self)
+rb_ca_swap_bytes_bang (volatile VALUE self)
 {
   CArray *ca;
 
-  rb_check_frozen(self);
+  rb_ca_modify(self);
 
   if ( rb_ca_is_object_type(self) ) {
     rb_raise(rb_eCADataTypeError, "object array can't swap bytes");
@@ -737,8 +735,8 @@ rb_ca_swap_bytes_bang (VALUE self)
     return self;
   }
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
-  ca_attach(ca);   /* window: nothing raises inside */
+  GetCArray(self, ca);
+  ca_attach(ca);   /* attach: nothing raises before the detach */
   ca_byte_swap_buffer(ca->data_type, ca->bytes, ca->elements, ca->ptr);
   ca_sync_detach(ca);
   return self;

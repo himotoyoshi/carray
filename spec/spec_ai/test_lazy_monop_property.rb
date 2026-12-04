@@ -3,7 +3,7 @@ $LOAD_PATH.unshift File.expand_path("../../../lib", __FILE__)
 require "test/unit"
 require "carray"
 
-# PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 1 P.1.4 — property test.
+# Lazy monop property test.
 #
 # Generates random monop chains and verifies byte parity vs the eager
 # chain of the same ops on the same input.  Phase 1 limits the

@@ -24,8 +24,6 @@
   kernels __bincount_count__(length) and
   __bincount_weighted__(weights, length).
 
-  Design: devel/PROPOSAL_BINCOUNT_DEDICATED_KERNEL.md.
-
 --------------------------------------------------------------------------- */
 
 #include "carray.h"
@@ -72,7 +70,7 @@
   } \
 } while (0)
 
-/* Checked before a window opens: the dispatches above raise on a type
+/* Checked before anything is attached: the dispatches above raise on a type
    they do not cover, which would leave the labels (and weights) attached. */
 static void
 bincount_check_types (CArray *cl, CArray *cw)
@@ -105,16 +103,16 @@ bincount_check_types (CArray *cl, CArray *cw)
    self.  Allocates a zero-filled UInt32 (or UInt64 if length >= 2^32)
    output of size `length`, then runs the 8-way label dispatch. */
 static VALUE
-rb_ca_bincount_count_kernel (VALUE self, VALUE rlength)
+rb_ca_bincount_count_kernel (volatile VALUE self, VALUE rlength)
 {
   CArray   *cl, *co;
-  VALUE     vout;
+  volatile VALUE vout;
   ca_size_t i, n, length;
   ca_size_t shape_out[1];
   boolean8_t *mlabel;
   int out_type;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, cl);
+  GetCArray(self, cl);
   length = (ca_size_t) NUM2SIZET(rlength);
   if ( length < 0 ) {
     rb_raise(rb_eArgError, "bincount: length must be non-negative");
@@ -124,7 +122,7 @@ rb_ca_bincount_count_kernel (VALUE self, VALUE rlength)
   out_type = (length > 0xFFFFFFFFLL) ? CA_UINT64 : CA_UINT32;
   shape_out[0] = length;
   vout = rb_carray_new(out_type, 1, shape_out, 0, NULL);
-  TypedData_Get_Struct(vout, CArray, &carray_data_type, co);
+  GetCArray(vout, co);
 
   /* Zero-fill output (we own it, just allocated). */
   memset(co->ptr, 0, (size_t) co->bytes * (size_t) co->elements);
@@ -134,7 +132,7 @@ rb_ca_bincount_count_kernel (VALUE self, VALUE rlength)
   }
 
   bincount_check_types(cl, NULL);
-  ca_attach(cl);   /* window: nothing raises inside */
+  ca_attach(cl);   /* attach: nothing raises before the detach */
   n      = cl->elements;
   mlabel = cl->mask ? (boolean8_t *) cl->mask->ptr : NULL;
 
@@ -211,17 +209,17 @@ rb_ca_bincount_count_kernel (VALUE self, VALUE rlength)
    (integer + float; the inner WEIGHTED_KERNEL macro branches over the
    four mask combinations). */
 static VALUE
-rb_ca_bincount_weighted_kernel (VALUE self, VALUE rweights, VALUE rlength)
+rb_ca_bincount_weighted_kernel (volatile VALUE self, volatile VALUE rweights, VALUE rlength)
 {
   CArray   *cl, *cw, *co;
-  VALUE     vout;
+  volatile VALUE vout;
   ca_size_t i, n, length;
   ca_size_t shape_out[1];
   boolean8_t *mlabel, *mweight;
   int w_type;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, cl);
-  TypedData_Get_Struct(rweights, CArray, &carray_data_type, cw);
+  GetCArray(self, cl);
+  GetCArray(rweights, cw);
   length = (ca_size_t) NUM2SIZET(rlength);
   if ( length < 0 ) {
     rb_raise(rb_eArgError, "bincount: length must be non-negative");
@@ -235,7 +233,7 @@ rb_ca_bincount_weighted_kernel (VALUE self, VALUE rweights, VALUE rlength)
   w_type = cw->data_type;
   shape_out[0] = length;
   vout = rb_carray_new(w_type, 1, shape_out, 0, NULL);
-  TypedData_Get_Struct(vout, CArray, &carray_data_type, co);
+  GetCArray(vout, co);
 
   memset(co->ptr, 0, (size_t) co->bytes * (size_t) co->elements);
 
@@ -244,7 +242,7 @@ rb_ca_bincount_weighted_kernel (VALUE self, VALUE rweights, VALUE rlength)
   }
 
   bincount_check_types(cl, cw);
-  ca_attach_n(2, cl, cw);   /* window: nothing raises inside */
+  ca_attach_n(2, cl, cw);   /* attach: nothing raises before the detach */
   n       = cl->elements;
   mlabel  = cl->mask ? (boolean8_t *) cl->mask->ptr : NULL;
   mweight = cw->mask ? (boolean8_t *) cw->mask->ptr : NULL;

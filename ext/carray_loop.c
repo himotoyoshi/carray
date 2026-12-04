@@ -1,7 +1,7 @@
 /* ---------------------------------------------------------------------------
 
   Block-based iteration entry points: each / each_addr / each_index /
-  each_with_addr / each_with_index and their map! / collect! siblings.
+  each_with_addr / each_with_index and their map! siblings.
   Pure per-cell Ruby callback paths (= no kernel_iterator); used when
   the caller wants Ruby block semantics over flat addresses or
   multi-dim indices.  Bound at the bottom by Init_carray_loop.
@@ -12,6 +12,7 @@
 
 #include "carray.h"
 
+/* recursion: one level per dimension, at most CA_RANK_MAX */
 static VALUE
 rb_ca_s_each_index_internal (int ndim, VALUE *dim, uint8_t indim, VALUE ridx)
 {
@@ -51,8 +52,10 @@ rb_ca_s_each_index_internal (int ndim, VALUE *dim, uint8_t indim, VALUE ridx)
 static VALUE
 rb_ca_s_each_index (int ndim, VALUE *dim, VALUE self)
 {
-  volatile VALUE ridx = rb_ary_new2(ndim);
+  volatile VALUE ridx;
+  rb_reject_options(rb_pop_options(&ndim, &dim));
   RETURN_ENUMERATOR(self, ndim, dim);
+  ridx = rb_ary_new_capa(ndim);
   return rb_ca_s_each_index_internal(ndim, dim, 0, ridx);
 }
 
@@ -114,9 +117,10 @@ rb_ca_each_addr (VALUE self)
    Called by rb_ca_each_index / _each_with_index / _map_index_bang /
    _map_with_index_bang here, and by rb_ca_initialize in
    ext/ca_obj_array.c. */
+/* recursion: one level per dimension, at most CA_RANK_MAX */
 VALUE
 rb_ca_index_walk (VALUE self, CArray *ca, int8_t level,
-                  ca_size_t *idx, VALUE ridx, int mode)
+                  ca_size_t *idx, volatile VALUE ridx, int mode)
 {
   volatile VALUE ret = Qnil;
   ca_size_t i;
@@ -149,7 +153,7 @@ rb_ca_index_walk (VALUE self, CArray *ca, int8_t level,
       else {
         obj = rb_yield_values2((int)ca->ndim, RARRAY_CONST_PTR(ridx));
       }
-      /* map_index! writes in self's attach window.  The buffer is what the
+      /* map_index! writes while self is attached.  The buffer is what the
          sync sends to the parent; a store by subscript goes past it to the
          root and the sync then puts the old values back (rule R5).  The
          flat address reads and writes the buffer, as map! does. */
@@ -172,18 +176,18 @@ rb_ca_index_walk (VALUE self, CArray *ca, int8_t level,
 /* CArray#each_index {|i, j, ...| ... } -- yield each multi-dim index
    of self in row-major order via rb_ca_index_walk. */
 static VALUE
-rb_ca_each_index (VALUE self)
+rb_ca_each_index (volatile VALUE self)
 {
   CArray *ca;
   ca_size_t idx[CA_RANK_MAX];
   volatile VALUE ridx;
   RETURN_ENUMERATOR(self, 0, 0);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
-  ridx = rb_ary_new2(ca->ndim);
+  GetCArray(self, ca);
+  ridx = rb_ary_new_capa(ca->ndim);
   return rb_ca_index_walk(self, ca, 0, idx, ridx, 0);
 }
 
-/* The map! family yields inside self's attach window and converts
+/* The map! family yields while self is attached and converts
    what the block returns, so each loop runs through ca_attach_window:
    a raise, a break or a throw out of the block still syncs the cells
    already stored and detaches self. */
@@ -243,15 +247,15 @@ ca_map_index_walk_body (VALUE arg)
   return Qnil;
 }
 
-/* Runs body over self in a write window.  mode is for the index walk. */
+/* Runs body with self attached for writing.  mode is for the index walk. */
 static VALUE
-ca_map_bang_run (VALUE self, VALUE (*body)(VALUE), int mode)
+ca_map_bang_run (volatile VALUE self, VALUE (*body)(VALUE), int mode)
 {
   ca_map_ctx_t c;
   rb_ca_modify(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, c.ca);
+  GetCArray(self, c.ca);
   c.self = self;
-  c.ridx = rb_ary_new2(c.ca->ndim);
+  c.ridx = rb_ary_new_capa(c.ca->ndim);
   c.mode = mode;
   ca_attach_window_yielding(self, 1, &c.ca, "w", body, (VALUE) &c);
   return self;
@@ -270,14 +274,14 @@ rb_ca_map_bang (VALUE self)
    value followed by its multi-dim index components (individual args;
    see rb_ca_index_walk header). */
 static VALUE
-rb_ca_each_with_index (VALUE self)
+rb_ca_each_with_index (volatile VALUE self)
 {
   CArray *ca;
   ca_size_t idx[CA_RANK_MAX];
   volatile VALUE ridx;
   RETURN_ENUMERATOR(self, 0, 0);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
-  ridx = rb_ary_new2(ca->ndim);
+  GetCArray(self, ca);
+  ridx = rb_ary_new_capa(ca->ndim);
   return rb_ca_index_walk(self, ca, 0, idx, ridx, CA_LOOP_WITH_VALUE);
 }
 
@@ -340,10 +344,4 @@ Init_carray_loop (void)
   rb_define_method(rb_cCArray, "map_index!", rb_ca_map_index_bang, 0);
   rb_define_method(rb_cCArray, "map_with_addr!", rb_ca_map_with_addr_bang, 0);
   rb_define_method(rb_cCArray, "map_with_index!", rb_ca_map_with_index_bang, 0);
-
-  rb_define_method(rb_cCArray, "collect!", rb_ca_map_bang, 0);
-  rb_define_method(rb_cCArray, "collect_addr!", rb_ca_map_addr_bang, 0);
-  rb_define_method(rb_cCArray, "collect_index!", rb_ca_map_index_bang, 0);
-  rb_define_method(rb_cCArray, "collect_with_addr!", rb_ca_map_with_addr_bang, 0);
-  rb_define_method(rb_cCArray, "collect_with_index!", rb_ca_map_with_index_bang, 0);
 }

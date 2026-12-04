@@ -488,11 +488,11 @@ ca_operation_function_t ca_binop_func = {
    the marker's stored Ruby parent so the marker does not appear in
    the constructed CABinOp tree.                                       */
 static VALUE
-collapse_marker (VALUE cary)
+collapse_marker (volatile VALUE cary)
 {
   CArray *ca;
   if ( ! rb_obj_is_carray(cary) ) return cary;
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, ca);
+  GetCArray(cary, ca);
   if ( ca->obj_type == CA_OBJ_LAZY_MARKER ) {
     return rb_ca_parent(cary);
   }
@@ -503,15 +503,15 @@ collapse_marker (VALUE cary)
    into a CABinOp.  Does NOT insert cast nodes; the caller must
    have promoted both operands to the common data_type. */
 static VALUE
-rb_ca_binop_new (VALUE l_cary, VALUE r_cary, uint16_t op_id)
+rb_ca_binop_new (volatile VALUE l_cary, volatile VALUE r_cary, uint16_t op_id)
 {
   volatile VALUE obj;
   CArray *l, *r;
   CABinOp *ca;
   rb_check_carray_object(l_cary);
   rb_check_carray_object(r_cary);
-  TypedData_Get_Struct(l_cary, CArray, &carray_data_type, l);
-  TypedData_Get_Struct(r_cary, CArray, &carray_data_type, r);
+  GetCArray(l_cary, l);
+  GetCArray(r_cary, r);
   ca  = ca_binop_new(l, r, op_id);
   obj = ca_wrap_struct(ca);
   rb_ca_set_parent(obj, l_cary);
@@ -557,6 +557,20 @@ rb_ca_binop_build (VALUE l_cary, VALUE r_cary, uint16_t op_id)
       ca_binop_kernel_lookup_vv(op_id, CA_BOOLEAN) != ca_binop_not_implement,
       &l_resolved, &r_resolved);
 
+  /* An Integer beside an integer array takes the array's data_type, so an
+     op with no kernel for that type is refused before the Integer is read
+     into it, as the eager binop refuses it (not that the Integer is out of
+     range for the type). */
+  if ( rb_obj_is_carray(l_resolved) && ! rb_obj_is_cscalar(l_resolved) &&
+       RB_INTEGER_TYPE_P(r_resolved) ) {
+    CArray *lc;
+    GetCArray(l_resolved, lc);
+    if ( lc->data_type != CA_BOOLEAN && ca_is_integer_type(lc) &&
+         ca_binop_kernel_lookup_vv(op_id, lc->data_type) == ca_binop_not_implement ) {
+      ca_op_refuse_unimplemented(l_resolved, lc->data_type, rb_eCADataTypeError);
+    }
+  }
+
   /* A scalar beside the array (a Ruby value or a CScalar) takes the
      data_type the eager binop gives it, and the pair is promoted as the
      eager binop promotes it.  An integer power keeps its int64 exponent
@@ -591,8 +605,8 @@ rb_ca_binop_build (VALUE l_cary, VALUE r_cary, uint16_t op_id)
   }
 
   ca_refuse_without_common_type(l_resolved, r_resolved);
-  TypedData_Get_Struct(l_resolved, CArray, &carray_data_type, l);
-  TypedData_Get_Struct(r_resolved, CArray, &carray_data_type, r);
+  GetCArray(l_resolved, l);
+  GetCArray(r_resolved, r);
 
   /* === Step 1: insert cast nodes.  Applied to each operand before
      broadcast so the cast acts on the smallest element count. */
@@ -616,26 +630,20 @@ rb_ca_binop_build (VALUE l_cary, VALUE r_cary, uint16_t op_id)
   }
 
   if ( l_in_dt != l->data_type ) {
-    VALUE cast_op = INT2NUM(CA_MONOP_CAST_BASE + l_in_dt);
-    l_resolved = rb_funcall(rb_const_get(rb_cObject, rb_intern("CAMonOp")),
-                            rb_intern("__build__"), 2,
-                            l_resolved, cast_op);
-    TypedData_Get_Struct(l_resolved, CArray, &carray_data_type, l);
+    l_resolved = rb_ca_monop_build(l_resolved, CA_MONOP_CAST_BASE + l_in_dt);
+    GetCArray(l_resolved, l);
   }
   if ( r_in_dt != r->data_type ) {
-    VALUE cast_op = INT2NUM(CA_MONOP_CAST_BASE + r_in_dt);
-    r_resolved = rb_funcall(rb_const_get(rb_cObject, rb_intern("CAMonOp")),
-                            rb_intern("__build__"), 2,
-                            r_resolved, cast_op);
-    TypedData_Get_Struct(r_resolved, CArray, &carray_data_type, r);
+    r_resolved = rb_ca_monop_build(r_resolved, CA_MONOP_CAST_BASE + r_in_dt);
+    GetCArray(r_resolved, r);
   }
 
   /* === Step 2: broadcast via ca_broadcast_pair (same-ndim size-1
      expansion).  No-op when shapes already match or either operand
      is scalar; refuses a pair that cannot be brought to one shape. */
   ca_broadcast_pair(&l_resolved, &r_resolved);
-  TypedData_Get_Struct(l_resolved, CArray, &carray_data_type, l);
-  TypedData_Get_Struct(r_resolved, CArray, &carray_data_type, r);
+  GetCArray(l_resolved, l);
+  GetCArray(r_resolved, r);
 
   /* === Step 3: shape sanity.  After broadcast_pair, accept:
        (a) equal elements (matched shape, common case),
@@ -683,10 +691,10 @@ rb_ca_binop_build (VALUE l_cary, VALUE r_cary, uint16_t op_id)
           for ( k = 0; k < r->ndim - 1; k++ ) count[k] = 1;  /* dummy */
           count[r->ndim - 1] = 0;                            /* data  */
           l_resolved = rb_ca_repeat_new(l_resolved, r->ndim, count);
-          TypedData_Get_Struct(l_resolved, CArray, &carray_data_type, l);
+          GetCArray(l_resolved, l);
         }
         l_resolved = ca_broadcast_view(l_resolved, r->ndim, r->dim);
-        TypedData_Get_Struct(l_resolved, CArray, &carray_data_type, l);
+        GetCArray(l_resolved, l);
       }
     }
     else {
@@ -717,7 +725,7 @@ rb_ca_binop_s_build (VALUE klass, VALUE l_cary, VALUE r_cary, VALUE op_id_val)
    than computing them: a kernel that can raise on a cell or calls Ruby
    for it.  CArray::Fusion reads it so a plan carries the same rule. */
 static VALUE
-rb_ca_binop_trapping (VALUE self)
+rb_ca_binop_trapping (volatile VALUE self)
 {
   CABinOp *bo;
   TypedData_Get_Struct(self, CABinOp, &cabinop_data_type, bo);
@@ -725,7 +733,7 @@ rb_ca_binop_trapping (VALUE self)
 }
 
 static VALUE
-rb_ca_binop_op_id (VALUE self)
+rb_ca_binop_op_id (volatile VALUE self)
 {
   CABinOp *bo;
   TypedData_Get_Struct(self, CABinOp, &cabinop_data_type, bo);
@@ -778,7 +786,7 @@ rb_ca_binop_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_binop_initialize_copy (VALUE self, VALUE other)
+rb_ca_binop_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CABinOp *ca, *cs;
   TypedData_Get_Struct(self,  CABinOp, &cabinop_data_type, ca);

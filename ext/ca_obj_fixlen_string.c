@@ -213,14 +213,14 @@ ca_operation_function_t ca_fixlen_string_func = {
 /* CAFixlenString.wrap(fixlen_array, encoding: nil) — zero-copy Face wrap.
    Without an encoding the cells are bytes that claim no text encoding. */
 VALUE
-rb_ca_fixlen_string_wrap (VALUE parent_val, int encoding_id)
+rb_ca_fixlen_string_wrap (volatile VALUE parent_val, int encoding_id)
 {
   volatile VALUE obj;
   CArray *parent;
   CAFixlenString *ca;
 
   rb_check_carray_object(parent_val);
-  TypedData_Get_Struct(parent_val, CArray, &carray_data_type, parent);
+  GetCArray(parent_val, parent);
 
   ca  = ca_fixlen_string_new(parent, encoding_id);
   obj = ca_wrap_struct(ca);
@@ -241,7 +241,7 @@ rb_ca_fixlen_string_wrap_method (int argc, VALUE *argv, VALUE klass)
 
 /* The encoding of the text in the cells; BINARY when the cells claim none. */
 static VALUE
-rb_ca_fixlen_string_encoding (VALUE self)
+rb_ca_fixlen_string_encoding (volatile VALUE self)
 {
   CAFixlenString *ca;
   TypedData_Get_Struct(self, CAFixlenString, &cafixlen_string_data_type, ca);
@@ -266,7 +266,7 @@ ca_fixlen_string_state_compatible (CArray *a, CArray *b)
    search / MemoryView still see the raw padded bytes.  Genuine trailing NULs
    cannot survive here; use a raw CA_FIXLEN array for binary blobs. */
 static VALUE
-rb_ca_fixlen_string_storage_to_element (VALUE self, VALUE raw)
+rb_ca_fixlen_string_storage_to_element (volatile VALUE self, volatile VALUE raw)
 {
   if ( TYPE(raw) == T_STRING ) {
     CAFixlenString *ca;
@@ -290,7 +290,7 @@ rb_ca_fixlen_string_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_fixlen_string_initialize_copy (VALUE self, VALUE other)
+rb_ca_fixlen_string_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAFixlenString *ca, *cs;
   TypedData_Get_Struct(self,  CAFixlenString, &cafixlen_string_data_type, ca);

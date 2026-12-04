@@ -124,10 +124,10 @@
    Returns [lo, hi, complete]: int64 positions into the sorted rows, one per
    row or per point, and a boolean array (nil when no interval was given). */
 static VALUE
-rb_ca_s_key_window_ranges (VALUE self, VALUE vkeys, VALUE vgroups,
+rb_ca_s_key_window_ranges (VALUE self, volatile VALUE vkeys, volatile VALUE vgroups,
                            VALUE rbefore, VALUE rafter,
                            VALUE rex_lo, VALUE rex_hi,
-                           VALUE rinterval, VALUE rexpected, VALUE vpoints)
+                           VALUE rinterval, VALUE rexpected, volatile VALUE vpoints)
 {
   CArray *ck, *cg, *cp = NULL, *clo, *chi, *cc = NULL;
   volatile VALUE vlo, vhi, vcomplete = Qnil;
@@ -209,7 +209,7 @@ rb_ca_s_key_window_ranges (VALUE self, VALUE vkeys, VALUE vgroups,
 #undef KW_DBL_BOUNDS
   }
 
-  return rb_ary_new3(3, vlo, vhi, vcomplete);
+  return rb_ary_new_from_args(3, vlo, vhi, vcomplete);
 }
 
 void

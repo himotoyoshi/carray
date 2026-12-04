@@ -1,4 +1,4 @@
-# M4 (PROPOSAL_RESHAPE_STRIDE_REWRITE): positive behavior tests for the
+# Positive behavior tests for the
 # stride-rewrite path in #reshape and #flatten.  Asserts:
 #   - representable reshape returns CAStride (class change is intentional)
 #   - representable reshape over a non-CAStride parent (CASelect etc.)

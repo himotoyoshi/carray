@@ -1,6 +1,7 @@
-# A raise inside an attach window must not damage more than the array.
+# A raise between attach and detach must not damage more than the array.
 #
-# Two kinds of state could outlive the window when Ruby raises inside it:
+# Two kinds of state could be left behind when Ruby raises before the
+# detach:
 #
 # - the lazy arena's depth.  The streaming reductions and the chunked
 #   operator drivers enter the arena; a raise that skipped the exit left

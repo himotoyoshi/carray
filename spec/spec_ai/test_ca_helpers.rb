@@ -2,7 +2,7 @@
 #
 # spec_ai/test_ca_helpers.rb
 #
-# Phase A capstone (PROPOSAL_CAPSTONE_PHASE_A.md A.3): rb_ca_new_reduced
+# rb_ca_new_reduced
 # helper unit tests.  Verifies output shape + data_type for partial /
 # full reduction, error rejects for bad axis input, data_type-preserve and
 # data_type-change cases (e.g. int32 source → float64 mean output).

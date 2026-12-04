@@ -713,11 +713,11 @@ ca_with_buffer_body_trampoline (VALUE ctx_val)
 }
 
 void
-rb_ca_call_with_buffer (VALUE r_ca, int writable,
+rb_ca_call_with_buffer (volatile VALUE r_ca, int writable,
                    ca_with_buffer_body_fn body, void *user_data)
 {
   ca_with_buffer_ctx_t ctx;
-  TypedData_Get_Struct(r_ca, CArray, &carray_data_type, ctx.ca);
+  GetCArray(r_ca, ctx.ca);
   ctx.body_fn   = body;
   ctx.user_data = user_data;
   ca_attach_window(1, &ctx.ca, writable ? "w" : "r",

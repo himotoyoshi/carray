@@ -338,8 +338,8 @@ ca_install_obj_type (VALUE klass,
 
   if ( func_size > sizeof(ca_operation_function_t) ) {
     rb_raise(rb_eRuntimeError,
-             "operation table is larger than this carray's (%zu > %zu); "
-             "the caller was built against a newer carray",
+             "ca_install_obj_type: operation table is larger than this "
+             "carray's (%zu > %zu); the caller was built against a newer carray",
              func_size, sizeof(ca_operation_function_t));
   }
 
@@ -348,7 +348,8 @@ ca_install_obj_type (VALUE klass,
   if ( func_size < offsetof(ca_operation_function_t, xfer_all) +
                    sizeof(((ca_operation_function_t *) 0)->xfer_all) ) {
     rb_raise(rb_eRuntimeError,
-             "operation table is too small to dispatch (%zu < %zu)",
+             "ca_install_obj_type: operation table is too small to dispatch "
+             "(%zu < %zu)",
              func_size,
              (size_t) (offsetof(ca_operation_function_t, xfer_all) +
                        sizeof(((ca_operation_function_t *) 0)->xfer_all)));
@@ -423,6 +424,7 @@ ca_mark (void *ap)
    free function for the carray object needs free operation.
 */
 
+/* recursion: frees this array only; a free never raises */
 void
 ca_free (void *ap)
 {
@@ -461,6 +463,7 @@ ca_attach_is_alias (void *ap)
   extern ca_operation_function_t ca_lazy_marker_func;
   extern int ca_stride_attach_aliases_root (CAStride *ca);
 
+  ca_check_stack_room();
   if ( ca == NULL ) return 0;
   if ( ca_is_entity(ca) )  return 1;
 
@@ -511,13 +514,13 @@ ca_attach_is_alias (void *ap)
    rather than at the slab walk).  Mask is NULL on the output (=
    reduction kernels populate it themselves if needed). */
 VALUE
-rb_ca_new_reduced_bytes (VALUE self, int8_t *slab_axes, int8_t naxes,
+rb_ca_new_reduced_bytes (volatile VALUE self, int8_t *slab_axes, int8_t naxes,
                          int32_t data_type, ca_size_t bytes, int keep_axis)
 {
   CArray *ca;
   int8_t  k;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( naxes <= 0 || naxes > ca->ndim ) {
     rb_raise(rb_eArgError,
@@ -577,7 +580,7 @@ rb_ca_new_reduced_bytes (VALUE self, int8_t *slab_axes, int8_t naxes,
 }
 
 /* Fixed-element-size wrapper: the byte width is looked up from ca_sizeof,
-   which rejects CA_FIXLEN / CA_OBJECT (runtime-width / VALUE cells).  A
+   which rejects CA_FIXLEN (runtime-width cells).  A
    reduction whose output is a runtime-width data_type (fixlen min / max)
    must call rb_ca_new_reduced_bytes with the source's own byte width. */
 VALUE
@@ -652,7 +655,7 @@ parse_axes_items (const VALUE *items, int count, CArray *ca,
 
   for ( i = 0; i < CA_RANK_MAX; i++ ) seen[i] = 0;
   for ( i = 0; i < count; i++ ) {
-    ca_size_t a = ca_normalize_axis_arg(items[i], (int) ca->ndim, ctx);
+    ca_size_t a = rb_ca_normalize_axis_arg(items[i], (int) ca->ndim, ctx);
     if ( seen[a] ) {
       rb_raise(rb_eArgError,
                "%s: duplicate axis %ld", CA_CTX_NAME(ctx), (long) a);
@@ -683,7 +686,7 @@ rb_ca_parse_reduce_axes (int argc, VALUE *argv, CArray *ca, int8_t *out_axes)
   const VALUE *items = (const VALUE *) argv;
   int          count = argc;
   if ( argc == 1 && TYPE(argv[0]) == T_ARRAY ) {
-    VALUE arr = argv[0];
+    volatile VALUE arr = argv[0];
     count = (int) RARRAY_LEN(arr);
     items = (const VALUE *) RARRAY_CONST_PTR(arr);
   }
@@ -704,7 +707,7 @@ rb_ca_parse_reduce_axes (int argc, VALUE *argv, CArray *ca, int8_t *out_axes)
    variadic entry.  out_axes[] receives axes in input order.  Returns
    the validated naxes. */
 int8_t
-rb_ca_parse_reduce_axes_kw_ctx (VALUE axis_val, CArray *ca, int8_t *out_axes,
+rb_ca_parse_reduce_axes_kw_ctx (volatile VALUE axis_val, CArray *ca, int8_t *out_axes,
                                 const char *ctx)
 {
   int i;
@@ -723,7 +726,8 @@ rb_ca_parse_reduce_axes_kw_ctx (VALUE axis_val, CArray *ca, int8_t *out_axes,
   }
 
   if ( rb_obj_is_kind_of(axis_val, rb_cInteger) ) {
-    return parse_axes_items(&axis_val, 1, ca, out_axes, ctx);
+    VALUE item = axis_val;
+    return parse_axes_items(&item, 1, ca, out_axes, ctx);
   }
 
   rb_raise(rb_eTypeError,
@@ -925,6 +929,7 @@ static VALUE ca_recursion_probe (VALUE key, VALUE arg, int recursive);
    would come back into that evaluation when it is computed.  The walk is
    bounded; past the bound the value is not refused here, and is caught when
    it is evaluated, as a deeper expression is. */
+/* recursion: stops when its budget runs out */
 static int
 ca_reaches_evaluating_walk (CArray *ca, int *budget)
 {
@@ -962,7 +967,8 @@ ca_refuse_cells_reaching_evaluation (ca_size_t n, const VALUE *cells)
     if ( rb_obj_is_carray(cells[i]) ) {
       CArray *cv;
       int budget = 1024;
-      TypedData_Get_Struct(cells[i], CArray, &carray_data_type, cv);
+      /* gc: the caller holds the cells */
+      GetCArray(cells[i], cv);
       if ( ! ca_is_entity(cv) && ca_reaches_evaluating_walk(cv, &budget) ) {
         ca_refuse_cyclic(CA_RECURSION_COMPUTE);
       }
@@ -1097,7 +1103,7 @@ ca_test_cyclic_check (void *ap, void *ptr)
     volatile VALUE rval = *(VALUE *) ptr;
     if ( rb_obj_is_carray(rval) ) {
       CArray *cv;
-      TypedData_Get_Struct(rval, CArray, &carray_data_type, cv);
+      GetCArray(rval, cv);
       if ( cv == ca ||
            RTEST(rb_exec_recursive(ca_recursion_probe,
                                    ca_recursion_key(cv, CA_RECURSION_READ),
@@ -1124,7 +1130,8 @@ ca_refuse_storing_self (CArray *ca, const void *data, ca_size_t n)
     memcpy(&rval, d + i * sizeof(VALUE), sizeof(VALUE));
     if ( rb_obj_is_carray(rval) ) {
       CArray *cv;
-      TypedData_Get_Struct(rval, CArray, &carray_data_type, cv);
+      /* gc: data, the caller's cells, holds it */
+      GetCArray(rval, cv);
       if ( ca_shares_root(ca, cv) ) {
         rb_raise(rb_eArgError, "%s: can not store an object array into itself",
                  ca_calling_method_name());
@@ -1174,6 +1181,7 @@ ca_face_forwards_transfers (CArray *ca)
 /* Whether a transfer of ca reaches entities through cell-moving views only:
    then it calls no Ruby on the way.  An unknown view, one that computes its
    cells (CAObject, a lazy expression) or converts them, answers no. */
+/* recursion: stops at a depth of 64 */
 static int
 ca_transfer_calls_no_ruby (CArray *ca, int depth)
 {
@@ -1279,6 +1287,7 @@ typedef struct {
 enum { CA_TRIAL_ADDRS, CA_TRIAL_STRIDE, CA_TRIAL_ALL, CA_TRIAL_FILL,
        CA_TRIAL_FILL_STRIDE, CA_TRIAL_FILL_ADDRS, CA_TRIAL_SYNC };
 
+/* recursion: reached only from the dispatchers, which check the stack */
 static VALUE
 ca_value_trial_put_body (VALUE arg)
 {
@@ -1311,6 +1320,7 @@ ca_value_trial_put_body (VALUE arg)
     } \
   } while (0)
 
+/* recursion: reached only from ca_xfer_index, which checks the stack */
 static inline void
 ca_xfer_index_dispatch (CArray *ca, ca_size_t *idx, void *data, int dir)
 {
@@ -1344,6 +1354,11 @@ void
 ca_xfer_index (void *ap, ca_size_t *idx, void *data, int dir)
 {
   CArray *ca = (CArray *) ap;
+
+  /* An entity has no parent to recurse into; this runs once per cell. */
+  if ( ! ca_is_entity(ca) ) {
+    ca_check_stack_room();
+  }
 
   if ( dir == CA_XFER_PUT && ca_is_readonly(ca) ) {
     ca_refuse_read_only();
@@ -1413,6 +1428,7 @@ ca_xfer_addrs_is_sequential_run (ca_size_t n, ca_size_t *addrs,
   return 1;
 }
 
+/* recursion: reached only from ca_xfer_addrs, which checks the stack */
 static void
 ca_xfer_addrs_dispatch (CArray *ca, ca_size_t n, ca_size_t *addrs,
                         void *data, int dir)
@@ -1496,6 +1512,11 @@ void
 ca_xfer_addrs (void *ap, ca_size_t n, ca_size_t *addrs, void *data, int dir)
 {
   CArray *ca = (CArray *) ap;
+
+  /* An entity has no parent to recurse into; this runs once per cell. */
+  if ( ! ca_is_entity(ca) ) {
+    ca_check_stack_room();
+  }
 
   if ( dir == CA_XFER_PUT && ca_is_readonly(ca) ) {
     ca_refuse_read_only();
@@ -1863,6 +1884,7 @@ ca_xfer_stride_request_is_axis_box (void *ap, ca_size_t *starts,
   return 1;
 }
 
+/* recursion: reached only from ca_xfer_stride, which checks the stack */
 static void
 ca_xfer_stride_dispatch (CArray *ca, ca_size_t *starts, ca_size_t *counts,
                          ca_size_t *strides, void *data, int dir)
@@ -1956,6 +1978,8 @@ ca_xfer_stride (void *ap, ca_size_t *starts, ca_size_t *counts,
 {
   CArray *ca = (CArray *) ap;
 
+  ca_check_stack_room();
+
   if ( dir == CA_XFER_PUT && ca_is_readonly(ca) ) {
     ca_refuse_read_only();
   }
@@ -2005,6 +2029,7 @@ typedef struct {
   int     dir;
 } ca_xfer_all_args_t;
 
+/* recursion: reached only from ca_xfer_all, which checks the stack */
 static VALUE
 ca_xfer_all_body (VALUE arg)
 {
@@ -2029,6 +2054,8 @@ ca_xfer_all (void *ap, void *data, int dir)
   CArray *ca = (CArray *) ap;
   ca_xfer_all_args_t args;
   int guard = -1;
+
+  ca_check_stack_room();
   if ( ! ca_func[ca->obj_type].xfer_all ) {
     rb_raise(rb_eRuntimeError,
              "[BUG] xfer_all not defined for object type <%i>",
@@ -2097,6 +2124,7 @@ ca_allocate_rest (CArray *ca, CArray *mask0)
 
 /* The view half of ca_allocate, after the attach level is taken.  Run
    under rb_protect by ca_allocate. */
+/* recursion: reached only from ca_allocate, which checks the stack */
 static VALUE
 ca_allocate_view (VALUE arg)
 {
@@ -2113,7 +2141,7 @@ ca_allocate_view (VALUE arg)
 
 /* Steps a view's attach level by d.  A development build also counts the
    views whose level is above zero, and the spec compares that count
-   before and after every test: a window left open shows as a view that
+   before and after every test: a view left attached shows as a view that
    stays counted. */
 #ifdef CARRAY_DEV_BUILD
 static long ca_attached_views = 0;
@@ -2220,10 +2248,12 @@ ca_shortcuts_off_from_env (void)
 static VALUE
 rb_ca_s_fast_paths_enabled (int argc, VALUE *argv, VALUE klass)
 {
-  VALUE rname;
+  VALUE rname_arg;
+  volatile VALUE rname;
   int id;
 
-  rb_scan_args(argc, argv, "01", &rname);
+  rb_scan_args(argc, argv, "01", &rname_arg);
+  rname = rname_arg;
   if ( NIL_P(rname) ) {
     return ca_fast_paths_on ? Qtrue : Qfalse;
   }
@@ -2256,6 +2286,8 @@ ca_allocate (void *ap)
   if ( ! ca ) {
     return;
   }
+
+  ca_check_stack_room();
 
   if ( ca_is_view(ca) ) {  /* view array */
 
@@ -2293,6 +2325,7 @@ ca_allocate (void *ap)
 
 /* The first attach of a view: materialise through the type's slot, then
    its mask.  Run under rb_protect by ca_attach. */
+/* recursion: reached only from ca_attach, which checks the stack */
 static VALUE
 ca_attach_view_first (VALUE arg)
 {
@@ -2336,6 +2369,8 @@ ca_attach (void *ap)
   if ( ! ca ) {
     return;
   }
+
+  ca_check_stack_room();
 
   if ( ca_is_view(ca) ) {  /* view array */
 
@@ -2467,21 +2502,21 @@ ca_sync_all (CArray **list, int32_t n)
   }
 }
 
-/* An attach window over list[0..n-1] that closes however body leaves.
+/* Attaches list[0..n-1], runs body, and detaches them however body leaves.
 
    modes holds one letter per array:
-     'r'  attach; detach on close
-     'w'  attach; sync, then detach on close
-     'a'  allocate (write only); sync, then detach on close
+     'r'  attach; detach at the end
+     'w'  attach; sync, then detach at the end
+     'a'  allocate (write only); sync, then detach at the end
 
-   Opening takes all of the arrays or none.  Closing syncs the 'w' arrays
-   even when body raised or broke out -- the cells body wrote reach the
-   parent, as they would for an entity, which has no separate buffer.  An
-   'a' array is not synced after a raise: allocate did not gather, so its
-   cells body never wrote hold nothing faithful to push back.  Allocate
-   clears the mask as it opens, and an entity (or the parent under a view)
-   has no separate mask to fall back on, so the mask of an 'a' array is
-   copied before it opens and written back when body raises.
+   Attaching takes all of the arrays or none.  At the end the 'w' arrays
+   are synced even when body raised or broke out -- the cells body wrote
+   reach the parent, as they would for an entity, which has no separate
+   buffer.  An 'a' array is not synced after a raise: allocate did not
+   gather, so its cells body never wrote hold nothing faithful to push
+   back.  Allocate clears the mask, and an entity (or the parent under a
+   view) has no separate mask to fall back on, so the mask of an 'a' array
+   is copied before the allocate and written back when body raises.
 
    Every array is detached, in reverse order, whatever happens.  body's
    own exception wins over one raised by a sync; when body returned and a
@@ -2516,7 +2551,7 @@ ca_attach_window_save_masks (ca_window_ctx_t *w)
     }
     ca_update_mask(ca);
     {
-      VALUE buf = rb_str_new(NULL, (long) ca->elements);
+      volatile VALUE buf = rb_str_new(NULL, (long) ca->elements);
       ca_copy_data(ca->mask, RSTRING_PTR(buf));
       rb_ary_store(w->masks, k, buf);
     }
@@ -2532,7 +2567,10 @@ ca_attach_window_restore_masks (ca_window_ctx_t *w)
     return;
   }
   for ( k = 0; k < w->n; k++ ) {
-    VALUE buf = rb_ary_entry(w->masks, k);
+    /* held otherwise only by w->masks, where compaction can move it, and
+       the write may call into Ruby (a CAObject's mask hooks): held on the
+       stack here, which also pins it */
+    volatile VALUE buf = rb_ary_entry(w->masks, k);
     CArray *ca = w->list[k];
     if ( NIL_P(buf) ) {
       continue;
@@ -2542,9 +2580,6 @@ ca_attach_window_restore_masks (ca_window_ctx_t *w)
       ca_create_mask(ca);
     }
     ca_xfer_all(ca->mask, RSTRING_PTR(buf), CA_XFER_PUT);
-    /* held only by w->masks, where compaction can move it; the write may
-       call into Ruby (a CAObject's mask hooks) */
-    RB_GC_GUARD(buf);
   }
 }
 
@@ -2652,21 +2687,21 @@ ca_attach_window (int32_t n, CArray **list, const char *modes,
   return result;
 }
 
-/* ---- A window whose Fiber is abandoned ------------------------------------
+/* ---- Arrays attached in a Fiber that is abandoned -------------------------
 
-   A window that yields to a block is closed by rb_ensure.  Ruby does not
+   Arrays attached for a block are detached by rb_ensure.  Ruby does not
    run the ensure of a Fiber that is suspended and then collected -- an
-   Enumerator stopped with #next and dropped is one -- so such a window
-   would stay open for good: a view keeps its attach, and a source that
+   Enumerator stopped with #next and dropped is one -- so such arrays
+   would stay attached for good: a view keeps its attach, and a source that
    publishes its ptr only while held (a CASource) keeps it published and
    stops checking its backend.
 
-   The guard closes it from a finalizer instead.  The window's state lives
-   on the heap, owned by the guard; a sentinel object that only the
-   window's frame refers to carries a finalizer that holds the guard.  When
-   the Fiber is collected the sentinel goes with it, and the finalizer --
-   which runs outside GC, where Ruby may be called -- runs `cleanup`.  A
-   window that closes normally disarms the guard first.
+   The guard detaches them from a finalizer instead.  The state of the
+   attach lives on the heap, owned by the guard; a sentinel object that
+   only the attaching frame refers to carries a finalizer that holds the
+   guard.  When the Fiber is collected the sentinel goes with it, and the
+   finalizer -- which runs outside GC, where Ruby may be called -- runs
+   `cleanup`.  Code that detaches normally disarms the guard first.
 
    `mark` marks the VALUEs `arg` holds, which nothing else does once the
    frame that referred to them is gone.  The guard frees `arg` with xfree. */
@@ -2706,7 +2741,7 @@ static const rb_data_type_t ca_window_guard_data_type = {
 };
 
 static VALUE
-ca_window_guard_cleanup_step (VALUE gv)
+ca_window_guard_cleanup_step (volatile VALUE gv)
 {
   ca_window_guard_t *g;
   TypedData_Get_Struct(gv, ca_window_guard_t, &ca_window_guard_data_type, g);
@@ -2720,7 +2755,7 @@ ca_window_guard_cleanup_step (VALUE gv)
 static VALUE rb_cCAWindowGuard;
 
 static VALUE
-ca_window_guard_call (VALUE gv, VALUE object_id)
+ca_window_guard_call (volatile VALUE gv, VALUE object_id)
 {
   ca_window_guard_t *g;
   int tag = 0;
@@ -2739,8 +2774,8 @@ ca_window_guard_call (VALUE gv, VALUE object_id)
 /* Ruby 3.4 corrupts its finalizer table when Ractors define and undefine
    finalizers at the same time (a Ruby loop of define_finalizer and
    undefine_finalizer in eight Ractors crashes it), so there only the main
-   Ractor sets the finalizer.  A window in another Ractor whose Fiber is
-   abandoned stays open there. */
+   Ractor sets the finalizer.  Arrays attached in another Ractor whose
+   Fiber is abandoned stay attached there. */
 static int
 ca_window_guard_finalizes (void)
 {
@@ -2753,10 +2788,11 @@ ca_window_guard_finalizes (void)
 
 /* Takes ownership of arg (allocated with xmalloc).  Returns the guard and
    stores the sentinel (nil when no finalizer is set); the caller keeps
-   both on its frame (RB_GC_GUARD) for as long as the window may be open. */
+   both on its frame, in volatile variables or in a struct there, for as
+   long as the arrays may be attached. */
 VALUE
 ca_window_guard_arm (void (*cleanup)(void *), void (*mark)(void *), void *arg,
-                     VALUE *sentinel)
+                     volatile VALUE *sentinel)
 {
   ca_window_guard_t *g;
   volatile VALUE gv, sv;
@@ -2776,10 +2812,10 @@ ca_window_guard_arm (void (*cleanup)(void *), void (*mark)(void *), void *arg,
   return gv;
 }
 
-/* Called first thing when the window closes normally, so that cleanup
-   cannot also run from the finalizer. */
+/* Called first thing when the arrays are detached normally, so that
+   cleanup cannot also run from the finalizer. */
 void
-ca_window_guard_disarm (VALUE gv, VALUE sentinel)
+ca_window_guard_disarm (volatile VALUE gv, VALUE sentinel)
 {
   ca_window_guard_t *g;
   TypedData_Get_Struct(gv, ca_window_guard_t, &ca_window_guard_data_type, g);
@@ -2793,7 +2829,7 @@ ca_window_guard_disarm (VALUE gv, VALUE sentinel)
              rb_intern("undefine_finalizer"), 1, sentinel);
 }
 
-/* ca_attach_window for a window that yields to a block, closed by the
+/* ca_attach_window for a body that yields to a block, detached by the
    guard above if its Fiber is abandoned.  The context, the list and the
    modes are copied to the heap, since the caller's frame goes with the
    Fiber; `owners` keeps the arrays in list alive until then. */
@@ -2862,7 +2898,7 @@ ca_attach_window_yielding (VALUE owners, int32_t n, CArray **list,
   gw->w.body      = body;
   gw->w.arg       = arg;
   gw->w.masks     = Qnil;
-  guard = ca_window_guard_arm(NULL, ca_guarded_window_mark, gw, (VALUE *) &sentinel);
+  guard = ca_window_guard_arm(NULL, ca_guarded_window_mark, gw, &sentinel);
   ca_attach_window_save_masks(&gw->w);
 
   rb_protect(ca_attach_window_open, (VALUE) &gw->w, &tag);
@@ -2893,17 +2929,14 @@ ca_attach_window_yielding (VALUE owners, int32_t n, CArray **list,
   if ( gw->w.sync_tag && RB_TYPE_P(gw->w.sync_err, T_OBJECT) &&
        RTEST(rb_obj_is_kind_of(gw->w.sync_err, rb_eException)) ) {
     VALUE err = gw->w.sync_err;
-    RB_GC_GUARD(guard);
-    RB_GC_GUARD(sentinel);
     rb_exc_raise(err);
   }
-  RB_GC_GUARD(guard);
-  RB_GC_GUARD(sentinel);
   return result;
 }
 
 /* re-gather an attached view's buffer from its parent */
 
+/* recursion: re-enters once, for the mask */
 void
 ca_update (void *ap)
 {
@@ -2940,6 +2973,8 @@ ca_sync (void *ap)
     return;
   }
 
+  ca_check_stack_room();
+
   if ( ! ca->ptr ) {
     rb_raise(rb_eRuntimeError,
              "[BUG] tried to sync data to detached array");
@@ -2955,10 +2990,10 @@ ca_sync (void *ap)
   }
 
 
-  /* Only a mask that exists can hold writes: one made inside the window
-     is attached with the view (ca_create_mask).  Making one here would
-     read the parent's mask while the window closes, and a parent that
-     cannot answer would leave the window open. */
+  /* Only a mask that exists can hold writes: one made while the view is
+     attached is attached with the view (ca_create_mask).  Making one here
+     would read the parent's mask during the detach, and a parent that
+     cannot answer would leave the view attached. */
   if ( ca->mask ) {
     ca_sync(ca->mask);
   }
@@ -2974,11 +3009,11 @@ ca_sync (void *ap)
 
 }
 
-/* Sync ap and detach it -- the close of a window a frame opened with
+/* Sync ap and detach it -- the end of an attach a frame began with
    ca_attach or ca_allocate.  The detach happens even when the sync raises
    (a read-only array, a backing whose write fails); the sync's exception
    then propagates.  Written as two calls, a raising sync skips the detach
-   and the window stays open.
+   and the array stays attached.
 
    Not a replacement for every ca_sync: a view's sync slot syncs its parent
    without detaching it, because that attach belongs to the view and its
@@ -3012,6 +3047,7 @@ ca_sync_detach (void *ap)
 
 /* make ca->ptr to be detached */
 
+/* recursion: closes what ca_attach opened along the same chain, which checked the stack; it must not raise */
 void
 ca_detach (void *ap)
 {
@@ -3181,6 +3217,7 @@ ca_fill_data (void *ap, void *aptr)
 {
   CArray *ca = (CArray *) ap;
   char *ptr = (char *) aptr;
+  ca_check_stack_room();
 
   if ( ca_is_readonly(ca) ) {
     ca_refuse_read_only();
@@ -3240,6 +3277,7 @@ ca_fill_stride (void *ap, ca_size_t base, int8_t ndim,
                 ca_size_t *counts, ca_size_t *steps, void *ptr)
 {
   CArray *ca = (CArray *) ap;
+  ca_check_stack_room();
 
   if ( ca_is_readonly(ca) ) {
     ca_refuse_read_only();
@@ -3366,6 +3404,7 @@ void
 ca_fill_addrs (void *ap, ca_size_t n, ca_size_t *addrs, void *ptr)
 {
   CArray *ca = (CArray *) ap;
+  ca_check_stack_room();
 
   if ( ca_is_readonly(ca) ) {
     ca_refuse_read_only();
@@ -3392,6 +3431,7 @@ void *
 ca_clone (void *ap)
 {
   CArray *ca = (CArray *) ap;
+  ca_check_stack_room();
   return ca_func[ca->obj_type].clone(ap);
 }
 
@@ -3415,23 +3455,24 @@ ca_fill (void *ap, void *aptr)
 #ifdef CARRAY_DEV_BUILD
 
 /* The Ruby attach surface is built into development builds only.  Ruby has no
-   raw pointer, so the only thing a block can do inside an attach window is call
-   back into the array API -- and which door that takes is invisible in the
-   syntax: v[0] reads the attached buffer while v[] and v[0..1] compose past it
-   to the root (R5, see the contract beside ca_attach in carray.h).  Per-cell and
-   whole-array writes reach the buffer and survive the sync; a write through a
-   derived view is discarded.  The in-tree tests drive the healthy spellings, so
-   the surface stays reachable here and out of released builds. */
+   raw pointer, so the only thing a block can do while an array is attached
+   is call back into the array API, and the syntax does not show which
+   of the two a call takes: v[0] reads the attached buffer while v[] and v[0..1]
+   compose past it to the root (R5, guides/devel/04_attach_lifecycle.md).
+   Per-cell and whole-array writes reach the buffer and survive the sync; a
+   write through a derived view is discarded.  The in-tree tests drive the
+   healthy spellings, so the surface stays reachable here and out of
+   released builds. */
 
 /* subroutines for CArray.attach, CArray.attach!
                    CArray#attach, CArray#attach! */
 
 static void
-rb_ca_attach_i (VALUE self)
+rb_ca_attach_i (volatile VALUE self)
 {
   CArray *ca;
   if ( rb_obj_is_carray(self) ) {
-    TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+    GetCArray(self, ca);
     ca_attach(ca);
     if ( ca_is_view(ca) ) {
       CAVIEW(ca)->nosync += 1;
@@ -3443,11 +3484,11 @@ rb_ca_attach_i (VALUE self)
 }
 
 static void
-rb_ca_sync_i (VALUE self)
+rb_ca_sync_i (volatile VALUE self)
 {
   CArray *ca;
   if ( rb_obj_is_carray(self) ) {
-    TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+    GetCArray(self, ca);
     if ( ca_is_view(ca) ) {
       CAVIEW(ca)->nosync -= 1;
       ca_sync(ca);
@@ -3460,11 +3501,11 @@ rb_ca_sync_i (VALUE self)
 }
 
 static void
-rb_ca_detach_i (VALUE self) 
+rb_ca_detach_i (volatile VALUE self) 
 {
   CArray *ca;
   if ( rb_obj_is_carray(self) ) {
-    TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+    GetCArray(self, ca);
     if ( ca_is_view(ca) ) {   /* view array */
       CAVIEW(ca)->nosync -= 1;
       ca_detach(ca);
@@ -3506,7 +3547,7 @@ rb_ca_s_attach (int argc, VALUE *argv, VALUE self)
   volatile VALUE list, obj;
   int i;
 
-  list = rb_ary_new4(argc, argv);
+  list = rb_ary_new_from_values(argc, argv);
 
   for (i=0; i<RARRAY_LEN(list); i++) {
     obj = rb_ary_entry(list, i);
@@ -3546,7 +3587,7 @@ rb_ca_s_attach_bang (int argc, VALUE *argv, VALUE self)
   volatile VALUE list, obj;
   int i;
 
-  list = rb_ary_new4(argc, argv);
+  list = rb_ary_new_from_values(argc, argv);
 
   for (i=0; i<RARRAY_LEN(list); i++) {
     obj = rb_ary_entry(list, i);
@@ -3685,7 +3726,8 @@ rb_ca_members (VALUE self)
 {
   volatile VALUE data_class = rb_ca_data_class(self);
   if ( NIL_P(data_class) ) {
-    rb_raise(rb_eTypeError, "carray doesn't have data class");
+    rb_raise(rb_eTypeError, "%s: carray doesn't have data class",
+                            ca_calling_method_name());
   }
   else {
     return rb_obj_clone(rb_const_get(data_class, rb_intern("MEMBERS")));
@@ -3699,7 +3741,7 @@ rb_ca_members (VALUE self)
    actual field view is the CAField on the parent.  A plain FIXLEN entity
    keeps self == receiver. */
 static VALUE
-ca_face_field_lookup (VALUE self, VALUE sym)
+ca_face_field_lookup (volatile VALUE self, volatile VALUE sym)
 {
   volatile VALUE data_class = rb_ca_data_class(self);
   volatile VALUE member;
@@ -3708,10 +3750,11 @@ ca_face_field_lookup (VALUE self, VALUE sym)
   CArray *ca;
 
   if ( NIL_P(data_class) ) {
-    rb_raise(rb_eTypeError, "carray doesn't have data class");
+    rb_raise(rb_eTypeError, "%s: carray doesn't have data class",
+                            ca_calling_method_name());
   }
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   receiver = ca_is_face(ca) ? rb_ca_parent(self) : self;
 
   member = rb_ivar_get(self, rb_intern("member"));
@@ -3737,7 +3780,7 @@ ca_face_field_lookup (VALUE self, VALUE sym)
   else {
     obj = rb_hash_aref(member, sym);
     if ( NIL_P(obj) ) {
-      sym = rb_funcall(sym, rb_intern("to_s"), 0);
+      sym = rb_obj_as_string(sym);
       obj = rb_hash_aref(member, sym);      
     }
   }
@@ -3750,10 +3793,11 @@ ca_face_field_lookup (VALUE self, VALUE sym)
     volatile VALUE info = rb_hash_aref(MEMBER_TABLE, sym);
     if ( NIL_P(info) ) {
       if ( TYPE(sym) != T_STRING ) {
-        sym = rb_funcall(sym, rb_intern("to_s"), 0);
+        sym = rb_obj_as_string(sym);
       }
       rb_raise(rb_eArgError,
-               "can't find data_member named <%s>", StringValuePtr(sym));
+               "%s: can't find data_member named <%s>",
+               ca_calling_method_name(), StringValuePtr(sym));
     }
     Check_Type(info, T_ARRAY);
     /* Bit-typed members route through a CAField power-of-2 byte
@@ -3785,14 +3829,21 @@ ca_face_field_lookup (VALUE self, VALUE sym)
         else                { view_bytes = 8; vtype_name = "uint64"; }
         (void) view_bytes;
         vtype_sym = ID2SYM(rb_intern(vtype_name));
-        word_view = rb_funcall(receiver, rb_intern("field"), 2,
-                               SIZE2NUM(start_byte), vtype_sym);
+        {
+          VALUE args[2];
+          args[0] = SIZE2NUM(start_byte);
+          args[1] = vtype_sym;
+          word_view = rb_ca_field(2, args, receiver);
+        }
         /* little-endian on every host, as the layout numbers the bits */
-        word_view = rb_funcall(word_view, rb_intern("endian"), 1,
-                               ID2SYM(rb_intern("little")));
+        word_view = rb_ca_endian(word_view, ID2SYM(rb_intern("little")));
         range = rb_range_new(LONG2NUM(bit_in_word),
                              SIZE2NUM(bit_in_word + bits - 1), 0);
-        obj = rb_funcall(word_view, rb_intern("bitfield"), 1, range);
+        {
+          VALUE args[1];
+          args[0] = range;
+          obj = rb_ca_bitfield(1, args, word_view);
+        }
         rb_hash_aset(member, sym, obj);
         return obj;
       }
@@ -3807,22 +3858,19 @@ ca_face_field_lookup (VALUE self, VALUE sym)
       }
       if ( ! NIL_P(endian) ) {
         volatile VALUE field_opts = rb_hash_dup(opts);
+        VALUE args[3];
         rb_hash_delete(field_opts, ID2SYM(rb_intern("endian")));
-        if ( RHASH_SIZE(field_opts) > 0 ) {
-          obj = rb_funcall(receiver, rb_intern("field"), 3,
-                           rb_ary_entry(info, 0), rb_ary_entry(info, 1),
-                           field_opts);
-        }
-        else {
-          obj = rb_funcall(receiver, rb_intern("field"), 2,
-                           rb_ary_entry(info, 0), rb_ary_entry(info, 1));
-        }
-        obj = rb_funcall(obj, rb_intern("endian"), 1, endian);
+        args[0] = rb_ary_entry(info, 0);
+        args[1] = rb_ary_entry(info, 1);
+        args[2] = field_opts;
+        obj = rb_ca_field(RHASH_SIZE(field_opts) > 0 ? 3 : 2, args, receiver);
+        obj = rb_ca_endian(obj, endian);
         rb_hash_aset(member, sym, obj);
         return obj;
       }
     }
-    obj = rb_apply(receiver, rb_intern("field"), info);
+    obj = rb_ca_field(RARRAY_LENINT(info), (VALUE *) RARRAY_CONST_PTR(info),
+                      receiver);
     rb_hash_aset(member, sym, obj);
     return obj;
   }
@@ -3832,13 +3880,13 @@ ca_face_field_lookup (VALUE self, VALUE sym)
    read-only state of the record array (frozen, or a read-only view) is not
    on its parent chain; the field carries it itself. */
 VALUE
-rb_ca_face_field (VALUE self, VALUE sym)
+rb_ca_face_field (volatile VALUE self, VALUE sym)
 {
   volatile VALUE obj = ca_face_field_lookup(self, sym);
   CArray *ca, *co;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( ca_is_readonly(ca) && rb_obj_is_carray(obj) ) {
-    TypedData_Get_Struct(obj, CArray, &carray_data_type, co);
+    GetCArray(obj, co);
     ca_set_flag(co, CA_FLAG_READ_ONLY);
   }
   return obj;
@@ -3856,10 +3904,11 @@ rb_ca_fields (VALUE self)
   volatile VALUE member_names, list;
   int i;
   if ( NIL_P(data_class) ) {
-    rb_raise(rb_eTypeError, "carray doesn't have data class");
+    rb_raise(rb_eTypeError, "%s: carray doesn't have data class",
+                            ca_calling_method_name());
   }
   member_names = rb_const_get(data_class, rb_intern("MEMBERS"));
-  list = rb_ary_new2(RARRAY_LEN(member_names));
+  list = rb_ary_new_capa(RARRAY_LEN(member_names));
   for (i=0; i<RARRAY_LEN(member_names); i++) {
     VALUE name = rb_ary_entry(member_names, i);
     rb_ary_store(list, i, rb_ca_face_field(self, name));
@@ -3878,11 +3927,13 @@ rb_ca_fields_at (int argc, VALUE *argv, VALUE self)
   volatile VALUE data_class = rb_ca_data_class(self);
   volatile VALUE member_names, list;
   int i;
+  rb_reject_options(rb_pop_options(&argc, &argv));
   if ( NIL_P(data_class) ) {
-    rb_raise(rb_eTypeError, "carray doesn't have data class");
+    rb_raise(rb_eTypeError, "%s: carray doesn't have data class",
+                            ca_calling_method_name());
   }
-  member_names = rb_ary_new4(argc, argv);
-  list = rb_ary_new2(RARRAY_LEN(member_names));
+  member_names = rb_ary_new_from_values(argc, argv);
+  list = rb_ary_new_capa(RARRAY_LEN(member_names));
   for (i=0; i<RARRAY_LEN(member_names); i++) {
     VALUE name = rb_ary_entry(member_names, i);
     rb_ary_store(list, i, rb_ca_face_field(self, name));

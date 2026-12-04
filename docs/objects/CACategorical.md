@@ -13,7 +13,7 @@ It is implemented as a READONLY [Face](../topics/CAFace.md) over the codes array
   Face state;
 - the surface is `CA_FIXLEN`, which **gates off numeric kernels** (`cat + 1`
   raises — arithmetic on category codes is nonsense). The meaningful
-  operations come back for free on the codes parent (`cat.codes.bincount`,
+  operations remain available on the codes parent (`cat.codes.bincount`,
   `cat.codes.count(code)`, …);
 - exclusion (missing / out-of-vocabulary) is encoded **both** as a mask
   **and** as the all-ones sentinel value in the code bytes — READONLY keeps
@@ -281,7 +281,7 @@ Per-axis operations drop to the codes parent — plain `CArray` methods work:
 
 ```ruby
 # Which stations were :dry at least twice?
-(cat.eq(:dry).sum(axis: 1) >= 2).to_a   # => [1, 0, 0]
+(cat.eq(:dry).sum(axis: 1) >= 2).to_a   # => [true, false, false]
 
 # Fraction of :storm cells per station
 cat.eq(:storm).mean(axis: 1).to_a       # => [0.0, 0.5, 0.25]
@@ -351,7 +351,7 @@ predicates).
 ### Normalize before you categorize
 
 Same key spelled two ways = two categories, unless you canonicalize
-first. This is where `CAConstString` / `CA_OBJECT` operations shine:
+first. `CAConstString` / `CA_OBJECT` operations are useful here:
 
 ```ruby
 raw = ["Tokyo ", "tokyo", "OSAKA", "osaka", " Tokyo"]
@@ -485,7 +485,7 @@ cat.labels                         # => ["jan", "jul", "mar"]   (alphabetical)
 cat.codes.to_a                     # => [2, 0, 1, 0, 2]
 ```
 
-`sort_labels:` is a discovery-only knob — when you pass `labels:`
+`sort_labels:` is a discovery-only option — when you pass `labels:`
 explicitly the caller has already decided the order, and `sort_labels:`
 is ignored.
 
@@ -550,7 +550,7 @@ match anything:
 keys = CArray.object(4) { |i| %w[a b z a][i] }
 keys[2] = UNDEF
 cat = keys.categorize
-cat.eq("a").to_a          # => [1, 0, UNDEF, 1]
+cat.eq("a").to_a          # => [true, false, UNDEF, true]
 ```
 
 ### Code-space (fall through to CArray via `.codes`)
@@ -564,14 +564,14 @@ cat.codes.count(0)        # count of one category by code
 cat.codes.eq(2)           # boolean mask by code
 
 # Feed to any integer kernel:
-cat.codes.value.refer(CA_INT32)   # widen for a downstream API
+cat.codes.to_type(:int32)         # widen for a downstream API
 ```
 
 ## Exclusion: mask AND sentinel
 
 Every excluded cell carries **both** encodings:
 
-- **the CArray mask**  — `cat.is_masked[i] == 1`, `cat[i] == UNDEF`,
+- **the CArray mask**  — `cat.is_masked[i]` is `true`, `cat[i] == UNDEF`,
   mask-aware reductions and `category_sizes` all skip it (native CArray idiom);
 - **the sentinel value in the code byte** — the all-ones bit pattern
   (`0xFF` / `0xFFFF` / `0xFFFFFFFF` for unsigned; `-1` for the signed
@@ -586,7 +586,7 @@ keys = CArray.object(5) { |i| %w[jan jul mar jan dec][i] }
 cat  = keys.categorize(labels: %w[jan feb mar])   # jul, dec excluded
 
 # 1. Mask view — native CArray
-cat.is_masked.to_a          # => [0, 1, 0, 0, 1]
+cat.is_masked.to_a          # => [false, true, false, false, true]
 cat[1]                      # => UNDEF
 
 # 2. Raw code bytes — sentinel at excluded positions

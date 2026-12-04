@@ -16,7 +16,7 @@ class CArray
   #     end).
   #   @return [CArray] writable int64 CArray; size 1 on every axis
   #     except `axis`, which has size `shape[axis]`.
-  def coordinate (axis: 0)
+  def coordinate(axis: 0)
     k = normalize_axis(axis, "coordinate")
     oshape = Array.new(ndim, 1)
     oshape[k] = shape[k]

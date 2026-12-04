@@ -100,7 +100,7 @@ A Ruby value beside an array is taken as a CScalar of this type, and the rules o
 
 So an Integer gives the array's type beside any array but a boolean one, and a Float gives `float64` beside an integer array and the array's type beside a float or complex array. `CA_FLOAT32([1]) + 0.1` stays `float32`. A Complex keeps the width of a `float32` array in the same way: `CA_FLOAT32([1]) + Complex(0, 1)` is `cmplx64`.
 
-A Rational beside an integer or boolean array gives an `object` array of Rationals. Beside a float or complex array it gives the array's type.
+A Rational beside an integer or boolean array gives an `object` array of Rationals. Beside a float or complex array it gives the array's type. A BigDecimal follows the same rule: `object` beside an integer or boolean array, where its digits are kept, and the array's type beside a float or complex array, where it is rounded to a Float.
 
 Other Ruby objects (a String, a Symbol, an Array) are refused beside a numeric or boolean array (`TypeError`). Beside an `object` array, each cell is computed by the cell's own Ruby method.
 
@@ -113,6 +113,7 @@ The rule is the same with the operands swapped: `1 + a` has the same type as `a 
 | **Float** | float64 | float64 | float64 | float64 | float64 | float64 | float64 | float64 | float64 | float32 | float64 | cmplx64 | cmplx128 | object |
 | **Complex** | cmplx128 | cmplx128 | cmplx128 | cmplx128 | cmplx128 | cmplx128 | cmplx128 | cmplx128 | cmplx128 | cmplx64 | cmplx128 | cmplx64 | cmplx128 | object |
 | **Rational** | object | object | object | object | object | object | object | object | object | float32 | float64 | cmplx64 | cmplx128 | object |
+| **BigDecimal** | object | object | object | object | object | object | object | object | object | float32 | float64 | cmplx64 | cmplx128 | object |
 
 ## When the result type loses a value
 

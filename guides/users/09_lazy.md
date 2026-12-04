@@ -54,7 +54,7 @@ The expression tree itself is read-only:
 
 ```ruby
 expr[0] = 99
-#  => RuntimeError: can not modify read-only array
+#  => RuntimeError: []=: can not modify read-only array
 ```
 
 This is by design. The tree is a recipe, not a buffer; to write into the result, materialise it first with `copy` and assign into that.
@@ -286,10 +286,10 @@ a = CA_FLOAT64([0.0, 1.0, 2.0, 3.0, 4.0])
 
 mask = (a.lazy.gt(1.0) & a.lazy.lt(4.0))
 mask.to_ca
-#  => [ 0, 1, 1, 1, 0 ]
+#  => [ 0, 0, 1, 1, 0 ]
 
 mask.sum
-#  => 3                  count of cells satisfying both conditions
+#  => 2                  count of cells satisfying both conditions
 ```
 
 A common pattern is to build a boolean expression lazily and reduce it directly — the intermediate boolean array is never allocated.

@@ -1,4 +1,4 @@
-# §8 of PROPOSAL_KLEENE_BOOLEAN_LOGIC: the `skip_masked:` keyword on the
+# The `skip_masked:` keyword on the
 # boolean folds all / any / none.  Default (skip_masked: true) is the existing
 # available-case behavior; skip_masked: false gives the three-valued
 # (Kleene) fold, consistent with element-wise `|` / `&`.

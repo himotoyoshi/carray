@@ -9,8 +9,6 @@
 #
 # overlay_n は public API ではないため、binop 経路で trigger する形で test
 # する (= `a + b` 等で内部で呼ばれる、carray_operator.c 経由)。
-#
-# See devel/PROPOSAL_MASK_SUBSTRATE_BULK_SIMD.md §2.1 (a), §3.2, §5.
 
 require 'test/unit'
 require 'carray'

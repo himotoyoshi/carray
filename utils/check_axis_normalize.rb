@@ -1,4 +1,4 @@
-# Lint: an axis taken from Ruby is read by one part, ca_normalize_axis_arg
+# Lint: an axis taken from Ruby is read by one part, rb_ca_normalize_axis_arg
 # (ext/carray_utils.c; CArray#normalize_axis and CArray.normalize_axis in
 # Ruby).  It takes the argument as Ruby gave it: an Integer in [-ndim, ndim),
 # negative counting from the end; any other Integer, however wide, raises
@@ -20,11 +20,11 @@ ALLOWED = %w[carray_utils.c carray_internal.h carray.h]
 
 RULES = [
   [/\bca_axis_integer\s*\(/,
-   "ca_axis_integer: read the axis with ca_normalize_axis_arg"],
+   "ca_axis_integer: read the axis with rb_ca_normalize_axis_arg"],
   [/out of range for ndim/,
-   "an axis range message: ca_normalize_axis_arg raises it"],
+   "an axis range message: rb_ca_normalize_axis_arg raises it"],
   [/\brb_ca_normalize_axis_for_ndim\s*\((?![^;]*axis-check:)/m,
-   "rb_ca_normalize_axis_for_ndim takes a C long, already narrowed: use ca_normalize_axis_arg (a long from a C caller says so with /* axis-check: */)"],
+   "rb_ca_normalize_axis_for_ndim takes a C long, already narrowed: use rb_ca_normalize_axis_arg (a long from a C caller says so with /* axis-check: */)"],
 ]
 
 RUBY_RULES = [
@@ -60,7 +60,7 @@ end
 if found.empty?
   puts "axis_normalize_check: ok"
 else
-  warn "axis_normalize_check: an axis read outside ca_normalize_axis_arg:"
+  warn "axis_normalize_check: an axis read outside rb_ca_normalize_axis_arg:"
   found.each { |l| warn "  #{l}" }
   exit 1
 end

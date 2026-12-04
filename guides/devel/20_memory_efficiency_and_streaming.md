@@ -27,8 +27,8 @@ work lives in the space between them.
 - **Keep peak memory low.** A full materialise of a large view is exactly the
   allocation the user hoped a view would avoid.
 
-The resolution is that materialise is a *fallback of last resort, and when it
-happens it is bounded*: the engine prefers, in order, (1) aliasing the root with
+The resolution is that the engine materialises a view *only when nothing else
+works, and bounds the materialise when it does*: the engine prefers, in order, (1) aliasing the root with
 no copy, (2) streaming the view slab-by-slab or chunk-by-chunk so only one small
 piece is resident, (3) a fused single pass that never builds the scratch array,
 and only then (4) a whole-view materialise. Most of this chapter is the first
@@ -49,7 +49,7 @@ When a CAStride-family view is fully contiguous row-major, `attach` does not
 malloc-and-copy: it points `ca->ptr` straight at `parent->ptr + base_offset` and
 the write path lands directly in parent memory (sync is a no-op, detach does not
 free). `reshape` and row slices ride this path. See ch04 (attach lifecycle) and
-ch06 (CAStride); the ladder lives in `ext/ca_obj_stride.c`.
+ch06 (CAStride); the fast paths live in `ext/ca_obj_stride.c`.
 
 ### Compose-fold — attach only the root of a view chain
 
@@ -86,7 +86,7 @@ the contiguous fast paths above instead of a strided materialise. See ch06/ch07.
 
 ## 2. Slab-by-slab streaming: the kernel iterator
 
-The kernel iterator (ch11) is the backbone of streaming in CArray. Rather than
+The kernel iterator (ch11) is the main mechanism for streaming in CArray. Rather than
 handing a kernel the whole array, it yields one **slab** (or **fiber**) at a
 time: the outer prefix axes drive an iteration loop, and the kernel sees only the
 current slab. Scratch buffers are sized to the *maximum slab*, not the whole

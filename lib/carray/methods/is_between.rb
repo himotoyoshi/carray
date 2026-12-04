@@ -29,7 +29,7 @@ class CArray
   #   @return [CArray] boolean, the shape of `self`.
   #   @raise [ArgumentError] when neither bound is given, `exclude:` is not one
   #     of the four, or a Range comes with a second bound or `exclude:`.
-  def is_between (*bounds, exclude: nil)
+  def is_between(*bounds, exclude: nil)
     if bounds.size == 1 && bounds[0].is_a?(Range)
       unless exclude.nil?
         raise ArgumentError,

@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# PROPOSAL_SIGIL_NEWAXIS_AND_SLAB_ITER (SI.1-SI.4):
+# Sigils for newaxis and slab iteration:
 #   :_  = newaxis (size-1 axis insertion, numpy np.newaxis)
 #   :>  = slab-axis (iterator) marker, role-reversed vs the old :_ iterator
 #         (= :> marks the SLAB/kernel axis, the unmarked axes are outer).
@@ -347,7 +347,7 @@ class TestSlabSigil < Test::Unit::TestCase
 
   # --- false rubber + :> = ndim-agnostic "rest outer + trailing slab" ---
   # (existing rubber expands to nil = outer, composes with :> slab markers;
-  #  no dedicated rest-sigil needed — see proposal §8.1)
+  #  no dedicated rest-sigil needed)
 
   def test_rubber_plus_slab_trailing
     a = CArray.int32(2, 3, 4, 5).seq

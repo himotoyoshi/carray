@@ -42,7 +42,7 @@ iw_route (VALUE klass, VALUE vsrc, VALUE vmode, VALUE vaxis, VALUE vwrite)
   int           got;
 
   (void) klass;
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
 
   ca_iter_check_init(iw_open(&st, src, mode, axis, flags));
   got = iw_next(&st, mode, src->bytes, &p, &m, &n, &s, &ms);
@@ -72,7 +72,7 @@ iw_state (VALUE klass, VALUE vsrc, VALUE vmode, VALUE vaxis, VALUE vwrite)
   int8_t        k;
 
   (void) klass;
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   ca_iter_check_init(iw_open(&st, src, mode, axis, flags));
 #define IW_SET(name, v) rb_hash_aset(out, ID2SYM(rb_intern(name)), (v))
   IW_SET("src_kind",      INT2NUM(st.src_kind));

@@ -31,7 +31,7 @@ handles both without distinction — that structural uniformity is *why* the Rub
 surface treats a view and an entity identically. The difference lives in the **data
 path**: a write to a view's buffer is scattered back to the parent on sync, or —
 when the view aliases — lands directly in the parent's memory
-([ch. 4](04_attach_lifecycle.md)). That write-through is the deliberate heart of
+([ch. 4](04_attach_lifecycle.md)). That write-through is a deliberate, central part of
 the design, not an accident to defend against. (The user-facing framing of the
 same point is in the user's guide, 06_views.)
 

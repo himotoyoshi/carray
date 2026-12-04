@@ -2,7 +2,7 @@
 #
 #  spec_ai/test_sort_addr_axis_and_by_key.rb
 #
-#  Tests for candidate #4 (PROPOSAL handoff 2026-06-08):
+#  Tests for:
 #    - a.sort_addr(axis: k)  -- new per-fiber surface (mirrors sort_index)
 #    - a.sort_addr            -- legacy flat retained
 #    - a.sort_addr(b, c)      -- 3.0 breaking, removed (raises ArgumentError)

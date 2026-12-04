@@ -1,4 +1,4 @@
-# Test for histogram redesign (PROPOSAL_HISTOGRAM_REDESIGN rev2).
+# Test for the histogram surface.
 
 $LOAD_PATH.unshift File.expand_path("../../lib", __dir__)
 $LOAD_PATH.unshift File.expand_path("../../ext", __dir__)

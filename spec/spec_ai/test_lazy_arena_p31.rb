@@ -1,5 +1,4 @@
-# PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 3 (P.3.1 + P.3.2 + P.3.3) —
-# arena slot-pool tests.
+# Lazy element-wise view arena slot-pool tests.
 #
 # Pin properties:
 #   1. ca_xfer_all (= universal materialise entry) enter/exit balances

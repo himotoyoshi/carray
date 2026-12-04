@@ -3,7 +3,7 @@ class CArray
   # A Range reads as an interval in Ruby, which a set of its steps is not
   # (2.5 is not in [2, 3, 4]), so the set-valued verbs refuse one rather
   # than answer for the steps.
-  private def refuse_range_set (values, verb)
+  private def refuse_range_set(values, verb)
     return unless values.is_a?(Range)
     raise ArgumentError,
           "#{verb}: a Range is not taken as a set; pass its values as an Array " \
@@ -13,7 +13,7 @@ class CArray
   # The set as the array reads it.  nil is no value of an array that can not
   # hold it, so it enters no set, and true and false are the numbers 1 and 0
   # to an integer, float or complex array, as they are to eq.
-  private def values_of_set (values)
+  private def values_of_set(values)
     return values if data_type == CA_OBJECT
     numeric = !face? && (integer? || float? || complex?)
     case values
@@ -47,7 +47,7 @@ class CArray
   # With `lookup: true` (is_in) a value of a time set that no cell can be
   # matches nothing (comparable_pair's lookup:); the set operations, whose
   # results hold the values, refuse it.
-  private def promote_value_set (values, lookup: false)
+  private def promote_value_set(values, lookup: false)
     # Two time arrays of different units meet in the finer one.
     if values.is_a?(CArray) && values.class == self.class &&
        respond_to?(:in_common_unit_with, true)
@@ -119,7 +119,7 @@ class CArray
   # fractional literal promotes self to float instead of truncating. Against
   # object / fixlen self the elements are values, not data type specifiers (a
   # String is a value, not a type name), so build the set in self's data type.
-  private def promote_elements (elems)
+  private def promote_elements(elems)
     if data_type == CA_FIXLEN
       # A fixlen value is a cell-width blob, so the set has to be built at
       # this array's width -- to_type(:fixlen) with no bytes: builds it at
@@ -161,7 +161,7 @@ class CArray
   # strings, and a categorical by its labels, since their storage is not
   # their values; anything else, or the same kind of array as self, is
   # taken as it is.  A record is left to be refused.
-  private def values_for_lookup (other)
+  private def values_for_lookup(other)
     return other if other.send(:orderable_storage?)
     return other if face? && other.class == self.class
     if other.respond_to?(:to_string)
@@ -179,18 +179,18 @@ class CArray
   # it is held at.  Raw fixlen cells of different widths are values of
   # different lengths, not padded strings, and are left as they are (the
   # lookup refuses them, naming the widths).
-  private def fixlen_widened_with (other)
+  private def fixlen_widened_with(other)
     return [self, other] if bytes == other.bytes
     return [self, other] unless is_a?(CAFixlenString) && other.is_a?(CAFixlenString)
     w = [bytes, other.bytes].max
     [widen_fixlen_string(self, w), widen_fixlen_string(other, w)]
   end
 
-  private def widen_fixlen_string (x, w)
+  private def widen_fixlen_string(x, w)
     x.bytes == w ? x : x.to_fixlen_string(bytes: w)
   end
 
-  private def coerce_self (t)
+  private def coerce_self(t)
     CArray.result_type(self) == t ? self : to_type(t)
   end
 
@@ -252,7 +252,7 @@ class CArray
   #   operations below, whose results come back as `self`'s own type.
   #
   #   @return [CArray] boolean CArray of the same shape as `self`.
-  def is_in (values)
+  def is_in(values)
     refuse_range_set(values, "is_in")
     a, b = promote_value_set(values_of_set(values), lookup: true)
     r = a.__send__(:__is_in__, b)
@@ -280,7 +280,7 @@ class CArray
   #     ascending instead of in first-appearance order (`nil` reads as
   #     false; any other value raises ArgumentError).
   #   @return [CArray] 1-D CArray of the common distinct values.
-  def intersection (other, sort: false)
+  def intersection(other, sort: false)
     sort = sort_flag(sort, "intersection")
     refuse_range_set(other, "intersection")
     a, b = promote_value_set(other)
@@ -297,7 +297,7 @@ class CArray
   #   @param other [CArray, Array] promoted with `self` (a Range is refused, as by {#is_in}).
   #   @param sort [Boolean] when true, return the values sorted ascending.
   #   @return [CArray] 1-D CArray of the self-only distinct values.
-  def difference (other, sort: false)
+  def difference(other, sort: false)
     sort = sort_flag(sort, "difference")
     refuse_range_set(other, "difference")
     a, b = promote_value_set(other)
@@ -318,7 +318,7 @@ class CArray
   #   @param sort [Boolean] when true, return the values sorted ascending
   #     (a merged, ordered set — e.g. a common time axis).
   #   @return [CArray] 1-D CArray of the combined distinct values.
-  def union (other, sort: false)
+  def union(other, sort: false)
     sort = sort_flag(sort, "union")
     refuse_range_set(other, "union")
     a, b = promote_value_set(other)

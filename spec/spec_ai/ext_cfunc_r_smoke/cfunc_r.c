@@ -29,7 +29,7 @@ typedef struct {
   size_t  hit_count;
 } ud_t;
 
-/* (1) 1-in 1-out kernel: y = x * scale.  Verifies basic _r plumbing. */
+/* (1) 1-in 1-out kernel: y = x * scale.  Verifies the basic _r call path. */
 static void
 kernel_1_1 (void *p_y, void *p_x, void *userdata)
 {
@@ -68,7 +68,7 @@ demo_cfunc_r_2_2 (VALUE self, VALUE r_a, VALUE r_b,
                                       kernel_2_2,
                                       r_a, r_b, &ud);
   /* Return [outputs, hit_count] so callers can inspect mutated state. */
-  return rb_ary_new3(2, result, LONG2NUM((long) ud.hit_count));
+  return rb_ary_new_from_args(2, result, LONG2NUM((long) ud.hit_count));
 }
 
 void

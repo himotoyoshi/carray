@@ -333,10 +333,9 @@ class TestScanIndexV2Diff < Test::Unit::TestCase
   end
 
   # ============== I.4: NetCDF hyperslab pattern matrix ==============
-  # PROPOSAL_INDEXER_REDESIGN.md §1.0 + §6.5 — production consumer
-  # (NetCDF Variable wrapper et al) が `var[...]` 内部 dispatch に使う
-  # 9 pattern を named test として明示的に pin。後続 phase で REG
-  # 形式が触られた場合の検知 anchor。
+  # Pins, as named tests, the 9 patterns that production consumers
+  # (NetCDF Variable wrapper et al) use for internal `var[...]` dispatch,
+  # so that a later change to the REG form is detected.
 
   # Pattern 1: scalar element fetch
   def test_netcdf_scalar_fetch

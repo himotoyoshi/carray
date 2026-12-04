@@ -58,7 +58,7 @@ histbin_check_edge_order (const double *ep, ca_size_t n, const char *name)
    buffer) rather than attaching them: the walk that follows reads the
    caller's array, and a raise there must not leave the edges attached. */
 static VALUE
-histbin_resolve_edges (VALUE self, VALUE redges)
+histbin_resolve_edges (VALUE self, volatile VALUE redges)
 {
   CArray *ce;
 
@@ -178,10 +178,10 @@ histbin_axis_setup (histbin_axis_t *ax, const double *ep, ca_size_t ne,
 }
 
 static VALUE
-rb_ca_histbin_ki (VALUE self, VALUE redges, VALUE rinclude_max)
+rb_ca_histbin_ki (volatile VALUE self, volatile VALUE redges, VALUE rinclude_max)
 {
   CArray         *ca, *co, *ce;
-  VALUE           vout;
+  volatile VALUE vout;
   volatile VALUE  hedges = 0;
   double         *ep;
   histbin_axis_t  ax;
@@ -199,7 +199,6 @@ rb_ca_histbin_ki (VALUE self, VALUE redges, VALUE rinclude_max)
   ca_xfer_all(ce, ep, CA_XFER_GET);
   histbin_check_edge_order(ep, ce->elements, "bin_to");
   histbin_axis_setup(&ax, ep, ce->elements, ca_bool_arg(rinclude_max, "include_max"));
-  RB_GC_GUARD(redges);   /* a view made by histbin_resolve_edges is read through ce */
 
   /* output: fresh contiguous int64, same shape as self. */
   vout = rb_carray_new(CA_INT64, ca->ndim, ca->dim, 0, NULL);
@@ -258,7 +257,7 @@ rb_ca_histbin_ki (VALUE self, VALUE redges, VALUE rinclude_max)
        off = fiber_base + Σ_k histbin_index(axis_k, v_{a,k}) * ext_stride[k]
        counts[off] += 1  (or += weight when weighted)
    =========================================================================== */
-/* histogram_scatter_ki reads its edges inside an attach window and walks
+/* histogram_scatter_ki reads its edges while they are attached and walks
    the samples (and the weights) with two kernel iterators, whose states
    live here, outside the walk: a sample view that raises as it is read --
    a lazy source meeting a cell it cannot compute -- leaves neither the
@@ -382,8 +381,8 @@ histogram_scatter_edges (VALUE arg)
 }
 
 static VALUE
-rb_ca_histogram_scatter_ki (VALUE self, VALUE rcounts, VALUE redges,
-                            VALUE rincmax, VALUE rweights)
+rb_ca_histogram_scatter_ki (volatile VALUE self, volatile VALUE rcounts, VALUE redges,
+                            VALUE rincmax, volatile VALUE rweights)
 {
   CArray         *ca, *cc, *cw = NULL;
   long            M, nf, k;
@@ -527,7 +526,7 @@ bincount_nd_label_u64 (uint64_t x)
   } while (0)
 
 static VALUE
-rb_ca_bincount_nd_count_ki (VALUE self, VALUE rcounts, volatile VALUE rweights)
+rb_ca_bincount_nd_count_ki (volatile VALUE self, volatile VALUE rcounts, volatile VALUE rweights)
 {
   CArray   *ca, *cc, *cw = NULL;
   long      M, nf, k;

@@ -14,7 +14,8 @@ class TestErrorClassForCallerErrors < Test::Unit::TestCase
   end
 
   def test_the_wrong_kind_of_argument_is_a_type_error
-    assert_raise(TypeError) { CAMath.zero(1.0) }
+    assert_raise(TypeError) { CA_FLOAT64([1]) + Object.new }
+    assert_raise(TypeError) { CArray.float64(3).fill(:x) }
   end
 
   def test_a_size_or_a_limit_is_an_argument_error

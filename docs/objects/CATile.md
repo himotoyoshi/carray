@@ -184,7 +184,7 @@ b[1] = UNDEF                  # [0, _, 2]
 
 v = b.tile(2)
 v.has_mask?                   #=> true
-v.is_masked.to_a             #=> [0, 1, 0, 0, 1, 0]
+v.is_masked.to_a             #=> [false, true, false, false, true, false]
 ```
 
 The mask companion class is `CATile::Mask`; it is created automatically and
@@ -202,7 +202,7 @@ CArray.float64(3).seq.mul!(1.5).tile(2).to_a
 #=> [0.0, 1.5, 3.0, 0.0, 1.5, 3.0]
 
 CArray.boolean(3).tap { |x| x[] = [true, false, true] }.tile(2).to_a
-#=> [1, 0, 1, 1, 0, 1]
+#=> [true, false, true, true, false, true]
 ```
 
 ---

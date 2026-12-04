@@ -15,7 +15,7 @@
 #   - Integer input is now accepted (was a raise).  Returns f64
 #     0 / pi by sign via carg semantics.
 #
-# Per-axis / lazy chain / view universality come for free via the
+# Per-axis / lazy chain / view universality work without extra code via the
 # kernel_iterator substrate (= mkkernel monop framework).
 
 require "test/unit"

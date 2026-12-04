@@ -74,10 +74,10 @@ ca_refer_setup (CARefer *ca, CArray *parent,
   ca_size_t s;
   int8_t i;
 
-  CA_CHECK_DATA_TYPE_GIVEN(data_type);
-  CA_CHECK_RANK_GIVEN(ndim);
-  CA_CHECK_DIM_GIVEN(ndim, dim);
-  CA_CHECK_BYTES_GIVEN(data_type, bytes);
+  CA_CHECK_DATA_TYPE(data_type);
+  CA_CHECK_RANK(ndim);
+  CA_CHECK_DIM(ndim, dim);
+  CA_CHECK_BYTES(data_type, bytes);
 
   /* An object cell is a VALUE the GC marks: reading other bytes as one
      marks garbage, and reading one as bytes exposes an address. */
@@ -260,7 +260,7 @@ rb_ca_refer_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_refer_initialize_copy (VALUE self, VALUE other)
+rb_ca_refer_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CARefer *ca, *cs;
   TypedData_Get_Struct(self,  CARefer, &carefer_data_type, ca);
@@ -600,7 +600,7 @@ ca_reshape_try_strides (CArray *parent,
    build the options themselves (a Hash at the end of argv is read as
    options only when the Ruby caller passed keywords). */
 static VALUE
-rb_ca_refer_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
+rb_ca_refer_kw (int argc, VALUE *argv, VALUE ropt, volatile VALUE self)
 {
   volatile VALUE obj = Qnil;
   CArray *ca;
@@ -611,7 +611,7 @@ rb_ca_refer_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
   ca_size_t bytes, offset = 0;
   int8_t i;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if (argc == 0 && NIL_P(ropt)) {
     data_type = ca->data_type;
@@ -623,8 +623,8 @@ rb_ca_refer_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
     rb_ca_set_parent(obj, self);
   }
   else {
-    volatile VALUE rtype, rdim, rbytes = Qnil, roffset = Qnil;
-    rb_scan_args(argc, argv, "11", (VALUE *) &rtype, (VALUE *) &rdim);
+    VALUE rtype, rdim, rbytes = Qnil, roffset = Qnil;
+    rb_scan_args(argc, argv, "11", &rtype, &rdim);
     rb_scan_options(ropt, "bytes,offset", &rbytes, &roffset);
     ca_refuse_type_number(rtype);
     /* A :fixlen refer without bytes: is as wide as self. */
@@ -656,7 +656,7 @@ rb_ca_refer_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
       }
     }
     Check_Type(rdim, T_ARRAY);
-    CA_CHECK_RANK_GIVEN(RARRAY_LEN(rdim));   /* before dim[] is filled */
+    CA_CHECK_RANK(RARRAY_LEN(rdim));   /* before dim[] is filled */
     ndim = RARRAY_LEN(rdim);
     for (i = 0; i < ndim; i++) dim[i] = ca_integer_arg(rb_ary_entry(rdim, i), "a dimension", NULL);
     if (! NIL_P(roffset)) offset = ca_integer_arg(roffset, "the offset", NULL);
@@ -667,7 +667,7 @@ rb_ca_refer_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
     if ( rb_obj_is_data_class(rtype) ) {
       volatile VALUE base = rb_ca_strip_face_value(self);
       CArray *base_ca;
-      TypedData_Get_Struct(base, CArray, &carray_data_type, base_ca);
+      GetCArray(base, base_ca);
       cr = ca_refer_new(base_ca, data_type, ndim, dim, bytes, offset);
       obj = ca_wrap_struct(cr);
       rb_ca_set_parent(obj, base);
@@ -701,12 +701,12 @@ rb_ca_refer_new (VALUE self,
   volatile VALUE list, rdim, ropt;
   int8_t i;
 
-  rdim = rb_ary_new2(ndim);
+  rdim = rb_ary_new_capa(ndim);
   for (i = 0; i < ndim; i++) {
     rb_ary_store(rdim, i, SIZE2NUM(dim[i]));
   }
 
-  list = rb_ary_new2(3);
+  list = rb_ary_new_capa(3);
   if (data_type == CA_FIXLEN && rb_ca_has_data_class(self)) {
     rb_ary_store(list, 0, rb_ca_data_class(self));
   } else {
@@ -736,7 +736,7 @@ rb_ca_refer_new (VALUE self,
 
        Faces stay lifted: rb_ca_value_array depends on that and says so
        where it marks the storage level. */
-    TypedData_Get_Struct(obj, CArray, &carray_data_type, co);
+    GetCArray(obj, co);
     if ( ca_is_lazy_marker(co) ) {
       obj = rb_ca_parent(obj);
     }
@@ -764,7 +764,7 @@ rb_ca_refer_new (VALUE self,
    For typed-dim usage (bypassing the placeholder vocabulary) call
    rb_ca_refer_new(self, ca->data_type, ndim, dim, ca->bytes, 0). */
 VALUE
-rb_ca_reshape (int argc, VALUE *argv, VALUE self)
+rb_ca_reshape (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *ca;
   CARefer *cr;
@@ -776,7 +776,8 @@ rb_ca_reshape (int argc, VALUE *argv, VALUE self)
   volatile VALUE obj;
   VALUE sym_tilde = ID2SYM(rb_intern("~"));   /* :~ = infer-placeholder alias for -1 */
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  rb_reject_options(rb_pop_options(&argc, &argv));
+  GetCArray(self, ca);
 
   if ( argc == 0 ) {
     rb_raise(rb_eArgError, "reshape: give at least one axis");
@@ -899,14 +900,14 @@ rb_ca_reshape (int argc, VALUE *argv, VALUE self)
    (a CAStride when ca_reshape_try_strides succeeds, otherwise a
    CARefer).  Also exported (declared in carray.h). */
 VALUE
-rb_ca_flatten (VALUE self)
+rb_ca_flatten (volatile VALUE self)
 {
   CArray *ca;
   CARefer *cr;
   ca_size_t dim[1];
   volatile VALUE obj;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   dim[0] = ca->elements;
 
   {
@@ -947,7 +948,7 @@ rb_ca_flatten (VALUE self)
    carray_median_percentile.c) can call directly; they pass a single axis,
    for which the source and output frames coincide. */
 VALUE
-rb_ca_insert_axis (int argc, VALUE *argv, VALUE self)
+rb_ca_insert_axis (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *ca;
   VALUE   new_argv[CA_RANK_MAX];
@@ -955,7 +956,8 @@ rb_ca_insert_axis (int argc, VALUE *argv, VALUE self)
   int     ndim, new_ndim, ngap;
   int     i, c, k;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  rb_reject_options(rb_pop_options(&argc, &argv));
+  GetCArray(self, ca);
 
   ndim     = (int) ca->ndim;
   new_ndim = ndim + argc;
@@ -969,7 +971,7 @@ rb_ca_insert_axis (int argc, VALUE *argv, VALUE self)
     gap_count[i] = 0;
   }
   for (i = 0; i < argc; i++) {
-    int g = ca_normalize_axis_arg(argv[i], ngap, "insert_axis");
+    int g = rb_ca_normalize_axis_arg(argv[i], ngap, "insert_axis");
     gap_count[g]++;
   }
 

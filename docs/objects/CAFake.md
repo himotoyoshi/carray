@@ -28,7 +28,7 @@ a.refer(CA_FLOAT32).to_a       #=> [0.0, 1.401e-45, 2.803e-45]
 ```
 
 Reach for `fake` when you want the *numbers* in another type; reach for
-`refer` when you want the *bytes* under another lens.
+`refer` when you want the *bytes* read as another type.
 
 ---
 
@@ -126,7 +126,7 @@ translation as there is in `CARefer`):
 ```ruby
 m = CArray.int32(3).seq
 m[1] = UNDEF
-m.fake(:float64).is_masked.to_a   #=> [0, 1, 0]
+m.fake(:float64).is_masked.to_a   #=> [false, true, false]
 ```
 
 ---

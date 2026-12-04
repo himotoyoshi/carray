@@ -21,7 +21,7 @@ class CArray
     # Returns `[pers, form]`: the p values as a flat Ruby Array, and the
     # form the caller used (`:one`, `:array`, or the leading shape of the
     # answer).
-    def percentile_arguments (args, name = "percentile")
+    def percentile_arguments(args, name = "percentile")
       if args.empty?
         raise ArgumentError, "#{name}: at least one p value required"
       end
@@ -59,7 +59,7 @@ class CArray
     # Returns the answers (one per p, in order) in the given form.  Answers
     # that are single values are put into a CArray of `data_type`; when it
     # is nil, float64 if every answer is a Float or UNDEF, object otherwise.
-    def percentile_answer (answers, form, data_type = nil)
+    def percentile_answer(answers, form, data_type = nil)
       case form
       when :one   then answers[0]
       when :array then answers

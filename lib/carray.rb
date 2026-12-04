@@ -7,10 +7,8 @@ require 'carray_ext'
 CArray.send(:library_root=, __dir__)
 
 # Top-level CAMath module -- math namespace for CArrays.
-# `CAMath.sin(ca)` works because module functions inherited
-# from Math (via include) accept any object that responds to
-# the corresponding instance method; CArray defines those in
-# C.
+# CAMath includes Math for its constants (CAMath::PI, CAMath::E).  The
+# functions of CAMath are defined in C and in lib/carray/math.rb.
 module CAMath
   include Math
 end
@@ -39,9 +37,6 @@ require 'carray/rng'    # CArray::Rng: the generator its C is shared from
 require 'carray/complex' # real / imag accessors; MUST precede carray/lazy
                          # (lazy aliases real/imag at load time)
 require 'carray/lazy'   # the lazy elementwise view layer
-# carray/face.rb was deleted (the Phase 1 skeleton CArray::Face module
-# became dead weight, replaced by C-layer macro deploy +
-# copy_state/storage_to_element convention).
 require 'carray/time'  # CATime / CATimedelta
 # carray/methods/* (bincount / broadcast / gather_nd+put_nd) are small
 # single-feature method files, loaded lazily via autoload_carray.

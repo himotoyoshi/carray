@@ -33,12 +33,12 @@ ip_dot (VALUE klass, VALUE va, VALUE vb, VALUE vaxis)
   ca_size_t o = 0;
 
   (void) klass;
-  TypedData_Get_Struct(va, CArray, &carray_data_type, ca);
-  TypedData_Get_Struct(vb, CArray, &carray_data_type, cb);
+  GetCArray(va, ca);
+  GetCArray(vb, cb);
 
   axes[0] = (int8_t) axis;
   vout = rb_ca_new_reduced(va, axes, 1, CA_FLOAT64, 0);
-  cout = (CArray *) DATA_PTR(vout);
+  GetCArray(vout, cout);
   out  = (double *) cout->ptr;
   memset(out, 0, (size_t) cout->elements * sizeof(double));
 
@@ -76,12 +76,12 @@ ip_dot_masked (VALUE klass, VALUE va, VALUE vb, VALUE vaxis)
   ca_size_t o = 0;
 
   (void) klass;
-  TypedData_Get_Struct(va, CArray, &carray_data_type, ca);
-  TypedData_Get_Struct(vb, CArray, &carray_data_type, cb);
+  GetCArray(va, ca);
+  GetCArray(vb, cb);
 
   axes[0] = (int8_t) axis;
   vout = rb_ca_new_reduced(va, axes, 1, CA_FLOAT64, 0);
-  cout = (CArray *) DATA_PTR(vout);
+  GetCArray(vout, cout);
   out  = (double *) cout->ptr;
   memset(out, 0, (size_t) cout->elements * sizeof(double));
 
@@ -123,12 +123,12 @@ ip_dot_raw (VALUE klass, VALUE va, VALUE vb, VALUE vaxis)
   ca_size_t o = 0;
 
   (void) klass;
-  TypedData_Get_Struct(va, CArray, &carray_data_type, ca);
-  TypedData_Get_Struct(vb, CArray, &carray_data_type, cb);
+  GetCArray(va, ca);
+  GetCArray(vb, cb);
 
   axes[0] = (int8_t) axis;
   vout = rb_ca_new_reduced(va, axes, 1, CA_FLOAT64, 0);
-  cout = (CArray *) DATA_PTR(vout);
+  GetCArray(vout, cout);
   out  = (double *) cout->ptr;
   memset(out, 0, (size_t) cout->elements * sizeof(double));
 
@@ -171,8 +171,8 @@ ip_write_pair (VALUE klass, VALUE va, VALUE vb, VALUE vaxis)
   int     axis = NUM2INT(vaxis);
 
   (void) klass;
-  TypedData_Get_Struct(va, CArray, &carray_data_type, ca);
-  TypedData_Get_Struct(vb, CArray, &carray_data_type, cb);
+  GetCArray(va, ca);
+  GetCArray(vb, cb);
   {
     ca_iter_state sa, sb;
     char       *pa, *pb;

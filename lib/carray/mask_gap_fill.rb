@@ -14,9 +14,8 @@
 # (a positional Symbol is already a valid constant fill, e.g.
 # `strip_mask(:na)`).  Passing both raises ArgumentError.
 #
-# Design / rationale: devel/PROPOSAL_UNMASK_FILL_METHOD.md.  The forward
-# hold is the C primitive #hold_forward; backward = flip -> forward -> flip,
-# flatten = flatten -> hold -> reshape, and :linear composes
+# The forward hold is the C primitive #hold_forward; backward = flip ->
+# forward -> flip, flatten = flatten -> hold -> reshape, and :linear composes
 # linear_section / linear_fetch.  User-facing YARD docs live in
 # yard-stubs/carray_mask.rb.
 #
@@ -38,7 +37,7 @@ class CArray
   # unmask / strip_mask with method:, in front of the C constant-fill
   # primitives, which they reach with super.
   module GapFill
-    def unmask (fill = MASK_FILL_UNSET, method: nil, axis: nil)
+    def unmask(fill = MASK_FILL_UNSET, method: nil, axis: nil)
       if method
         unless fill.equal?(MASK_FILL_UNSET)
           raise ArgumentError,
@@ -63,7 +62,7 @@ class CArray
       super(fill)
     end
 
-    def strip_mask (fill = MASK_FILL_UNSET, method: nil, axis: nil)
+    def strip_mask(fill = MASK_FILL_UNSET, method: nil, axis: nil)
       if method
         unless fill.equal?(MASK_FILL_UNSET)
           raise ArgumentError,
@@ -86,7 +85,7 @@ class CArray
   # unfillable cells stay masked; a fully filled result carries no mask
   # (hold allocates the output mask only when a leading run goes UNDEF;
   # :linear masks only the exterior via mask_invalid).
-  def gap_fill (method, axis, name)
+  def gap_fill(method, axis, name)
     axis = normalize_axis(axis, name) unless axis.nil?
     case method
     when :forward
@@ -105,7 +104,7 @@ class CArray
   # Forward (backward = false) or backward (true) hold along `axis`, already
   # normalised by gap_fill (axis nil = flatten).  Backward reuses the forward primitive on the
   # reversed view; flatten flattens, holds axis 0, reshapes back.
-  def hold_along_axis (axis, backward)
+  def hold_along_axis(axis, backward)
     if axis.nil?
       flat = flatten
       flat = flat.flip if backward
@@ -127,7 +126,7 @@ class CArray
   # linear_fetch, which keeps its unit and rounds to its grid.  Defining one
   # is how a Face says it interpolates: without it, the core linear_fetch
   # reads the Face's storage and fails from inside.
-  def gap_fill_linear (axis)
+  def gap_fill_linear(axis)
     if face?
       unless interpolable?
         raise ArgumentError,
@@ -162,7 +161,7 @@ class CArray
   end
 
   # 1-D linear-by-index fill of a single (possibly masked) fiber.
-  def linear_fill_fiber (vec)
+  def linear_fill_fiber(vec)
     vec.send(:linear_fill_along, CArray.float64(vec.elements) { |i| i.to_f })
   end
 
@@ -180,7 +179,7 @@ class CArray
   # linear_section answers NaN -- a property of x, not of the values, so a
   # NaN or Inf stored in a present cell is left alone.  A Face goes through
   # its own linear_fetch, which keeps its unit and rounds to its grid.
-  def linear_fill_along (x)
+  def linear_fill_along(x)
     # A cell whose coordinate is masked, NaN or infinite has no place on the
     # line: it is no point to interpolate between, and is not filled.
     placed = x.is_not_masked
@@ -226,7 +225,7 @@ class CArray
   # Yield an index key (Array with `nil` at `axis`, integers elsewhere)
   # for every fiber along `axis`.  `self[*key]` is that fiber as a masked
   # 1-D view.
-  def each_fiber_key (axis)
+  def each_fiber_key(axis)
     outer = shape
     outer_dims = outer.each_index.reject { |k| k == axis }.map { |k| outer[k] }
     idx = Array.new(outer_dims.size, 0)

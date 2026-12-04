@@ -1,4 +1,4 @@
-# PROPOSAL_AT_FAMILY G.3: bincount tests.
+# bincount tests.
 
 require 'test/unit'
 require 'carray'
@@ -8,7 +8,7 @@ class TestBincount < Test::Unit::TestCase
   # ---- basic counting ----
 
   def test_bincount_basic_returns_uint32
-    # PROPOSAL_BINCOUNT_DEDICATED_KERNEL: 3.0 breaking — output dtype
+    # 3.0 breaking — output dtype
     # is UInt32 (length < 2^32) or UInt64, matching numpy/numo convention.
     labels = CA_INT64([0, 1, 1, 2, 0, 1])
     r = labels.bincount

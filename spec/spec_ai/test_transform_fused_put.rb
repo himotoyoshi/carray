@@ -1,8 +1,8 @@
 require 'carray'
 require 'test/unit'
 
-# Regression test for the silent-write-loss bug fixed by
-# PROPOSAL_TRANSFORM_FUSED_XFER rev3 Phase 2/3 (2026-05-31).
+# Regression test for the silent-write-loss bug fixed by the
+# transform-fused xfer path.
 #
 # Before transform-fused, `a.transpose.fake(:int32)[] = src` (and similar
 # CATranspose-of-CAFake / CATranspose-of-CAByteSwap chains via xfer_all PUT)
@@ -30,7 +30,7 @@ class TestTransformFusedPut < Test::Unit::TestCase
     }
     assert_equal(expected, a.to_a,
                  "PUT through CATranspose-of-CAFake chain must actually write the data; " \
-                 "legacy code silently discarded the write (see PROPOSAL_TRANSFORM_FUSED_XFER 補記)")
+                 "legacy code silently discarded the write")
   end
 
   def test_cafake_transpose_put_2x2_simple

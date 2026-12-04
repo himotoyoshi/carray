@@ -117,29 +117,41 @@ There are three, in two frameworks, and `rake test` runs all of them.
   peer). `rake spec_ai`.
 - **`spec/*_spec.rb`** — the RSpec suite carried over from 2.x; `rake spec`, or
   `ruby spec/spec_all.rb`. Not exhaustive, but it is the only thing pinning
-  parts of the 2.x surface: `rank` / `dim0`–`dim3` / `size0`, the type
+  parts of the 2.x surface: the type
   predicates, the `elem_*` family, `inherit_mask`, `bind` / `bind_with`.
   spec_ai does not call any of those.
 - **`spec/UnitTest/`** — one `test/unit` file, also from 2.x, applying the same
   mixin to nine view classes. `rake spec_unit`.
 
-`rake spec_ai` does two more checks, both about attach windows (the
-stretch between `ca_attach` and `ca_detach`; [ch. 4](04_attach_lifecycle.md)).
-A raise inside a window skips the detach, and the test that caused it
-still passes, so nothing else would report it:
+`rake spec_ai` does more checks, these about the code between `ca_attach` and
+`ca_detach` ([ch. 4](04_attach_lifecycle.md)). A raise between them skips the
+detach, and the test that caused it still passes, so nothing else would report
+it:
 
-- **`attach_window_check`** runs first. It finds every `ca_attach`,
-  `ca_allocate`, `ca_attach_n` and `ca_allocate_n` in `ext/*.c` and in the templates of
-  `ext/mkkernel.rb`, and wants each one to say why it cannot be left open,
-  in a comment of the form `/* window: nothing raises inside */` on the
-  same line or the line above. A window inside which Ruby can run does
-  not get a note; it goes through `ca_attach_window` or `ca_iter_ensure`,
-  which close it however it is left. The attach machinery itself
-  (`carray_core.c`, the kernel-iterator and sweep engines, the views'
-  operation-table slots) is exempt. `rake attach_window_check` runs it
-  alone. Given paths, it checks those instead, so a C extension built on
-  carray can run it over its own sources from a carray checkout:
-  `ruby path/to/carray/utils/check_attach_windows.rb ext/`.
+- **`attach_note_check`** runs first. It finds every `ca_attach`,
+  `ca_allocate`, `ca_attach_n` and `ca_allocate_n` in `ext/*.c` and in the
+  templates of `ext/mkkernel.rb`, and wants each one to say why it cannot be
+  left attached, in a comment of the form
+  `/* attach: nothing raises before the detach */` on the same line or the
+  line above. Code that runs Ruby while
+  an array is attached does not get a note; it goes through `ca_attach_window`
+  or `ca_iter_ensure`, which detach the arrays however the code is left. The
+  attach machinery itself (`carray_core.c`, the kernel-iterator and sweep
+  engines, the views' operation-table slots) is exempt.
+  `rake attach_note_check` runs it alone. Given paths, it checks those instead, so a
+  C extension built on carray can run it over its own sources from a carray
+  checkout: `ruby path/to/carray/utils/check_attach_notes.rb ext/`.
+- **`cleanup_form_check`** finds an array that is synced with `ca_sync` and
+  then detached with `ca_detach`: when the sync raises, the detach is skipped.
+  Such an array is detached with `ca_sync_detach`, which detaches even when
+  the sync raises. It also finds a buffer that is taken with `ALLOC_N` or
+  `xmalloc` and given back with `xfree` in the same function. A raise
+  between the two leaks the buffer, so memory that lives only inside the call is taken with
+  `ALLOCV_N` and given back with `ALLOCV_END`. A buffer that is kept after
+  the call and freed in the function only on one path carries a note of the
+  form `/* buffer: kept by the view; freed here only when the export fails */`.
+  Like `attach_note_check`, it checks the paths it is given:
+  `ruby path/to/carray/utils/check_cleanup_forms.rb ext/`.
 - **`spec/spec_ai/attach_balance.rb`** is loaded ahead of the tests. In a
   development build, CArray counts the views that are attached, and this
   checks that the count is the same after each test as before it. To get

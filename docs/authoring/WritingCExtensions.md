@@ -629,7 +629,7 @@ example of a source over a foreign buffer.
   walk parents need to know to stop. That regime is not yet wired up in
   the core — a source of this shape needs core work first.
 
-**Three things bite in practice:**
+**Three things often go wrong in practice:**
 
 1. **`ca->ptr` is the bypass, so keep the array cold at rest** if the
    backend can move or re-shape the buffer underneath you. While `ptr`
@@ -696,7 +696,7 @@ a.reshape(8, 2).view?      # => true
 CArray is designed so you can use an array without having to think
 about whether it's a view. You just write the expression and it works.
 
-Under the hood, every read or write on a view goes through a small
+Internally, every read or write on a view goes through a small
 attach / sync / detach lifecycle that produces a plain buffer for the
 caller. Ruby-side code almost never drives this lifecycle directly;
 C extension code does. The rest of this chapter describes the C
@@ -730,8 +730,8 @@ bytes live in the entity at the root of the parent chain.
 **Crucially, `ca->ptr` is normally `NULL` for a view.** Entity
 arrays always have `ca->ptr` pointing at their owned buffer, but a
 view is constructed without one. `ca->ptr` only becomes non-NULL
-between matching `ca_attach` and `ca_detach` calls — outside of that
-window, the view has shape and data_type but no readable bytes.
+between matching `ca_attach` and `ca_detach` calls — before the attach
+and after the detach, the view has shape and data_type but no readable bytes.
 
 `ca_is_attached(ca)` is the predicate for this state — true for any
 entity, true for a view only while it is attached:
@@ -795,14 +795,13 @@ visible to the parent:
    pattern.
 
 Call it between `ca_attach` and `ca_detach`, after you finish
-writing:
+writing. `ca_sync_detach` does both: it syncs, and then detaches even when the sync raises. Writing `ca_sync` and then `ca_detach` leaves the array attached when the sync raises:
 
 ```c
-ca_attach(v);
+ca_attach(v);   /* attach: nothing raises before the detach */
 double *p = (double *)v->ptr;
 for (ca_size_t i = 0; i < v->elements; i++) p[i] = ...;
-ca_sync(v);
-ca_detach(v);
+ca_sync_detach(v);
 ```
 
 If you only read, you don't need to sync. If you wrote, sync before
@@ -859,7 +858,7 @@ the child's bytes stay reachable until the child is done.
 
 ### 4.5 Canonical patterns
 
-Most C-side use of a view follows the same skeleton: attach, work
+Most C-side use of a view follows the same pattern: attach, work
 with `ca->ptr`, sync if you wrote, detach. The variations below
 cover the cases you hit in practice.
 
@@ -877,11 +876,10 @@ ca_detach(v);
 Write through a view:
 
 ```c
-ca_attach(v);
+ca_attach(v);   /* attach: nothing raises before the detach */
 double *p = (double *)v->ptr;
 for (ca_size_t i = 0; i < v->elements; i++) p[i] = ...;
-ca_sync(v);     /* required to propagate writes back to the parent */
-ca_detach(v);
+ca_sync_detach(v);   /* propagate writes back to the parent, then detach */
 ```
 
 Several views together (varargs helpers in `ext/carray.h`):
@@ -1316,7 +1314,7 @@ free_ca_myclass (void *ap)
    ca_array_pool_alloc before your *_setup so the same pool branch
    activates inside setup. */
 static VALUE
-rb_ca_myclass_initialize_copy (VALUE self, VALUE other)
+rb_ca_myclass_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAMyClass *ca, *cs;
   TypedData_Get_Struct(self,  CAMyClass, &camyclass_data_type, ca);
@@ -1353,7 +1351,7 @@ Init_ca_obj_myclass (void)
   `ca_block_pool_init` only wires the pointers; the value copies (the
   `memcpy(ca->start, start, ndim * sizeof(ca_size_t));` line, etc.)
   still need to land before `ca_stride_setup`.
-- **Pure-typedef subclasses get pool sweep for free.**  If your class
+- **Pure-typedef subclasses get pool sweep without extra code.**  If your class
   shares the operation table of an already-pooled base (e.g. it's a
   `typedef CAStride MyClass;` that installs a copy of the stride table,
   `ca_operation_table_copy(CA_OBJ_STRIDE, &f, sizeof(f))`), you only need to switch
@@ -1879,16 +1877,15 @@ If you write `to_ca` in C for your own class, read the keyword with
 `ca_to_ca_writable_arg(argc, argv)` and refuse via
 `ca_to_ca_refuse_writable(self)`; define the method with arity `-1`.
 
-You must pair it with `ca_sync` before `ca_detach`:
+Detach with `ca_sync_detach`, which syncs before it detaches:
 
 ```c
 volatile VALUE vio = rb_ca_wrap_writable(self, INT2FIX(CA_FLOAT64));
 CArray *io; GetCArray(vio, io);
 
-ca_attach(io);
+ca_attach(io);   /* attach: nothing raises before the detach */
 /* ... write (double *)io->ptr ... */
-ca_sync(io);            /* convert + propagate back to `self` */
-ca_detach(io);
+ca_sync_detach(io);     /* convert + propagate back to `self` */
 return self;
 ```
 
@@ -1958,7 +1955,7 @@ operation whose inputs may be mixed types.
 a numeric machine type. Coercion has hard limits here:
 
 - **You cannot cast an arbitrary `CA_OBJECT` array to a numeric type
-  for free.** `ca_wrap_readonly(obj, CA_FLOAT64)` on a `CA_OBJECT`
+  cheaply.** `ca_wrap_readonly(obj, CA_FLOAT64)` on a `CA_OBJECT`
   input builds a cast view whose attach calls `NUM2DBL` (or the
   appropriate conversion) on every element — it works only insofar as
   each stored object *is* convertible, and it raises element-by-element
@@ -2022,7 +2019,7 @@ producer that declares a format is imported at its natural data_type.
 
 ```c
 /* From C: snapshot-import an arbitrary MemoryView producer. */
-VALUE vin = rb_funcall(rb_cCArray, rb_intern("from_memory_view"),
+volatile VALUE vin = rb_funcall(rb_cCArray, rb_intern("from_memory_view"),
                        1, foreign_obj);
 CArray *in; GetCArray(vin, in);
 /* `in` owns its buffer; foreign_obj is no longer referenced. */
@@ -2211,10 +2208,9 @@ mutates the buffer and you want to expose that semantics:
 volatile VALUE vio = rb_ca_wrap_writable(self, INT2FIX(CA_FLOAT64));
 CArray *io; GetCArray(vio, io);
 
-ca_attach(io);
+ca_attach(io);   /* attach: extlib_smooth does not raise */
 extlib_smooth((double *)io->ptr, (size_t)io->elements, sigma);
-ca_sync(io);      /* propagate writes back through the view chain */
-ca_detach(io);
+ca_sync_detach(io);   /* propagate writes back through the view chain */
 return self;
 ```
 
@@ -2256,8 +2252,8 @@ unnecessary.
 This pattern — wrap, attach, call, (sync,) detach — is the everyday
 shape of CArray boundary code, and it composes with the rest of the
 guide: §7 (extracting), §9 (data_type coercion), §10 (handing a buffer to
-something MemoryView-aware) are the same building blocks viewed from
-different angles.
+something MemoryView-aware) use the same parts for different
+tasks.
 
 ---
 
@@ -2299,18 +2295,18 @@ chosen axis):
 
 ```c
 static VALUE
-rb_ca_sum_ki (int argc, VALUE *argv, VALUE self)
+rb_ca_sum_ki (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *ca; GetCArray(self, ca);
   ca_check_data_type(ca, CA_FLOAT64);
 
-  volatile VALUE ropt = rb_pop_options(&argc, &argv);
-  volatile VALUE raxis = Qnil;
+  VALUE ropt = rb_pop_options(&argc, &argv);
+  VALUE raxis = Qnil;
   rb_scan_options(ropt, "axis", &raxis);
   int8_t  axes[CA_RANK_MAX];
   int8_t  naxes = rb_ca_parse_reduce_axes_kw(raxis, ca, axes);
 
-  VALUE   vout = rb_ca_new_reduced(self, axes, naxes, CA_FLOAT64, 0);
+  volatile VALUE vout = rb_ca_new_reduced(self, axes, naxes, CA_FLOAT64, 0);
   CArray *out; GetCArray(vout, out);
 
   ca_iter_state st;
@@ -2624,7 +2620,7 @@ bad argument fails cleanly with nothing to unwind:
 
 ```c
 static VALUE
-rb_ca_scale (VALUE self, VALUE vfactor, VALUE vaxis)
+rb_ca_scale (volatile VALUE self, VALUE vfactor, VALUE vaxis)
 {
   /* 1. Convert scalars first — NUM2DBL raises TypeError on
    *    non-numeric input, before any CArray work.                 */
@@ -2657,8 +2653,9 @@ Conventions worth keeping consistent with the rest of CArray:
 - **Coerce before you reject.** As in §7.2, prefer `ca_wrap_readonly`
   over a hard data_type check when the input can reasonably be seen as
   your compute type; raise only for the genuinely unusable.
-- **Axis arguments.** Read an axis with `rb_ca_normalize_axis_value`
-  (or `rb_ca_normalize_axis_for_ndim` for a `long` you already hold)
+- **Axis arguments.** Read an axis with `rb_ca_normalize_axis_arg(raxis, ndim, name)`
+  or `rb_ca_normalize_axis_value(self, raxis, name)` (or
+  `rb_ca_normalize_axis_for_ndim` for a `long` you already hold)
   rather than normalising it yourself; `rb_ca_parse_reduce_axes_kw`
   does the same for the multi-axis reduction case.
 - **Range arguments.** `ca_parse_range(vrange, size, &offset, &count, &step)` reads a run of positions along an axis of length `size`: `nil` (the whole axis), an Integer (one position), a Range such as `1..5` or `-3..-1`, an arithmetic sequence such as `(0..9) % 3`, or an Array `[offset, count]` or `[offset, count, step]`. A negative position counts from the end, a descending Range gives a negative `step`, and a position outside the axis raises `IndexError`.
@@ -2821,9 +2818,9 @@ A few practical rules for a companion gem:
 
 - **Give a lower bound, and no upper bound.** In the gemspec, require
   the CArray release that added the newest part of CArray your gem uses
-  (`'carray', '>= 3.0.10'`), found by building and testing against it,
+  (`'carray', '>= 3.1.0'`), found by building and testing against it,
   not the release you happened to develop on. Leave the upper end open:
-  a bound such as `< 3.1` makes every release of your gem refuse the
+  a bound such as `< 3.2` makes every release of your gem refuse the
   next CArray until you publish again. carray-jit follows the same rule;
   it compiles kernels against the carray it runs on.
 - **An `extconf.rb` check is optional.** It repeats the gemspec's lower

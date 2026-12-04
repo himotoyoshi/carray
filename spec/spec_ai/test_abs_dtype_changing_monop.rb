@@ -188,4 +188,12 @@ class TestAbsDtypeChangingMonop < Test::Unit::TestCase
     assert_in_delta(3.0, r[2], 1e-9)
     assert_in_delta(4.0, r[3], 1e-9)
   end
+
+  def test_scalar_stays_a_scalar
+    s = CScalar.new(:float64) { -2.0 }
+    %i[abs abs2 arg].each { |m| assert_kind_of CScalar, s.send(m), m.to_s }
+    c = CScalar.new(:cmplx128) { Complex(3, 4) }
+    assert_kind_of CScalar, c.abs
+    assert_equal 5.0, c.abs[0]
+  end
 end

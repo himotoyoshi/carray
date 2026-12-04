@@ -2,7 +2,7 @@
 #
 # spec_ai/test_ca_slab_axes_t2.rb
 #
-# Phase B capstone (PROPOSAL_CAPSTONE_PHASE_B.md B.2): formal Ruby
+# Formal Ruby
 # tests for CA_SLAB_AXES T2 (= descriptor view alias path with
 # slab-all-STRIDE + outer-no-SHIFT).
 #
@@ -139,7 +139,7 @@ class TestCASlabAxesT2 < Test::Unit::TestCase
 
   # ---- accept (Phase C T3): slab axis with INDEX kind ------------------
   # Flipped from Phase B reject 2026-05-27 with T3 per-slab materialise
-  # fallback (= D1.1 (B) + D1.2 (A) per PROPOSAL_CAPSTONE_PHASE_C.md).
+  # fallback.
 
   def test_accept_csa_slab_index_axis_phase_c
     a = CArray.float64(5, 4, 3).seq

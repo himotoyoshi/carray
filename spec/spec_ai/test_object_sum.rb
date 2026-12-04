@@ -1,9 +1,9 @@
 require_relative "../../lib/carray"
 require "test/unit"
 
-# PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH Phase 1: CA_OBJECT.sum via
+# CA_OBJECT.sum via
 # mkkernel per-dtype branch (Hash form init: / reduce: / output: with
-# :object family).  Covers 9 cases sized in proposal §1 POC.
+# :object family).
 
 class TestObjectSum < Test::Unit::TestCase
   def test_basic

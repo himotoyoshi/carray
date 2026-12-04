@@ -1,6 +1,6 @@
 # MS.1: rb_ca_is_invalid -- NaN/Inf predicate.
 #
-# PROPOSAL_MASK_SET_FAMILY.md §2.5 confirmed: is_invalid follows school
+# is_invalid follows school
 # A (= mask propagate), equivalent to is_finite.not.  This test pins:
 #   - boolean output, same shape as self
 #   - NaN/Inf -> true, finite real -> false (float data_type)

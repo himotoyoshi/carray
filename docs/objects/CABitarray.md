@@ -37,8 +37,8 @@ ba = a.bitarray
 ba.shape                    # => [4, 8]
 ba.data_type                # => :boolean
 
-ba[0, nil].to_a             # => [1, 1, 1, 1, 1, 1, 1, 1]   (0xFF)
-ba[2, nil].to_a             # => [0, 1, 0, 1, 0, 1, 0, 1]   (0xAA, LSB-first)
+ba[0, nil].to_a             # => [true, true, true, true, true, true, true, true]   (0xFF)
+ba[2, nil].to_a             # => [false, true, false, true, false, true, false, true]   (0xAA, LSB-first)
 ```
 
 The bit axis is always **last**, and its length scales with the element width:

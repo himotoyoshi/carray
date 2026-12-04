@@ -482,7 +482,7 @@ VALUE ca_iter_ensure (int32_t n, ca_iter_state *states,
 /* ---- kernel author block macros -----------------------------------------
 
    Wrap init_l2 / next_slab_axes / [sync_slab] / finish in a single
-   block scope so kernel authors don't write lifecycle plumbing.
+   block scope so kernel authors don't write the lifecycle calls.
 
    For a function in carray that uses each macro, see the catalog in
    docs/authoring/HOW_TO_WRITE_KERNEL.md §0.1.
@@ -554,7 +554,7 @@ VALUE ca_iter_ensure (int32_t n, ca_iter_state *states,
 
    This is the standard pattern for L2 kernels: write the body once,
    the macro picks the right loop shape.  The walk stays the same for
-   every source; the loop shape is the kernel's knob for speed.
+   every source; the kernel chooses the loop shape for speed.
 
    Usage:
      CA_L2_FOR_EACH(double, ptr, n, stride, p, {

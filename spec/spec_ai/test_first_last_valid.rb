@@ -1,5 +1,5 @@
 # first / last: mask-aware first/last-valid reduction (the reduction sibling
-# of the :forward / :backward hold).  See devel/PROPOSAL_UNMASK_FILL_METHOD.md.
+# of the :forward / :backward hold).
 
 require "test/unit"
 require "carray"

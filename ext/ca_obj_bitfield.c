@@ -229,7 +229,7 @@ ca_bitfield_setup (CABitfield *ca, CArray *parent,
     data_type = CA_UINT64;
   }
 
-  CA_CHECK_BYTES_GIVEN(data_type, bytes);
+  CA_CHECK_BYTES(data_type, bytes);
 
   if ( bitlen > bytes * 8 ||
        ( ( data_type == CA_BOOLEAN ) && ( bitlen > 1 ) ) ) {
@@ -289,6 +289,7 @@ ca_bitfield_setup (CABitfield *ca, CArray *parent,
 CArray *
 ca_bitfield_beneath (CArray *ca)
 {
+  ca_check_stack_room();
   while ( ca && ! ca_is_entity(ca) ) {
     CArray *parent;
     if ( ca->obj_type == CA_OBJ_BITFIELD ) {
@@ -639,7 +640,7 @@ ca_bitfield_func_fill_data (void *ap, void *ptr)
    does not own, so there is nothing to hand down as a region.  The batched
    address slot already reads and writes a run in one call each; broadcasting
    the value into it is all that is left, and it saves the descent that a
-   per-cell walk would pay for every cell. */
+   per-cell walk would repeat for every cell. */
 static void
 ca_bitfield_func_fill_addrs (void *ap, ca_size_t n, ca_size_t *addrs, void *ptr)
 {
@@ -721,14 +722,14 @@ ca_bitfield_fill (CABitfield *ca, char *ptr)
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_bitfield_new (VALUE cary, ca_size_t offset, ca_size_t bitlen,
+rb_ca_bitfield_new (volatile VALUE cary, ca_size_t offset, ca_size_t bitlen,
                     int8_t data_type)
 {
   volatile VALUE obj;
   CArray *parent;
   CABitfield *ca;
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
   ca = ca_bitfield_new(parent, offset, bitlen, data_type);
   obj = ca_wrap_struct(ca);
   rb_ca_set_parent(obj, cary);
@@ -736,16 +737,16 @@ rb_ca_bitfield_new (VALUE cary, ca_size_t offset, ca_size_t bitlen,
 }
 
 VALUE
-rb_ca_bitfield (int argc, VALUE *argv, VALUE self)
+rb_ca_bitfield (int argc, VALUE *argv, volatile VALUE self)
 {
-  volatile VALUE rrange, rtype;
+  VALUE rrange, rtype;
   CArray *ca;
   ca_size_t offset, bitlen, step;
   ca_size_t bitsize;
 
-  rb_scan_args(argc, argv, "11", (VALUE *) &rrange, (VALUE *) &rtype);
+  rb_scan_args(argc, argv, "11", &rrange, &rtype);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( RB_INTEGER_TYPE_P(rrange) ) {
     /* A bit of a cell: negative from the last.  One beyond any cell is
@@ -777,7 +778,7 @@ rb_ca_bitfield_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_bitfield_initialize_copy (VALUE self, VALUE other)
+rb_ca_bitfield_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CABitfield *ca, *cs;
 

@@ -23,7 +23,7 @@ pair, ORs the INPUT masks and propagates the result to the OUTPUTs.
 The trailing `void *userdata` is handed to every callback invocation
 (= POSIX `_r` convention), so the kernel can share state with the
 caller (accumulators, configuration, library plan handles) without
-file-static plumbing.
+file-static variables.
 
 `fsync` names each operand's direction, one character per operand:
 `'0'` = INPUT, `'1'` = OUTPUT.

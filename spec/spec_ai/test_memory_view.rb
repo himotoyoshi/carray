@@ -68,7 +68,7 @@ class TestMemoryView < Test::Unit::TestCase
   end
 
   def test_fixlen_now_accepted_as_ns
-    # PROPOSAL_MV_CONSUMER_FIXLEN_BYTES (2026-06-30): plain CA_FIXLEN
+    # Plain CA_FIXLEN
     # (no data_class) now exports as PEP 3118 "Ns"; previously rejected.
     # Data-classed FIXLEN continues to use the struct format
     # path (see test_mv_struct_format.rb).

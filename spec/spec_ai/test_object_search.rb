@@ -1,15 +1,14 @@
 require_relative "../../lib/carray"
 require "test/unit"
 
-# PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH Phase 4: search family for
+# Search family for
 # CA_OBJECT — bsearch / search / bsearch_addr / search_addr.
 #
 # CA_OBJECT branch:
 #   equality: rb_equal(v, query_val)   (= Ruby `==`)
 #   ordering: rb_funcall(v, :<=>, query_val)
-#   nearest:  query_val.distance(v), min by `<`  (PROPOSAL_SEARCH_SEMANTICS_UNIFY
-#             "全部" — distance metric moved into _ki so the legacy flat
-#             nearest function can be removed; objects must respond to #distance)
+#   nearest:  query_val.distance(v), min by `<`  (the distance metric
+#             lives in _ki, so objects must respond to #distance)
 # eps is silently ignored (= no meaningful tolerance on arbitrary
 # objects); user-supplied `eps:` kwarg is honored only for float source.
 

@@ -181,7 +181,7 @@ class CArray
 end
 
 class CAStack
-  extend CArray::AutoloadMethodExtension
+  extend CArray.const_get(:AutoloadMethodExtension)
   autoload_method "append", "carray/stack"
 end
 

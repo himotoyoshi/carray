@@ -117,7 +117,7 @@ class CArray
     THRESHOLD = 10_000
 
     # Returns the array, or nil where nothing computed it.
-    def self.evaluate (view)
+    def self.evaluate(view)
       plan = worth_asking(view) or return nil
       out = CArray.__alloc_uninit__(view.data_type, view.shape)
       ask(plan, out) ? out : nil
@@ -126,7 +126,7 @@ class CArray
     # Fills an array the caller already has.  Called from the store as well,
     # where making one and copying it over would be most of the work.
     # Returns true when something computed it.
-    def self.evaluate_into (view, out)
+    def self.evaluate_into(view, out)
       plan = worth_asking(view) or return false
       ask(plan, out)
     end
@@ -136,7 +136,7 @@ class CArray
     # is the evaluator's doing, so nothing here retires it: an array that
     # raises when it is looked at (a CAObject whose backing is gone) raises
     # again in the walk, where the caller sees it.
-    def self.worth_asking (view)
+    def self.worth_asking(view)
       return nil unless askable?(view)
       plan = plan(view) or return nil
       plan.nodes.any? { |n| n.is_a?(Op) } ? plan : nil
@@ -144,7 +144,7 @@ class CArray
       nil
     end
 
-    def self.ask (plan, out)
+    def self.ask(plan, out)
       evaluator = CArray.expression_evaluator or return false
       return false if overlaps?(plan, out)
       return false unless ready_mask(plan, out)
@@ -164,7 +164,7 @@ class CArray
     # destination that arrives masked loses its mask to an expression that
     # has none.  A destination that cannot hold a mask (a value array) is
     # left to the walk, which says so.
-    def self.ready_mask (plan, out)
+    def self.ready_mask(plan, out)
       if plan.masked
         out.mask = 0 unless out.has_mask?
       elsif out.has_mask?
@@ -181,7 +181,7 @@ class CArray
     # reads what it has just written.  The walk reads every operand before
     # it writes.  The destination itself as a leaf is fine as long as it is
     # read at the cell being written, not shifted.
-    def self.overlaps? (plan, out)
+    def self.overlaps?(plan, out)
       mine = storages(out)
       shifted = plan.nodes.grep(Shifted).map(&:index)
       plan.leaves.each_with_index.any? do |leaf, index|
@@ -197,7 +197,7 @@ class CArray
     # where a view stands over several.  Two of them share storage when
     # they are one array, or entities whose memory overlaps (an array and a
     # wrap_memory_view of it).
-    def self.storages (array, found = [])
+    def self.storages(array, found = [])
       root = array.root_array
       if ! root.entity? && root.respond_to?(:parents)
         root.parents.each { |parent| storages(parent, found) }
@@ -207,26 +207,26 @@ class CArray
       found
     end
 
-    def self.retire (error)
+    def self.retire(error)
       CArray.expression_evaluator = nil
       warn "CArray: the registered expression evaluator raised " \
            "(#{error.class}: #{error.message}); expressions will be walked " \
            "from here on"
     end
 
-    def self.askable? (view)
+    def self.askable?(view)
       ! CArray.expression_evaluator.nil? && view.elements >= THRESHOLD
     end
 
     # Returns a Plan, or nil where the expression holds something a plan
     # cannot describe.  Refusing is ordinary: the caller walks instead.
-    def self.plan (view)
+    def self.plan(view)
       build(view)
     rescue Refused
       nil
     end
 
-    def self.build (view)
+    def self.build(view)
       raise Refused, "not a lazy expression" unless lazy?(view)
       w = Walk.new
       w.visit(view)
@@ -235,7 +235,7 @@ class CArray
       Plan.new(w.nodes, w.leaves, view.data_type, view.shape, masked, w.signature)
     end
 
-    def self.lazy? (x)
+    def self.lazy?(x)
       LAZY_CLASSES.any? { |k| x.is_a?(k) }
     end
 
@@ -252,13 +252,13 @@ class CArray
         @signature = +""
       end
 
-      def visit (n)
+      def visit(n)
         @seen[n.object_id] ||= build(n)
       end
 
       private
 
-      def build (n)
+      def build(n)
         case n
         when CALazyMarker then visit(n.parent)
         when CAMonOp      then unary(n)
@@ -273,7 +273,7 @@ class CArray
         end
       end
 
-      def unary (n)
+      def unary(n)
         return conversion(n) if n.__op_id__ >= CAMonOp::CAST_BASE
         name = spell(MONOP_BY_ID, n.__op_id__, {})
         args = [visit(n.parent)]
@@ -284,7 +284,7 @@ class CArray
 
       # A cast node is named by the type it converts to, cast_<data_type>,
       # and its body is keyed by the type it converts from.
-      def conversion (n)
+      def conversion(n)
         from = n.parent.data_type
         name = :"cast_#{n.data_type}"
         body = CArray.__kernel_body__(:monop, name, from) or
@@ -294,7 +294,7 @@ class CArray
         push Op.new(:monop, name, n.data_type, args, body, :pass, n.__trapping__)
       end
 
-      def binary (n)
+      def binary(n)
         name = spell(BINOP_BY_ID, n.__op_id__, BINOP_NAMES)
         args = [visit(n.parent), visit(n.__binop_right__)]
         # Boolean `&` and `|` are three-valued: a masked cell whose known
@@ -306,7 +306,7 @@ class CArray
         op(:binop, name, n.data_type, args, rule, n.__trapping__)
       end
 
-      def ternary (n)
+      def ternary(n)
         name = spell(TRIOP_BY_ID, n.__op_id__, TRIOP_NAMES)
         args = [visit(n.parent), visit(n.__triop_op2__), visit(n.__triop_op3__)]
         # select is masked where its condition is, or where the branch the
@@ -317,14 +317,14 @@ class CArray
 
       # A comparison is masked where its operands are (ca_obj_moncmp.c,
       # ca_obj_bincmp.c): there is no three-valued comparison.
-      def unary_comparison (n)
+      def unary_comparison(n)
         name = spell(MONCMP_BY_ID, n.__op_id__, {})
         operand = n.parent
         args = [visit(operand)]
         comparison(:moncmp, name, operand.data_type, args, :pass, n.__trapping__)
       end
 
-      def binary_comparison (n)
+      def binary_comparison(n)
         name = spell(BINCMP_BY_ID, n.__op_id__, {})
         right = n.__bincmp_right__
         # Both sides are already of the type compared (CABinCmp casts one
@@ -339,7 +339,7 @@ class CArray
       # `trapping`: the node skips the cells its operands mask rather than
       # computing them -- one that can raise on a cell or calls Ruby for it.
       # Each lazy view answers it from the rule its own kernel follows.
-      def comparison (kind, name, compared, args, mask, trapping)
+      def comparison(kind, name, compared, args, mask, trapping)
         body = CArray.__kernel_body__(kind, name, compared) or
           raise Refused, "#{kind} #{name} has no body at #{compared}"
         # A body written against its compared type or a tolerance (`feq`)
@@ -351,14 +351,14 @@ class CArray
         push Op.new(kind, name, :boolean, args, body, mask, trapping)
       end
 
-      def op (kind, name, type, args, mask, trapping)
+      def op(kind, name, type, args, mask, trapping)
         body = CArray.__kernel_body__(kind, name, type) or
           raise Refused, "#{kind} #{name} has no body at #{type}"
         note(kind.to_s[0], name, type, args.join(","))
         push Op.new(kind, name, type, args, body, mask, trapping)
       end
 
-      def leaf (n)
+      def leaf(n)
         index = leaf_index(n)
         note("a", index, n.data_type, n.has_mask? ? 1 : 0)
         push Leaf.new(index, n.data_type, n.has_mask?)
@@ -367,7 +367,7 @@ class CArray
       # A shift of an array is that array read elsewhere, so it is the
       # array that becomes a leaf.  A shift of anything else -- an
       # expression, say -- has no array to read and is taken as a whole.
-      def shifted (n)
+      def shifted(n)
         array = n.parent
         bounds = n.__boundary_rule_of_each_axis__
         if Fusion.lazy?(array) || array.shape != n.shape ||
@@ -387,7 +387,7 @@ class CArray
 
       # A leaf the address bases would refuse to lend cannot be read by an
       # evaluator, so the expression is not described.
-      def leaf_index (array)
+      def leaf_index(array)
         @leaf_index.fetch(array.object_id) do
           if (reason = AddressBasis.classify(array)[:refusal])
             raise Refused, "a leaf: #{reason}"
@@ -398,25 +398,25 @@ class CArray
       end
 
       # A masked scalar has no value to write into the expression.
-      def constant (n)
+      def constant(n)
         raise Refused, "a masked scalar" if n.has_mask? && n.is_masked[0]
         value = n[0]
         note("k", value.inspect, n.data_type)
         push Const.new(value, n.data_type)
       end
 
-      def as_cell (value, data_type)
+      def as_cell(value, data_type)
         cell = CScalar.new(data_type)
         cell[0] = value
         cell[0]
       end
 
-      def push (node)
+      def push(node)
         @nodes << node
         @nodes.size - 1
       end
 
-      def spell (table, id, renames)
+      def spell(table, id, renames)
         ruby = table[id] or raise Refused, "operation id #{id}"
         renames.fetch(ruby, ruby)
       end
@@ -425,7 +425,7 @@ class CArray
       # they are over, so a consumer can keep one compiled kernel for both.
       # The shape includes which node each operation reads and which leaf
       # each read is: `(a - b) - b` and `(a - b) - a` differ only there.
-      def note (*parts)
+      def note(*parts)
         @signature << parts.join(":") << ";"
       end
     end

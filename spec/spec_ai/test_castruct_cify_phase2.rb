@@ -63,7 +63,7 @@ class TestCAStructCIFYPhase2 < Test::Unit::TestCase
     }
     r = s.new(pad: 0xF, val: 0xABC, tail: 0x55)
     entry = s::FAST_PRIMITIVES["val"]
-    assert_equal CAStruct::Builder::FAST_KIND_BITFIELD, entry[0]
+    assert_equal CAStruct::Builder.const_get(:FAST_KIND_BITFIELD), entry[0]
     assert_equal 0,    entry[1]   # start_byte
     assert_equal 2,    entry[2]   # view_bytes = uint16
     assert_equal 4,    entry[3]   # bit_in_word
@@ -84,7 +84,7 @@ class TestCAStructCIFYPhase2 < Test::Unit::TestCase
     }
     r = s.new(byte_field: 0xCD)
     entry = s::FAST_PRIMITIVES["byte_field"]
-    assert_equal CAStruct::Builder::FAST_KIND_BITFIELD, entry[0]
+    assert_equal CAStruct::Builder.const_get(:FAST_KIND_BITFIELD), entry[0]
     assert_equal 0,    entry[1]   # start_byte
     assert_equal 1,    entry[2]   # view_bytes (1: byte view since aligned)
     assert_equal 0,    entry[3]   # bit_in_word
@@ -100,7 +100,7 @@ class TestCAStructCIFYPhase2 < Test::Unit::TestCase
     }
     r = s.new(pad: 0xA, value: 0xCD, tail: 0x9)
     entry = s::FAST_PRIMITIVES["value"]
-    assert_equal CAStruct::Builder::FAST_KIND_BITFIELD, entry[0]
+    assert_equal CAStruct::Builder.const_get(:FAST_KIND_BITFIELD), entry[0]
     assert_equal 2,    entry[2]   # view_bytes: uint16 (spans bytes 0+1)
     assert_equal 4,    entry[3]   # bit_in_word
     assert_equal 8,    entry[4]
@@ -156,7 +156,7 @@ class TestCAStructCIFYPhase2 < Test::Unit::TestCase
       uint32 :v, endian: :native
     }
     entry = s::FAST_PRIMITIVES["v"]
-    assert_equal CAStruct::Builder::FAST_KIND_PRIMITIVE, entry[0]
+    assert_equal CAStruct::Builder.const_get(:FAST_KIND_PRIMITIVE), entry[0]
   end
 
   def test_endian_preserve_is_primitive_kind
@@ -164,14 +164,14 @@ class TestCAStructCIFYPhase2 < Test::Unit::TestCase
       uint32 :v, endian: :preserve
     }
     entry = s::FAST_PRIMITIVES["v"]
-    assert_equal CAStruct::Builder::FAST_KIND_PRIMITIVE, entry[0]
+    assert_equal CAStruct::Builder.const_get(:FAST_KIND_PRIMITIVE), entry[0]
   end
 
   def test_endian_int32_swap_round_trip
     other = HOST_LE ? :big : :little
     s = CArray.struct(pack: 1) { int32 :v, endian: other }
     r = s.new(v: 0x01020304)
-    assert_equal CAStruct::Builder::FAST_KIND_ENDIAN,
+    assert_equal CAStruct::Builder.const_get(:FAST_KIND_ENDIAN),
                  s::FAST_PRIMITIVES["v"][0]
     assert_equal 0x01020304, r["v"]
     # And the encoded bytes are big-endian on a LE host (the swapped
@@ -247,7 +247,7 @@ class TestCAStructCIFYPhase2 < Test::Unit::TestCase
     other = HOST_LE ? :big : :little
     s = CArray.struct(pack: 1) { int8 :v, endian: other }
     entry = s::FAST_PRIMITIVES["v"]
-    assert_equal CAStruct::Builder::FAST_KIND_PRIMITIVE, entry[0]
+    assert_equal CAStruct::Builder.const_get(:FAST_KIND_PRIMITIVE), entry[0]
     r = s.new(v: -42)
     assert_equal(-42, r["v"])
   end

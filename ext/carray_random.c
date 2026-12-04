@@ -48,7 +48,7 @@ typedef struct {
   int kind;
   VALUE rng;
   CArray *state;       /* the CArray::Rng state for CA_RNG_OWN, else NULL */
-  int64_t *cells;      /* state->ptr, once the window has attached it */
+  int64_t *cells;      /* state->ptr, once the state is attached */
 } ca_rng_t;
 
 static void
@@ -61,9 +61,9 @@ ca_rng_resolve (VALUE rng, ca_rng_t *source)
     source->kind = CA_RNG_DEFAULT;
   }
   else if (rb_obj_is_kind_of(rng, rb_cCARng)) {
-    VALUE state = rb_ivar_get(rng, rb_intern("@state"));
+    volatile VALUE state = rb_ivar_get(rng, rb_intern("@state"));
     CArray *ca;
-    TypedData_Get_Struct(state, CArray, &carray_data_type, ca);
+    GetCArray(state, ca);
     source->kind = CA_RNG_OWN;
     source->state = ca;
   }
@@ -72,11 +72,11 @@ ca_rng_resolve (VALUE rng, ca_rng_t *source)
   }
 }
 
-/* The fills below draw inside a window over the array and, for a
-   CArray::Rng, the generator's state.  A Ruby generator (rng: a
-   ::Random or anything with #rand) is called per draw and can raise part
-   way; the window then pushes back the cells drawn so far, and the state
-   they advanced, as it does when the fill completes. */
+/* The fills below draw while the array and, for a CArray::Rng, the
+   generator's state are attached.  A Ruby generator (rng: a ::Random or
+   anything with #rand) is called per draw and can raise part way; the
+   sync before the detach then pushes back the cells drawn so far, and the
+   state they advanced, as it does when the fill completes. */
 
 typedef struct {
   CArray        *ca;
@@ -101,7 +101,7 @@ ca_random_run (ca_random_ctx_t *c, VALUE rng, VALUE (*fill)(VALUE))
   ca_attach_window(c->mask ? 3 : 2, list, "www", fill, (VALUE) c);
 }
 
-/* The state is attached once the window is open. */
+/* Called once ca_attach_window has attached the state. */
 static void
 ca_rng_bind (ca_rng_t *source)
 {
@@ -310,7 +310,7 @@ ca_random_bang_fill (VALUE arg)
  * Boolean fills 0/1 with 50% probability each and ignores the range
  * argument.  Rejects CA_OBJECT / CA_FIXLEN. */
 static VALUE
-rb_ca_random_bang(int argc, VALUE *argv, VALUE self)
+rb_ca_random_bang(int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *ca;
   VALUE arg1 = Qnil, arg2 = Qnil, opts = Qnil;
@@ -322,6 +322,7 @@ rb_ca_random_bang(int argc, VALUE *argv, VALUE self)
   unsigned long limit = 0;
   VALUE rng = Qnil;
 
+  rb_ca_modify(self);
   rb_scan_args(argc, argv, "02:", &arg1, &arg2, &opts);
   rb_scan_options(opts, "rng", &rng);
 
@@ -349,8 +350,7 @@ rb_ca_random_bang(int argc, VALUE *argv, VALUE self)
     is_default = 0;
   }
 
-  rb_ca_modify(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if (ca->data_type == CA_OBJECT || ca->data_type == CA_FIXLEN) {
     rb_raise(rb_eCADataTypeError,
@@ -588,17 +588,16 @@ ca_randomn_bang_fill (VALUE arg)
  * Restricted to float / complex data types.  Complex fills real + imag as
  * two independent normals per cell. */
 static VALUE
-rb_ca_randomn_bang(int argc, VALUE *argv, VALUE self)
+rb_ca_randomn_bang(int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *ca;
-  VALUE opts = Qnil;
-
-  rb_scan_args(argc, argv, "0:", &opts);
-  VALUE rng = Qnil;
-  rb_scan_options(opts, "rng", &rng);
+  VALUE opts = Qnil, rng = Qnil;
 
   rb_ca_modify(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  rb_scan_args(argc, argv, "0:", &opts);
+  rb_scan_options(opts, "rng", &rng);
+
+  GetCArray(self, ca);
 
   if (ca->data_type != CA_FLOAT64 && ca->data_type != CA_FLOAT32 &&
       ca->data_type != CA_CMPLX128 && ca->data_type != CA_CMPLX64) {
@@ -702,24 +701,24 @@ ca_shuffle_bang_fill (VALUE arg)
 }
 
 static VALUE
-rb_ca_shuffle_bang(int argc, VALUE *argv, VALUE self)
+rb_ca_shuffle_bang(int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *ca;
   VALUE opts = Qnil, v_axis = Qnil;
   int axis = -1;
   ca_random_ctx_t c = { 0 };
-
-  rb_scan_args(argc, argv, "0:", &opts);
   VALUE rng = Qnil;
-  rb_scan_options(opts, "rng,axis", &rng, &v_axis);
 
   rb_ca_modify(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  rb_scan_args(argc, argv, "0:", &opts);
+  rb_scan_options(opts, "rng,axis", &rng, &v_axis);
+
+  GetCArray(self, ca);
 
   if (ca->elements <= 1) return self;
 
   if (!NIL_P(v_axis)) {
-    axis = ca_normalize_axis_arg(v_axis, ca->ndim, NULL);
+    axis = rb_ca_normalize_axis_arg(v_axis, ca->ndim, NULL);
     if (ca->dim[axis] <= 1) {
       return self;
     }
@@ -741,6 +740,7 @@ rb_ca_shuffle_bang(int argc, VALUE *argv, VALUE self)
 static VALUE
 rb_ca_shuffle(int argc, VALUE *argv, VALUE self)
 {
+  /* copy is called as a method, so a lazy array is evaluated as its copy is */
   volatile VALUE copy = rb_funcall(self, rb_intern("copy"), 0);
   return rb_ca_shuffle_bang(argc, argv, copy);
 }
@@ -754,6 +754,7 @@ rb_ca_shuffle(int argc, VALUE *argv, VALUE self)
 static VALUE
 rb_ca_random(int argc, VALUE *argv, VALUE self)
 {
+  /* template is called as a method, so a Face that overrides it is used */
   volatile VALUE copy = rb_funcall(self, rb_intern("template"), 0);
   return rb_ca_random_bang(argc, argv, copy);
 }
@@ -763,6 +764,7 @@ rb_ca_random(int argc, VALUE *argv, VALUE self)
 static VALUE
 rb_ca_randomn(int argc, VALUE *argv, VALUE self)
 {
+  /* template is called as a method, so a Face that overrides it is used */
   volatile VALUE copy = rb_funcall(self, rb_intern("template"), 0);
   return rb_ca_randomn_bang(argc, argv, copy);
 }
@@ -796,8 +798,8 @@ ca_rng_cells (VALUE self, int64_t **cells)
 {
   CArray *ca;
   volatile VALUE state = rb_ivar_get(self, rb_intern("@state"));
-  TypedData_Get_Struct(state, CArray, &carray_data_type, ca);
-  ca_attach(ca);   /* window: the state is an entity, whose attach holds nothing */
+  GetCArray(state, ca);
+  ca_attach(ca);   /* attach: the state is an entity, whose attach holds nothing */
   *cells = (int64_t *) ca->ptr;
   return ca;
 }

@@ -416,11 +416,11 @@ ca_operation_function_t ca_moncmp_func = {
 /* ------------------------------------------------------------------- */
 
 static VALUE
-collapse_marker (VALUE cary)
+collapse_marker (volatile VALUE cary)
 {
   CArray *ca;
   if ( ! rb_obj_is_carray(cary) ) return cary;
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, ca);
+  GetCArray(cary, ca);
   if ( ca->obj_type == CA_OBJ_LAZY_MARKER ) {
     return rb_ca_parent(cary);
   }
@@ -428,13 +428,13 @@ collapse_marker (VALUE cary)
 }
 
 static VALUE
-rb_ca_moncmp_new (VALUE p_cary, uint16_t op_id)
+rb_ca_moncmp_new (volatile VALUE p_cary, uint16_t op_id)
 {
   volatile VALUE obj;
   CArray *p;
   CAMonCmp *ca;
   rb_check_carray_object(p_cary);
-  TypedData_Get_Struct(p_cary, CArray, &carray_data_type, p);
+  GetCArray(p_cary, p);
   /* No kernel for the parent's type: refuse as the eager comparison does,
      before anything is allocated. */
   {
@@ -469,7 +469,7 @@ rb_ca_moncmp_s_build (VALUE klass, VALUE p_cary, VALUE op_id_val)
    than computing them: object cells, which call Ruby.  CArray::Fusion
    reads it so a plan carries the same rule. */
 static VALUE
-rb_ca_moncmp_trapping (VALUE self)
+rb_ca_moncmp_trapping (volatile VALUE self)
 {
   CAMonCmp *mc;
   TypedData_Get_Struct(self, CAMonCmp, &camoncmp_data_type, mc);
@@ -478,7 +478,7 @@ rb_ca_moncmp_trapping (VALUE self)
 }
 
 static VALUE
-rb_ca_moncmp_op_id (VALUE self)
+rb_ca_moncmp_op_id (volatile VALUE self)
 {
   CAMonCmp *mc;
   TypedData_Get_Struct(self, CAMonCmp, &camoncmp_data_type, mc);
@@ -540,7 +540,7 @@ rb_ca_moncmp_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_moncmp_initialize_copy (VALUE self, VALUE other)
+rb_ca_moncmp_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAMonCmp *ca, *cs;
   TypedData_Get_Struct(self,  CAMonCmp, &camoncmp_data_type, ca);

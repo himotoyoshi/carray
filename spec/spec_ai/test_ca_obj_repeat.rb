@@ -55,6 +55,12 @@ class TestCARepeat < Test::Unit::TestCase
     assert true, "GC did not crash after allocating many CARepeats"
   end
 
+  def test_error_unknown_keyword
+    # The target shape is positional; a keyword must not read as a dimension.
+    e = assert_raise(ArgumentError) { @a.broadcast_to(3, 4, foo: 1) }
+    assert_match(/foo/, e.message)
+  end
+
   def test_memsize
     assert_operator ObjectSpace.memsize_of(@r), :>, 0
   end

@@ -2,7 +2,7 @@
 #
 # spec_ai/test_axis_dispatch_merge.rb
 #
-# D8 (PROPOSAL_AXIS_MERGE Phase 2) regression tests for the descriptor
+# Regression tests for the descriptor
 # engine's in-place axis merge pass.
 #
 # The merge pass mutates the descriptor in place before slab detection
@@ -169,7 +169,7 @@ class TestAxisDispatchMerge < Test::Unit::TestCase
   end
 
   # ----------------------------------------------------------------
-  # INDEX fence: merge must not cross an INDEX axis
+  # INDEX boundary: merge must not cross an INDEX axis
   # ----------------------------------------------------------------
 
   def test_csa_3d_two_masks_index_fence

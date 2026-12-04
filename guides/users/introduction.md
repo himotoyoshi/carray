@@ -83,4 +83,4 @@ The guide is written to be read in order, each chapter assuming the ones before 
 * [Views](06_views.md) — reshaping, transposing and slicing without copying, and what a write through a view reaches
 * [Broadcasting](07_broadcasting.md) — combining arrays whose shapes differ
 
-CArray is larger than these chapters, and the guide is being written alongside the 3.0.x releases; further chapters join this list as they settle.
+CArray is larger than these chapters, and the guide is still being written; further chapters join this list as they settle.

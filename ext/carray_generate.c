@@ -22,7 +22,7 @@
    Also used internally by ext/ca_obj_grid.c when it needs to extract
    the addresses of true cells from a boolean axis selector. */
 VALUE
-rb_ca_where (VALUE self)
+rb_ca_where (volatile VALUE self)
 {
   volatile VALUE bool0, obj;
   CArray *ca, *co;
@@ -30,7 +30,7 @@ rb_ca_where (VALUE self)
   ca_size_t *q;
   ca_size_t i, j, n, last, count;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( ca_is_boolean_type(ca) ) {
     bool0 = self;
   }
@@ -49,9 +49,9 @@ rb_ca_where (VALUE self)
     bool0 = rb_ca_to_boolean(self);
   }
 
-  TypedData_Get_Struct(bool0, CArray, &carray_data_type, ca);
+  GetCArray(bool0, ca);
 
-  ca_attach(ca);   /* window: nothing raises inside */
+  ca_attach(ca);   /* attach: nothing raises before the detach */
 
   /* calculate elements of output array, and the last selected cell */
   p = (boolean8_t *) ca->ptr;
@@ -77,7 +77,7 @@ rb_ca_where (VALUE self)
 
   /* create output array */
   obj = rb_carray_new(CA_SIZE, 1, &count, 0, NULL);
-  TypedData_Get_Struct(obj, CArray, &carray_data_type, co);
+  GetCArray(obj, co);
 
   /* Store the address of each selected cell.  Every cell up to the last
      selected one is written and the output position advances only on a
@@ -220,7 +220,7 @@ ca_seq_resolve_axis (CArray *ca, VALUE raxis)
              "%s: axis must be a single Integer (a seq over several axes is not supported)",
              ca_calling_method_name());
   }
-  axis = ca_normalize_axis_arg(raxis, ca->ndim, NULL);
+  axis = rb_ca_normalize_axis_arg(raxis, ca->ndim, NULL);
   return axis;
 }
 
@@ -241,7 +241,8 @@ ca_seq_geometry (CArray *ca, int axis,
 }
 
 /* The object fill calls Ruby per cell (`+`, or the method given as the
-   step), which can raise part way, so it runs in a window that attaches:
+   step), which can raise part way, so it runs while the array is attached
+   (not allocated):
    the cells filled before the raise then reach the parent with the rest
    left as they were, as they would for an entity. */
 
@@ -376,11 +377,11 @@ ca_seq_bang_object_body (VALUE arg)
 }
 
 static VALUE
-rb_ca_seq_bang_object (VALUE self, VALUE roffset, VALUE rstep, int axis)
+rb_ca_seq_bang_object (volatile VALUE self, VALUE roffset, VALUE rstep, int axis)
 {
   ca_seq_ctx_t c;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, c.ca);
+  GetCArray(self, c.ca);
 
   c.self    = self;
   c.rmethod = Qnil;
@@ -397,9 +398,10 @@ rb_ca_seq_bang_object (VALUE self, VALUE roffset, VALUE rstep, int axis)
   return self;
 }
 
-/* The numeric fill runs in an allocate window, which clears an entity's
-   mask as it opens (an entity has no separate buffer), so nothing in it may
-   raise: offset and step are checked to be numbers before it opens. */
+/* The numeric fill runs while the array is allocated (ca_allocate), which
+   clears an entity's mask (an entity has no separate buffer), so nothing
+   in it may raise: offset and step are checked to be numbers before the
+   allocate. */
 static VALUE
 ca_seq_bang_numeric_body (VALUE arg)
 {
@@ -501,18 +503,18 @@ ca_seq_check_real_run (CArray *ca, VALUE roffset, VALUE rstep, ca_size_t n)
    per-element method calls like `:succ`).  Mutates self and clears any
    existing mask. */
 static VALUE
-rb_ca_seq_bang_method (int argc, VALUE *argv, VALUE self)
+rb_ca_seq_bang_method (int argc, VALUE *argv, volatile VALUE self)
 {
-  volatile VALUE roffset = Qnil, rstep = Qnil, rkw = Qnil, raxis = Qnil;
+  VALUE roffset = Qnil, rstep = Qnil, rkw = Qnil, raxis = Qnil;
   CArray *ca;
   int axis;
 
   rb_ca_modify(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
-  rb_scan_args(argc, argv, "02:", (VALUE *) &roffset, (VALUE *) &rstep,
-               (VALUE *) &rkw);
-  rb_scan_options(rkw, "axis", (VALUE *) &raxis);
+  rb_scan_args(argc, argv, "02:", &roffset, &rstep,
+               &rkw);
+  rb_scan_options(rkw, "axis", &raxis);
 
   axis = ca_seq_resolve_axis(ca, raxis);          /* -1 = flat; validates */
 

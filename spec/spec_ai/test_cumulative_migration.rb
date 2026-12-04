@@ -134,7 +134,7 @@ class TestCumulativeMigration < Test::Unit::TestCase
   # ---- mask propagation ----
 
   def test_cumprod_mask_skip_running_acc
-    # scan kernel semantics (post-2026-06-03 CLAUDE.md "3.0 breaking 副次"):
+    # scan kernel semantics:
     # masked input cell -> acc unchanged, output cell carries `acc`
     # value (not sentinel 0, not UNDEF).  Shared by the identity ops
     # cumsum / cumprod / cumcount for every masked cell.  cummin / cummax
@@ -232,7 +232,6 @@ class TestCumulativeMigration < Test::Unit::TestCase
   # ---- object / bool data_type raises explicitly ----
 
   def test_cumsum_object_works
-    # PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH Phase 5a (2026-06-22):
     # cumsum / cumprod now accept CA_OBJECT via the mkkernel :object
     # branch (= rb_funcall(:+ / :*) step body).  Replaces the prior
     # DataTypeError contract.

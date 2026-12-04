@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 #
-# PROPOSAL_UNIQ_AXIS rev1.4 -- shape-preserving mask-based mask_duplicates
+# Shape-preserving mask-based mask_duplicates
 # (the method formerly named `uniq`).
 #
 # Pins:
@@ -149,7 +149,7 @@ class TestMaskDuplicatesAxis < Test::Unit::TestCase
     assert_equal [false, false, true, false, true], u.mask.to_a
   end
 
-  # PROPOSAL_SLAB_FAMILY β.5 lifted this restriction: CA_OBJECT axis-path
+  # This restriction has been lifted: CA_OBJECT axis-path
   # uniq now dispatches through map_slab + Ruby Hash per fiber.  See
   # spec_ai/test_slab_customer_integration.rb for the live behaviour.
   def test_uniq_object_axis_now_works_via_map_slab

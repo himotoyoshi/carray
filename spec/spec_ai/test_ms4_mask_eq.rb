@@ -1,6 +1,6 @@
 # MS.4: mask_eq(v) -- return-form sugar for masking equal-to-v cells.
 #
-# PROPOSAL_MASK_SET_FAMILY.md §2.2: most-frequent use-case shortcut
+# Most-frequent use-case shortcut
 # replacing maskout(v).  Arity 1 strict ("all arguments mandatory").
 #
 # Equivalent to ca.dup.tap { |c| c[:eq, v] = UNDEF }, but written as

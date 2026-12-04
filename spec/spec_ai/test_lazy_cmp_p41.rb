@@ -1,10 +1,10 @@
 require "test/unit"
 require "carray"
 
-# PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 4 (P.4.1) — CAMonCmp / CABinCmp
+# CAMonCmp / CABinCmp
 # smoke + structural pinning.
 #
-# Smoke scope (P.4.1):
+# Smoke scope:
 #   - bincmp :lt operator (`a.lazy < b`) → CABinCmp, byte parity vs
 #     eager `a < b`
 #   - moncmp :is_nan (`a.lazy.is_nan`) → CAMonCmp, byte parity vs eager

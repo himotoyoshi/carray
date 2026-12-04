@@ -1,4 +1,4 @@
-# CAFrame group_by (memo §5 spine, §11.6 surface).
+# CAFrame group_by (memo §5 core, §11.6 surface).
 #
 # Grouping is always on the row axis (axis 0). The key is any length-N
 # thing: a column name, several column names (composite key), or an
@@ -25,7 +25,7 @@ class CAFrame
   #
   # @return [CAFrame]
   # @raise [ArgumentError] for another +sort:+, or a +name:+ a key has.
-  def value_counts (*names, sort: :count, name: "count")
+  def value_counts(*names, sort: :count, name: "count")
     unless [:count, :value, false].include?(sort)
       raise ArgumentError, "value_counts: sort: is :count, :value or false (got #{sort.inspect})"
     end
@@ -374,7 +374,7 @@ class CAFrame
   #   a percentile.
   # @return [CAFrame, CArray] one row; with +keep_rows: true+ the frame's
   #   rows, one name giving the CArray.
-  def percentile (p, *names, min_count: nil, fill_value: nil, keep_rows: false)
+  def percentile(p, *names, min_count: nil, fill_value: nil, keep_rows: false)
     keep_rows = CArray.send(:bool_arg, keep_rows, "keep_rows", "percentile")
     p = CAFrame.__send__(:check_percentage, p)
     reduce_all_rows(:percentile, *names, min_count: min_count, fill_value: fill_value,
@@ -393,7 +393,7 @@ class CAFrame
   # @param min_count [Integer, nil] as for {#percentile}.
   # @param fill_value [Object, Hash, nil] as for {#percentile}.
   # @return [CAFrame]
-  def quantile (*names, min_count: nil, fill_value: nil, keep_rows: false)
+  def quantile(*names, min_count: nil, fill_value: nil, keep_rows: false)
     keep_rows = CArray.send(:bool_arg, keep_rows, "keep_rows", "quantile")
     walk = ColumnWalk.new(self)
     walk.__send__(:refuse_unknown_fill_columns, :quantile, fill_value)
@@ -422,7 +422,7 @@ class CAFrame
   QUANTILE_SUFFIXES = %w[p0 p25 p50 p75 p100].freeze
   private_constant :QUANTILE_SUFFIXES
 
-  private def reduce_all_rows (reduction, *names, min_count: nil, fill_value: nil, keep_rows: false, args: [])
+  private def reduce_all_rows(reduction, *names, min_count: nil, fill_value: nil, keep_rows: false, args: [])
     walk = ColumnWalk.new(self)
     walk.__send__(:refuse_unknown_fill_columns, reduction, fill_value)
     walk.__send__(:refuse_wrong_reduction_arguments, reduction, args,
@@ -433,7 +433,7 @@ class CAFrame
     end
   end
 
-  private def reduce_all_rows_to_a_value (reduction, *names, keep_rows: false, **keywords)
+  private def reduce_all_rows_to_a_value(reduction, *names, keep_rows: false, **keywords)
     keywords = ColumnWalk.new(self).__send__(:value_reduction_keywords, reduction, keywords)
     return reduce_down_the_rows(reduction, names, keep_rows) { |_| keywords }
   end
@@ -443,7 +443,7 @@ class CAFrame
   # it keeps its type as the column's reduction keeps it. The block gives a
   # column's keywords. A frame of one row with no index; with +keep_rows+,
   # each row holding the result, as a group's +keep_rows+ gives it.
-  private def reduce_down_the_rows (reduction, names, keep_rows, args = [])
+  private def reduce_down_the_rows(reduction, names, keep_rows, args = [])
     meth  = reduction == :count ? :count_not_masked : reduction
     named = {}
     out = ColumnWalk.new(self).over(reduction, names, [], args) do |col, name|
@@ -483,7 +483,7 @@ class CAFrame
   CArray.send(:define_named_methods, self,
               [:rank_index, :cumsum, :cumprod, :cummax, :cummin, :cumcount], :run_down_all_rows)
 
-  private def run_down_all_rows (operation, *names, **keywords)
+  private def run_down_all_rows(operation, *names, **keywords)
     # The keywords are the core's to check, before any column is read.
     CArray.float64(1).public_send(operation, **keywords)
     out = ColumnWalk.new(self).over(operation, names, [], [], keywords) do |col, _|
@@ -500,11 +500,11 @@ class CAFrame
   class ColumnWalk
     include CAFrame::ColumnVerbs
 
-    def initialize (frame)
+    def initialize(frame)
       @frame = frame
     end
 
-    def over (verb, names, key_names = [], args = [], keywords = {}, &block)
+    def over(verb, names, key_names = [], args = [], keywords = {}, &block)
       return over_named_columns(verb, names, key_names, args, keywords, &block)
     end
   end
@@ -540,7 +540,7 @@ class CAFrame
   # @raise [ArgumentError] when +n:+, +before:+ and +after:+ are combined,
   #   when +on:+ comes without a distance, when there is no key, or when the
   #   key repeats (the row at a key would not be one row).
-  def lag (*names, n: nil, before: nil, after: nil, on: nil)
+  def lag(*names, n: nil, before: nil, after: nil, on: nil)
     distance = lag_distance("lag", n, before, after, on)
     walk = ColumnWalk.new(self)
     if distance.nil?
@@ -561,7 +561,7 @@ class CAFrame
   end
 
   # [key name, key, sign, width] for a lag by distance; nil for one by rows.
-  private def lag_distance (verb, n, before, after, on)
+  private def lag_distance(verb, n, before, after, on)
     if before.nil? && after.nil?
       raise ArgumentError, "#{verb}: on: goes with before: or after:" unless on.nil?
       return nil
@@ -595,7 +595,7 @@ class CAFrame
   # key moved by the width; masked where there is none. A row in no set is
   # masked too, and so is a row whose key is NaN or infinite, which is no
   # distance from any key (as in windows).
-  private def lag_addresses (verb, row_sets, _on_name, key, sign, width)
+  private def lag_addresses(verb, row_sets, _on_name, key, sign, width)
     key  = key.mask_invalid if key.float?
     addr = CArray.int64(nrow)
     addr[] = UNDEF
@@ -614,7 +614,7 @@ class CAFrame
 
   # The keys moved by the width. A time is moved on the finer of its unit and
   # the width's, so that an hour back from a day is not rounded onto the day.
-  private def lag_target (keys, sign, width)
+  private def lag_target(keys, sign, width)
     if width.is_a?(CATimedelta::Element) &&
        CATime::UnitAlgebra.same_group?(keys.unit.base, width.unit.base)
       keys = keys.to_unit(CATime::UnitAlgebra.finer(keys.unit, width.unit))
@@ -630,7 +630,7 @@ class CAFrame
   # for a 64-bit key a step does not fit in). A target outside the key's
   # range is masked, so it matches no row rather than wrapping onto one; a
   # width that is not a whole number matches no row either.
-  private def lag_integer_target (keys, sign, width)
+  private def lag_integer_target(keys, sign, width)
     bits = keys.bytes * 8
     if LAG_UNSIGNED.include?(keys.data_type)
       lo, hi = 0, 2**bits - 1
@@ -714,7 +714,7 @@ class CAGroupedFrame
   # @param name [String] the result column's name.
   # @return [CAFrame]
   # @raise [ArgumentError] when a key has that name.
-  def group_sizes (name: "size")
+  def group_sizes(name: "size")
     refuse_changed_rows("group_sizes")
     name = @frame.__send__(:column_name_arg, name, "group_sizes")
     if @key_names.include?(name) || @axis_name == name
@@ -950,7 +950,7 @@ class CAGroupedFrame
               [:sum, :mean, :min, :max, :prod, :accumulate, :median,
                :variance, :stddev, :variancep, :stddevp], :group_reduction)
 
-  private def group_reduction (red, *names, min_count: nil, fill_value: nil, keep_rows: false)
+  private def group_reduction(red, *names, min_count: nil, fill_value: nil, keep_rows: false)
     refuse_changed_rows(red)
     reduce_columns(red, names, keep_rows, min_count: min_count, fill_value: fill_value)
   end
@@ -964,7 +964,7 @@ class CAGroupedFrame
   # @param names [Array<String>] the columns; default every column that has
   #   a percentile.
   # @return [CAFrame, CArray] one row per group, as {#sum} returns.
-  def percentile (p, *names, min_count: nil, fill_value: nil, keep_rows: false)
+  def percentile(p, *names, min_count: nil, fill_value: nil, keep_rows: false)
     keep_rows = CArray.send(:bool_arg, keep_rows, "keep_rows", "percentile")
     p = CAFrame.__send__(:check_percentage, p)
     refuse_changed_rows(:percentile)
@@ -983,7 +983,7 @@ class CAGroupedFrame
   # @param min_count [Integer, nil] as for {#percentile}.
   # @param fill_value [Object, Hash, nil] as for {#percentile}.
   # @return [CAFrame]
-  def quantile (*names, min_count: nil, fill_value: nil, keep_rows: false)
+  def quantile(*names, min_count: nil, fill_value: nil, keep_rows: false)
     keep_rows = CArray.send(:bool_arg, keep_rows, "keep_rows", "quantile")
     refuse_changed_rows(:quantile)
     refuse_key_as_result(:quantile, names) unless keep_rows
@@ -1030,7 +1030,7 @@ class CAGroupedFrame
   CArray.send(:define_named_methods, self,
               [:first, :last, :nunique, :count, :all, :any], :group_value)
 
-  private def group_value (red, *names, keep_rows: false, **keywords)
+  private def group_value(red, *names, keep_rows: false, **keywords)
     keywords = value_reduction_keywords(red, keywords)
     refuse_changed_rows(red)
     reduce_columns(red, names, keep_rows, **keywords)
@@ -1077,7 +1077,7 @@ class CAGroupedFrame
   # @!method cumcount(*names)
   #   Returns the running count of present values within each group (int64).
   #   @return [CAFrame, CArray]
-  def lag (*names, n: nil, before: nil, after: nil, on: nil)
+  def lag(*names, n: nil, before: nil, after: nil, on: nil)
     distance = @frame.__send__(:lag_distance, "lag", n, before, after, on)
     return transform_columns(:lag, names, [n.nil? ? 1 : n], {}) if distance.nil?
     refuse_changed_rows("lag")
@@ -1090,7 +1090,7 @@ class CAGroupedFrame
     CAFrame.new(out, axis_name: @frame.axis_name, index: @frame.index&.copy)
   end
 
-  def rank_index (*names, descending: false, method: :ordinal, kind: :quick)
+  def rank_index(*names, descending: false, method: :ordinal, kind: :quick)
     descending = CArray.send(:bool_arg, descending, "descending", "rank_index")
     transform_columns(:rank_index, names, [], { descending: descending, method: method, kind: kind })
   end
@@ -1098,7 +1098,7 @@ class CAGroupedFrame
   CArray.send(:define_named_methods, self,
               [:cumsum, :cumprod, :cummax, :cummin, :cumcount], :group_scan)
 
-  private def group_scan (op, *names)
+  private def group_scan(op, *names)
     transform_columns(op, names, [], {})
   end
 
@@ -1131,7 +1131,7 @@ class CAGroupedFrame
   # @return [CAGroupedFrame] self
   # @raise [ArgumentError] for another method, or for +:linear+ on a column
   #   or index +CAFrame#unmask+ cannot interpolate.
-  def unmask (*args, method: nil, **named)
+  def unmask(*args, method: nil, **named)
     plan = @frame.__send__(:fill_arguments, args, named, method, @key_names)
     return self if plan.nil?
     refuse_key_on_rows(:fill, plan.is_a?(Hash) ? plan.keys : [plan.first])
@@ -1151,7 +1151,7 @@ class CAGroupedFrame
     unmask_column(*plan)
   end
 
-  private def unmask_column (name, how)
+  private def unmask_column(name, how)
     refuse_changed_rows("unmask")
     unless how.is_a?(CAFrame.const_get(:FillMethod))
       @frame.unmask(name, how)
@@ -1188,7 +1188,7 @@ class CAGroupedFrame
   #
   # @param n [Integer] how many rows per group, 0 or more (default 5).
   # @return [CAFrame]
-  def head (n = 5)
+  def head(n = 5)
     return rows_at_the_ends_of_groups("head", n) { |addr| addr.first(n) }
   end
 
@@ -1196,11 +1196,11 @@ class CAGroupedFrame
   #
   # @param n [Integer] how many rows per group, 0 or more (default 5).
   # @return [CAFrame]
-  def tail (n = 5)
+  def tail(n = 5)
     return rows_at_the_ends_of_groups("tail", n) { |addr| addr.last(n) }
   end
 
-  private def rows_at_the_ends_of_groups (verb, n)
+  private def rows_at_the_ends_of_groups(verb, n)
     refuse_changed_rows(verb)
     unless n.is_a?(Integer)
       raise TypeError, "#{verb}: the count is an Integer (got #{n.inspect})"
@@ -1223,7 +1223,7 @@ class CAGroupedFrame
   # @param keys [Array<String>] the key columns (or the index axis name).
   # @return [CAFrame]
   # @raise [ArgumentError] when +n+ is negative or no key is given.
-  def nlargest (n, *keys)
+  def nlargest(n, *keys)
     return largest_rows_of_groups("nlargest", n, keys, true)
   end
 
@@ -1234,11 +1234,11 @@ class CAGroupedFrame
   # @param keys [Array<String>] the key columns (or the index axis name).
   # @return [CAFrame]
   # @raise [ArgumentError] when +n+ is negative or no key is given.
-  def nsmallest (n, *keys)
+  def nsmallest(n, *keys)
     return largest_rows_of_groups("nsmallest", n, keys, false)
   end
 
-  private def largest_rows_of_groups (verb, n, keys, descending)
+  private def largest_rows_of_groups(verb, n, keys, descending)
     refuse_changed_rows(verb)
     unless n.is_a?(Integer)
       raise TypeError, "#{verb}: the count is an Integer (got #{n.inspect})"
@@ -1278,7 +1278,7 @@ class CAGroupedFrame
   # @return [CAFrame]
   # @raise [ArgumentError] when the block does not return a boolean CArray of
   #   shape [ngroups].
-  def filter (**options)
+  def filter(**options)
     CAFrame.__send__(:refuse_filter_keywords, options, "filter")
     raise ArgumentError, "filter: give a block" unless block_given?
     refuse_changed_rows("filter")
@@ -1302,7 +1302,7 @@ class CAGroupedFrame
   # Nothing is copied, so a write to a cell reaches the grouped frame's
   # rows; adding or dropping a column changes the new frame only.
   #
-  #   def warm_stations (grp)
+  #   def warm_stations(grp)
   #     grp.filter { |g| g["temp"].mean > 15.0 }   # the rows of some groups
   #   end
   #   grp.to_frame                                  # all of its rows

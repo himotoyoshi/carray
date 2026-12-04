@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 4.5 P.4.5.3c — N-D streaming.
+# Lazy reduction N-D streaming.
 #
 # Extension of P.4.5.3b (1-D streaming) to N-D source via outer-axis
 # chunking.  The streaming gate is `naxes == ca->ndim && ndim >= 1 &&

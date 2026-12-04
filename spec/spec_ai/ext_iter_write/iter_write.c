@@ -31,7 +31,7 @@ iw_fiber_fill (VALUE klass, VALUE vdst, VALUE vaxis, VALUE vval)
   ca_size_t     n;
 
   (void) klass;
-  TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
+  GetCArray(vdst, dst);
 
   CA_FOR_EACH_FIBER(st, dst, axis,
                     CA_KERNEL_WRITE | CA_KERNEL_NO_MASK, p, n) {
@@ -55,7 +55,7 @@ iw_fiber_fill_first (VALUE klass, VALUE vdst, VALUE vaxis, VALUE vval)
   ca_size_t     n;
 
   (void) klass;
-  TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
+  GetCArray(vdst, dst);
 
   CA_FOR_EACH_FIBER(st, dst, axis,
                     CA_KERNEL_WRITE | CA_KERNEL_NO_MASK, p, n) {
@@ -78,7 +78,7 @@ iw_whole_fill_prefix (VALUE klass, VALUE vdst, VALUE vcount, VALUE vval)
   ca_size_t     n, done = 0;
 
   (void) klass;
-  TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
+  GetCArray(vdst, dst);
   ca_iter_check_init(ca_iter_state_init_l1(&st, dst, CA_SLAB_WHOLE, NULL, 0,
                                            CA_KERNEL_WRITE));
   while ( ca_iter_state_next_slab(&st, &p, &m, &n) ) {
@@ -103,7 +103,7 @@ iw_slab_fill (VALUE klass, VALUE vdst, VALUE vaxis, VALUE vval)
   boolean8_t   *m;
 
   (void) klass;
-  TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
+  GetCArray(vdst, dst);
   ax[0] = (int8_t) NUM2INT(vaxis);
 
   CA_FOR_EACH_SLAB(st, dst, ax, 1, CA_KERNEL_WRITE, p, m) {
@@ -128,7 +128,7 @@ iw_slab_fill_mask (VALUE klass, VALUE vdst, VALUE vaxis, VALUE vval)
   int           mask_seen = 0;
 
   (void) klass;
-  TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
+  GetCArray(vdst, dst);
   ax[0] = (int8_t) NUM2INT(vaxis);
 
   CA_FOR_EACH_SLAB(st, dst, ax, 1, CA_KERNEL_WRITE, p, m) {
@@ -157,7 +157,7 @@ iw_read_poke_mask (VALUE klass, VALUE vsrc, VALUE vaxis)
   int           mask_seen = 0;
 
   (void) klass;
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   ax[0] = (int8_t) NUM2INT(vaxis);
 
   CA_FOR_EACH_SLAB(st, src, ax, 1, 0, p, m) {
@@ -185,7 +185,7 @@ iw_strided_mask (VALUE klass, VALUE vsrc)
   int8_t        ax;
 
   (void) klass;
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   ax = (int8_t) (src->ndim - 1);
   ca_iter_check_init(ca_iter_state_init_l2(&st, src, CA_SLAB_AXES,
                                            &ax, 1, 0));
@@ -210,8 +210,8 @@ iw_inout_copy (VALUE klass, VALUE vsrc, VALUE vdst, VALUE vaxis)
   ca_size_t     n;
 
   (void) klass;
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
-  TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
+  GetCArray(vsrc, src);
+  GetCArray(vdst, dst);
 
   CA_FOR_EACH_FIBER_INOUT(st_in, st_out, src, dst, axis, CA_KERNEL_NO_MASK,
                           p_in, p_out, n) {
@@ -235,8 +235,8 @@ iw_slab_inout_copy (VALUE klass, VALUE vsrc, VALUE vdst, VALUE vaxis)
 
   (void) klass;
   axes[0] = (int8_t) NUM2INT(vaxis);
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
-  TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
+  GetCArray(vsrc, src);
+  GetCArray(vdst, dst);
 
   CA_FOR_EACH_SLAB_INOUT(st_in, st_out, src, dst, axes, 1,
                          p_in, p_out, m_in, m_out) {
@@ -261,7 +261,7 @@ iw_fiber_fill_break (VALUE klass, VALUE vdst, VALUE vaxis, VALUE vval)
   ca_size_t     n;
 
   (void) klass;
-  TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
+  GetCArray(vdst, dst);
 
   CA_FOR_EACH_FIBER(st, dst, axis, CA_KERNEL_WRITE | CA_KERNEL_NO_MASK, p, n) {
     double *d = (double *) p;
@@ -283,7 +283,7 @@ iw_init_rc (VALUE klass, VALUE vdst, VALUE vaxis, VALUE vflags)
   int           rc;
 
   (void) klass;
-  TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
+  GetCArray(vdst, dst);
   ax[0] = (int8_t) NUM2INT(vaxis);
   memset(&st, 0, sizeof(st));
 
@@ -303,7 +303,7 @@ iw_l2_whole_rc (VALUE klass, VALUE vsrc)
   int           rc;
 
   (void) klass;
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   memset(&st, 0, sizeof(st));
   rc = ca_iter_state_init_l2(&st, src, CA_SLAB_WHOLE, NULL, 0, 0);
   if ( rc == CA_ITER_OK ) ca_iter_state_finish(&st);
@@ -345,7 +345,7 @@ iw_slab_fill_poisoned (VALUE klass, VALUE vdst, VALUE vaxis, VALUE vval)
   boolean8_t   *m;
 
   (void) klass;
-  TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
+  GetCArray(vdst, dst);
   ax[0] = (int8_t) NUM2INT(vaxis);
   memset(&st, 0x5A, sizeof(st));
 
@@ -456,7 +456,7 @@ iw_read_cells (VALUE klass, VALUE vsrc, VALUE vmode, VALUE vaxis)
   VALUE         out  = rb_ary_new();
 
   (void) klass;
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
 
   ca_iter_check_init(iw_open(&st, src, mode, axis, 0));
   while ( iw_next(&st, mode, src->bytes, &p, &m, &n, &s, &ms) ) {
@@ -495,7 +495,7 @@ iw_write_cells (VALUE klass, VALUE vdst, VALUE vmode, VALUE vaxis)
   ca_size_t     done = 0;
 
   (void) klass;
-  TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
+  GetCArray(vdst, dst);
 
   ca_iter_check_init(iw_open(&st, dst, mode, axis, CA_KERNEL_WRITE));
   while ( iw_next(&st, mode, dst->bytes, &p, &m, &n, &s, &ms) ) {
@@ -529,7 +529,7 @@ iw_write_byte (VALUE klass, VALUE vdst, VALUE vmode, VALUE vaxis, VALUE vbyte)
   ca_size_t     n, s, ms;
 
   (void) klass;
-  TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
+  GetCArray(vdst, dst);
 
   ca_iter_check_init(iw_open(&st, dst, mode, axis, CA_KERNEL_WRITE));
   while ( iw_next(&st, mode, dst->bytes, &p, &m, &n, &s, &ms) ) {
@@ -563,7 +563,7 @@ iw_write_some_cells (VALUE klass, VALUE vdst, VALUE vmode, VALUE vaxis,
 
   (void) klass;
   Check_Type(which, T_ARRAY);
-  TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
+  GetCArray(vdst, dst);
 
   ca_iter_check_init(iw_open(&st, dst, mode, axis, CA_KERNEL_WRITE));
   while ( iw_next(&st, mode, dst->bytes, &p, &m, &n, &s, &ms) ) {
@@ -599,7 +599,7 @@ iw_whole_read (VALUE klass, VALUE vsrc, VALUE vmasked)
   VALUE         out = rb_ary_new();
 
   (void) klass;
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   if ( RTEST(vmasked) ) {
     CA_FOR_EACH_WHOLE_MASKED(st, src, 0, p, n, m) {
       for ( ca_size_t i = 0; i < n; i++ ) {
@@ -628,7 +628,7 @@ iw_whole_write (VALUE klass, VALUE vdst)
   ca_size_t     n;
 
   (void) klass;
-  TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
+  GetCArray(vdst, dst);
   CA_FOR_EACH_WHOLE(st, dst, CA_KERNEL_WRITE, p, n) {
     for ( ca_size_t i = 0; i < n; i++ ) ((double *) p)[i] = 1000.0 + i;
   }
@@ -645,7 +645,7 @@ iw_whole_break (VALUE klass, VALUE vdst, VALUE vk)
   ca_size_t     n, k = NUM2SIZET(vk);
 
   (void) klass;
-  TypedData_Get_Struct(vdst, CArray, &carray_data_type, dst);
+  GetCArray(vdst, dst);
   CA_FOR_EACH_WHOLE(st, dst, CA_KERNEL_WRITE, p, n) {
     for ( ca_size_t i = 0; i < k && i < n; i++ ) ((double *) p)[i] = -1.0;
     break;
@@ -675,7 +675,7 @@ iw_whole_raise (VALUE klass, VALUE vdst, VALUE vk)
 {
   iw_whole_raise_t c;
   (void) klass;
-  TypedData_Get_Struct(vdst, CArray, &carray_data_type, c.dst);
+  GetCArray(vdst, c.dst);
   c.k = NUM2SIZET(vk);
   return ca_iter_ensure(1, c.st, iw_whole_raise_body, (VALUE) &c);
 }
@@ -716,7 +716,7 @@ iw_raise_cells (VALUE klass, VALUE vsrc, VALUE vmode, VALUE vaxis, VALUE vwrite)
 {
   iw_raise_t c;
   (void) klass;
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, c.src);
+  GetCArray(vsrc, c.src);
   c.mode  = NUM2INT(vmode);
   c.axis  = (int8_t) NUM2INT(vaxis);
   c.write = RTEST(vwrite);

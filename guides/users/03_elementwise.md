@@ -111,8 +111,8 @@ a + CA_FLOAT64([[0.5, 0.5, 0.5], [1, 1, 1]])
 #       [ 4.0, 5.0, 6.0 ] ]
 
 a.eq(CA_INT32([[0, 0, 2], [3, 0, 5]]))
-#  => [ [ true, false, true ],
-#       [ true, false, true ] ]
+#  => [ [ 1, 0, 1 ],
+#       [ 1, 0, 1 ] ]
 ```
 
 The type you write takes part in the promotion as any CArray does. A CArray of an integer type cuts a Float down to an integer (`CA_INT32([1.5])` is `[1]`), so write a float type when the values have fractions. Do not use `to_ca` for this: `[1, 2, 3].to_ca` is an object array, so `a + [1, 2, 3].to_ca` is an object array too.

@@ -3,9 +3,9 @@ $LOAD_PATH.unshift File.expand_path("../../../lib", __FILE__)
 require "test/unit"
 require "carray"
 
-# PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 1 P.1.3 — surface contract tests.
+# Lazy monop surface contract tests.
 #
-# Pins the §3.4 operations taxonomy, the unmask fast path (kernels
+# Pins the operations taxonomy, the unmask fast path (kernels
 # always invoked with mask=NULL, mask propagation handled by attach
 # lifecycle), and inspect/dump_tree summary semantics.
 class TestLazyMonopP13 < Test::Unit::TestCase

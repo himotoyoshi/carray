@@ -1,6 +1,6 @@
-# PROPOSAL_SLAB_FAMILY β.4 — each_slab live tests
+# each_slab live tests
 #
-# Scope (= β.4 first cut, proposal §5.5 acceptance):
+# Scope:
 #   - single-axis side-effect iteration; block return discarded
 #   - returns self after natural completion
 #   - axis negative / 0 (= SCRATCH carrier path) / inner / outer
@@ -187,8 +187,8 @@ class TestEachSlabBeta4 < Test::Unit::TestCase
     assert_raise(ArgumentError) { a.each_slab(axis: 99) { |row| } }
   end
 
-  # Ported from test_slab_iterator_basic.rb during the slab API refactor
-  # (PROPOSAL_SLAB_API_REFACTOR §3.5): negative axis below -ndim must
+  # Ported from test_slab_iterator_basic.rb during the slab API refactor:
+  # negative axis below -ndim must
   # raise just like positive axis past ndim-1.
   def test_raises_on_axis_negative_out_of_range
     a = CArray.float64(3, 4).seq!

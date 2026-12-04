@@ -39,7 +39,7 @@
 #  `fill_value:` (replace an UNDEF result) — both passed straight through to
 #  the core reduction — express the full spectrum from "fold whatever is
 #  present" to "full windows only, edges filled".  There is no window-specific
-#  strictness knob.
+#  strictness option.
 #
 #  The class name is kept from 2.0 (the concept — a window — is stable);
 #  this is the Ruby family member that supersedes the C engine.  Loaded
@@ -88,7 +88,7 @@ class CAWindowIterator < CAIterator
   # The boundary policies a window takes.
   BOUNDS = [:skip, :nearest, :fill, :truncate].freeze
 
-  def initialize (source, *ranges, bounds: nil, fill_value: nil)
+  def initialize(source, *ranges, bounds: nil, fill_value: nil)
     @source     = source
     @ranges     = ranges.flatten(0)
     # fill_value: without bounds: is bounds: :fill; with any other bounds:
@@ -185,7 +185,7 @@ class CAWindowIterator < CAIterator
 
   # An axis's offsets as an inclusive Integer range, as Ruby reads the range
   # given (`-1...1` is the offsets -1 and 0).
-  def window_offsets (r, k)
+  def window_offsets(r, k)
     unless r.is_a?(Range) && r.begin.is_a?(Integer) && r.end.is_a?(Integer)
       raise TypeError,
             "windows: axis #{k} takes a Range of Integer offsets, got #{r.inspect}"
@@ -252,7 +252,7 @@ class CAWindowIterator < CAIterator
   #
   # One allocation, the source copied into the interior region, then the
   # margins filled per mode.
-  def pad_source (src, lefts, rights, mode, value)
+  def pad_source(src, lefts, rights, mode, value)
     return pad_face(src, lefts, rights, mode, value) if src.face?
     nd    = src.ndim
     shape = src.shape
@@ -283,7 +283,7 @@ class CAWindowIterator < CAIterator
   # Face has turned into storage -- and the reductions over the windows are
   # the Face's own.  A buffer of the Face's surface type could not take the
   # margin values at all.
-  def pad_face (src, lefts, rights, mode, value)
+  def pad_face(src, lefts, rights, mode, value)
     storage = src.__send__(:face_storage)
     if mode == :fill && !value.nil?
       padded = pad_source(storage, lefts, rights, :fill, margin_storage(src, storage, value))
@@ -297,7 +297,7 @@ class CAWindowIterator < CAIterator
   # turns the value into storage; one that holds none (a const string's
   # records index a shared pool, a categorical's codes index its labels) can
   # only repeat the storage of a cell that already holds the value.
-  def margin_storage (src, storage, value)
+  def margin_storage(src, storage, value)
     if src.__send__(:holds_new_values?)
       cell = src.__send__(:blank_like, [1])
       cell[0] = value
@@ -317,7 +317,7 @@ class CAWindowIterator < CAIterator
   # the right margin rows copy the last; done axis by axis over the whole
   # buffer (including corners, which pick up the replicated neighbours from an
   # earlier axis, matching the standard edge-pad of corners).
-  def replicate_edges (pad, lefts, rights, shape)
+  def replicate_edges(pad, lefts, rights, shape)
     pad.ndim.times do |ax|
       lo = lefts[ax]
       hi = lefts[ax] + shape[ax] - 1        # last interior index on this axis
@@ -340,7 +340,7 @@ class CAWindowIterator < CAIterator
   # A window away from the edges holds all of them, so the vector is the window
   # width everywhere but the two ends, and only the ends -- at most one window
   # width of cells each -- are counted out.
-  def axis_cell_counts (k)
+  def axis_cell_counts(k)
     length = @shape[k]
     first  = @ranges[k].begin
     last   = @ranges[k].end
@@ -359,7 +359,7 @@ class CAWindowIterator < CAIterator
 
   # An index list of length `nd` that is `nil` (full range) on every axis
   # except `ax`, which is pinned to `k`.
-  def axis_selector (nd, ax, k)
+  def axis_selector(nd, ax, k)
     sel = Array.new(nd)
     sel[ax] = k
     sel
@@ -374,7 +374,7 @@ class CAWindowIterator < CAIterator
   # `sliding_view.<op>(axis: window_axes, ...)`.  This inherits the core data type,
   # mask, empty / all-masked (identity vs UNDEF) and epsilon-close contracts
   # unchanged.  `min_count:` / `fill_value:` pass straight to the core (the
-  # boundary strictness + result fill knobs).
+  # boundary strictness + result fill options).
 
   # @!method sum(min_count: nil, fill_value: nil)
   #   Rolling sum.
@@ -480,7 +480,7 @@ class CAWindowIterator < CAIterator
   [:sum, :accumulate, :prod, :mean, :min, :max, :variance, :stddev,
    :variancep, :stddevp, :minmax, :min_index, :max_index].each do |op|
     class_eval <<~RUBY, __FILE__, __LINE__ + 1
-      def #{op} (min_count: nil, fill_value: nil)
+      def #{op}(min_count: nil, fill_value: nil)
         folded = @shape.include?(0) ? nil : fold_by_offset(:#{op}, min_count, fill_value)
         return folded unless folded.nil?
         kw = {}
@@ -494,7 +494,7 @@ class CAWindowIterator < CAIterator
   # all / any take no min_count: or fill_value:, as the core ones do not.
   [:all, :any].each do |op|
     class_eval <<~RUBY, __FILE__, __LINE__ + 1
-      def #{op} (**kw)
+      def #{op}(**kw)
         if kw.empty?
           folded = @shape.include?(0) ? nil : fold_by_offset(:#{op}, nil)
           return folded unless folded.nil?
@@ -520,7 +520,7 @@ class CAWindowIterator < CAIterator
   # These take no `min_count:` or `fill_value:`, as the core ones do not.
   [:first, :last, :nunique].each do |op|
     class_eval <<~RUBY, __FILE__, __LINE__ + 1
-      def #{op} (**kw)
+      def #{op}(**kw)
         sliding_view.#{op}(axis: @window_axes, **CAIterator.send(:reduce_keywords, :#{op}, kw))
       end
     RUBY
@@ -535,12 +535,12 @@ class CAWindowIterator < CAIterator
   #   source cell it replicates, and with `bounds: :fill` (or `fill_value:`)
   #   a winning margin cell has no source address and is a masked result.
   #   @return [CArray] reference-shaped (or shrunk, for :truncate)
-  def min_addr (**kw); window_winner_addr(:min_index, kw); end
+  def min_addr(**kw); window_winner_addr(:min_index, kw); end
 
   # @overload max_addr
   #   Rolling flat source address of the window maximum. See {#min_addr}.
   #   @return [CArray] reference-shaped (or shrunk, for :truncate)
-  def max_addr (**kw); window_winner_addr(:max_index, kw); end
+  def max_addr(**kw); window_winner_addr(:max_index, kw); end
 
   private
 
@@ -557,7 +557,7 @@ class CAWindowIterator < CAIterator
   # pass is a straight walk over contiguous memory.  It costs one pass per
   # offset, so it only pays while the window is small; the crossover moves with
   # rank and data type, but stays above width 5 on every axis in every
-  # combination measured (see devel/PROPOSAL_WINDOW_OFFSET_ACCUMULATION.md).
+  # combination measured.
   #
   # What is decided here is the order of the fold and which pad it reads; the
   # arithmetic is the core's elementwise kernel, and the result data type is
@@ -572,7 +572,7 @@ class CAWindowIterator < CAIterator
                   :all  => :and!,  :any  => :or! }.freeze
 
   # A boolean accumulates as the core's does, by parity, so its kernel is xor.
-  def offset_fold_kernel (op)
+  def offset_fold_kernel(op)
     return :xor! if op == :accumulate && @source.data_type == CA_BOOLEAN
     OFFSET_FOLD.fetch(op)
   end
@@ -582,7 +582,7 @@ class CAWindowIterator < CAIterator
 
   # Runs the fold by offset, or returns nil when this window is not one it can
   # answer for -- in which case the caller delegates as before.
-  def fold_by_offset (op, min_count, fill_value = nil)
+  def fold_by_offset(op, min_count, fill_value = nil)
     return nil unless CArray.__fast_paths_enabled__(:window_fold_by_offset)
     need = CArray.__present_cells_needed_per_result_cell__(op, min_count, 0)
     return nil unless op == :mean || OFFSET_FOLD.key?(op)
@@ -611,7 +611,7 @@ class CAWindowIterator < CAIterator
   # the answer's type and would wrap instead.  A window of at most
   # OFFSET_FOLD_MAX_WIDTH cells per axis can not take a sum of cells of 4
   # bytes or fewer out of int64, but a sum of 8-byte cells, or a product, can.
-  def offset_fold_can_leave_the_range? (op)
+  def offset_fold_can_leave_the_range?(op)
     return false unless @source.integer?
     case op
     when :prod                  then true
@@ -637,7 +637,7 @@ class CAWindowIterator < CAIterator
   end
 
   # Walks the window offsets, accumulating each shifted plane into the result.
-  def accumulate_offsets (op, base = nil, kernel = nil, data_type = nil)
+  def accumulate_offsets(op, base = nil, kernel = nil, data_type = nil)
     base      ||= offset_fold_base(op)
     kernel    ||= offset_fold_kernel(op)
     data_type ||= offset_fold_data_type(op)
@@ -661,7 +661,7 @@ class CAWindowIterator < CAIterator
   # listed answer with their identity, which the accumulation already holds.
   EMPTY_WINDOW_IS_UNDEFINED = [:min, :max, :mean].freeze
 
-  def mask_empty_windows (folded)
+  def mask_empty_windows(folded)
     return folded unless windows_can_be_empty?
     folded[window_cell_counts.eq(0)] = UNDEF
     folded
@@ -688,7 +688,7 @@ class CAWindowIterator < CAIterator
   end
 
   # A result only where the window held `need` cells (CArray.__present_cells_needed_per_result_cell__).
-  def apply_min_count (folded, need)
+  def apply_min_count(folded, need)
     return folded if need == 0
     counts = window_cell_counts
     if counts.is_a?(Integer)
@@ -705,7 +705,7 @@ class CAWindowIterator < CAIterator
   # that cannot win, and the extreme of the array and its constant margin is
   # one -- so no table of per-type limits is needed.  Nil means there is none
   # to be had (a source masked everywhere), and the caller delegates instead.
-  def neutral_value (op)
+  def neutral_value(op)
     @neutral_value ||= {}
     return @neutral_value[op] if @neutral_value.key?(op)
     @neutral_value[op] =
@@ -719,7 +719,7 @@ class CAWindowIterator < CAIterator
       end
   end
 
-  def source_extreme (op)
+  def source_extreme(op)
     value = @source.send(op)
     return nil if value.equal?(UNDEF)
     return value unless @bounds == :fill
@@ -736,7 +736,7 @@ class CAWindowIterator < CAIterator
   # depends on the pair, the working set and the compiler; converting once is
   # one behaviour everywhere.  It costs a buffer in the wider type, which for
   # a `sum` over bytes is the one case where it does not pay.
-  def offset_fold_base (op)
+  def offset_fold_base(op)
     @offset_fold_base ||= {}
     @offset_fold_base[op] ||=
       begin
@@ -755,7 +755,7 @@ class CAWindowIterator < CAIterator
 
   # Pads `values` the way this window's boundary policy says, with `outside`
   # standing in for the margin where the policy does not fill one.
-  def pad_for (values, outside)
+  def pad_for(values, outside)
     case @bounds
     when :truncate then values
     when :nearest  then pad_source(values, @lefts, @rights, :edge, nil)
@@ -798,7 +798,7 @@ class CAWindowIterator < CAIterator
 
   # The data type the delegating path would have produced, asked of the core
   # itself so the two paths cannot disagree.
-  def offset_fold_data_type (op)
+  def offset_fold_data_type(op)
     @offset_fold_data_type ||= {}
     @offset_fold_data_type[op] ||=
       CAIterator.send(:core_probe, @source).public_send(op, axis: [1]).data_type
@@ -819,7 +819,7 @@ class CAWindowIterator < CAIterator
   # offset is the range's begin for a padded margin, 0 for :truncate). A margin
   # winner (coordinate out of bounds) resolves per the boundary policy:
   # :nearest clamps to the edge source cell, :fill / :skip mask the result.
-  def window_winner_addr (idx_op, kw = {})
+  def window_winner_addr(idx_op, kw = {})
     kw = CAIterator.send(:reduce_keywords, idx_op, kw)
     mi = send(idx_op, **kw.slice(:min_count))           # window-local flat index
     n  = @source.shape
@@ -855,7 +855,7 @@ class CAWindowIterator < CAIterator
   #   cells (the effective tap count, which drops near a :skip edge);
   #   `count(UNDEF)` counts masked cells; `count(v)` counts cells equal to `v`.
   #   @return [CArray]
-  def count (*args, **kw)
+  def count(*args, **kw)
     return count_not_masked(**kw) if args.empty?
     # The sliding_windows view is a CAStride, so its #count is not shadowed;
     # dispatch CArray#count explicitly anyway, matching the family regularity.
@@ -867,7 +867,7 @@ class CAWindowIterator < CAIterator
   #   Rolling count of present (non-masked) cells -- the denominator of a
   #   renormalizing convolution.
   #   @return [CArray]
-  def count_not_masked (**kw)
+  def count_not_masked(**kw)
     sliding_view.count_not_masked(axis: @window_axes,
                                   **CAIterator.send(:reduce_keywords, :count_not_masked, kw))
   end
@@ -875,7 +875,7 @@ class CAWindowIterator < CAIterator
   # @overload count_masked
   #   Rolling count of masked cells.
   #   @return [CArray]
-  def count_masked (**kw)
+  def count_masked(**kw)
     sliding_view.count_masked(axis: @window_axes,
                               **CAIterator.send(:reduce_keywords, :count_masked, kw))
   end
@@ -907,7 +907,7 @@ class CAWindowIterator < CAIterator
   #   flipped).  `kernel` has the shape of one window (`w_1 × ... × w_n`).
   #   @param kernel [CArray] weights shaped like a single window.
   #   @return [CArray]
-  def correlate (kernel, min_count: nil, fill_value: nil)
+  def correlate(kernel, min_count: nil, fill_value: nil)
     CArray.send(:refuse_ruby_array, "correlate", "a kernel") if kernel.is_a?(Array)
     unless kernel.shape == @widths
       raise ArgumentError,
@@ -935,7 +935,7 @@ class CAWindowIterator < CAIterator
   #   symmetric kernel.
   #   @param kernel [CArray] weights shaped like a single window.
   #   @return [CArray]
-  def convolve (kernel, min_count: nil, fill_value: nil)
+  def convolve(kernel, min_count: nil, fill_value: nil)
     CArray.send(:refuse_ruby_array, "convolve", "a kernel") if kernel.is_a?(Array)
     correlate(reverse_all_axes(kernel), min_count: min_count, fill_value: fill_value)
   end
@@ -943,7 +943,7 @@ class CAWindowIterator < CAIterator
   private
 
   # Reverse a kernel on every axis (`CArray#flip` with no argument flips all axes at once).
-  def reverse_all_axes (kernel)
+  def reverse_all_axes(kernel)
     kernel.flip
   end
 
@@ -959,7 +959,7 @@ class CAWindowIterator < CAIterator
   # @overload median(min_count: nil, fill_value: nil)
   #   Rolling median.
   #   @return [CArray]
-  def median (**kw)
+  def median(**kw)
     kw = CAIterator.send(:reduce_keywords, :median, kw)
     order_stat { |view, axis| view.median(axis: axis, **kw) }
   end
@@ -969,7 +969,7 @@ class CAWindowIterator < CAIterator
   #   gives one CArray, an Array of p an Array of CArrays, and several p
   #   (or a CArray of p) one CArray with the p axes in front.
   #   @return [CArray, Array<CArray>]
-  def percentile (*pers, **kw)
+  def percentile(*pers, **kw)
     kw = CAIterator.send(:reduce_keywords, :percentile, kw)
     order_stat { |view, axis| view.percentile(*pers, axis: axis, **kw) }
   end
@@ -978,7 +978,7 @@ class CAWindowIterator < CAIterator
   #   Rolling five-number summary `[min, Q1, median, Q3, max]` (five CArrays),
   #   as `CArray#quantile`.
   #   @return [Array<CArray>]
-  def quantile (*args, **kw)
+  def quantile(*args, **kw)
     CAIterator.send(:refuse_quantile_arguments, args)
     kw = CAIterator.send(:reduce_keywords, :quantile, kw)
     order_stat { |view, axis| view.quantile(axis: axis, **kw) }
@@ -1009,7 +1009,9 @@ class CAWindowIterator < CAIterator
   # @overload wsum(weights)
   #   Rolling weighted sum, `weights` shaped like a single window.
   #   @return [CArray]
-  def wsum (weights, **kw)
+  #   @raise [TypeError] when `weights` is a number, not one weight per
+  #     cell of a window.
+  def wsum(weights, **kw)
     kw = CAIterator.send(:reduce_keywords, :wsum, kw)
     weighted(weights) { |sv, w, axis| sv.wsum(w, axis: axis, **kw) }
   end
@@ -1017,15 +1019,18 @@ class CAWindowIterator < CAIterator
   # @overload wmean(weights)
   #   Rolling weighted mean, `weights` shaped like a single window.
   #   @return [CArray]
-  def wmean (weights, **kw)
+  #   @raise [TypeError] when `weights` is a number, not one weight per
+  #     cell of a window.
+  def wmean(weights, **kw)
     kw = CAIterator.send(:reduce_keywords, :wmean, kw)
     weighted(weights) { |sv, w, axis| sv.wmean(w, axis: axis, **kw) }
   end
 
   private
 
-  def weighted (weights)
+  def weighted(weights)
     CArray.send(:refuse_ruby_array, "wsum/wmean", "a weight array") if weights.is_a?(Array)
+    CArray.send(:refuse_scalar_weights, "wsum/wmean", "a window") if weights.is_a?(Numeric)
     unless weights.shape == @widths
       raise ArgumentError,
             "wsum/wmean: weights shape #{weights.shape.inspect} != " \
@@ -1077,7 +1082,7 @@ class CAWindowIterator < CAIterator
   #   outside the array (the `:skip` margin) are not passed.
   #   @param init [Object] initial accumulator.
   #   @return [CArray]
-  def reduce (*args, data_type: nil, &blk)
+  def reduce(*args, data_type: nil, &blk)
     if args.size > 1
       raise ArgumentError, "reduce: wrong number of arguments (given #{args.size}, expected 0..1)"
     end
@@ -1104,7 +1109,7 @@ class CAWindowIterator < CAIterator
   #   an element-wise transform has no well-defined scatter-back.  Raises
   #   NotImplementedError; use {#reduce} for a custom per-window fold.
   #   @raise [NotImplementedError]
-  def map (*)
+  def map(*)
     raise NotImplementedError,
           "#{self.class} has no map: overlapping windows share cells, so an " \
           "element-wise scatter-back is ill-defined; use reduce for a custom " \
@@ -1118,7 +1123,7 @@ class CAWindowIterator < CAIterator
   #   NotImplementedError.  (min_addr / max_addr are fine: the single winning
   #   cell of a window is a real source cell.)
   #   @raise [NotImplementedError]
-  def sort_addr (*)
+  def sort_addr(*)
     raise NotImplementedError,
           "#{self.class} has no sort_addr: padded boundary cells have no " \
           "source address and overlapping windows share cells, so a per-window " \
@@ -1182,7 +1187,7 @@ class CAWindowIterator < CAIterator
   #   position in one piece; overlapping windows put a cell in many windows.
   #   Use `source.lag(n, axis:)` for the lag along an axis.
   #   @raise [NotImplementedError]
-  def lag (*)
+  def lag(*)
     raise NotImplementedError,
           "#{self.class} has no lag: a cell belongs to many overlapping windows, " \
           "so it has no single position to step back from; use " \
@@ -1194,7 +1199,7 @@ class CAWindowIterator < CAIterator
   #   windows, so it has no single value to be filled with. Use
   #   `source.strip_mask(method:, axis:)` for a fill along an axis.
   #   @raise [NotImplementedError]
-  def strip_mask (*, **)
+  def strip_mask(*, **)
     raise NotImplementedError,
           "#{self.class} has no strip_mask: a cell belongs to many overlapping " \
           "windows, so it has no single fill; use source.strip_mask(method:, axis:) " \
@@ -1206,7 +1211,7 @@ class CAWindowIterator < CAIterator
   #   windows, so it has no single rank. Use `source.rank_index(axis:)` for the
   #   rank along an axis.
   #   @raise [NotImplementedError]
-  def rank_index (*, **)
+  def rank_index(*, **)
     raise NotImplementedError,
           "#{self.class} has no rank_index: a cell belongs to many overlapping windows, " \
           "so it has no single rank; use source.rank_index(axis:) for the rank along " \
@@ -1260,7 +1265,7 @@ class CArray
   KEY_WINDOW_KEYWORDS = %i[before after exclude by interval at].freeze
   private_constant :KEY_WINDOW_KEYWORDS
 
-  def windows (*ranges, on: nil, **key_window)
+  def windows(*ranges, on: nil, **key_window)
     unless on.nil?
       unless ranges.empty?
         raise ArgumentError, "windows: give offset ranges or on:, not both"

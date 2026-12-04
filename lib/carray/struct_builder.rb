@@ -1,7 +1,7 @@
 #  CAStruct::Builder -- the DSL backend behind CArray.struct { ... } and
 #  CArray.union { ... }.  Autoloaded from lib/carray/struct.rb on first
 #  reference to CAStruct::Builder, so applications that only consume
-#  pre-defined struct classes never pay for loading the Builder.
+#  pre-defined struct classes never load the Builder.
 
 # ---------------------------------------------------------------------
 #
@@ -13,7 +13,7 @@ class CAStruct::Builder  # :nodoc:
 
   class Member # :nodoc:
 
-    def initialize (name, type, opt={})
+    def initialize(name, type, opt={})
       @name, @type, @opt = name, type, opt
       if @type == :bitfield
         # Bit members carry their own offset/length math via the
@@ -49,7 +49,7 @@ class CAStruct::Builder  # :nodoc:
   # `data_size` is the struct's DATA_SIZE; needed up front so we can
   # bounds-check bit-field projections at definition time rather than
   # at first access.
-  def self.build_dispatch_table (member_table, data_size)
+  def self.build_dispatch_table(member_table, data_size)
     dispatch = {}
     member_table.each do |name, entry|
       offset, type, opts = *entry
@@ -104,7 +104,7 @@ class CAStruct::Builder  # :nodoc:
   FAST_KIND_ENDIAN    = 2
 
   # @!visibility private
-  private_class_method def self.build_fast_primitives (member_table, data_size = nil)
+  private_class_method def self.build_fast_primitives(member_table, data_size = nil)
     fast = {}
     host_endian = CArray.endian
     member_table.each do |name, entry|
@@ -139,7 +139,7 @@ class CAStruct::Builder  # :nodoc:
   # word reaches past DATA_SIZE -- the existing build_bitfield_dispatcher
   # raises in that case at definition time; here we just bow out and
   # let DISPATCH_TABLE raise).
-  private_class_method def self.build_fast_bitfield_entry (opts, data_size)
+  private_class_method def self.build_fast_bitfield_entry(opts, data_size)
     bits       = opts[:bits]
     bit_offset = opts[:bit_offset]
     start_byte = bit_offset / 8
@@ -159,7 +159,7 @@ class CAStruct::Builder  # :nodoc:
   # an actual byte swap on the current host.  Matches CArray#endian's
   # short-circuit logic: :preserve and :native are always identity;
   # :big / :little are identity when the host already matches.
-  private_class_method def self.endian_needs_swap? (endian_sym, host_endian)
+  private_class_method def self.endian_needs_swap?(endian_sym, host_endian)
     case endian_sym
     when :preserve, :native then false
     when :big, :little then host_endian != endian_sym
@@ -201,7 +201,7 @@ class CAStruct::Builder  # :nodoc:
 
   # -- per-kind dispatcher builders -------------------------------------
 
-  private_class_method def self.build_bitfield_dispatcher (name, opts, data_size)
+  private_class_method def self.build_bitfield_dispatcher(name, opts, data_size)
     bits       = opts[:bits]
     bit_offset = opts[:bit_offset]
     start_byte = bit_offset / 8
@@ -239,7 +239,7 @@ class CAStruct::Builder  # :nodoc:
   # parent's own bytes (a field view), so writing to it writes to the
   # parent, as writing to an array member does.  A frozen parent gives a
   # frozen nested element.
-  private_class_method def self.build_nested_struct_dispatcher (offset, nested_class)
+  private_class_method def self.build_nested_struct_dispatcher(offset, nested_class)
     reader = ->(data) {
       element = nested_class.allocate
       element.instance_variable_set(:@data, data.field(offset, nested_class).send(:face_storage))
@@ -251,14 +251,14 @@ class CAStruct::Builder  # :nodoc:
   end
 
   # @!visibility private
-  private_class_method def self.build_carray_template_dispatcher (offset, template)
+  private_class_method def self.build_carray_template_dispatcher(offset, template)
     reader = ->(data) { data.field(offset, template)[0, false] }
     writer = ->(data, val) { data.field(offset, template)[0, false] = val }
     [reader, writer].freeze
   end
 
   # @!visibility private
-  private_class_method def self.build_primitive_dispatcher (offset, type, opts)
+  private_class_method def self.build_primitive_dispatcher(offset, type, opts)
     # Specialise the reader/writer to the smallest amount of work
     # this particular member needs: no opts → 2-arg field; opts with
     # only :bytes → 3-arg field; opts with :endian → 3-arg field +
@@ -292,7 +292,7 @@ class CAStruct::Builder  # :nodoc:
   # Shared with every Ractor when it can be.  A member whose type is an
   # array template holds a CArray, which cannot be shared, and its struct
   # is then used in the main Ractor only.
-  private_class_method def self.shareable (object)
+  private_class_method def self.shareable(object)
     Ractor.make_shareable(object)
   rescue Ractor::Error
     object.freeze
@@ -308,7 +308,7 @@ class CAStruct::Builder  # :nodoc:
   # Raises ArgumentError when `opt` names a key outside `allowed`.  The
   # options are read one key at a time, so a misspelt key would otherwise
   # be ignored and the layout would change without a word.
-  private_class_method def self.check_keys! (opt, allowed, where)
+  private_class_method def self.check_keys!(opt, allowed, where)
     unknown = opt.keys - allowed
     return if unknown.empty?
     raise ArgumentError, "#{where}: unknown keyword#{unknown.size > 1 ? "s" : ""}: " +
@@ -319,7 +319,7 @@ class CAStruct::Builder  # :nodoc:
   MEMBER_KEYS  = [:offset, :bytes, :endian].freeze
   NESTED_KEYS  = (BUILDER_KEYS + [:type, :offset]).freeze
 
-  def initialize (type, opt = {})
+  def initialize(type, opt = {})
     CAStruct::Builder.send(:check_keys!, opt, BUILDER_KEYS, type.to_s)
     # pack: 1 places each member right after the previous one; nil aligns
     # each member to its type. A packing bound other than 1 is not
@@ -342,7 +342,7 @@ class CAStruct::Builder  # :nodoc:
   # The `order_by:` members, as member names.  Each has to be a member of
   # this struct that holds one ordered value: not a nested record, an array
   # member or a complex number.
-  def order_keys (table)
+  def order_keys(table)
     keys = Array(@order_by).map(&:to_s)
     if keys.empty?
       raise CAStruct::DefinitionError, "order_by: names no member"
@@ -381,8 +381,8 @@ class CAStruct::Builder  # :nodoc:
   end
   private :flush_bit_offset
 
-  # @!visibility private
-  def define (&block)
+  # Runs the definition block and returns the struct class it describes.
+  private def define(&block)
     # ---
     case block.arity
     when 1
@@ -514,7 +514,7 @@ class CAStruct::Builder  # :nodoc:
 
   private
 
-  def alignment (addr, data_type, opt={})
+  def alignment(addr, data_type, opt={})
     # ALIGN_TABLE keys are data type Symbols.  Dispatch on
     # Symbol directly; the Integer path (= raw data_type code) maps via the
     # canonical Symbol name.
@@ -544,7 +544,7 @@ class CAStruct::Builder  # :nodoc:
     return addr
   end
 
-  def pack (addr, align, opt={})
+  def pack(addr, align, opt={})
     if addr < 0
       raise CAStruct::DefinitionError, format("negative member offset: %d", addr)
     end
@@ -567,7 +567,7 @@ class CAStruct::Builder  # :nodoc:
   #     when `nil`.
   #   @param opt [Hash] member options (`:offset`, `:bytes`, `:endian`, ...).
   #   @return [Member]
-  def member (data_type, id = nil, opt = {})
+  def member(data_type, id = nil, opt = {})
     CAStruct::Builder.send(:check_keys!, opt, MEMBER_KEYS, "member")
     opt = opt.clone
     # If a bit member sequence was in flight, round up to a clean byte
@@ -622,12 +622,12 @@ class CAStruct::Builder  # :nodoc:
   #   @return [Class] the nested struct class.
   #   @raise [CAStruct::DefinitionError] when neither a block nor
   #     `type:` is provided.
-  def struct (*args, &block)
+  def struct(*args, &block)
     opt = args.last.is_a?(Hash) ? args.pop : {}
     CAStruct::Builder.send(:check_keys!, opt, NESTED_KEYS, "struct")
     if block
       inner = {:pack => @align}.update(opt.slice(*BUILDER_KEYS))
-      st = self.class.new(:struct, inner).define(&block)
+      st = self.class.new(:struct, inner).send(:define, &block)
     elsif opt[:type] and opt[:type] <= CAStruct
       st = opt[:type]
     else
@@ -649,12 +649,12 @@ class CAStruct::Builder  # :nodoc:
   #   @return [Class] the nested union class.
   #   @raise [CAStruct::DefinitionError] when neither a block nor
   #     `type:` is provided.
-  def union (*args, &block)
+  def union(*args, &block)
     opt = args.last.is_a?(Hash) ? args.pop : {}
     CAStruct::Builder.send(:check_keys!, opt, NESTED_KEYS, "union")
     if block
       inner = {:pack => @align}.update(opt.slice(*BUILDER_KEYS))
-      st = self.class.new(:union, inner).define(&block)
+      st = self.class.new(:union, inner).send(:define, &block)
     elsif opt[:type] and opt[:type] <= CAStruct
       st = opt[:type]
     else
@@ -674,7 +674,7 @@ class CAStruct::Builder  # :nodoc:
   #   @return [void]
   #   @raise [CAStruct::DefinitionError] when `type:` is not a
   #     CArray template.
-  def array (*args)
+  def array(*args)
     opt = args.last.is_a?(Hash) ? args.pop : {}
     CAStruct::Builder.send(:check_keys!, opt, [:type, :offset], "array")
     if not opt[:type] or not opt[:type].kind_of?(CArray)
@@ -700,7 +700,7 @@ class CAStruct::Builder  # :nodoc:
   #   @return [void]
   #   @raise [CAStruct::DefinitionError] on `:union` context, a
   #     missing name, or an invalid `bits` value.
-  def bit (name, bits:)
+  def bit(name, bits:)
     if @type == :union
       raise CAStruct::DefinitionError,
             "bit members in :union are not supported"
@@ -742,7 +742,7 @@ class CAStruct::Builder  # :nodoc:
   # Validate the `endian:` option on a typed-member declaration.
   # `allow` is false for non-numeric types (e.g. fixlen) where a
   # byte-swap view would mangle the value.
-  private_class_method def self.validate_endian! (opt, typename, allow)
+  private_class_method def self.validate_endian!(opt, typename, allow)
     return unless opt.key?(:endian)
     unless allow
       raise CAStruct::DefinitionError,
@@ -754,6 +754,192 @@ class CAStruct::Builder  # :nodoc:
             "(got #{opt[:endian].inspect})"
     end
   end
+
+  # @!group Members by type
+
+  # @!method boolean(*names, offset: nil, endian: nil)
+  #   Declares one `:boolean` member for each name, in order.
+  #   @param names [Array<Symbol, String, nil>] member names; `nil`
+  #     declares an unnamed member, which serves as padding.
+  #   @param offset [Integer, nil] byte offset of the member in a packed
+  #     struct (`pack:`), in place of the next position.
+  #   @param endian [Symbol, nil] byte order of the stored value:
+  #     `:preserve`, `:native`, `:big` or `:little`.
+  #   @return [void]
+  #   @raise [CAStruct::DefinitionError] when no name is given, or when
+  #     `offset:` is given in a struct that is not packed.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method int8(*names, offset: nil, endian: nil)
+  #   Declares one `:int8` member for each name, in order.
+  #   @param names [Array<Symbol, String, nil>] member names; `nil`
+  #     declares an unnamed member, which serves as padding.
+  #   @param offset [Integer, nil] byte offset of the member in a packed
+  #     struct (`pack:`), in place of the next position.
+  #   @param endian [Symbol, nil] byte order of the stored value:
+  #     `:preserve`, `:native`, `:big` or `:little`.
+  #   @return [void]
+  #   @raise [CAStruct::DefinitionError] when no name is given, or when
+  #     `offset:` is given in a struct that is not packed.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method uint8(*names, offset: nil, endian: nil)
+  #   Declares one `:uint8` member for each name, in order.
+  #   @param names [Array<Symbol, String, nil>] member names; `nil`
+  #     declares an unnamed member, which serves as padding.
+  #   @param offset [Integer, nil] byte offset of the member in a packed
+  #     struct (`pack:`), in place of the next position.
+  #   @param endian [Symbol, nil] byte order of the stored value:
+  #     `:preserve`, `:native`, `:big` or `:little`.
+  #   @return [void]
+  #   @raise [CAStruct::DefinitionError] when no name is given, or when
+  #     `offset:` is given in a struct that is not packed.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method int16(*names, offset: nil, endian: nil)
+  #   Declares one `:int16` member for each name, in order.
+  #   @param names [Array<Symbol, String, nil>] member names; `nil`
+  #     declares an unnamed member, which serves as padding.
+  #   @param offset [Integer, nil] byte offset of the member in a packed
+  #     struct (`pack:`), in place of the next position.
+  #   @param endian [Symbol, nil] byte order of the stored value:
+  #     `:preserve`, `:native`, `:big` or `:little`.
+  #   @return [void]
+  #   @raise [CAStruct::DefinitionError] when no name is given, or when
+  #     `offset:` is given in a struct that is not packed.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method uint16(*names, offset: nil, endian: nil)
+  #   Declares one `:uint16` member for each name, in order.
+  #   @param names [Array<Symbol, String, nil>] member names; `nil`
+  #     declares an unnamed member, which serves as padding.
+  #   @param offset [Integer, nil] byte offset of the member in a packed
+  #     struct (`pack:`), in place of the next position.
+  #   @param endian [Symbol, nil] byte order of the stored value:
+  #     `:preserve`, `:native`, `:big` or `:little`.
+  #   @return [void]
+  #   @raise [CAStruct::DefinitionError] when no name is given, or when
+  #     `offset:` is given in a struct that is not packed.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method int32(*names, offset: nil, endian: nil)
+  #   Declares one `:int32` member for each name, in order.
+  #   @param names [Array<Symbol, String, nil>] member names; `nil`
+  #     declares an unnamed member, which serves as padding.
+  #   @param offset [Integer, nil] byte offset of the member in a packed
+  #     struct (`pack:`), in place of the next position.
+  #   @param endian [Symbol, nil] byte order of the stored value:
+  #     `:preserve`, `:native`, `:big` or `:little`.
+  #   @return [void]
+  #   @raise [CAStruct::DefinitionError] when no name is given, or when
+  #     `offset:` is given in a struct that is not packed.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method uint32(*names, offset: nil, endian: nil)
+  #   Declares one `:uint32` member for each name, in order.
+  #   @param names [Array<Symbol, String, nil>] member names; `nil`
+  #     declares an unnamed member, which serves as padding.
+  #   @param offset [Integer, nil] byte offset of the member in a packed
+  #     struct (`pack:`), in place of the next position.
+  #   @param endian [Symbol, nil] byte order of the stored value:
+  #     `:preserve`, `:native`, `:big` or `:little`.
+  #   @return [void]
+  #   @raise [CAStruct::DefinitionError] when no name is given, or when
+  #     `offset:` is given in a struct that is not packed.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method int64(*names, offset: nil, endian: nil)
+  #   Declares one `:int64` member for each name, in order.
+  #   @param names [Array<Symbol, String, nil>] member names; `nil`
+  #     declares an unnamed member, which serves as padding.
+  #   @param offset [Integer, nil] byte offset of the member in a packed
+  #     struct (`pack:`), in place of the next position.
+  #   @param endian [Symbol, nil] byte order of the stored value:
+  #     `:preserve`, `:native`, `:big` or `:little`.
+  #   @return [void]
+  #   @raise [CAStruct::DefinitionError] when no name is given, or when
+  #     `offset:` is given in a struct that is not packed.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method uint64(*names, offset: nil, endian: nil)
+  #   Declares one `:uint64` member for each name, in order.
+  #   @param names [Array<Symbol, String, nil>] member names; `nil`
+  #     declares an unnamed member, which serves as padding.
+  #   @param offset [Integer, nil] byte offset of the member in a packed
+  #     struct (`pack:`), in place of the next position.
+  #   @param endian [Symbol, nil] byte order of the stored value:
+  #     `:preserve`, `:native`, `:big` or `:little`.
+  #   @return [void]
+  #   @raise [CAStruct::DefinitionError] when no name is given, or when
+  #     `offset:` is given in a struct that is not packed.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method float32(*names, offset: nil, endian: nil)
+  #   Declares one `:float32` member for each name, in order.
+  #   @param names [Array<Symbol, String, nil>] member names; `nil`
+  #     declares an unnamed member, which serves as padding.
+  #   @param offset [Integer, nil] byte offset of the member in a packed
+  #     struct (`pack:`), in place of the next position.
+  #   @param endian [Symbol, nil] byte order of the stored value:
+  #     `:preserve`, `:native`, `:big` or `:little`.
+  #   @return [void]
+  #   @raise [CAStruct::DefinitionError] when no name is given, or when
+  #     `offset:` is given in a struct that is not packed.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method float64(*names, offset: nil, endian: nil)
+  #   Declares one `:float64` member for each name, in order.
+  #   @param names [Array<Symbol, String, nil>] member names; `nil`
+  #     declares an unnamed member, which serves as padding.
+  #   @param offset [Integer, nil] byte offset of the member in a packed
+  #     struct (`pack:`), in place of the next position.
+  #   @param endian [Symbol, nil] byte order of the stored value:
+  #     `:preserve`, `:native`, `:big` or `:little`.
+  #   @return [void]
+  #   @raise [CAStruct::DefinitionError] when no name is given, or when
+  #     `offset:` is given in a struct that is not packed.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method cmplx64(*names, offset: nil, endian: nil)
+  #   Declares one `:cmplx64` member for each name, in order.
+  #   @param names [Array<Symbol, String, nil>] member names; `nil`
+  #     declares an unnamed member, which serves as padding.
+  #   @param offset [Integer, nil] byte offset of the member in a packed
+  #     struct (`pack:`), in place of the next position.
+  #   @param endian [Symbol, nil] byte order of the stored value:
+  #     `:preserve`, `:native`, `:big` or `:little`.
+  #   @return [void]
+  #   @raise [CAStruct::DefinitionError] when no name is given, or when
+  #     `offset:` is given in a struct that is not packed.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method cmplx128(*names, offset: nil, endian: nil)
+  #   Declares one `:cmplx128` member for each name, in order.
+  #   @param names [Array<Symbol, String, nil>] member names; `nil`
+  #     declares an unnamed member, which serves as padding.
+  #   @param offset [Integer, nil] byte offset of the member in a packed
+  #     struct (`pack:`), in place of the next position.
+  #   @param endian [Symbol, nil] byte order of the stored value:
+  #     `:preserve`, `:native`, `:big` or `:little`.
+  #   @return [void]
+  #   @raise [CAStruct::DefinitionError] when no name is given, or when
+  #     `offset:` is given in a struct that is not packed.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method fixlen(*names, bytes:, offset: nil)
+  #   Declares one fixed-length byte-string member of `bytes` bytes for
+  #   each name, in order.
+  #   @param names [Array<Symbol, String, nil>] member names; `nil`
+  #     declares an unnamed member, which serves as padding.
+  #   @param bytes [Integer] length of the member in bytes.
+  #   @param offset [Integer, nil] byte offset of the member in a packed
+  #     struct (`pack:`), in place of the next position.
+  #   @return [void]
+  #   @raise [CAStruct::DefinitionError] when no name is given, or when
+  #     `offset:` is given in a struct that is not packed.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!endgroup
 
   [
    ["fixlen",   false],
@@ -772,7 +958,7 @@ class CAStruct::Builder  # :nodoc:
    ["cmplx128", true],
   ].each do |typename, allow_endian|
     class_eval %{
-      def #{typename} (*args)
+      def #{typename}(*args)
         opt = args.last.is_a?(Hash) ? args.pop : {}
         if args.empty?
           raise CAStruct::DefinitionError,
@@ -788,5 +974,7 @@ class CAStruct::Builder  # :nodoc:
     }
   end
 
-end
+  private_constant :FAST_KIND_PRIMITIVE, :FAST_KIND_BITFIELD, :FAST_KIND_ENDIAN,
+                   :BUILDER_KEYS, :MEMBER_KEYS, :NESTED_KEYS, :VALID_ENDIAN
 
+end

@@ -128,8 +128,8 @@ class TestCF1CountEqualKi < Test::Unit::TestCase
   end
 
   def test_no_value_arg_forwards_to_count_not_masked
-    # 3.0: count with no value argument is the arity-0 rung of the
-    # dispatch ladder (present-cell cardinality), not an error.
+    # 3.0: count with no value argument is the arity-0 case of
+    # dispatch by arity (present-cell cardinality), not an error.
     a = CArray.int32(5).seq
     assert_equal(a.count_not_masked, a.count)
     assert_equal(5, a.count)

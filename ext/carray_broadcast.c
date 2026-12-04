@@ -38,8 +38,8 @@ NORETURN(static void ca_broadcast_refuse_write (VALUE dst, VALUE src));
 static void
 ca_broadcast_refuse_write (VALUE dst, VALUE src)
 {
-  volatile VALUE dst_s = rb_inspect(rb_funcall(dst, rb_intern("shape"), 0));
-  volatile VALUE src_s = rb_inspect(rb_funcall(src, rb_intern("shape"), 0));
+  volatile VALUE dst_s = rb_inspect(rb_ca_dim(dst));
+  volatile VALUE src_s = rb_inspect(rb_ca_dim(src));
   rb_raise(rb_eArgError,
            "%s: shape mismatch writing to carray (%s <- %s); shapes must agree "
            "once size-1 axes are dropped, or one side must be 1-D, or the "
@@ -63,12 +63,12 @@ ca_broadcast_refuse_write (VALUE dst, VALUE src)
    size-1 and is one-sided: the destination never grows.  Raises when
    neither reading applies. */
 void
-ca_broadcast_to_destination (VALUE dst, volatile VALUE *src)
+ca_broadcast_to_destination (volatile VALUE dst, volatile VALUE *src)
 {
   CArray *cd, *cs;
 
-  TypedData_Get_Struct(dst,   CArray, &carray_data_type, cd);
-  TypedData_Get_Struct(*src,  CArray, &carray_data_type, cs);
+  GetCArray(dst, cd);
+  GetCArray(*src, cs);
 
   if ( cs->elements == cd->elements ) {
     ca_size_t dst_dim[CA_RANK_MAX], src_dim[CA_RANK_MAX];
@@ -110,7 +110,7 @@ ca_broadcast_to_destination (VALUE dst, volatile VALUE *src)
    stride; for src.dim[i] == 1 and target_dim[i] > 1, use stride 0.
    Otherwise, raise.  If no axis needs expansion, return src as-is. */
 VALUE
-ca_broadcast_view (VALUE src, int8_t ndim, ca_size_t *target_dim)
+ca_broadcast_view (volatile VALUE src, int8_t ndim, ca_size_t *target_dim)
 {
   CArray *cs;
   ca_size_t src_strides[CA_RANK_MAX];
@@ -121,7 +121,7 @@ ca_broadcast_view (VALUE src, int8_t ndim, ca_size_t *target_dim)
   CAStride *view;
   volatile VALUE obj;
 
-  TypedData_Get_Struct(src, CArray, &carray_data_type, cs);
+  GetCArray(src, cs);
 
   if (cs->ndim != ndim) {
     rb_raise(rb_eArgError,
@@ -149,8 +149,8 @@ ca_broadcast_view (VALUE src, int8_t ndim, ca_size_t *target_dim)
     }
     else {
       rb_raise(rb_eArgError,
-               "broadcast: cannot broadcast axis %d (%lld vs %lld)",
-               i, (long long) cs->dim[i], (long long) target_dim[i]);
+               "broadcast: cannot broadcast axis %d (%" PRId64 " vs %" PRId64 ")",
+               i, (int64_t) cs->dim[i], (int64_t) target_dim[i]);
     }
   }
 
@@ -183,16 +183,16 @@ NORETURN(static void ca_broadcast_refuse (VALUE self, VALUE other));
    element counts are equal, .flatten pairs the values in the order
    they lie. */
 static void
-ca_broadcast_refuse (VALUE self, volatile VALUE other)
+ca_broadcast_refuse (volatile VALUE self, volatile VALUE other)
 {
   CArray *ca, *cb;
-  volatile VALUE self_s  = rb_inspect(rb_funcall(self,  rb_intern("shape"), 0));
-  volatile VALUE other_s = rb_inspect(rb_funcall(other, rb_intern("shape"), 0));
+  volatile VALUE self_s  = rb_inspect(rb_ca_dim(self));
+  volatile VALUE other_s = rb_inspect(rb_ca_dim(other));
   const char *flatten_hint;
   int i;
 
-  TypedData_Get_Struct(self,  CArray, &carray_data_type, ca);
-  TypedData_Get_Struct(other, CArray, &carray_data_type, cb);
+  GetCArray(self, ca);
+  GetCArray(other, cb);
 
   flatten_hint = (ca->elements == cb->elements)
     ? "; to pair the values in the order they lie, use .flatten on both sides"
@@ -216,10 +216,10 @@ ca_broadcast_refuse (VALUE self, volatile VALUE other)
   }
   rb_raise(rb_eArgError,
            "%s: shape mismatch between operands (%s and %s): axis %d has "
-           "sizes %lld and %lld; each axis must have the same size, or "
+           "sizes %" PRId64 " and %" PRId64 "; each axis must have the same size, or "
            "size 1 on one side%s",
            ca_calling_method_name(), StringValueCStr(self_s), StringValueCStr(other_s), i,
-           (long long) ca->dim[i], (long long) cb->dim[i], flatten_hint);
+           (int64_t) ca->dim[i], (int64_t) cb->dim[i], flatten_hint);
 }
 
 void
@@ -231,8 +231,8 @@ ca_broadcast_pair (volatile VALUE *self, volatile VALUE *other)
   int needs_broadcast = 0;
   int i;
 
-  TypedData_Get_Struct(*self,  CArray, &carray_data_type, ca);
-  TypedData_Get_Struct(*other, CArray, &carray_data_type, cb);
+  GetCArray(*self, ca);
+  GetCArray(*other, cb);
 
   /* A scalar carries no shape and reaches every cell; leave the pair to
      the caller's own scalar handling.  A one-element array is not a
@@ -273,18 +273,17 @@ ca_broadcast_pair (volatile VALUE *self, volatile VALUE *other)
      - source axis == 1            -> broadcast (stride 0, source
                                       consumed)
      - source exhausted, target 1  -> insert size-1 axis
-     - otherwise                   -> RuntimeError
+     - otherwise                   -> ArgumentError
 
    Intentionally conservative on cross-ndim: prepended axes are only
    inserted as size-1.  Target > 1 on a prepended axis raises, in
-   keeping with PROPOSAL_BROADCASTING_AND_UNBOUND.md's strict-ndim
-   policy.
+   keeping with the strict-ndim broadcast policy.
 
    Result is tagged CA_OBJ_REPEAT (CARepeat) rather than plain CAStride
    so introspection (`view.class`) surfaces the broadcast intent. */
 
 static VALUE
-rb_ca_broadcast_to (int argc, VALUE *argv, VALUE self)
+rb_ca_broadcast_to (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *cs;
   ca_size_t target_dim[CA_RANK_MAX];
@@ -297,8 +296,14 @@ rb_ca_broadcast_to (int argc, VALUE *argv, VALUE self)
   int i;
   CAStride *view;
   volatile VALUE obj;
+  VALUE ropt;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, cs);
+  GetCArray(self, cs);
+
+  /* The target shape is positional only.  Reject a trailing Hash here so a
+     keyword argument does not read as a dimension that is not an Integer. */
+  ropt = rb_pop_options(&argc, &argv);
+  rb_reject_options(ropt);
 
   ca_check_rank_fits(argc, "broadcast_to");
   target_ndim = (int8_t) argc;
@@ -375,10 +380,10 @@ rb_ca_broadcast_to (int argc, VALUE *argv, VALUE self)
          dd > 1 and not equal: cannot broadcast. */
       rb_raise(rb_eArgError,
                "broadcast_to: cannot broadcast axis %d "
-               "(source %s, target %lld)",
+               "(source %s, target %" PRId64 ")",
                t_idx,
                (sd < 0 ? "(exhausted)" : "non-1"),
-               (long long) dd);
+               (int64_t) dd);
     }
     t_idx--;
   }

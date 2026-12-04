@@ -2,7 +2,7 @@
 #
 # spec_ai/test_data_type_idiom_matrix.rb
 #
-# S.3.C — Comprehensive matrix coverage for PROPOSAL_DTYPE_SYMBOL_FLIP.
+# Comprehensive matrix coverage for the Symbol data_type surface.
 #
 # Cross-product of {numeric data_types} × {view family} × {idiom} as a
 # boring-but-thorough release-quality safeguard.  Each test method

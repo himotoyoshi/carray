@@ -27,11 +27,11 @@ class CArray
 
     # Runtime coercion, so the rewrite never has to work out what a name
     # holds: anything that is not an array passes through untouched.
-    def self.shadow (value)
+    def self.shadow(value)
       value.is_a?(CArray) ? value.lazy : value
     end
 
-    def self.evaluate (block)
+    def self.evaluate(block)
       result = compiled(block).call(block)
       # An expression that is just an array is that array; the shadow put
       # around it has nothing to fuse.
@@ -53,7 +53,7 @@ class CArray
     # A Ractor other than the main one keeps its own table, and evaluates
     # every block in its frame: the empty scope a lambda is compiled in is
     # the top of a file, which only the main Ractor has.
-    def self.compiled (block)
+    def self.compiled(block)
       site = RubyVM::InstructionSequence.of(block)
       return compile(block) unless site
       sites = Ractor.current == Ractor.main ? SITES : (Ractor.current[:carray_fuse_sites] ||= new_sites)
@@ -64,7 +64,7 @@ class CArray
     # them.  `self` is the block's own, so instance variables and methods
     # are what they were.
     Compiled = Struct.new(:locals, :lambda) do
-      def call (block)
+      def call(block)
         scope = block.binding
         values = locals.map { |name| scope.local_variable_get(name) }
         scope.receiver.instance_exec(*values, &lambda)
@@ -75,7 +75,7 @@ class CArray
     # or yields, or asks for its binding -- is evaluated there every time;
     # only the rewrite is kept.
     InFrame = Struct.new(:text, :file, :line) do
-      def call (block)
+      def call(block)
         eval(text, block.binding, file, line)
       end
     end
@@ -89,7 +89,7 @@ class CArray
                          Prism::BreakNode, Prism::NextNode,
                          Prism::RedoNode].freeze
 
-    def self.compile (block)
+    def self.compile(block)
       body = body_source(block)
       text = rewrite(body)
       file, line = block.source_location
@@ -102,7 +102,7 @@ class CArray
     # Read on its own, a body names a local from outside as a call with no
     # receiver and no arguments, so every one of them is found this way.  A
     # body that assigns to one has to keep its frame.
-    def self.free_locals (body, outer)
+    def self.free_locals(body, outer)
       reads = []
       needs_frame = false
       Prism.parse(body).value.breadth_first_search do |node|
@@ -127,7 +127,7 @@ class CArray
     # it sits in is reopened around the lambda, outermost first.  The
     # refinements active there are activated again.  None of it sees the
     # frame of the call that compiles it.
-    def self.compile_lambda (text, locals, scope, file, line)
+    def self.compile_lambda(text, locals, scope, file, line)
       nesting = scope.eval("Module.nesting").reverse
       refinements = scope.eval("Module.used_modules")
       Thread.current[:__carray_fuse_scope__] = [nesting, refinements]
@@ -145,7 +145,7 @@ class CArray
 
     # -- the block's own text ---------------------------------------------
 
-    def self.body_source (block)
+    def self.body_source(block)
       text = extract(block)
       wrapped = "proc " + text
       node = Prism.parse(wrapped).value
@@ -158,7 +158,7 @@ class CArray
       wrapped.byteslice(inner.location.start_offset...inner.location.end_offset)
     end
 
-    def self.extract (block)
+    def self.extract(block)
       sequence = RubyVM::InstructionSequence.of(block) rescue nil
       path     = sequence && (sequence.absolute_path || sequence.path)
       location = path && File.readable?(path) && code_location(sequence, path)
@@ -188,7 +188,7 @@ class CArray
     # Ractor may be running them, and that can crash the process.  Two Ractors
     # dumping one sequence for the first time crash Ruby before 4.1, so the
     # dump goes through a lock.
-    def self.code_location (sequence, path)
+    def self.code_location(sequence, path)
       line = sequence.first_lineno
       found = []
       pending = [Prism.parse_file(path).value]
@@ -224,16 +224,16 @@ class CArray
         @spots = []
       end
 
-      def visit_local_variable_read_node (node)    = mark(node)
-      def visit_instance_variable_read_node (node) = mark(node)
-      def visit_constant_read_node (node)          = mark(node)
+      def visit_local_variable_read_node(node)    = mark(node)
+      def visit_instance_variable_read_node(node) = mark(node)
+      def visit_constant_read_node(node)          = mark(node)
 
       # `Math::PI` is one name, not `Math` with something after it.
-      def visit_constant_path_node (node)
+      def visit_constant_path_node(node)
         mark(node)
       end
 
-      def visit_call_node (node)
+      def visit_call_node(node)
         if node.name == :[] || node.name == :[]=
           # An index is a position, not a value to fuse: `a[i]` shadows `a`
           # and leaves `i` alone.
@@ -246,12 +246,12 @@ class CArray
 
       private
 
-      def mark (node)
+      def mark(node)
         @spots << [node.location.start_offset, node.location.end_offset]
       end
     end
 
-    def self.rewrite (source)
+    def self.rewrite(source)
       visitor = Leaves.new
       Prism.parse(source).value.accept(visitor)
       out = source.dup
@@ -261,6 +261,9 @@ class CArray
       out
     end
   end
+  # Loading this file defines the constant again, which drops the
+  # private_constant set beside the autoload.
+  private_constant :FuseSource
 end
 
 # A scope with no locals and no refinements in it, for compiling a block's

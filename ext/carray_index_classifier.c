@@ -466,7 +466,7 @@ ca_classifier_axis_from_arithseq (ca_classifier_ctx_t *ctx, int axis, VALUE arg)
  * returns 0.  Sets *out_is_grid when the GRID short-circuit
  * fires; out_is_grid must not be NULL. */
 static int
-ca_classifier_dispatch_axis_arg (ca_classifier_ctx_t *ctx, int axis, VALUE arg,
+ca_classifier_dispatch_axis_arg (ca_classifier_ctx_t *ctx, int axis, volatile VALUE arg,
                          int *out_is_grid)
 {
   CAIndexInfo *info = ctx->info;
@@ -545,7 +545,7 @@ ca_classifier_dispatch_axis_arg (ca_classifier_ctx_t *ctx, int axis, VALUE arg,
        Signal the caller to stop populating later axes; the
        main-loop caller breaks out after this axis. */
     CArray *ci;
-    TypedData_Get_Struct(arg, CArray, &carray_data_type, ci);
+    GetCArray(arg, ci);
     if ( ca_is_boolean_type(ci) || ca_is_integer_type(ci) ) {
       if ( out_is_grid ) *out_is_grid = 1;
       return 1;  /* signal caller: stop main loop, REG = GRID */
@@ -726,7 +726,7 @@ ca_classifier_finalize_reg (ca_classifier_ctx_t *ctx, int is_grid)
 static int
 ca_classifier_try_argc1_special (ca_classifier_ctx_t *ctx)
 {
-  VALUE arg = ctx->argv[0];
+  volatile VALUE arg = ctx->argv[0];
   CAIndexInfo *info = ctx->info;
 
   /* A single Qfalse / :~ means ALL, so `ca[:~]` and `ca[false]`
@@ -749,7 +749,7 @@ ca_classifier_try_argc1_special (ca_classifier_ctx_t *ctx)
   /* argc == 1 CArray → GRID / ADDRESS_ARRAY / SELECT. */
   if ( rb_obj_is_carray(arg) ) {
     CArray *cs;
-    TypedData_Get_Struct(arg, CArray, &carray_data_type, cs);
+    GetCArray(arg, cs);
     if ( ca_is_integer_type(cs) ) {
       if ( ctx->ca_ndim == 1 && cs->ndim == 1 ) {
         info->type = CA_REG_GRID;
@@ -984,8 +984,8 @@ rb_ca_s_scan_index_v2 (VALUE self, VALUE rdim, volatile VALUE ridx)
     elements *= dim[i];
   }
 
-  CA_CHECK_RANK_GIVEN(ndim);
-  CA_CHECK_DIM_GIVEN(ndim, dim);
+  CA_CHECK_RANK(ndim);
+  CA_CHECK_DIM(ndim, dim);
 
   info.range_check = 1;
   rb_ca_scan_index_v2(ndim, dim, elements,
@@ -1024,10 +1024,10 @@ rb_ca_s_scan_index_v2 (VALUE self, VALUE rdim, volatile VALUE ridx)
          depending on which per-axis kind the flat re-scan produced. */
       switch ( flat_info.index_type[0] ) {
         case CA_IDX_BLOCK:
-          inner = rb_ary_new3(3,
-                              SIZE2NUM(flat_info.index[0].block.start),
-                              SIZE2NUM(flat_info.index[0].block.count),
-                              SIZE2NUM(flat_info.index[0].block.step));
+          inner = rb_ary_new_from_args(3,
+                                       SIZE2NUM(flat_info.index[0].block.start),
+                                       SIZE2NUM(flat_info.index[0].block.count),
+                                       SIZE2NUM(flat_info.index[0].block.step));
           rb_ary_push(rindex, inner);
           break;
         case CA_IDX_SCALAR:
@@ -1035,8 +1035,8 @@ rb_ca_s_scan_index_v2 (VALUE self, VALUE rdim, volatile VALUE ridx)
           break;
         case CA_IDX_ALL:
           rb_ary_push(rindex,
-                      rb_ary_new3(3, INT2NUM(0), SIZE2NUM(elements),
-                                  INT2NUM(1)));
+                      rb_ary_new_from_args(3, INT2NUM(0), SIZE2NUM(elements),
+                                           INT2NUM(1)));
           break;
         default: break;
       }
@@ -1056,22 +1056,22 @@ rb_ca_s_scan_index_v2 (VALUE self, VALUE rdim, volatile VALUE ridx)
             break;
           case CA_IDX_ALL:
             rb_ary_push(rindex,
-                        rb_ary_new3(3, INT2NUM(0),
-                                       rb_ary_entry(rdim, i),
-                                       INT2NUM(1)));
+                        rb_ary_new_from_args(3, INT2NUM(0),
+                                                rb_ary_entry(rdim, i),
+                                                INT2NUM(1)));
             break;
           case CA_IDX_BLOCK:
             rb_ary_push(rindex,
-                        rb_ary_new3(3,
-                                    SIZE2NUM(info.index[i].block.start),
-                                    SIZE2NUM(info.index[i].block.count),
-                                    SIZE2NUM(info.index[i].block.step)));
+                        rb_ary_new_from_args(3,
+                                             SIZE2NUM(info.index[i].block.start),
+                                             SIZE2NUM(info.index[i].block.count),
+                                             SIZE2NUM(info.index[i].block.step)));
             break;
           case CA_IDX_SYMBOL:
             rb_ary_push(rindex,
-                        rb_ary_new3(2,
-                                    ID2SYM(info.index[i].symbol.id),
-                                    info.index[i].symbol.spec));
+                        rb_ary_new_from_args(2,
+                                             ID2SYM(info.index[i].symbol.id),
+                                             info.index[i].symbol.spec));
             break;
           default:
             rb_raise(rb_eIndexError, "unknown index spec");
@@ -1082,7 +1082,7 @@ rb_ca_s_scan_index_v2 (VALUE self, VALUE rdim, volatile VALUE ridx)
       rb_raise(rb_eArgError, "unknown index specification");
   }
 
-  return rb_ary_new3(2, ca_region_type_symbol(info.type), rindex);
+  return rb_ary_new_from_args(2, ca_region_type_symbol(info.type), rindex);
 }
 #endif
 

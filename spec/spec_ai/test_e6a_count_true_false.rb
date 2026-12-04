@@ -1,6 +1,6 @@
 # spec_ai/test_e6a_count_true_false.rb
 #
-# PROPOSAL_E6_COUNT_FAMILY E.6a regression pin (2026-06-03).
+# Regression pin for the count_true / count_false rewire.
 #
 # count_true / count_false rewired from carray_stat.c hand-written
 # implementations to mkkernel-generated kernels (count_true_ki /

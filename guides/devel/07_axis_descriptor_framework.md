@@ -107,7 +107,7 @@ To connect a new index/shift-style view:
    (choosing STRIDE / INDEX / SHIFT per axis) plus the effective parent dims.
 2. Route the view's attach / sync / fill through `ca_axis_dispatch_attach` /
    `_scatter` / `_fill_value`.
-3. You inherit gather, scatter, fill, and axis-merge for free — no transfer loop
+3. You inherit gather, scatter, fill, and axis-merge without extra code — no transfer loop
    of your own.
 
 This unification is also a worked instance of "universal dispatch and its accepted
@@ -254,7 +254,7 @@ Some views deliberately stay off the descriptor engine:
 
 | View | Why off-framework |
 |---|---|
-| CAStride family | Its own faster fast-path ladder; the descriptor STRIDE axis is a generalisation of the same idea |
+| CAStride family | Its own faster fast paths; the descriptor STRIDE axis is a generalisation of the same idea |
 | CASelect | 1-D output indexed by flat parent address; the per-axis decomposition doesn't apply |
 | CARemap | Same — flat address remap |
 | CAFake / CAByteSwap | Value reinterpretation, not address remap |

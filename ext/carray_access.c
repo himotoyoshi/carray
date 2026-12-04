@@ -22,13 +22,13 @@ static VALUE sym_perc, sym_under, sym_gt, sym_tilde;
 static VALUE S_CAInfo;
 
 VALUE
-rb_ca_store_index (VALUE self, ca_size_t *idx, VALUE rval)
+rb_ca_store_index (volatile VALUE self, ca_size_t *idx, VALUE rval)
 {
   CArray *ca;
   boolean8_t zero = 0, one = 1;
 
   rb_ca_modify(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ca_is_empty(ca) ) {
     return rval;
@@ -59,11 +59,11 @@ rb_ca_store_index (VALUE self, ca_size_t *idx, VALUE rval)
 }
 
 VALUE
-rb_ca_fetch_index (VALUE self, ca_size_t *idx)
+rb_ca_fetch_index (volatile VALUE self, ca_size_t *idx)
 {
   volatile VALUE out;
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ca_is_empty(ca) ) {
     return Qnil;
@@ -105,13 +105,13 @@ rb_ca_fetch_index (VALUE self, ca_size_t *idx)
 }
 
 VALUE
-rb_ca_store_addr (VALUE self, ca_size_t addr, VALUE rval)
+rb_ca_store_addr (volatile VALUE self, ca_size_t addr, VALUE rval)
 {
   CArray *ca;
   boolean8_t zero = 0, one = 1;
 
   rb_ca_modify(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ca_is_empty(ca) ) {
     return rval;
@@ -142,11 +142,11 @@ rb_ca_store_addr (VALUE self, ca_size_t addr, VALUE rval)
 }
 
 VALUE
-rb_ca_fetch_addr (VALUE self, ca_size_t addr)
+rb_ca_fetch_addr (volatile VALUE self, ca_size_t addr)
 {
   volatile VALUE out;
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ca_is_empty(ca) ) {
     return Qnil;
@@ -184,12 +184,12 @@ rb_ca_fetch_addr (VALUE self, ca_size_t addr)
 }
 
 VALUE
-rb_ca_fill (VALUE self, VALUE rval)
+rb_ca_fill (volatile VALUE self, VALUE rval)
 {
   CArray *ca;
 
   rb_ca_modify(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ca_is_empty(ca) ) {
     /* No cell to fill, but a value no cell could hold is refused, as an
@@ -232,6 +232,7 @@ rb_ca_fill_copy (VALUE self, VALUE rval)
 
 /* -------------------------------------------------------------------- */
 
+/* recursion: one level per dimension; ca_check_rank_fits bounds it by CA_RANK_MAX */
 static void
 ary_guess_shape (VALUE ary, int level, int *max_level, ca_size_t *dim)
 {
@@ -271,13 +272,14 @@ rb_ca_s_guess_array_shape (VALUE self, VALUE ary)
   int max_level = -1;
   int i;
   ary_guess_shape(ary, 0, &max_level, dim);
-  out = rb_ary_new2(max_level);
+  out = rb_ary_new_capa(max_level);
   for (i=0; i<max_level+1; i++) {
     rb_ary_store(out, i, SIZE2NUM(dim[i]));
   }
   return out;
 }
 
+/* recursion: one level per dimension, up to the level ary_guess_shape found */
 static void
 ary_flatten_upto_level (VALUE ary, int max_level, int level,
                         VALUE out, int *len)
@@ -332,7 +334,7 @@ rb_ary_flatten_for_elements (VALUE ary, ca_size_t elements, void *ap)
       rb_raise(rb_eArgError, "invalid shape array for conversion to carray");
     }
     else {
-      volatile VALUE out = rb_ary_new2(0);
+      volatile VALUE out = rb_ary_new_capa(0);
       int len = 0;
       ary_flatten_upto_level(ary, max_level, 0, out, &len);
       if ( len != elements ) {
@@ -358,7 +360,7 @@ rb_ary_flatten_for_elements (VALUE ary, ca_size_t elements, void *ap)
     }
 
     if ( same_shape ) {
-      volatile VALUE out = rb_ary_new2(0);
+      volatile VALUE out = rb_ary_new_capa(0);
       int len = 0;
       ary_flatten_upto_level(ary, ca->ndim-1, 0, out, &len);
 
@@ -380,7 +382,7 @@ rb_ary_flatten_for_elements (VALUE ary, ca_size_t elements, void *ap)
       }
 
       if ( level >= 0 ) {
-        volatile VALUE out = rb_ary_new2(0);
+        volatile VALUE out = rb_ary_new_capa(0);
         int len = 0;
         ary_flatten_upto_level(ary, level, 0, out, &len);
         if ( len != elements ) {
@@ -429,7 +431,7 @@ rb_ca_ref_address (VALUE self, CAIndexInfo *info)
    object array holds any value, the array itself included, so only a
    CScalar is opened there. */
 static VALUE
-ca_cell_of_store_value (VALUE self, VALUE rval)
+ca_cell_of_store_value (volatile VALUE self, volatile VALUE rval)
 {
   CArray *ca, *cv;
   if ( rb_obj_is_cscalar(rval) ) {
@@ -438,11 +440,11 @@ ca_cell_of_store_value (VALUE self, VALUE rval)
   if ( ! rb_obj_is_carray(rval) ) {
     return rval;
   }
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( ca->data_type == CA_OBJECT ) {
     return rval;
   }
-  TypedData_Get_Struct(rval, CArray, &carray_data_type, cv);
+  GetCArray(rval, cv);
   if ( cv->elements != 1 ) {
     rb_raise(rb_eArgError,
              "%s: shape mismatch writing to one cell (<- %" PRIi64 " cells)",
@@ -462,12 +464,12 @@ rb_ca_store_address (VALUE self, CAIndexInfo *info, volatile VALUE rval)
 }
 
 static VALUE
-rb_ca_ref_point (VALUE self, CAIndexInfo *info)
+rb_ca_ref_point (volatile VALUE self, CAIndexInfo *info)
 {
   CArray *ca;
   ca_size_t idx[CA_RANK_MAX];
   int8_t i;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   for (i=0; i<ca->ndim; i++) {
     idx[i] = info->index[i].scalar;
   }
@@ -475,12 +477,12 @@ rb_ca_ref_point (VALUE self, CAIndexInfo *info)
 }
 
 static VALUE
-rb_ca_store_point (VALUE self, CAIndexInfo *info, volatile VALUE val)
+rb_ca_store_point (volatile VALUE self, CAIndexInfo *info, volatile VALUE val)
 {
   CArray *ca;
   ca_size_t idx[CA_RANK_MAX];
   int8_t i;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   for (i=0; i<ca->ndim; i++) {
     idx[i] = info->index[i].scalar;
   }
@@ -503,9 +505,9 @@ ca_id_expression_evaluator (void)
   return id;
 }
 
-/* The casting stores below convert into the destination inside a window,
-   and a conversion from Ruby objects can raise part way.  Such a window
-   attaches rather than allocates: the cells converted before the raise
+/* The casting stores below convert into the destination while it is
+   attached, and a conversion from Ruby objects can raise part way.  Such a
+   store attaches rather than allocates: the cells converted before the raise
    are then pushed back with the others left as they were -- what an
    entity destination, which has no separate buffer, shows as well.  A
    cast that cannot raise keeps the cheaper allocate. */
@@ -526,7 +528,7 @@ ca_store_all_mode (CArray *cv)
   return ( cv->data_type == CA_OBJECT ) ? "w" : "a";
 }
 
-/* The window has attached ca's mask, and the one created here joins it,
+/* ca_attach_window has attached ca's mask, and the one made here joins it,
    so the mask is written in its buffer. */
 static VALUE
 ca_store_all_cast_body (VALUE arg)
@@ -557,7 +559,7 @@ ca_store_all_list_body (VALUE arg)
 {
   ca_store_all_ctx_t *c = (ca_store_all_ctx_t *) arg;
   CArray *ca = c->ca;
-  VALUE   list = c->list;
+  volatile VALUE list = c->list;
   ca_size_t i;
   /* Face has surface != storage; the cast runs in the storage
      data_type.  Passing ca directly makes the cast table see FIXLEN
@@ -612,7 +614,7 @@ ca_store_all_list_body (VALUE arg)
    class, or one that reconciles a Face (to_comparable), is left to
    ca_face_convert_store_rval. */
 static VALUE
-ca_face_source_for_store (VALUE self, CArray *ca, VALUE rval)
+ca_face_source_for_store (VALUE self, CArray *ca, volatile VALUE rval)
 {
   CArray *cr;
 
@@ -662,7 +664,8 @@ ca_face_source_for_store (VALUE self, CArray *ca, VALUE rval)
              "(to_type(:object) gives its values)", ca_calling_method_name(),
              rb_obj_class(rval), ca_type_name[ca->data_type]);
   }
-  return rb_funcall(rval, rb_intern("to_type"), 1, ID2SYM(ca_data_type_sym[CA_OBJECT]));
+  /* coerce: a store into the receiver, an object array */
+  return rb_ca_to_type(rval, ID2SYM(ca_data_type_sym[CA_OBJECT]), Qnil);
 }
 
 /* A store into no cells writes nothing, but the value is checked as it
@@ -683,10 +686,10 @@ ca_refuse_complex_into_real (CArray *ca, CArray *cv)
 }
 
 static void
-ca_store_all_check_empty (VALUE self, VALUE rval)
+ca_store_all_check_empty (volatile VALUE self, volatile VALUE rval)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( rb_obj_is_cscalar(rval) ) {
     rval = rb_ca_fetch_addr(rval, 0);
   }
@@ -698,7 +701,7 @@ ca_store_all_check_empty (VALUE self, VALUE rval)
   if ( rb_obj_is_carray(rval) ) {
     CArray *cv;
     ca_broadcast_to_destination(self, (volatile VALUE *) &rval);
-    TypedData_Get_Struct(rval, CArray, &carray_data_type, cv);
+    GetCArray(rval, cv);
     ca_refuse_complex_into_real(ca, cv);
   }
   else if ( TYPE(rval) == T_ARRAY ) {
@@ -715,7 +718,7 @@ ca_store_all_check_empty (VALUE self, VALUE rval)
 }
 
 VALUE
-rb_ca_store_all (VALUE self, VALUE rval)
+rb_ca_store_all (volatile VALUE self, volatile VALUE rval)
 {
   CArray *ca;
 
@@ -733,14 +736,14 @@ rb_ca_store_all (VALUE self, VALUE rval)
     rval = rb_ca_fetch_addr(rval, 0);
   }
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   rval = ca_face_source_for_store(self, ca, rval);
 
  retry:
 
   if ( rb_obj_is_carray(rval) ) {
     CArray *cv;
-    TypedData_Get_Struct(rval, CArray, &carray_data_type, cv);
+    GetCArray(rval, cv);
 
     /* Where something is registered to compute an expression, and this is
        one, it is asked before the walk below -- it fills the destination
@@ -770,7 +773,7 @@ rb_ca_store_all (VALUE self, VALUE rval)
 
     /* The destination owns the shape; see ca_broadcast_to_destination. */
     ca_broadcast_to_destination(self, &rval);
-    TypedData_Get_Struct(rval, CArray, &carray_data_type, cv);
+    GetCArray(rval, cv);
     ca_refuse_complex_into_real(ca, cv);
 
     /* Fixlen cells of another width are fitted cell by cell, padded with
@@ -781,7 +784,7 @@ rb_ca_store_all (VALUE self, VALUE rval)
          && ca->bytes != cv->bytes ) {
       rval = rb_ca_to_type(rb_ca_strip_face_value(rval), INT2NUM(CA_FIXLEN),
                            SIZE2NUM(ca->bytes));
-      TypedData_Get_Struct(rval, CArray, &carray_data_type, cv);
+      GetCArray(rval, cv);
     }
 
     /* Source delivery via ca_xfer_all into a local scratch instead of
@@ -872,7 +875,7 @@ rb_ca_store_all (VALUE self, VALUE rval)
          old values -- but converting a Ruby object can raise part way, and
          then the cells already converted are pushed back with the rest
          left as they were, which needs the old values in the buffer.  So
-         this window attaches (see ca_store_all_mode). */
+         this store attaches (see ca_store_all_mode). */
       {
         ca_store_all_ctx_t c;
         c.ca       = ca;
@@ -987,7 +990,7 @@ rb_ca_index_restruct_block (int16_t *ndimp, ca_size_t *shrink, ca_size_t *dim,
 }
 
 VALUE
-rb_ca_ref_block (VALUE self, CAIndexInfo *info)
+rb_ca_ref_block (volatile VALUE self, CAIndexInfo *info)
 {
   volatile VALUE refer;
   CArray *ca;
@@ -1001,7 +1004,7 @@ rb_ca_ref_block (VALUE self, CAIndexInfo *info)
   ca_size_t flag = 0;
   ca_size_t i;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   ndim = info->ndim;
 
@@ -1057,7 +1060,7 @@ rb_ca_ref_block (VALUE self, CAIndexInfo *info)
        casts in the storage type. */
     if ( ca_is_face(ca) ) {
       CArray *blk_ca, *root = ca_strip_face(ca);
-      TypedData_Get_Struct(blk, CArray, &carray_data_type, blk_ca);
+      GetCArray(blk, blk_ca);
       if (root && root->data_type != blk_ca->data_type) {
         blk_ca->data_type = root->data_type;
       }
@@ -1067,12 +1070,12 @@ rb_ca_ref_block (VALUE self, CAIndexInfo *info)
 }
 
 static VALUE
-rb_ca_refer_new_flatten (VALUE self)
+rb_ca_refer_new_flatten (volatile VALUE self)
 {
   CArray *ca;
   ca_size_t dim0;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   dim0 = ca->elements;
   return rb_ca_refer_new(self, ca->data_type, 1, &dim0, ca->bytes, 0);
 }
@@ -1094,16 +1097,17 @@ extern VALUE rb_ca_remap_new (VALUE cary, VALUE rmapper);
    A masked mapper cell selects nothing: the cell keeps its position and
    reads as masked (a CAGrid hole); the same-shape fast path is left to a
    mapper with no masked cell. */
+/* recursion: re-enters once, with the Face taken off */
 static VALUE
-rb_ca_fancy_index_chain (VALUE self, volatile VALUE rmapper)
+rb_ca_fancy_index_chain (volatile VALUE self, volatile VALUE rmapper)
 {
   CArray *ca, *cm;
   volatile VALUE flat_self, flat_mapper, gridded, result;
   VALUE grid_argv[1];
   int i;
 
-  TypedData_Get_Struct(self,    CArray, &carray_data_type, ca);
-  TypedData_Get_Struct(rmapper, CArray, &carray_data_type, cm);
+  GetCArray(self, ca);
+  GetCArray(rmapper, cm);
 
   /* (a) same-shape fast path: ndim + per-axis dim + CA_SIZE data_type.
      The view reads the index array it is given, so it is given a copy: the
@@ -1117,7 +1121,7 @@ rb_ca_fancy_index_chain (VALUE self, volatile VALUE rmapper)
     volatile VALUE snapshot = rb_ca_copy(rmapper);
     CArray *cs;
     ca_size_t k, *p;
-    TypedData_Get_Struct(snapshot, CArray, &carray_data_type, cs);
+    GetCArray(snapshot, cs);
     p = (ca_size_t *) cs->ptr;
     for (k = 0; k < cs->elements; k++) {
       CA_CHECK_INDEX(p[k], ca->elements);
@@ -1169,7 +1173,7 @@ rb_ca_mapping_new (VALUE cary, CArray *mapper)
    read as some other kind of index and pick the wrong cells without a word.
    `kw` says whether the last argument is keywords for the method. */
 static VALUE
-ca_index_method_answer (VALUE self, VALUE sym, int argc, const VALUE *argv,
+ca_index_method_answer (volatile VALUE self, VALUE sym, int argc, const VALUE *argv,
                         int kw)
 {
   volatile VALUE idx;
@@ -1210,8 +1214,8 @@ ca_index_method_answer (VALUE self, VALUE sym, int argc, const VALUE *argv,
 VALUE
 rb_ca_mapping (int argc, VALUE *argv, VALUE self)
 {
-  volatile VALUE rmapper;
-  rb_scan_args(argc, argv, "1", (VALUE *) &rmapper);
+  VALUE rmapper;
+  rb_scan_args(argc, argv, "1", &rmapper);
   rb_check_carray_object(rmapper);
   return rb_ca_fancy_index_chain(self, rmapper);
 }
@@ -1265,8 +1269,9 @@ static VALUE rb_ca_fetch_slab_sigil (int argc, VALUE *argv, VALUE self);
 int   ca_argv_has_group (int argc, VALUE *argv);
 VALUE rb_ca_fetch_group (int argc, VALUE *argv, VALUE self);
 
+/* recursion: re-enters once, on the flattened array */
 static VALUE
-rb_ca_fetch_method (int argc, VALUE *argv, VALUE self)
+rb_ca_fetch_method (int argc, VALUE *argv, volatile VALUE self)
 {
   volatile VALUE obj = Qnil;
   CArray *ca;
@@ -1274,11 +1279,13 @@ rb_ca_fetch_method (int argc, VALUE *argv, VALUE self)
 
  retry:
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ca_argv_is_method_call(argc, argv) ) {
-    goto classify;
+    goto classify;                  /* the keywords go on to the method */
   }
+
+  rb_reject_options(rb_pop_options(&argc, &argv));
 
   /* newaxis (:_) interception (cheap pointer scan; zero overhead beyond
      the loop when no :_ is present). */
@@ -1473,7 +1480,7 @@ rb_ca_fetch_newaxis (int argc, VALUE *argv, VALUE self, CArray *ca)
 
   base = rb_ca_fetch_method(nclean, clean, self);
 
-  TypedData_Get_Struct(base, CArray, &carray_data_type, cb);
+  GetCArray(base, cb);
 
   /* The result has the base's axes and one for each :_, before any is
      written into final_dims. */
@@ -1560,7 +1567,7 @@ rb_ca_slab_iter_new (VALUE self, CAIndexInfo *info)
    reference (CABlock / CASelectAxis / CAGrid / ...), then
    wrap in CASlabIterator with the recorded slab_axes positions. */
 static VALUE
-rb_ca_fetch_slab_sigil (int argc, VALUE *argv, VALUE self)
+rb_ca_fetch_slab_sigil (int argc, VALUE *argv, volatile VALUE self)
 {
   VALUE expanded[CA_RANK_MAX];
   VALUE clean[CA_RANK_MAX];
@@ -1573,7 +1580,7 @@ rb_ca_fetch_slab_sigil (int argc, VALUE *argv, VALUE self)
   VALUE *eargv;
   int rubber_pos = -1;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   /* Rubber-dim expansion (mirrors ca_classifier_expand_rubber_dim).
      Only the first rubber marker is honoured; later ones are left for
@@ -1697,8 +1704,9 @@ rb_cs_store_method (int argc, VALUE *argv, VALUE self)
 
    Idempotent: an already-converted Integer passes through, so re-running on
    a `goto retry` iteration is harmless. */
+/* recursion: re-enters once, with the value converted */
 static VALUE
-ca_face_convert_store_rval (VALUE self, CArray *ca, VALUE val)
+ca_face_convert_store_rval (VALUE self, CArray *ca, volatile VALUE val)
 {
   if ( rb_obj_is_carray(val) ) {
     CArray *cval;
@@ -1767,7 +1775,7 @@ ca_face_convert_store_rval (VALUE self, CArray *ca, VALUE val)
   }
   if ( TYPE(val) == T_ARRAY ) {
     long i, n = RARRAY_LEN(val);
-    volatile VALUE out = rb_ary_new2(n);
+    volatile VALUE out = rb_ary_new_capa(n);
     for (i = 0; i < n; i++) {
       rb_ary_push(out, ca_face_convert_store_rval(self, ca, rb_ary_entry(val, i)));
     }
@@ -1777,7 +1785,7 @@ ca_face_convert_store_rval (VALUE self, CArray *ca, VALUE val)
 }
 
 static VALUE
-rb_ca_store_method (int argc, VALUE *argv, VALUE self)
+rb_ca_store_method (int argc, VALUE *argv, volatile VALUE self)
 {
   volatile VALUE obj = Qnil, rval, dest;
   CArray *ca;
@@ -1785,13 +1793,15 @@ rb_ca_store_method (int argc, VALUE *argv, VALUE self)
   int converted = 0;   /* rval has been through the Face's write hook */
 
   rb_ca_modify(self);
+  rb_reject_options(rb_pop_options(&argc, &argv));
+  rb_check_arity(argc, 1, UNLIMITED_ARGUMENTS);
 
   obj = rval = argv[argc-1];
   argc -= 1;
 
  retry:
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   rval = ca_face_source_for_store(self, ca, rval);
 
   /* Face store: bring a surface value object (Scalar / Time / DateTime) into
@@ -1814,7 +1824,7 @@ rb_ca_store_method (int argc, VALUE *argv, VALUE self)
       GetCArray(rval, cr);
       if ( ! ca_is_face(cr) && ca_strip_face(ca)->data_type != ca->data_type ) {
         self = rb_ca_strip_face_value(self);
-        TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+        GetCArray(self, ca);
       }
     }
   }
@@ -1939,13 +1949,19 @@ rb_ca_store_method (int argc, VALUE *argv, VALUE self)
 }
 
 VALUE
-rb_ca_fetch (VALUE self, VALUE index)
+rb_ca_fetch (VALUE self, volatile VALUE index)
 {
   switch ( TYPE(index) ) {
-  case T_ARRAY:
-    return rb_ca_fetch_method((int) RARRAY_LEN(index), (VALUE *)RARRAY_CONST_PTR(index), self);
-  default:
-    return rb_ca_fetch_method(1, &index, self);
+  case T_ARRAY: {
+    /* the fetch reads its arguments out of index */
+    volatile VALUE result =
+      rb_ca_fetch_method((int) RARRAY_LEN(index), (VALUE *)RARRAY_CONST_PTR(index), self);
+    return result;
+  }
+  default: {
+    VALUE args[1] = { index };
+    return rb_ca_fetch_method(1, args, self);
+  }
   }
 }
 
@@ -1956,14 +1972,13 @@ rb_ca_fetch2 (VALUE self, int n, VALUE *rindex)
 }
 
 VALUE
-rb_ca_store (VALUE self, VALUE index, VALUE rval)
+rb_ca_store (VALUE self, volatile VALUE index, volatile VALUE rval)
 {
   switch ( TYPE(index) ) {
   case T_ARRAY:
     index = rb_obj_clone(index);
     rb_ary_push(index, rval);
     rval = rb_ca_store_method((int)RARRAY_LEN(index), (VALUE *)RARRAY_CONST_PTR(index), self);
-    RB_GC_GUARD(index);   /* the store reads its arguments out of index */
     return rval;
   default: {
     VALUE rindex[2] = { index, rval };
@@ -1973,15 +1988,15 @@ rb_ca_store (VALUE self, VALUE index, VALUE rval)
 }
 
 VALUE
-rb_ca_store2 (VALUE self, int n, VALUE *rindex, VALUE rval)
+rb_ca_store2 (VALUE self, int n, VALUE *rindex, volatile VALUE rval)
 {
-  volatile VALUE index = rb_ary_new4(n, rindex);
+  volatile VALUE index = rb_ary_new_from_values(n, rindex);
   rb_ary_push(index, rval);
   rval = rb_ca_store_method((int)RARRAY_LEN(index), (VALUE *)RARRAY_CONST_PTR(index), self);
-  RB_GC_GUARD(index);   /* the store reads its arguments out of index */
   return rval;
 }
 
+/* recursion: re-enters once, for a flat index */
 static VALUE
 rb_ca_s_scan_index (VALUE self, VALUE rdim, volatile VALUE ridx)
 {
@@ -1998,11 +2013,11 @@ rb_ca_s_scan_index (VALUE self, VALUE rdim, volatile VALUE ridx)
   ridx = rb_ary_dup(ridx);
 
   ndim = (int) RARRAY_LEN(rdim);
-  CA_CHECK_RANK_GIVEN(ndim);
+  CA_CHECK_RANK(ndim);
   for (i=0; i<ndim; i++) {
     dim[i] = ca_integer_arg(rb_ary_entry(rdim, i), "a dimension", NULL);
   }
-  CA_CHECK_DIM_GIVEN(ndim, dim);
+  CA_CHECK_DIM(ndim, dim);
   elements = ca_shape_elements(ndim, dim, 1);
 
   info.range_check = 1;
@@ -2010,7 +2025,7 @@ rb_ca_s_scan_index (VALUE self, VALUE rdim, volatile VALUE ridx)
                    RARRAY_LEN(ridx), (VALUE *)RARRAY_CONST_PTR(ridx), &info);
 
   rtype  = ca_region_type_symbol(info.type);
-  rindex = rb_ary_new2(info.ndim);
+  rindex = rb_ary_new_capa(info.ndim);
 
   switch ( info.type ) {
   case CA_REG_NONE:
@@ -2027,9 +2042,9 @@ rb_ca_s_scan_index (VALUE self, VALUE rdim, volatile VALUE ridx)
     for (i=0; i<ndim; i++) {
       elements *= dim[i];
     }
-    rinfo = rb_ca_s_scan_index(self, rb_ary_new3(1, SIZE2NUM(elements)), ridx);
+    rinfo = rb_ca_s_scan_index(self, rb_ary_new_from_args(1, SIZE2NUM(elements)), ridx);
     rtype = ca_region_type_symbol(CA_REG_ADDRESS_COMPLEX);
-    rindex = rb_struct_aref(rinfo, rb_str_new2("index"));
+    rindex = rb_struct_aref(rinfo, rb_str_new_cstr("index"));
     break;
   }
   case CA_REG_POINT:
@@ -2048,23 +2063,23 @@ rb_ca_s_scan_index (VALUE self, VALUE rdim, volatile VALUE ridx)
         break;
       case CA_IDX_ALL:
         rb_ary_store(rindex, i,
-                     rb_ary_new3(3,
-                                 INT2NUM(0),
-                                 rb_ary_entry(rdim, i),
-                                 INT2NUM(1)));
+                     rb_ary_new_from_args(3,
+                                          INT2NUM(0),
+                                          rb_ary_entry(rdim, i),
+                                          INT2NUM(1)));
         break;
       case CA_IDX_BLOCK:
         rb_ary_store(rindex, i,
-                     rb_ary_new3(3,
-                                 SIZE2NUM(info.index[i].block.start),
-                                 SIZE2NUM(info.index[i].block.count),
-                                 SIZE2NUM(info.index[i].block.step)));
+                     rb_ary_new_from_args(3,
+                                          SIZE2NUM(info.index[i].block.start),
+                                          SIZE2NUM(info.index[i].block.count),
+                                          SIZE2NUM(info.index[i].block.step)));
         break;
       case CA_IDX_SYMBOL:
         rb_ary_store(rindex, i,
-                     rb_ary_new3(2,
-                                 ID2SYM(info.index[i].symbol.id),
-                                 info.index[i].symbol.spec));
+                     rb_ary_new_from_args(2,
+                                          ID2SYM(info.index[i].symbol.id),
+                                          info.index[i].symbol.spec));
         break;
       default:
         rb_raise(rb_eIndexError, "unknown index spec");
@@ -2084,15 +2099,16 @@ rb_ca_s_scan_index (VALUE self, VALUE rdim, volatile VALUE ridx)
   return rb_struct_new(S_CAInfo, rtype, rindex);
 }
 
+/* recursion: re-enters once, with the index rewritten */
 static VALUE
-rb_ca_normalize_index (VALUE self, volatile VALUE ridx)
+rb_ca_normalize_index (volatile VALUE self, volatile VALUE ridx)
 {
   volatile VALUE rindex;
   CArray *ca;
   CAIndexInfo info;
   int i;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   Check_Type(ridx, T_ARRAY);
   /* Converting an entry can run Ruby that changes the Array: read a copy. */
   ridx = rb_ary_dup(ridx);
@@ -2105,18 +2121,18 @@ rb_ca_normalize_index (VALUE self, volatile VALUE ridx)
   case CA_REG_ALL:
   case CA_REG_SELECT:
   case CA_REG_ADDRESS:
-    rindex = rb_ary_new2(info.ndim);
+    rindex = rb_ary_new_capa(info.ndim);
     rb_ary_store(rindex, 0, SIZE2NUM(info.index[0].scalar));
     return rindex;
   case CA_REG_POINT:
-    rindex = rb_ary_new2(info.ndim);
+    rindex = rb_ary_new_capa(info.ndim);
     for (i=0; i<ca->ndim; i++) {
       rb_ary_store(rindex, i, SIZE2NUM(info.index[i].scalar));
     }
     return rindex;
   case CA_REG_BLOCK:
   case CA_REG_ITERATOR:
-    rindex = rb_ary_new2(info.ndim);
+    rindex = rb_ary_new_capa(info.ndim);
     for (i=0; i<ca->ndim; i++) {
       switch ( info.index_type[i] ) {
       case CA_IDX_SCALAR:
@@ -2127,10 +2143,10 @@ rb_ca_normalize_index (VALUE self, volatile VALUE ridx)
         break;
       case CA_IDX_BLOCK:
         rb_ary_store(rindex, i,
-                     rb_ary_new3(3,
-                                 SIZE2NUM(info.index[i].block.start),
-                                 SIZE2NUM(info.index[i].block.count),
-                                 SIZE2NUM(info.index[i].block.step)));
+                     rb_ary_new_from_args(3,
+                                          SIZE2NUM(info.index[i].block.start),
+                                          SIZE2NUM(info.index[i].block.count),
+                                          SIZE2NUM(info.index[i].block.step)));
         break;
       case CA_IDX_SYMBOL:
         rb_ary_store(rindex, i, ID2SYM(info.index[i].symbol.id));
@@ -2199,7 +2215,7 @@ ca_scalar_position_key (VALUE v)
 }
 
 static VALUE
-addr2index_do (int ndim, ca_size_t *dim, ca_size_t elements, VALUE raddr)
+addr2index_do (int ndim, ca_size_t *dim, ca_size_t elements, volatile VALUE raddr)
 {
   volatile VALUE out;
   int i;
@@ -2209,7 +2225,7 @@ addr2index_do (int ndim, ca_size_t *dim, ca_size_t elements, VALUE raddr)
    * Preserves legacy shape for callers like `i, j = ca.addr2index(k)`. */
   if ( rb_obj_is_kind_of(raddr, rb_cInteger) ) {
     ca_size_t addr = ca_index_in_range(NUM2SIZE(raddr), elements, "address");
-    out = rb_ary_new2(ndim);
+    out = rb_ary_new_capa(ndim);
     for (i = ndim - 1; i >= 0; i--) {
       rb_ary_store(out, i, SIZE2NUM(addr % dim[i]));
       addr /= dim[i];
@@ -2228,12 +2244,12 @@ addr2index_do (int ndim, ca_size_t *dim, ca_size_t elements, VALUE raddr)
 
     ca_check_index_array(raddr);
     cin = ca_wrap_readonly(raddr, CA_SIZE);
-    ca_attach(cin);   /* window: detached before its one raise */
+    ca_attach(cin);   /* attach: detached before its one raise */
 
-    out = rb_ary_new2(ndim);
+    out = rb_ary_new_capa(ndim);
     for (i = 0; i < ndim; i++) {
       objs[i] = rb_carray_new(CA_SIZE, cin->ndim, cin->dim, 0, NULL);
-      TypedData_Get_Struct(objs[i], CArray, &carray_data_type, co[i]);
+      GetCArray(objs[i], co[i]);
       p_out[i] = (ca_size_t *) co[i]->ptr;
       rb_ary_store(out, i, objs[i]);
     }
@@ -2270,13 +2286,12 @@ addr2index_do (int ndim, ca_size_t *dim, ca_size_t elements, VALUE raddr)
     }
 
     ca_detach(cin);
-    RB_GC_GUARD(raddr);   /* the CA_SIZE view is reached only through cin */
     return out;
   }
 }
 
-/* The vector path of index2addr reads every index array inside one
-   window: an index out of range raises part way through. */
+/* The vector path of index2addr reads every index array while they are
+   attached, and an index out of range raises part way through. */
 
 typedef struct {
   int        ndim;
@@ -2307,7 +2322,7 @@ ca_index2addr_body (VALUE arg)
   }
 
   obj = rb_carray_new(CA_SIZE, c->out_ndim, c->out_dim, 0, NULL);
-  TypedData_Get_Struct(obj, CArray, &carray_data_type, co);
+  GetCArray(obj, co);
 
   q = (ca_size_t *) co->ptr;
 
@@ -2440,18 +2455,18 @@ index2addr_do (int ndim, ca_size_t *dim, int argc, VALUE *argv)
 }
 
 VALUE
-rb_ca_addr2index (VALUE self, VALUE raddr)
+rb_ca_addr2index (volatile VALUE self, VALUE raddr)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return addr2index_do(ca->ndim, ca->dim, ca->elements, raddr);
 }
 
 VALUE
-rb_ca_index2addr (int argc, VALUE *argv, VALUE self)
+rb_ca_index2addr (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return index2addr_do(ca->ndim, ca->dim, argc, argv);
 }
 
@@ -2480,7 +2495,8 @@ rb_ca_s_addr2index (int argc, VALUE *argv, VALUE klass)
 static VALUE
 rb_ca_s_index2addr (int argc, VALUE *argv, VALUE klass)
 {
-  VALUE rest, opts, out;
+  VALUE rest_arg, opts;
+  volatile VALUE rest, out;
   ID kw_ids[1];
   VALUE kw_vals[1];
   int ndim;
@@ -2488,7 +2504,8 @@ rb_ca_s_index2addr (int argc, VALUE *argv, VALUE klass)
   ca_size_t elements;
 
   kw_ids[0] = rb_intern("shape");
-  rb_scan_args(argc, argv, "*:", &rest, &opts);
+  rb_scan_args(argc, argv, "*:", &rest_arg, &opts);
+  rest = rest_arg;
   if ( NIL_P(opts) ) {
     rb_raise(rb_eArgError, "missing keyword: shape");
   }
@@ -2496,7 +2513,6 @@ rb_ca_s_index2addr (int argc, VALUE *argv, VALUE klass)
   parse_shape_kwarg(kw_vals[0], &ndim, dim, &elements);
   /* index2addr_do reads, and replaces, its arguments in rest */
   out = index2addr_do(ndim, dim, (int) RARRAY_LEN(rest), RARRAY_PTR(rest));
-  RB_GC_GUARD(rest);
   return out;
 }
 

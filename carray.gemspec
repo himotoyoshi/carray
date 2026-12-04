@@ -1,6 +1,6 @@
 Gem::Specification.new do |s|
   s.name        = "carray"
-  s.version     = "3.0.11"
+  s.version     = "3.1.0"
   s.authors      = ["himotoyoshi"]
   s.email       = ["himotoyoshi@users.noreply.github.com"]
   s.summary     = "Multi-dimensional numerical array class for Ruby"
@@ -19,19 +19,31 @@ Gem::Specification.new do |s|
   s.platform    = Gem::Platform::RUBY
   s.required_ruby_version = ">= 3.2"
   s.add_dependency "prism", ">= 1.0"
+  # Files that ext/extconf.rb writes when the extension is built.  They are
+  # left out so that a gem built in a tree that has been compiled holds the
+  # same files as one built in a fresh checkout.
+  generated = [
+    *Dir.glob("ext/carray_kernels*.c"),
+    "ext/carray_cast_func.c",
+    "ext/carray_config.h",
+    "ext/carray_build_flags.h",
+  ]
   s.files       = [
     *Dir.glob("lib/**/*.rb"),
     *Dir.glob("yard-stubs/**/*.rb"),
-    *(Dir.glob("ext/*.c") - %w[ext/carray_kernels.c ext/carray_cast_func.c ext/carray_math.c]),
-    *Dir.glob("ext/*.h"),
+    *(Dir.glob("ext/*.c") - generated),
+    *(Dir.glob("ext/*.h") - generated),
     *Dir.glob("ext/*.rb"),
     "LICENSE",
     "README.md",
     "CHANGELOG.md",
-    "CHANGELOG.v1.md",
+    "docs/changelogs/CHANGELOG-3.0.md",
     ".yardopts",
     "carray.gemspec",
   ].select { |f| File.file?(f) }
+  # The methods defined in C are documented in yard-stubs/; naming the stubs
+  # here lets `ri` find them after a plain `gem install`.
+  s.extra_rdoc_files = Dir.glob("yard-stubs/**/*.rb")
   s.extensions  = ["ext/extconf.rb"]
   s.require_paths = ["lib", "ext"]
 end

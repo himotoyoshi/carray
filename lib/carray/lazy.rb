@@ -345,11 +345,11 @@ class CArray
   module LazyDispatch
     private
 
-    def face_among_operands? (*operands)
+    def face_among_operands?(*operands)
       operands.any? { |o| o.is_a?(CArray) && o.face? }
     end
 
-    def computed_operand (operand)
+    def computed_operand(operand)
       ( operand.is_a?(CArray) && operand.lazy_view? ) ? operand.copy : operand
     end
   end
@@ -483,7 +483,7 @@ class CArray
   # sees it (see CArray::IntegerPowerCount); prepended first, so that `**`
   # goes through it.
   prepend IntegerPowerCount
-  def pow (other)
+  def pow(other)
     self ** other
   end
 
@@ -613,41 +613,41 @@ class CArray
   # 2 ** bits.  ** takes it as the base of each power.  Any other operator
   # refuses the Integer as the array would.
   class OutOfRangeInteger
-    def initialize (value, array, error)
+    def initialize(value, array, error)
       @value, @array, @error = value, array, error
     end
 
-    def <  (other) = flip(other, :>)
-    def <= (other) = flip(other, :>=)
-    def >  (other) = flip(other, :<)
-    def >= (other) = flip(other, :<=)
+    def <(other) = flip(other, :>)
+    def <=(other) = flip(other, :>=)
+    def >(other) = flip(other, :<)
+    def >=(other) = flip(other, :<=)
 
-    def + (other) = flip(other, :+)
-    def * (other) = flip(other, :*)
-    def & (other) = flip(other, :&)
-    def | (other) = flip(other, :|)
-    def ^ (other) = flip(other, :^)
+    def +(other) = flip(other, :+)
+    def *(other) = flip(other, :*)
+    def &(other) = flip(other, :&)
+    def |(other) = flip(other, :|)
+    def ^(other) = flip(other, :^)
 
-    def - (other)
+    def -(other)
       return -flip(other, :-)
     end
 
     # the base cut to the type where the exponent is 0 or more, 0 where it
     # is negative (CArray::IntegerPowerCount#power_with_unfit_base)
-    def ** (other)
+    def **(other)
       raise @error unless other.equal?(@array)
       return @array.send(:power_with_unfit_base, @value)
     end
 
-    def method_missing (*)
+    def method_missing(*)
       raise @error
     end
 
-    def respond_to_missing? (*) = false
+    def respond_to_missing?(*) = false
 
     private
 
-    def flip (other, op)
+    def flip(other, op)
       raise @error unless other.equal?(@array)
       @array.send(op, @value)
     end
@@ -871,7 +871,7 @@ end
     #   shown by class, data type and shape.  Does not materialise.
     #   @param indent [Integer] leading indentation depth.
     #   @return [String]
-    def dump_tree (indent = 0)
+    def dump_tree(indent = 0)
       out = +"#{"  " * indent}#{op_label}\n"
       tree_operands.each do |child|
         out << if lazy_operation?(child)
@@ -885,12 +885,12 @@ end
 
     private
 
-    def lazy_operation? (child)
+    def lazy_operation?(child)
       child.is_a?(CAMonOp) || child.is_a?(CABinOp) || child.is_a?(CATriOp) ||
         child.is_a?(CAMonCmp) || child.is_a?(CABinCmp)
     end
 
-    def operand_summary (child)
+    def operand_summary(child)
       "#{child.class}(#{child.data_type_name}, #{child.shape.inspect})"
     end
   end
@@ -1023,9 +1023,9 @@ class << CArray
     Ractor.current == Ractor.main ? @expression_evaluator : nil
   end
 
-  # @param object [#call, nil] see {#expression_evaluator}
+  # @param object [#call, nil] see {CArray.expression_evaluator}
   # @raise [ArgumentError] when it cannot be called.
-  def expression_evaluator= (object)
+  def expression_evaluator=(object)
     if object && ! object.respond_to?(:call)
       raise ArgumentError,
             "an expression evaluator must respond to #call(plan, out)"
@@ -1055,7 +1055,7 @@ class << CArray
   #   @raise [ArgumentError] when the block's source cannot be read -- in
   #     irb, in `eval`, or from a file that is gone.  Write `.lazy` on the
   #     operands there: `a.lazy + b.lazy`.
-  def fuse (*args, &block)
+  def fuse(*args, &block)
     raise LocalJumpError, "CArray.fuse requires a block" unless block
     unless args.empty?
       raise ArgumentError,

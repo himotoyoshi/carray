@@ -29,11 +29,9 @@ The `season` slot is a **group axis** (the 12 months collapse to 4
 seasons); the two `nil` slots are **band axes**, kept as-is. The result
 carries a seasonal mean for every `(lat, lon)`.
 
-This is a newer, 3.x-era feature. The support-class names
-(`CAAxisGroup`, `CAGroupIterator`, `CArray::GroupLabels`) are still provisional
-and may be renamed; the surface described here — how you build a
-classifier, position it, reduce, and read labels — is the stable
-part. `CACategorical` itself is documented in
+Grouping along an axis is still experimental. The class names
+(`CAAxisGroup`, `CAGroupIterator`, `CArray::GroupLabels`) and the methods
+described here may change. `CACategorical` itself is documented in
 [CACategorical.md](../objects/CACategorical.md).
 
 Everything in this guide works after `require "carray"`.
@@ -119,7 +117,7 @@ in **label space** (you never touch the integer codes):
 ```ruby
 cat = CArray.object(6) { |i| %w[tokyo osaka tokyo kyoto osaka tokyo][i] }.categorize
 
-cat.eq("tokyo").to_a      # => [1, 0, 1, 0, 0, 1]    boolean mask, by label
+cat.eq("tokyo").to_a      # => [true, false, true, false, false, true]    boolean mask, by label
 cat.count("tokyo")        # => 3                       cells in a category
 cat.category_sizes.to_a         # => [3, 2, 1]               per-category counts
 cat.labels.zip(cat.category_sizes.to_a)
@@ -272,7 +270,7 @@ a[cat].count(axis: :group).to_a    # => [2, 0, 2]
 
 Masked input cells and excluded (out-of-vocabulary) cells are simply left
 out of their group, so masks and grouping compose without any extra
-ceremony.
+code.
 
 ### Folding a band axis into the statistic
 

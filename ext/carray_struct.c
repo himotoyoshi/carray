@@ -133,42 +133,42 @@ ca_struct_write_primitive_fast (char *p, int type_code, VALUE val)
     return;
   }
   case CA_INT8: {
-    int8_t v = (int8_t) NUM2LL(ca_obj2integer_fitting(val, CA_INT8));
+    int8_t v = (int8_t) NUM2LL(rb_ca_obj2integer_fitting(val, CA_INT8));
     memcpy(p, &v, 1);
     return;
   }
   case CA_UINT8: {
-    uint8_t v = (uint8_t) rb_num2ull(ca_obj2integer_fitting(val, CA_UINT8));
+    uint8_t v = (uint8_t) rb_num2ull(rb_ca_obj2integer_fitting(val, CA_UINT8));
     memcpy(p, &v, 1);
     return;
   }
   case CA_INT16: {
-    int16_t v = (int16_t) NUM2LL(ca_obj2integer_fitting(val, CA_INT16));
+    int16_t v = (int16_t) NUM2LL(rb_ca_obj2integer_fitting(val, CA_INT16));
     memcpy(p, &v, 2);
     return;
   }
   case CA_UINT16: {
-    uint16_t v = (uint16_t) rb_num2ull(ca_obj2integer_fitting(val, CA_UINT16));
+    uint16_t v = (uint16_t) rb_num2ull(rb_ca_obj2integer_fitting(val, CA_UINT16));
     memcpy(p, &v, 2);
     return;
   }
   case CA_INT32: {
-    int32_t v = (int32_t) NUM2LL(ca_obj2integer_fitting(val, CA_INT32));
+    int32_t v = (int32_t) NUM2LL(rb_ca_obj2integer_fitting(val, CA_INT32));
     memcpy(p, &v, 4);
     return;
   }
   case CA_UINT32: {
-    uint32_t v = (uint32_t) rb_num2ull(ca_obj2integer_fitting(val, CA_UINT32));
+    uint32_t v = (uint32_t) rb_num2ull(rb_ca_obj2integer_fitting(val, CA_UINT32));
     memcpy(p, &v, 4);
     return;
   }
   case CA_INT64: {
-    int64_t v = (int64_t) NUM2LL(ca_obj2integer_fitting(val, CA_INT64));
+    int64_t v = (int64_t) NUM2LL(rb_ca_obj2integer_fitting(val, CA_INT64));
     memcpy(p, &v, 8);
     return;
   }
   case CA_UINT64: {
-    uint64_t v = (uint64_t) rb_num2ull(ca_obj2integer_fitting(val, CA_UINT64));
+    uint64_t v = (uint64_t) rb_num2ull(rb_ca_obj2integer_fitting(val, CA_UINT64));
     memcpy(p, &v, 8);
     return;
   }
@@ -329,32 +329,32 @@ ca_struct_write_endian_swapped_fast (char *p, int type_code, VALUE val)
   ca_refuse_non_number_value((int8_t) type_code, val);
   switch (type_code) {
   case CA_INT16: {
-    uint16_t v = (uint16_t) NUM2LL(ca_obj2integer_fitting(val, CA_INT16));
+    uint16_t v = (uint16_t) NUM2LL(rb_ca_obj2integer_fitting(val, CA_INT16));
     v = CA_BSWAP16(v); memcpy(p, &v, 2);
     return;
   }
   case CA_UINT16: {
-    uint16_t v = (uint16_t) rb_num2ull(ca_obj2integer_fitting(val, CA_UINT16));
+    uint16_t v = (uint16_t) rb_num2ull(rb_ca_obj2integer_fitting(val, CA_UINT16));
     v = CA_BSWAP16(v); memcpy(p, &v, 2);
     return;
   }
   case CA_INT32: {
-    uint32_t v = (uint32_t) NUM2LL(ca_obj2integer_fitting(val, CA_INT32));
+    uint32_t v = (uint32_t) NUM2LL(rb_ca_obj2integer_fitting(val, CA_INT32));
     v = CA_BSWAP32(v); memcpy(p, &v, 4);
     return;
   }
   case CA_UINT32: {
-    uint32_t v = (uint32_t) rb_num2ull(ca_obj2integer_fitting(val, CA_UINT32));
+    uint32_t v = (uint32_t) rb_num2ull(rb_ca_obj2integer_fitting(val, CA_UINT32));
     v = CA_BSWAP32(v); memcpy(p, &v, 4);
     return;
   }
   case CA_INT64: {
-    uint64_t v = (uint64_t) NUM2LL(ca_obj2integer_fitting(val, CA_INT64));
+    uint64_t v = (uint64_t) NUM2LL(rb_ca_obj2integer_fitting(val, CA_INT64));
     v = CA_BSWAP64(v); memcpy(p, &v, 8);
     return;
   }
   case CA_UINT64: {
-    uint64_t v = (uint64_t) rb_num2ull(ca_obj2integer_fitting(val, CA_UINT64));
+    uint64_t v = (uint64_t) rb_num2ull(rb_ca_obj2integer_fitting(val, CA_UINT64));
     v = CA_BSWAP64(v); memcpy(p, &v, 8);
     return;
   }
@@ -455,7 +455,7 @@ ca_struct_member_name (VALUE klass, VALUE name)
    --------------------------------------------------------------------- */
 
 static int
-ca_struct_dispatch_write (VALUE klass, VALUE name_s, VALUE val, VALUE data_val)
+ca_struct_dispatch_write (VALUE klass, VALUE name_s, VALUE val, volatile VALUE data_val)
 {
   if (rb_const_defined(klass, rb_intern("FAST_PRIMITIVES"))) {
     VALUE fast_table = rb_const_get(klass, rb_intern("FAST_PRIMITIVES"));
@@ -463,7 +463,7 @@ ca_struct_dispatch_write (VALUE klass, VALUE name_s, VALUE val, VALUE data_val)
     if (!NIL_P(entry)) {
       int kind = NUM2INT(rb_ary_entry(entry, 0));
       CArray *ca;
-      TypedData_Get_Struct(data_val, CArray, &carray_data_type, ca);
+      GetCArray(data_val, ca);
       switch (kind) {
       case FAST_KIND_PRIMITIVE: {
         ca_size_t offset    = NUM2SIZE(rb_ary_entry(entry, 1));
@@ -518,9 +518,9 @@ rb_ca_struct_aref (VALUE self, VALUE name)
   if (rb_const_defined(klass, rb_intern("FAST_PRIMITIVES"))) {
     VALUE fast_table = rb_const_get(klass, rb_intern("FAST_PRIMITIVES"));
     VALUE entry = rb_hash_aref(fast_table, name_s);
-    VALUE data_val = rb_ivar_get(self, rb_intern("@data"));
+    volatile VALUE data_val = rb_ivar_get(self, rb_intern("@data"));
     CArray *ca;
-    TypedData_Get_Struct(data_val, CArray, &carray_data_type, ca);
+    GetCArray(data_val, ca);
     /* The fast path reads ca->ptr, which only an entity holds.  A nested
        element's @data is a view on its parent's bytes and goes through the
        dispatch procs below, which reach them through field views. */
@@ -564,7 +564,7 @@ rb_ca_struct_aref (VALUE self, VALUE name)
   VALUE pair = rb_hash_aref(dispatch_table, name_s);
   if (!NIL_P(pair)) {
     VALUE reader = rb_ary_entry(pair, 0);
-    VALUE data_val = rb_ivar_get(self, rb_intern("@data"));
+    volatile VALUE data_val = rb_ivar_get(self, rb_intern("@data"));
     return rb_funcall(reader, rb_intern("call"), 1, data_val);
   }
 
@@ -600,9 +600,9 @@ rb_ca_struct_aset (VALUE self, VALUE name, VALUE val)
   if (rb_const_defined(klass, rb_intern("FAST_PRIMITIVES"))) {
     VALUE fast_table = rb_const_get(klass, rb_intern("FAST_PRIMITIVES"));
     VALUE entry = rb_hash_aref(fast_table, name_s);
-    VALUE data_val = rb_ivar_get(self, rb_intern("@data"));
+    volatile VALUE data_val = rb_ivar_get(self, rb_intern("@data"));
     CArray *ca;
-    TypedData_Get_Struct(data_val, CArray, &carray_data_type, ca);
+    GetCArray(data_val, ca);
     /* Only an entity @data is written through ca->ptr (see the reader). */
     if (!NIL_P(entry) && ca_is_entity(ca)) {
       int kind = NUM2INT(rb_ary_entry(entry, 0));
@@ -640,7 +640,7 @@ rb_ca_struct_aset (VALUE self, VALUE name, VALUE val)
   VALUE pair = rb_hash_aref(dispatch_table, name_s);
   if (!NIL_P(pair)) {
     VALUE writer = rb_ary_entry(pair, 1);
-    VALUE data_val = rb_ivar_get(self, rb_intern("@data"));
+    volatile VALUE data_val = rb_ivar_get(self, rb_intern("@data"));
     rb_funcall(writer, rb_intern("call"), 2, data_val, val);
     return val;
   }
@@ -685,6 +685,7 @@ ca_struct_hash_init_iter (VALUE key, VALUE val, VALUE state_va)
 static VALUE
 rb_ca_struct_initialize (int argc, VALUE *argv, VALUE self)
 {
+  /* args: the values of the members, in order or as keywords by name */
   VALUE klass = rb_obj_class(self);
 
   /* @data is a CScalar entity sized to klass::DATA_SIZE.  The
@@ -714,8 +715,8 @@ rb_ca_struct_initialize (int argc, VALUE *argv, VALUE self)
                     (VALUE) &state);
     if (!NIL_P(state.unknown_keys)) {
       VALUE members = rb_const_get(klass, rb_intern("MEMBERS"));
-      VALUE unknown_inspect = rb_inspect(state.unknown_keys);
-      VALUE known_inspect   = rb_inspect(members);
+      volatile VALUE unknown_inspect = rb_inspect(state.unknown_keys);
+      volatile VALUE known_inspect   = rb_inspect(members);
       rb_raise(rb_eArgError,
                "unknown member(s) for %"PRIsVALUE": %s (known: %s)",
                klass,

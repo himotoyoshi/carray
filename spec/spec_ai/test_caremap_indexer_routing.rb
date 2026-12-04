@@ -2,7 +2,7 @@
 #
 # spec_ai/test_caremap_indexer_routing.rb
 #
-# M.9 (PROPOSAL_CAREMAP_INTERNAL section 10): ca[mapper] same-shape
+# ca[mapper] same-shape
 # CA_SIZE fast path routes to CARemap instead of the normalize chain.
 #
 # Routing matrix (ext/carray_access.c rb_ca_fancy_index_chain):

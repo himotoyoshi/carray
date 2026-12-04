@@ -12,8 +12,7 @@
 #
 # A Face without ORDERABLE keeps its old behaviour: its equality is not its
 # storage's, so descending would answer the wrong question (CAConstString's
-# cells are (start, end) byte ranges).  See
-# devel/PROPOSAL_DISCOVERY_FAMILY_FACE_GATE.md.
+# cells are (start, end) byte ranges).
 
 require "test/unit"
 require "carray"

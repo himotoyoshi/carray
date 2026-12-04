@@ -270,7 +270,7 @@ CArray.concatenate([i, f])
 #  => [ 0.0, 1.0, 2.0, 0.5, 1.5, 2.5 ]   auto-promoted to float64
 ```
 
-`concatenate` also has an instance form (`x.concatenate(y, axis: 0)`) and accepts `data_type:` to force the output type. Like `meld`, it takes ragged pieces — the non-glue axes must agree, the glue axis may differ.
+`concatenate` also has an instance form (`x.concatenate(y, axis: 0)`) and accepts `data_type:` to force the output type. Like `meld`, it takes ragged pieces — the axes other than the joining axis must agree, and the joining axis may differ.
 
 `mosaic` extends the same idea to a grid: each tile-row and tile-column of the grid may have its own size, following block-matrix rules (pieces within one tile-row share a height; pieces within one tile-column share a width):
 

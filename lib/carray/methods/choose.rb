@@ -27,7 +27,7 @@ class CArray
   #     c = CArray.int32(3, 3).seq(21)
   #     ref.choose([a, b, c])       # per-cell pick from a / b / c
   #     ref.choose(["a", "b", "c"]) # recode labels to values
-  def choose (choices, data_type: nil)
+  def choose(choices, data_type: nil)
     outside = (self.lt(0) | self.ge(choices.size)).where
     if outside.elements > 0
       addr = outside[0]

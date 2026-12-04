@@ -1,7 +1,7 @@
 require 'carray'
 require 'test/unit'
 
-# PROPOSAL_XFER_PROTOCOL step 4 (xfer_all): each view's copy_data / sync_data
+# xfer_all: each view's copy_data / sync_data
 # bodies are merged into the direction-unified xfer_all slot (copy_data /
 # sync_data become thin forwarders).  Public ca_copy_data / ca_sync_data now
 # route through ca_xfer_all.  This must stay value-equivalent across all

@@ -1,4 +1,4 @@
-# CAStack k_axis — PROPOSAL_CASTACK_K_AXIS K.2a + K.4 spec_ai pin.
+# CAStack k_axis spec_ai pin.
 # Covers: axis: kwarg surface (positive / negative / nil),
 # k_axis identity field accessor, shape generalisation,
 # xfer_index (= per-cell `[]` read) correctness for all k_axis,
@@ -383,7 +383,7 @@ class TestCAStackKAxis < Test::Unit::TestCase
     end
   end
 
-  # ---------------- M.1.0: PROPOSAL_MKKERNEL_TIER2_K_AXIS_GEN ----------------
+  # ---------------- M.1.0: CAStack k_axis reduce branch ----------------
   #
   # M.1 branch fires when CAStack source + k_axis > 0 + reduce ax > k_axis +
   # ax != ndim-1 + naxes == 1 + mask == NULL + INNER >= 64 + M * INNER >= 1024.
@@ -506,7 +506,7 @@ class TestCAStackKAxis < Test::Unit::TestCase
     end
   end
 
-  # ---------------- M.2.0a: PROPOSAL_MKKERNEL_TIER2_K_AXIS_GEN ----------------
+  # ---------------- M.2.0a: CAStack k_axis reduce branch ---------------
   #
   # M.2a (= ax < k_axis AND k_axis == ax + 1): K directly after the reduce
   # axis.  Parent INNER axes are all post-K in output (contig at tail),
@@ -582,7 +582,7 @@ class TestCAStackKAxis < Test::Unit::TestCase
     end
   end
 
-  # ---------------- M.2.0b: PROPOSAL_MKKERNEL_TIER2_K_AXIS_GEN ----------------
+  # ---------------- M.2.0b: CAStack k_axis reduce branch ---------------
   #
   # M.2b (= ax < k_axis - 1): parent INNER axes are split by K in the output.
   # Strategy C (effective OUTER expansion): INNER_pre_K dims (parent dims

@@ -179,7 +179,7 @@ ca_object_keep_cells (VALUE holder, const char *name, CArray *w)
   volatile VALUE cells;
   CArray *c;
   cells = rb_carray_new(w->data_type, w->ndim, w->dim, w->bytes, NULL);
-  c = (CArray *) DATA_PTR(cells);
+  GetCArray(cells, c);
   memcpy(c->ptr, w->ptr, (size_t) w->elements * w->bytes);
   rb_ivar_set(holder, rb_intern(name), cells);
   w->ptr = c->ptr;
@@ -191,12 +191,14 @@ ca_object_keep_cells (VALUE holder, const char *name, CArray *w)
    so both keep their cells; otherwise both are left with none.  A mask the
    hook made on the wrap is the wrap's own, with cells of its own. */
 static void
-ca_object_take_back (VALUE wrap, CArray *lent_mask)
+ca_object_take_back (volatile VALUE wrap, CArray *lent_mask)
 {
-  CArray *w = (CArray *) DATA_PTR(wrap);
-  CArray *m = ( lent_mask != NULL && w->mask == lent_mask ) ? lent_mask : NULL;
-  int viewed = ca_test_flag(w, CA_FLAG_LENT_VIEWED) ||
-               ( m != NULL && ca_test_flag(m, CA_FLAG_LENT_VIEWED) );
+  CArray *w, *m;
+  int viewed;
+  GetCArray(wrap, w);
+  m = ( lent_mask != NULL && w->mask == lent_mask ) ? lent_mask : NULL;
+  viewed = ca_test_flag(w, CA_FLAG_LENT_VIEWED) ||
+           ( m != NULL && ca_test_flag(m, CA_FLAG_LENT_VIEWED) );
   ca_unset_flag(w, CA_FLAG_LENT | CA_FLAG_LENT_VIEWED);
   if ( lent_mask != NULL ) {
     ca_unset_flag(lent_mask, CA_FLAG_LENT | CA_FLAG_LENT_VIEWED);
@@ -357,7 +359,7 @@ ca_objmask_index_of (CAObjectMask *ca, ca_size_t addr)
   VALUE ridx;
   int i;
   ca_addr2index((CArray *) ca, addr, idx);
-  ridx = rb_ary_new2(ca->ndim);
+  ridx = rb_ary_new_capa(ca->ndim);
   for (i=0; i<ca->ndim; i++) {
     rb_ary_store(ridx, i, SIZE2NUM(idx[i]));
   }
@@ -765,7 +767,7 @@ rb_ca_objmask_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_objmask_initialize_copy (VALUE self, VALUE other)
+rb_ca_objmask_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAObjectMask *ca, *cs;
 
@@ -796,10 +798,10 @@ ca_object_setup (CAObject *ca,
 
   /* check arguments */
 
-  CA_CHECK_DATA_TYPE_GIVEN(data_type);
-  CA_CHECK_RANK_GIVEN(ndim);
-  CA_CHECK_DIM_GIVEN(ndim, dim);
-  CA_CHECK_BYTES_GIVEN(data_type, bytes);
+  CA_CHECK_DATA_TYPE(data_type);
+  CA_CHECK_RANK(ndim);
+  CA_CHECK_DIM(ndim, dim);
+  CA_CHECK_BYTES(data_type, bytes);
 
   /* ca == NULL asks for the checks above only, so that a constructor can
      run them before it allocates. */
@@ -926,7 +928,7 @@ ca_object_xfer_addr_one (CAObject *ca, ca_size_t addr, void *ptr, int dir)
     else {
       ca_size_t idx[CA_RANK_MAX];
       ca_addr2index(ca, addr, idx);
-      ridx = rb_ary_new2(ca->ndim);
+      ridx = rb_ary_new_capa(ca->ndim);
       for (i=0; i<ca->ndim; i++) {
         rb_ary_store(ridx, i, SIZE2NUM(idx[i]));
       }
@@ -952,7 +954,7 @@ ca_object_xfer_addr_one (CAObject *ca, ca_size_t addr, void *ptr, int dir)
     else {
       ca_size_t idx[CA_RANK_MAX];
       ca_addr2index(ca, addr, idx);
-      ridx = rb_ary_new2(ca->ndim);
+      ridx = rb_ary_new_capa(ca->ndim);
       for (i=0; i<ca->ndim; i++) {
         rb_ary_store(ridx, i, SIZE2NUM(idx[i]));
       }
@@ -969,7 +971,7 @@ ca_object_xfer_index_one (CAObject *ca, ca_size_t *idx, void *ptr, int dir)
   int i;
   if ( dir == CA_XFER_GET ) {
     if ( rb_obj_respond_to(ca->self, rb_intern("fetch_index"), Qtrue) ) {
-      ridx = rb_ary_new2(ca->ndim);
+      ridx = rb_ary_new_capa(ca->ndim);
       for (i=0; i<ca->ndim; i++) {
         rb_ary_store(ridx, i, SIZE2NUM(idx[i]));
       }
@@ -1003,7 +1005,7 @@ ca_object_xfer_index_one (CAObject *ca, ca_size_t *idx, void *ptr, int dir)
   }
   else {
     if ( rb_obj_respond_to(ca->self, rb_intern("store_index"), Qtrue) ) {
-      ridx = rb_ary_new2(ca->ndim);
+      ridx = rb_ary_new_capa(ca->ndim);
       for (i=0; i<ca->ndim; i++) {
         rb_ary_store(ridx, i, SIZE2NUM(idx[i]));
       }
@@ -1093,11 +1095,13 @@ ca_object_copy_bare_restore (VALUE arg)
    cells it marks are masked on the object, as a fetcher answering UNDEF
    masks its cell, so a bulk read and a cell read give the same answer. */
 static void
-ca_object_adopt_undef_cells (CAObject *ca, VALUE wrap)
+ca_object_adopt_undef_cells (CAObject *ca, volatile VALUE wrap)
 {
-  CArray *wm = ((CArray *) DATA_PTR(wrap))->mask;
+  CArray *cw, *wm;
   boolean8_t *bits;
   ca_size_t i, n;
+  GetCArray(wrap, cw);
+  wm = cw->mask;
   if ( wm == NULL || wm->ptr == NULL ) {
     return;
   }
@@ -1113,7 +1117,7 @@ ca_object_adopt_undef_cells (CAObject *ca, VALUE wrap)
   for ( ; i < n; i++ ) {
     if ( wm->ptr[i] ) bits[i] = 1;
   }
-  RB_GC_GUARD(wrap);
+  (void) wrap;
 }
 
 static void
@@ -1145,7 +1149,6 @@ ca_object_dispatch_copy (CAObject *ca, void *ptr)
       for ( i = 0; m != NULL && i < m->elements; i++ ) {
         if ( kept[i] ) m->ptr[i] = 1;
       }
-      RB_GC_GUARD(vkept);
       return;
     }
     ca_object_adopt_undef_cells(ca,
@@ -1628,7 +1631,7 @@ rb_ca_object_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_object_initialize_copy (VALUE self, VALUE other)
+rb_ca_object_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   volatile VALUE data;
   CAObject *ca, *cs;
@@ -1678,11 +1681,14 @@ rb_ca_object_initialize_copy (VALUE self, VALUE other)
 }
 
 static VALUE
-rb_ca_object_initialize (int argc, VALUE *argv, VALUE self)
+rb_ca_object_initialize (int argc, VALUE *argv, volatile VALUE self)
 {
-  volatile VALUE rtype, rdim, ropt, rbytes = Qnil, rrdonly = Qnil,
-                 rparent = Qnil, rface = Qnil, rstorage = Qnil, rdata,
-                 rorderable = Qnil, rcomparable = Qnil, rnumeric = Qnil;
+  VALUE rtype, rdim, ropt, rbytes = Qnil, rrdonly = Qnil;
+  VALUE rparent_arg = Qnil;
+  volatile VALUE rparent;
+  VALUE rface = Qnil, rstorage = Qnil;
+  volatile VALUE rdata;
+  VALUE rorderable = Qnil, rcomparable = Qnil, rnumeric = Qnil;
   CAObject *ca;
   int8_t data_type, ndim;
   ca_size_t dim[CA_RANK_MAX];
@@ -1690,10 +1696,11 @@ rb_ca_object_initialize (int argc, VALUE *argv, VALUE self)
   int i;
   int storage_named = 0;   /* :storage given by the caller */
 
-  rb_scan_args(argc, argv, "21", (VALUE *) &rtype, (VALUE *) &rdim, (VALUE *) &ropt);
+  rb_scan_args(argc, argv, "21", &rtype, &rdim, &ropt);
   rb_scan_options(ropt, "bytes,read_only,parent,face,storage,orderable_storage,comparable_storage,numeric",
-                  &rbytes, &rrdonly, &rparent, &rface, &rstorage,
+                  &rbytes, &rrdonly, &rparent_arg, &rface, &rstorage,
                   &rorderable, &rcomparable, &rnumeric);
+  rparent = rparent_arg;
 
   if ( ( ! NIL_P(rparent) ) && ( ! rb_obj_is_carray(rparent) ) ) {
     rb_raise(rb_eTypeError, "option :parent should be a carray");
@@ -1768,7 +1775,7 @@ rb_ca_object_initialize (int argc, VALUE *argv, VALUE self)
   }
 
   Check_Type(rdim, T_ARRAY);
-  CA_CHECK_RANK_GIVEN(RARRAY_LEN(rdim));     /* before dim[] is filled */
+  CA_CHECK_RANK(RARRAY_LEN(rdim));     /* before dim[] is filled */
 
   ndim = RARRAY_LEN(rdim);
   for (i=0; i<ndim; i++) {
@@ -1790,7 +1797,7 @@ rb_ca_object_initialize (int argc, VALUE *argv, VALUE self)
 
   if ( ! NIL_P(rparent) ) {
     CArray *cp;
-    TypedData_Get_Struct(rparent, CArray, &carray_data_type, cp);
+    GetCArray(rparent, cp);
     ca->parent = cp;
     rb_ca_set_parent(self, rparent);
 

@@ -82,7 +82,7 @@ class CArray
   #   @return [Object] `val`.
   #   @raise [CArray::DataTypeError] for a fixlen array or a Face (a time,
   #     a duration, a categorical), whose cells are not numbers.
-  def real= (val)
+  def real=(val)
     refuse_partless("real=")
     real[] = val
   end
@@ -117,7 +117,7 @@ class CArray
   #   @param val [CArray, Numeric] value to broadcast.
   #   @return [Object] `val`.
   #   @raise [CArray::DataTypeError] when `self` is not a complex array.
-  def imag= (val)
+  def imag=(val)
     refuse_partless("imag=")
     if complex?
       imag[] = val
@@ -159,7 +159,7 @@ class CArray
 
   # An array whose cells are not numbers (object, fixlen, boolean, a Face)
   # has no real / imaginary parts to answer about.
-  private def refuse_non_numeric_realness (verb)
+  private def refuse_non_numeric_realness(verb)
     what = CArray::Inspector.type_label(self)
     what = "data_type #{what}" unless face?
     raise CArray::DataTypeError, "#{verb}: not defined for #{what}"
@@ -168,7 +168,7 @@ class CArray
   # Fixlen cells and a Face's cells are not numbers, so they have no real
   # and imaginary parts.  Boolean cells are the numbers 0 and 1, and an
   # object cell answers for itself.
-  private def refuse_partless (verb)
+  private def refuse_partless(verb)
     if face? || ! ( numeric? || boolean? || object? )
       refuse_non_numeric_realness(verb)
     end

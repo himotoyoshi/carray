@@ -1,6 +1,6 @@
-# What an array answers after a raise inside an attach window.
+# What an array answers after a raise between attach and detach.
 #
-# A window that raises part way still pushes back the cells already
+# A write that raises part way still pushes back the cells already
 # written: an entity has no separate buffer, so those cells are simply
 # there, and a view of it answers the same.
 #
@@ -131,7 +131,7 @@ class TestAttachWindowRaiseValues < Test::Unit::TestCase
     end
   end
 
-  # Closing a window over a stack or a meld writes back to every parent;
+  # Detaching a stack or a meld writes back to every parent;
   # one parent that refuses keeps no other from receiving its cells.
   {
     "stack" => ->(a, b) { CArray.stack([a, b]) },
@@ -175,7 +175,7 @@ class TestAttachWindowRaiseValues < Test::Unit::TestCase
     a.fail_sync = false
   end
 
-  # --- a mask made inside a window from a parent that cannot answer ------
+  # --- a mask made while attached from a parent that cannot answer -------
 
   # A CAObject that has no mask until one is made, and whose mask reads
   # fail until told otherwise.
@@ -198,9 +198,9 @@ class TestAttachWindowRaiseValues < Test::Unit::TestCase
     def mask_sync_data (d) ; @bits[] = d ; end
   end
 
-  # The mask a store makes in the window is taken off again when its read
-  # fails, so the window closes with that error, whether the parent
-  # recovers or keeps failing.
+  # The mask a store makes while the array is attached is taken off again
+  # when its read fails, so the array is detached with that error, whether
+  # the parent recovers or keeps failing.
   [true, false].each do |keeps_failing|
     define_method("test_failed_mask_inside_a_window_closes_it_#{keeps_failing ? "while_failing" : "after_one_failure"}") do
       src  = LateMask.new(8)

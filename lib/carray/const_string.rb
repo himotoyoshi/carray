@@ -54,7 +54,7 @@ class CArray
   #   @yieldparam i [Integer] cell index.
   #   @yieldreturn [String, nil] value for cell `i`.
   #   @return [CAConstString]
-  def self.const_string (arg, encoding: Encoding::UTF_8, &block)
+  def self.const_string(arg, encoding: Encoding::UTF_8, &block)
     if arg.is_a?(CArray)
       return string_face_of(arg, "CArray.const_string").to_const_string(encoding: encoding)
     end
@@ -99,7 +99,7 @@ class CAConstString
   # window).  A cell is a byte range of the shared buffer, which has no room
   # for a String it does not hold, so only UNDEF can be written.
   # @raise [ArgumentError] for any value but UNDEF.
-  private def element_to_storage (value)
+  private def element_to_storage(value)
     raise ArgumentError,
           "a CAConstString can't hold a new String (its strings share one " \
           "buffer); use UNDEF, or to_string first"
@@ -129,7 +129,7 @@ class CAConstString
   #   and offsets.  With no `axis:` the array is flattened first, as
   #   `CArray#sort` does.
   #   @return [CAConstString]
-  def sort (*args, **kw)
+  def sort(*args, **kw)
     addr = sort_addr(*args, **kw)
     kw[:axis].nil? ? self[addr.flatten] : self[addr]
   end
@@ -138,14 +138,14 @@ class CAConstString
   #   Returns an owned sorted {CAConstString}; the materialised counterpart
   #   to {#sort}.
   #   @return [CAConstString]
-  def sort_copy (*args, **kw)
+  def sort_copy(*args, **kw)
     sort(*args, **kw).copy
   end
 
   # @overload sort_addr(axis: nil, kind: :quick, masked_position: :last)
   #   Returns the view-flat addresses that index a sort by string order.
   #   @return [CArray] `:int64` addresses.
-  def sort_addr (*args, **kw)
+  def sort_addr(*args, **kw)
     # The native scan has no notion of an incomparable sentinel, so a masked
     # column goes the same way a per-axis one does.
     if args.empty? && kw.empty? && ! has_mask?
@@ -159,7 +159,7 @@ class CAConstString
   # @overload sort_index(axis: nil, kind: :quick, masked_position: :last)
   #   Returns the per-fiber indices that index a sort by string order.
   #   @return [CArray] `:int64` indices.
-  def sort_index (*args, **kw)
+  def sort_index(*args, **kw)
     # With no axis the indices are those of the flattened array, which are
     # its addresses.
     return sort_addr if args.empty? && kw.empty? && ! has_mask?
@@ -168,7 +168,7 @@ class CAConstString
 
   # @overload rank_index(axis: nil, descending: false, method: :ordinal, kind: :quick)
   #   @return [CArray] each cell's rank in string order.
-  def rank_index (*args, **kw)
+  def rank_index(*args, **kw)
     to_string.rank_index(*args, **kw)
   end
 
@@ -176,7 +176,7 @@ class CAConstString
   #   Returns the byte-smallest string, skipping masked cells; UNDEF when
   #   every cell is masked or the array is empty.
   #   @return [String, CAConstString]
-  def min (*args, **kw)
+  def min(*args, **kw)
     return min_string_by_bytes || UNDEF if args.empty? && kw.empty?
     const_string_lift(to_string.min(*args, **kw))
   end
@@ -184,14 +184,14 @@ class CAConstString
   # @overload max(axis: nil, keep_axis: false)
   #   Byte-largest counterpart of {#min}.
   #   @return [String, CAConstString]
-  def max (*args, **kw)
+  def max(*args, **kw)
     return max_string_by_bytes || UNDEF if args.empty? && kw.empty?
     const_string_lift(to_string.max(*args, **kw))
   end
 
   # @overload minmax(axis: nil, keep_axis: false)
   #   @return [Array] `[min, max]`.
-  def minmax (*args, **kw)
+  def minmax(*args, **kw)
     return [min, max] if args.empty? && kw.empty?
     to_string.minmax(*args, **kw).map { |r| const_string_lift(r) }
   end
@@ -199,66 +199,66 @@ class CAConstString
   # @overload clip(min, max = nil, fill_value: nil, lfill: nil, ufill: nil)
   #   Clips the strings in byte order (see {CArray#clip}).
   #   @return [CAConstString]
-  def clip (*args, **kw)
+  def clip(*args, **kw)
     const_string_lift(to_string.clip(*args, **kw))
   end
 
   # A String has no distance, so there is no nearest one; refused in the
   # words CAString uses.
-  def search_nearest (*args, **kw)
+  def search_nearest(*args, **kw)
     to_string.search_nearest(*args, **kw)
   end
 
   # @see #search_nearest
-  def search_nearest_addr (*args, **kw)
+  def search_nearest_addr(*args, **kw)
     to_string.search_nearest_addr(*args, **kw)
   end
 
   # @overload min_index(axis: nil)
   #   @return [Integer, CArray] where the byte-smallest string sits.
-  def min_index (*args, **kw)
+  def min_index(*args, **kw)
     to_string.min_index(*args, **kw)
   end
 
   # @overload max_index(axis: nil)
   #   @return [Integer, CArray] where the byte-largest string sits.
-  def max_index (*args, **kw)
+  def max_index(*args, **kw)
     to_string.max_index(*args, **kw)
   end
 
   # @overload min_addr(axis: nil)
   #   @return [Integer, CArray] the flat address of the byte-smallest string.
-  def min_addr (*args, **kw)
+  def min_addr(*args, **kw)
     to_string.min_addr(*args, **kw)
   end
 
   # @overload max_addr(axis: nil)
   #   @return [Integer, CArray] the flat address of the byte-largest string.
-  def max_addr (*args, **kw)
+  def max_addr(*args, **kw)
     to_string.max_addr(*args, **kw)
   end
 
   # @overload bsearch(value)
   #   @return [Integer, nil] where a sorted column holds `value`.
-  def bsearch (*args, **kw)
+  def bsearch(*args, **kw)
     to_string.bsearch(*args, **kw)
   end
 
   # @overload bsearch_addr(value)
   #   @return [Integer, nil] the flat address of `value` in a sorted column.
-  def bsearch_addr (*args, **kw)
+  def bsearch_addr(*args, **kw)
     to_string.bsearch_addr(*args, **kw)
   end
 
   # @overload search_addr(value)
   #   @return [Integer, nil] the flat address of the first cell equal to `value`.
-  def search_addr (*args, **kw)
+  def search_addr(*args, **kw)
     to_string.search_addr(*args, **kw)
   end
 
   # @overload match(pattern)
   #   @return [CArray] boolean, as {CAString} answers.
-  def match (*args)
+  def match(*args)
     to_string.match(*args)
   end
 
@@ -277,20 +277,20 @@ class CAConstString
   CArray.send(:define_named_methods, self,
               [:pmax, :pmin, :maximum, :minimum], :pick_among_strings)
 
-  private def pick_among_strings (op, other)
+  private def pick_among_strings(op, other)
     refuse_unordered_operands(op, other)
     const_string_lift(to_string.public_send(op, string_operand(other)))
   end
 
   # @overload partition_copy(kth, axis: nil)
   #   @return [CAConstString] partitioned about the `kth` string in order.
-  def partition_copy (*args, **kw)
+  def partition_copy(*args, **kw)
     const_string_lift(to_string.partition_copy(*args, **kw))
   end
 
   # @overload partition_index(kth, axis: nil)
   #   @return [CArray] the indices that partition about the `kth` string.
-  def partition_index (*args, **kw)
+  def partition_index(*args, **kw)
     to_string.partition_index(*args, **kw)
   end
 
@@ -303,7 +303,7 @@ class CAConstString
   # `object` array (a fillable string container), honouring a block.
   # @overload template(type = nil, **opts)
   #   @return [CArray]
-  def template (*args, &block)
+  def template(*args, &block)
     return super unless args.empty?    # a type was given: generic plain path
     out = CArray.object(*shape)
     if block
@@ -331,75 +331,75 @@ class CAConstString
 
   # @overload unique(sort: false)
   #   @return [CAConstString] the distinct strings.
-  def unique (sort: false)
+  def unique(sort: false)
     const_string_lift(to_string.unique(sort: sort))
   end
 
   # @overload value_counts(sort: false)
   #   @return [Array(CAConstString, CArray)] `[values, counts]`.
-  def value_counts (sort: false)
+  def value_counts(sort: false)
     values, counts = to_string.value_counts(sort: sort)
     [const_string_lift(values), counts]
   end
 
   # @overload nunique(axis: nil, keep_axis: false)
   #   @return [Integer, CArray] the number of distinct strings.
-  def nunique (axis: nil, keep_axis: false)
+  def nunique(axis: nil, keep_axis: false)
     to_string.nunique(axis: axis, keep_axis: keep_axis)
   end
 
   # @overload mode(axis: nil)
   #   @return [CAConstString, Array] the most frequent string(s).
-  def mode (axis: nil)
+  def mode(axis: nil)
     r = to_string.mode(axis: axis)
     r.is_a?(Array) ? r.map { |c| const_string_lift(c) } : const_string_lift(r)
   end
 
   # @overload is_mode(axis: nil)
   #   @return [CArray] boolean, true where the cell holds a modal string.
-  def is_mode (axis: nil)
+  def is_mode(axis: nil)
     to_string.is_mode(axis: axis)
   end
 
   # @overload mask_duplicates(axis: nil)
   #   @return [CAConstString] a copy with every repeat occurrence masked.
-  def mask_duplicates (axis: nil)
+  def mask_duplicates(axis: nil)
     const_string_lift(to_string.mask_duplicates(axis: axis))
   end
 
   # @overload is_in(values)
   #   @return [CArray] boolean, true where the cell's string is in `values`.
-  def is_in (values)
+  def is_in(values)
     to_string.is_in(string_operand(values))
   end
 
   # @overload intersection(other, sort: false)
   #   @return [CAConstString] the distinct strings present in both.
-  def intersection (other, sort: false)
+  def intersection(other, sort: false)
     const_string_lift(to_string.intersection(string_operand(other), sort: sort))
   end
 
   # @overload difference(other, sort: false)
   #   @return [CAConstString] the distinct strings only `self` has.
-  def difference (other, sort: false)
+  def difference(other, sort: false)
     const_string_lift(to_string.difference(string_operand(other), sort: sort))
   end
 
   # @overload union(other, sort: false)
   #   @return [CAConstString] the distinct strings of either side.
-  def union (other, sort: false)
+  def union(other, sort: false)
     const_string_lift(to_string.union(string_operand(other), sort: sort))
   end
 
   # @overload locate_addr(ref)
   #   @return [CArray] for each cell, its address in `ref` (UNDEF when absent).
-  def locate_addr (ref)
+  def locate_addr(ref)
     to_string.locate_addr(string_operand(ref))
   end
 
   # @overload categorize(labels: nil, sort_labels: false)
   #   @return [CACategorical] categories keyed on the strings.
-  def categorize (labels: nil, sort_labels: false)
+  def categorize(labels: nil, sort_labels: false)
     sort_labels = CArray.send(:bool_arg, sort_labels, "sort_labels", "categorize")
     # Discovery reads the bytes (a String per distinct value only); a given
     # vocabulary is matched through the strings.
@@ -435,7 +435,7 @@ class CAConstString
 
   # A CAConstString operand has to be decoded too; anything else (a CAString,
   # an object array, an Array) already compares as strings.
-  private def string_operand (other)
+  private def string_operand(other)
     other.is_a?(CAConstString) ? other.to_string : other
   end
 
@@ -443,7 +443,7 @@ class CAConstString
   # The encoding has to be carried: the builder checks each element against
   # the column's, so a Shift_JIS column rebuilt as the UTF-8 default raised
   # rather than coming back.
-  private def const_string_lift (x)
+  private def const_string_lift(x)
     x.is_a?(CArray) ? CArray.const_string(x, encoding: encoding) : x
   end
 

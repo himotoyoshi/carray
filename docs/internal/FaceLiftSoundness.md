@@ -97,14 +97,14 @@ middle one:
 
 ```c
 VALUE
-ca_face_lift (VALUE view, VALUE face_parent)
+ca_face_lift (volatile VALUE view, volatile VALUE face_parent)
 {
   CArray *view_ca;
-  TypedData_Get_Struct(view, CArray, &carray_data_type, view_ca);
+  GetCArray(view, view_ca);
 
   {
     CArray *fp, *p;
-    TypedData_Get_Struct(face_parent, CArray, &carray_data_type, fp);
+    GetCArray(face_parent, fp);
 
     /* (a) data_type: full strip to storage — surface concern (§8 #7). */
     p = fp;
@@ -201,8 +201,8 @@ keeps the per-site discipline honest.
 
 | failure | symptom | caught by |
 |---|---|---|
-| **wrong swap** | lift ran but `view->parent` still the Face → `Face → view → Face → storage` | `result.parent.face? == false` assertion (registry test); a `CARRAY_DEV` post-lift tripwire is a planned addition |
-| **forgot lift** | macro omitted → lift never ran → result is a plain view, not a Face | `result.face? == true` assertion (registry test) — the tripwire *cannot* see this (it only fires when lift runs) |
+| **wrong swap** | lift ran but `view->parent` still the Face → `Face → view → Face → storage` | `result.parent.face? == false` assertion (registry test); a `CARRAY_DEV` post-lift check is a planned addition |
+| **forgot lift** | macro omitted → lift never ran → result is a plain view, not a Face | `result.face? == true` assertion (registry test) — the post-lift check *cannot* see this (it only fires when lift runs) |
 
 The two are distinct: a post-lift assertion covers the first but structurally
 cannot see the second, which is why the coverage registry asserts `result.face?`
@@ -220,7 +220,7 @@ one level** (Face → its storage parent) before setup, and the builders strip t
 the originals (a plain-array stack keeps object identity). Values, shape, and the
 Face's state are unchanged.
 
-The tripwire (§7) therefore covers `CAStack` too (it checks slot 0, which the
+The post-lift check (§7) therefore covers `CAStack` too (it checks slot 0, which the
 pre-strip makes storage); only the in-lift *swap* excludes multi-parent, because
 `CAStack` is handled at build time, not at lift.
 

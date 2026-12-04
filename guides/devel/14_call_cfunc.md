@@ -197,7 +197,7 @@ demo (VALUE self, VALUE r_a, VALUE r_b, VALUE r_scale, VALUE r_threshold)
   VALUE result = ca_call_cfunc_2_2_r(CA_FLOAT64, CA_FLOAT64,   /* outputs */
                                      CA_FLOAT64, CA_FLOAT64,   /* inputs  */
                                      kernel_2_2, r_a, r_b, &ud);
-  return rb_ary_new3(2, result, LONG2NUM((long) ud.hit_count));
+  return rb_ary_new_from_args(2, result, LONG2NUM((long) ud.hit_count));
 }
 ```
 

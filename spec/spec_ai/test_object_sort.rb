@@ -1,7 +1,7 @@
 require_relative "../../lib/carray"
 require "test/unit"
 
-# PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH Phase 2: sort family with
+# Sort family with
 # CA_OBJECT source.  Covers sort_index / sort / partition_index /
 # rank_index + axis variants + non-Numeric Comparable (String) + mixed
 # Numeric + custom class.

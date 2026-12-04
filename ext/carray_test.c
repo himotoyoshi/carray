@@ -23,7 +23,8 @@ ca_check_type (void *ap, int8_t data_type)
 {
   CArray *ca = (CArray *) ap;
   if ( ca->data_type != data_type ) {
-    rb_raise(rb_eCADataTypeError, "data_type mismatch");
+    rb_raise(rb_eCADataTypeError, "%s: data_type mismatch",
+                                  ca_calling_method_name());
   }
 }
 
@@ -44,7 +45,8 @@ ca_check_uninitialized (void *ap)
 {
   CArray *ca = (CArray *) ap;
   if ( ca->dim != NULL ) {
-    rb_raise(rb_eTypeError, "already initialized array");
+    rb_raise(rb_eTypeError, "%s: already initialized array",
+                            ca_calling_method_name());
   }
 }
 
@@ -54,7 +56,7 @@ ca_check_ndim (void *ap, int ndim)
   CArray *ca = (CArray *) ap;
   if ( ! ca_is_scalar(ca) ) {
     if ( ca->ndim != ndim ) {
-      rb_raise(rb_eArgError, "ndim mismatch");
+      rb_raise(rb_eArgError, "%s: ndim mismatch", ca_calling_method_name());
     }
   }
 }
@@ -66,11 +68,11 @@ ca_check_shape (void *ap, int ndim, ca_size_t *dim)
   int i;
   if ( ! ca_is_scalar(ca) ) {
     if ( ca->ndim != ndim ) {
-      rb_raise(rb_eArgError, "shape mismatch");
+      rb_raise(rb_eArgError, "%s: shape mismatch", ca_calling_method_name());
     }
     for (i=0; i<ndim; i++) {
       if ( ca->dim[i] != dim[i] ) {
-        rb_raise(rb_eArgError, "shape mismatch");
+        rb_raise(rb_eArgError, "%s: shape mismatch", ca_calling_method_name());
       }
     }
   }
@@ -83,7 +85,8 @@ ca_check_same_data_type (void *ap1, void *ap2)
   CArray *ca2 = (CArray *) ap2;
   if ( ca1->data_type != ca2->data_type ||
        ( ca1->data_type == CA_FIXLEN && ca1->bytes != ca2->bytes ) ) {
-    rb_raise(rb_eCADataTypeError, "data_type mismatch");
+    rb_raise(rb_eCADataTypeError, "%s: data_type mismatch",
+                                  ca_calling_method_name());
   }
 }
 
@@ -93,7 +96,7 @@ ca_check_same_ndim (void *ap1, void *ap2)
   CArray *ca1 = (CArray *) ap1;
   CArray *ca2 = (CArray *) ap2;
   if ( ca1->ndim != ca2->ndim ) {
-    rb_raise(rb_eArgError, "ndim mismatch");
+    rb_raise(rb_eArgError, "%s: ndim mismatch", ca_calling_method_name());
   }
 }
 
@@ -103,7 +106,7 @@ ca_check_same_elements (void *ap1, void *ap2)
   CArray *ca1 = (CArray *) ap1;
   CArray *ca2 = (CArray *) ap2;
   if ( ca1->elements != ca2->elements ) {
-    rb_raise(rb_eArgError, "elements mismatch");
+    rb_raise(rb_eArgError, "%s: elements mismatch", ca_calling_method_name());
   }
 }
 
@@ -115,11 +118,11 @@ ca_check_same_shape (void *ap1, void *ap2)
   int i;
   if ( ( ! ca_is_scalar(ca1) ) && ( ! ca_is_scalar(ca2) ) ) {
     if ( ca1->ndim != ca2->ndim ) {
-      rb_raise(rb_eArgError, "shape mismatch");
+      rb_raise(rb_eArgError, "%s: shape mismatch", ca_calling_method_name());
     }
     for (i=0; i<ca1->ndim; i++) {
       if ( ca1->dim[i] != ca2->dim[i] ) {
-        rb_raise(rb_eArgError, "shape mismatch");
+        rb_raise(rb_eArgError, "%s: shape mismatch", ca_calling_method_name());
       }
     }
   }
@@ -132,7 +135,7 @@ ca_check_index (void *ap, ca_size_t *idx)
   int i;
   for (i=0; i<ca->ndim; i++) {
     if ( idx[i] < 0 || idx[i] >= ca->dim[i] ) {
-      rb_raise(rb_eIndexError, "invalid index");
+      rb_raise(rb_eIndexError, "%s: invalid index", ca_calling_method_name());
     }
   }
 }
@@ -141,7 +144,7 @@ void
 rb_check_carray_object (VALUE arg)
 {
   if ( ! rb_obj_is_carray(arg) ) {
-    rb_raise(rb_eTypeError, "CArray required");
+    rb_raise(rb_eTypeError, "%s: CArray required", ca_calling_method_name());
   }
 }
 
@@ -185,13 +188,13 @@ ca_is_valid_index (void *ap, ca_size_t *idx)
 /* rb_ca_is_type(arg, type) — returns 1 if arg is a CArray whose
    data_type equals `type`, else raises if not a CArray. */
 int
-rb_ca_is_type (VALUE arg, int type)
+rb_ca_is_type (volatile VALUE arg, int type)
 {
   CArray *ca;
   if ( ! rb_obj_is_carray(arg) ) {
-    rb_raise(rb_eTypeError, "CArray required");
+    rb_raise(rb_eTypeError, "%s: CArray required", ca_calling_method_name());
   }
-  TypedData_Get_Struct(arg, CArray, &carray_data_type, ca);
+  GetCArray(arg, ca);
   return ca->data_type == type;
 }
 
@@ -221,16 +224,19 @@ ca_index_arg_in_range (VALUE v, ca_size_t n, const char *arg)
  * index counts from the end of its axis, as it does at every door.  The
  * number of indices must equal ndim (raises otherwise). */
 static VALUE
-rb_ca_is_valid_index (int argc, VALUE *argv, VALUE self)
+rb_ca_is_valid_index (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *ca;
   int i;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  rb_reject_options(rb_pop_options(&argc, &argv));
+
+  GetCArray(self, ca);
 
   if ( argc != ca->ndim ) {
     rb_raise(rb_eArgError,
-             "invalid # of arguments (%i for %i)", argc, ca->ndim);
+             "%s: invalid # of arguments (%i for %i)",
+             ca_calling_method_name(), argc, ca->ndim);
   }
   for (i=0; i<ca->ndim; i++) {
     if ( ! ca_index_arg_in_range(argv[i], ca->dim[i], "an index") ) {
@@ -244,11 +250,11 @@ rb_ca_is_valid_index (int argc, VALUE *argv, VALUE self)
 /* CArray#valid_addr?(addr) -- whether addr names a cell: a negative address
  * counts from the end. */
 static VALUE
-rb_ca_is_valid_addr (VALUE self, VALUE raddr)
+rb_ca_is_valid_addr (volatile VALUE self, VALUE raddr)
 {
   CArray *ca;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ca_index_arg_in_range(raddr, ca->elements, "an address") ? Qtrue : Qfalse;
 }
 
@@ -257,12 +263,12 @@ rb_ca_is_valid_addr (VALUE self, VALUE raddr)
  * shape is compared, so no value is converted: other that is not a CArray
  * takes the shape it has as an object array. */
 static VALUE
-rb_ca_has_same_shape (VALUE self, VALUE other)
+rb_ca_has_same_shape (volatile VALUE self, volatile VALUE other)
 {
   CArray *ca, *cb;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( rb_obj_is_carray(other) ) {
-    TypedData_Get_Struct(other, CArray, &carray_data_type, cb);
+    GetCArray(other, cb);
   }
   else {
     cb = ca_wrap_readonly(other, CA_OBJECT);
@@ -525,8 +531,8 @@ ca_compare_run (VALUE arg)
  * semantics, else 0.
  *
  * Common structure: metadata pre-check (scalar / data_type / bytes /
- * ndim / elements / dim), then ca_compare_body in a window over both
- * arrays (attaching an array attaches its mask), a unified loop over the
+ * ndim / elements / dim), then ca_compare_body with both arrays
+ * attached (attaching an array attaches its mask), a unified loop over the
  * four masked/unmasked combinations.
  *
  * The only difference is the per-element comparator:
@@ -602,7 +608,7 @@ ca_eql_storage (void *ap, void *bp)
  * equals 0.0; the IEEE comparison of each element is #eq.  Non-CArray
  * other returns false. */
 static VALUE
-rb_ca_equal (VALUE self, VALUE other)
+rb_ca_equal (volatile VALUE self, volatile VALUE other)
 {
   CArray *ca, *cb;
 
@@ -623,8 +629,8 @@ rb_ca_equal (VALUE self, VALUE other)
     }
   }
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
-  TypedData_Get_Struct(other, CArray, &carray_data_type, cb);
+  GetCArray(self, ca);
+  GetCArray(other, cb);
 
   if ( ! rb_ca_has_data_class(self) && ( ca_is_face(ca) || ca_is_face(cb) ) ) {
     return ca_face_equal(self, other, 0) ? Qtrue : Qfalse;
@@ -638,7 +644,7 @@ rb_ca_equal (VALUE self, VALUE other)
  * comparison is bitwise (numeric) or Object#eql? (CA_OBJECT), so
  * NaN.eql?(NaN) holds. */
 static VALUE
-rb_ca_eql (VALUE self, VALUE other)
+rb_ca_eql (volatile VALUE self, volatile VALUE other)
 {
   CArray *ca, *cb;
 
@@ -659,8 +665,8 @@ rb_ca_eql (VALUE self, VALUE other)
     }
   }
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
-  TypedData_Get_Struct(other, CArray, &carray_data_type, cb);
+  GetCArray(self, ca);
+  GetCArray(other, cb);
 
   if ( ! rb_ca_has_data_class(self) && ( ca_is_face(ca) || ca_is_face(cb) ) ) {
     return ca_face_equal(self, other, 1) ? Qtrue : Qfalse;
@@ -749,7 +755,6 @@ ca_hash (CArray *ca)
       hc.h = h; hc.n = ncell; hc.cells = cells;
       ca_cell_walk_run(ca_hash_cells, (VALUE) &hc);
       h = hc.h;
-      RB_GC_GUARD(cells[0]);
     }
     else {
       volatile VALUE holder;
@@ -765,12 +770,12 @@ ca_hash (CArray *ca)
 
 /* CArray#hash — Hash key value; wraps ca_hash into a Ruby Integer. */
 VALUE
-rb_ca_hash (VALUE self)
+rb_ca_hash (volatile VALUE self)
 {
   CArray *ca;
   st_index_t hash;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   hash = ca_hash(ca);
   return ST2FIX(hash);
 }
@@ -785,11 +790,11 @@ rb_ca_hash (VALUE self)
  * do not pass through xfer -- mutation entry points guard here so a
  * read-only-flag-only (non-frozen) array is fully protected. */
 void
-rb_ca_modify (VALUE self)
+rb_ca_modify (volatile VALUE self)
 {
   CArray *ca;
   rb_check_frozen(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( ca_is_readonly(ca) ) {
     ca_refuse_read_only();
   }
@@ -809,10 +814,10 @@ ca_refuse_read_only (void)
 /* CArray#freeze — freeze self and set CA_FLAG_READ_ONLY so subsequent
  * mutations raise FrozenError. */
 VALUE
-rb_ca_freeze (VALUE self)
+rb_ca_freeze (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   ca_set_flag(ca, CA_FLAG_READ_ONLY);
   return rb_obj_freeze(self);
 }
@@ -825,10 +830,10 @@ rb_ca_freeze (VALUE self)
  * memoise.  A caller wanting a mutable array uses `.copy` (a copy does not
  * inherit the flag). */
 VALUE
-rb_ca_set_read_only_flag (VALUE self)
+rb_ca_set_read_only_flag (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   ca_set_flag(ca, CA_FLAG_READ_ONLY);
   return self;
 }
@@ -909,13 +914,13 @@ without_read_only_ensure (VALUE arg)
  * mutates the parent's mask allocation as a side effect, breaking the
  * view-inherits-readonly guarantee for sibling views of the same parent. */
 VALUE
-rb_ca_without_read_only_flag (VALUE self)
+rb_ca_without_read_only_flag (volatile VALUE self)
 {
   CArray *ca;
   struct without_read_only_state s;
   rb_check_frozen(self);
   rb_need_block();
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   s.ca = ca;
   s.was_readonly = ca_test_flag(ca, CA_FLAG_READ_ONLY);
   if (s.was_readonly) {

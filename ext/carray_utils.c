@@ -22,11 +22,6 @@
 #include "ruby/ractor.h"
 #include "ruby/debug.h"     /* rb_profile_frames: the method the user called */
 
-static ID id_begin, id_end, id_excl_end;
-#define RANGE_BEG(r)  (rb_funcall(r, id_begin, 0))
-#define RANGE_END(r)  (rb_funcall(r, id_end, 0))
-#define RANGE_EXCL(r) (rb_funcall(r, id_excl_end, 0))
-
 /* ------------------------------------------------------------------- */
 
 void
@@ -156,9 +151,14 @@ ca_parse_range (VALUE arg, ca_size_t size,
   }
   else if ( rb_obj_is_kind_of(arg, rb_cRange) ) {
                                      /* i..j */
-    start = ca_range_bound(RANGE_BEG(arg));
-    last  = ca_range_bound(RANGE_END(arg));
-    excl  = RTEST(RANGE_EXCL(arg));
+    {
+      VALUE beg, end;
+      int exclusive;
+      rb_range_values(arg, &beg, &end, &exclusive);
+      start = ca_range_bound(beg);
+      last  = ca_range_bound(end);
+      excl  = exclusive;
+    }
     CA_CHECK_INDEX(start, size);
     if ( last < 0 ) {
       last += size;
@@ -183,7 +183,8 @@ ca_parse_range (VALUE arg, ca_size_t size,
     excl  = RTEST(x.exclude_end);
     step  = ca_range_bound(x.step);
     if ( step == 0 ) {
-      rb_raise(rb_eArgError, "step should not be 0");
+      rb_raise(rb_eArgError, "%s: step should not be 0",
+                             ca_calling_method_name());
     }
     CA_CHECK_INDEX(start, size);
     if ( last < 0 ) {
@@ -221,7 +222,8 @@ ca_parse_range (VALUE arg, ca_size_t size,
       if ( NIL_P(arg0) ) {              /* [nil,k] */
         step  = ca_range_bound(arg1);
         if ( step == 0 ) {
-          rb_raise(rb_eArgError, "step should not be 0");
+          rb_raise(rb_eArgError, "%s: step should not be 0",
+                                 ca_calling_method_name());
         }
         start = 0;
         count = (size-1)/llabs(step) + 1;
@@ -234,12 +236,18 @@ ca_parse_range (VALUE arg, ca_size_t size,
         *pstep   = step;
       }
       else if ( rb_obj_is_kind_of(arg0, rb_cRange) ) { /* [i..j,k] */
-        start = ca_range_bound(RANGE_BEG(arg0));
-        last  = ca_range_bound(RANGE_END(arg0));
-        excl  = RTEST(RANGE_EXCL(arg0));
+        {
+          VALUE beg, end;
+          int exclusive;
+          rb_range_values(arg0, &beg, &end, &exclusive);
+          start = ca_range_bound(beg);
+          last  = ca_range_bound(end);
+          excl  = exclusive;
+        }
         step  = ca_range_bound(arg1);
         if ( step == 0 ) {
-          rb_raise(rb_eArgError, "step should not be 0");
+          rb_raise(rb_eArgError, "%s: step should not be 0",
+                                 ca_calling_method_name());
         }
         CA_CHECK_INDEX(start, size);
         if ( last < 0 ) {
@@ -275,7 +283,8 @@ ca_parse_range (VALUE arg, ca_size_t size,
         excl  = RTEST(x.exclude_end);
         step  = ca_range_bound(x.step);
         if ( step == 0 ) {
-          rb_raise(rb_eArgError, "step should not be 0");
+          rb_raise(rb_eArgError, "%s: step should not be 0",
+                                 ca_calling_method_name());
         }
         CA_CHECK_INDEX(start, size);
         if ( last < 0 ) {
@@ -320,7 +329,8 @@ ca_parse_range (VALUE arg, ca_size_t size,
       count = ca_range_bound(rb_ary_entry(arg, 1));
       step  = ca_range_bound(rb_ary_entry(arg, 2));
       if ( step == 0 ) {
-        rb_raise(rb_eArgError, "step should not be 0");
+        rb_raise(rb_eArgError, "%s: step should not be 0",
+                               ca_calling_method_name());
       }
       CA_CHECK_INDEX(start, size);
       bound = start + (count - 1)*step;
@@ -332,11 +342,13 @@ ca_parse_range (VALUE arg, ca_size_t size,
       *pstep   = step;
     }
     else {
-      rb_raise(rb_eArgError, "unknown range specification");
+      rb_raise(rb_eArgError, "%s: unknown range specification",
+                             ca_calling_method_name());
     }
   }
   else {
-    rb_raise(rb_eArgError, "unknown range specification");
+    rb_raise(rb_eArgError, "%s: unknown range specification",
+                           ca_calling_method_name());
   }
 }
 
@@ -362,9 +374,14 @@ ca_parse_range_without_check (VALUE arg, ca_size_t size,
   }
   else if ( rb_obj_is_kind_of(arg, rb_cRange) ) {
                                      /* i..j */
-    start = ca_range_bound(RANGE_BEG(arg));
-    last  = ca_range_bound(RANGE_END(arg));
-    excl  = RTEST(RANGE_EXCL(arg));
+    {
+      VALUE beg, end;
+      int exclusive;
+      rb_range_values(arg, &beg, &end, &exclusive);
+      start = ca_range_bound(beg);
+      last  = ca_range_bound(end);
+      excl  = exclusive;
+    }
     if ( excl ) {
       last -= 1;
     }
@@ -415,9 +432,14 @@ ca_parse_range_without_check (VALUE arg, ca_size_t size,
         *pstep   = step;
       }
       else if ( rb_obj_is_kind_of(arg0, rb_cRange) ) { /* [i..j,k] */
-        start = ca_range_bound(RANGE_BEG(arg0));
-        last  = ca_range_bound(RANGE_END(arg0));
-        excl  = RTEST(RANGE_EXCL(arg0));
+        {
+          VALUE beg, end;
+          int exclusive;
+          rb_range_values(arg0, &beg, &end, &exclusive);
+          start = ca_range_bound(beg);
+          last  = ca_range_bound(end);
+          excl  = exclusive;
+        }
         step  = ca_range_bound(arg1);
         if ( step == 0 ) {
           rb_raise(rb_eArgError, "%s: step should not be 0",
@@ -470,11 +492,13 @@ ca_parse_range_without_check (VALUE arg, ca_size_t size,
       *pstep   = step;
     }
     else {
-      rb_raise(rb_eArgError, "unknown range specification");
+      rb_raise(rb_eArgError, "%s: unknown range specification",
+                             ca_calling_method_name());
     }
   }
   else {
-    rb_raise(rb_eArgError, "unknown range specification");
+    rb_raise(rb_eArgError, "%s: unknown range specification",
+                           ca_calling_method_name());
   }
 }
 
@@ -515,8 +539,8 @@ ca_bounds_normalize_index (int8_t bounds, ca_size_t size0, ca_size_t k)
     k = k % (2*size0);
     return ( k < size0 ) ? k : 2*size0-1-k;
   default:
-    rb_raise(rb_eArgError,
-             "unknown window boundary specified (%i)", bounds);
+    rb_raise(rb_eRuntimeError,
+             "[BUG] ca_bounds_normalize_index: unknown boundary (%i)", bounds);
   }
 }
 
@@ -547,17 +571,17 @@ ca_stable_id_name (ID id)
     return name;
   }
   {
-    VALUE  str = rb_id2str(id);
+    volatile VALUE str = rb_id2str(id);
     long   len;
     char  *copy;
     if ( NIL_P(str) ) {
       return NULL;
     }
     len  = RSTRING_LEN(str);
+    /* buffer: kept by the cache; freed here only when another thread stored it first */
     copy = ALLOC_N(char, len + 1);
     memcpy(copy, RSTRING_PTR(str), len);
     copy[len] = '\0';
-    RB_GC_GUARD(str);
     /* lock: st_insert can run a GC, which does not take this lock */
     ca_native_lock_without_gvl(&ca_id_names_lock);
     if ( st_lookup(ca_id_names, (st_data_t) id, &found) ) {
@@ -638,7 +662,7 @@ static long  ca_library_root_len = 0;
 /* CArray.library_root = dir (private): where the frames of the library's
    own Ruby methods are.  The first call wins. */
 static VALUE
-rb_ca_s_set_library_root (VALUE klass, VALUE dir)
+rb_ca_s_set_library_root (VALUE klass, volatile VALUE dir)
 {
   if ( ca_library_root == NULL ) {
     long  len = RSTRING_LEN(StringValue(dir));
@@ -655,9 +679,9 @@ rb_ca_s_set_library_root (VALUE klass, VALUE dir)
    library's: a method of a CA* or CScalar class, or a CA_* conversion
    function.  A method of a core class (Array#map, Integer#times) is not. */
 static int
-ca_frame_is_library_cfunc (VALUE frame, VALUE name)
+ca_frame_is_library_cfunc (VALUE frame, volatile VALUE name)
 {
-  VALUE path = rb_profile_frame_classpath(frame);
+  volatile VALUE path = rb_profile_frame_classpath(frame);
   if ( ! NIL_P(path) ) {
     const char *p = RSTRING_PTR(path);
     long        n = RSTRING_LEN(path);
@@ -690,8 +714,9 @@ ca_user_called_method_id (void)
   }
   n = rb_profile_frames(0, CA_NAMING_FRAMES, frames, lines);
   for (i = 0; i < n; i++) {
-    VALUE file = rb_profile_frame_absolute_path(frames[i]);
-    VALUE name, label;
+    volatile VALUE file = rb_profile_frame_absolute_path(frames[i]);
+    VALUE name;
+    volatile VALUE label;
     if ( NIL_P(file) ) {
       /* code evaluated with a file name (class_eval in the library) and the
          core written in Ruby ("<internal:numeric>") have a path but no
@@ -727,7 +752,7 @@ ca_user_called_method_id (void)
        innermost C method is named, as before the walk. */
     label = rb_profile_frame_label(frames[i]);
     if ( ! NIL_P(label) && strncmp(StringValueCStr(label), "block ", 6) == 0 ) {
-      VALUE base = rb_profile_frame_base_label(frames[i]);
+      volatile VALUE base = rb_profile_frame_base_label(frames[i]);
       if ( ! NIL_P(base) && RSTRING_LEN(base) > 0 && RSTRING_PTR(base)[0] == '<' ) {
         return 0;
       }
@@ -798,11 +823,13 @@ ca_shape_elements (int8_t ndim, const ca_size_t *dim, ca_size_t bytes)
   }
   for ( i = 0; i < ndim; i++ ) {
     if ( __builtin_mul_overflow(elements, dim[i], &elements) ) {
-      rb_raise(rb_eArgError, "too large byte length");
+      rb_raise(rb_eArgError, "%s: too large byte length",
+                             ca_calling_method_name());
     }
   }
   if ( __builtin_mul_overflow(elements, (bytes > 0 ? bytes : 1), &total) ) {
-    rb_raise(rb_eArgError, "too large byte length");
+    rb_raise(rb_eArgError, "%s: too large byte length",
+                           ca_calling_method_name());
   }
   return elements;
 }
@@ -813,7 +840,7 @@ ca_shape_elements (int8_t ndim, const ca_size_t *dim, ca_size_t bytes)
    uint64 one holding 2**63 or more would turn negative and count from the
    end of the axis, so it is refused as the out-of-range index it is. */
 void
-ca_check_index_array (VALUE v)
+ca_check_index_array (volatile VALUE v)
 {
   CArray *ca;
   if ( ! rb_obj_is_carray(v) ) return;
@@ -821,7 +848,8 @@ ca_check_index_array (VALUE v)
   if ( ca_is_float_type(ca) || ca_is_complex_type(ca)
        || ca->data_type == CA_OBJECT || ca->data_type == CA_BOOLEAN ) {
     rb_raise(rb_eIndexError,
-             "data_type %s is invalid for an index (should be integer)",
+             "%s: data_type %s is invalid for an index (should be integer)",
+             ca_calling_method_name(),
              ca_type_name[ca->data_type]);
   }
   if ( ca->data_type != CA_UINT64 || ca->elements == 0 ) return;
@@ -829,7 +857,8 @@ ca_check_index_array (VALUE v)
     VALUE max = rb_funcall(v, rb_intern("max"), 0);
     if ( rb_obj_is_kind_of(max, rb_cInteger) &&
          RTEST(rb_funcall(max, rb_intern(">"), 1, LL2NUM(CA_LENGTH_MAX))) ) {
-      rb_raise(rb_eIndexError, "index %"PRIsVALUE" is out of range", max);
+      rb_raise(rb_eIndexError, "%s: index %"PRIsVALUE" is out of range",
+               ca_calling_method_name(), max);
     }
   }
 }
@@ -855,6 +884,17 @@ ca_integer_arg (VALUE v, const char *arg, const char *name)
     rb_raise(rb_eTypeError, "%s: %s must be an Integer (got %"PRIsVALUE")",
              name ? name : ca_calling_method_name(), arg, rb_obj_class(v));
   }
+  if ( RB_TYPE_P(v, T_BIGNUM) ) {
+    long out;
+    int sign = rb_integer_pack(v, &out, 1, sizeof(out), 0,
+                               INTEGER_PACK_NATIVE_BYTE_ORDER |
+                               INTEGER_PACK_2COMP);
+    if ( sign == 2 || sign == -2 ) {
+      rb_raise(rb_eRangeError, "%s: %s %"PRIsVALUE" is out of range",
+               name ? name : ca_calling_method_name(), arg, v);
+    }
+    return out;
+  }
   return NUM2LONG(v);
 }
 
@@ -862,8 +902,8 @@ void
 ca_index_out_of_range_at (ca_size_t idx, ca_size_t n, int axis)
 {
   rb_raise(rb_eIndexError,
-           "%s: index %lld is out of range for length %lld on axis %d",
-           ca_calling_method_name(), (long long) idx, (long long) n, axis);
+           "%s: index %"PRId64" is out of range for length %"PRId64" on axis %d",
+           ca_calling_method_name(), (int64_t) idx, (int64_t) n, axis);
 }
 
 void
@@ -881,8 +921,8 @@ ca_obj_compare_refused (VALUE a, VALUE b)
 void
 ca_index_out_of_range (ca_size_t idx, ca_size_t n, const char *what)
 {
-  rb_raise(rb_eIndexError, "%s: %s %lld is out of range for length %lld",
-           ca_calling_method_name(), what, (long long) idx, (long long) n);
+  rb_raise(rb_eIndexError, "%s: %s %"PRId64" is out of range for length %"PRId64,
+           ca_calling_method_name(), what, (int64_t) idx, (int64_t) n);
 }
 
 /* The min_count: keyword of a reduction: nil (not given) is -1, any other
@@ -969,19 +1009,19 @@ ca_integer_fill (VALUE fill, int8_t data_type, const char *name)
     return rb_dbl2big(x);
   }
   if ( rb_obj_is_kind_of(fill, rb_cRational) ) {
-    if ( ! RTEST(rb_funcall(rb_funcall(fill, rb_intern("denominator"), 0),
-                            rb_intern("=="), 1, INT2FIX(1))) ) {
+    if ( rb_rational_den(fill) != INT2FIX(1) ) {
       rb_raise(rb_eArgError,
                "%s: fill_value %"PRIsVALUE" is not an integer, and the answer is %s",
                name, rb_inspect(fill), ca_type_name[data_type]);
     }
-    return rb_funcall(fill, rb_intern("numerator"), 0);
+    return rb_rational_num(fill);
   }
   return fill;
 }
 
+/* recursion: one level per dimension of a reduction's answer */
 static VALUE
-ca_reduce_fill_in (VALUE result, VALUE fill, int whole, int widen, const char *name)
+ca_reduce_fill_in (volatile VALUE result, VALUE fill, int whole, int widen, const char *name)
 {
   if ( RB_TYPE_P(result, T_ARRAY) ) {
     long i, n = RARRAY_LEN(result);
@@ -1001,9 +1041,9 @@ ca_reduce_fill_in (VALUE result, VALUE fill, int whole, int widen, const char *n
          answer becomes float64 when a cell takes it. */
       if ( widen && ca_integer_range_side(fill, cr->data_type) != 0 ) {
         if ( ca_has_mask(cr) && ca_is_any_masked(cr) ) {
-          result = rb_ca_mask_fill_copy(rb_funcall(result, rb_intern("to_type"), 1,
-                                                   ID2SYM(ca_data_type_sym[CA_FLOAT64])),
-                                        rb_funcall(fill, rb_intern("to_f"), 0));
+          result = rb_ca_mask_fill_copy(rb_ca_wrap_readonly(result,
+                                                            INT2NUM(CA_FLOAT64)),
+                                        rb_Float(fill));
         }
         return whole ? rb_ca_fetch_addr(result, 0) : result;
       }
@@ -1015,9 +1055,8 @@ ca_reduce_fill_in (VALUE result, VALUE fill, int whole, int widen, const char *n
       /* No cell needed the fill, but a fill the result cannot hold is
          refused all the same, not only when some cell happens to be
          undefined: it goes into a one-cell array of the result's kind. */
-      volatile VALUE one = rb_funcall(rb_funcall(result, rb_intern("flatten"), 0),
-                                      rb_intern("[]"), 1,
-                                      rb_range_new(INT2FIX(0), INT2FIX(0), 0));
+      volatile VALUE one = rb_ca_fetch(rb_ca_flatten(result),
+                                       rb_range_new(INT2FIX(0), INT2FIX(0), 0));
       rb_ca_store_addr(rb_ca_template(one), 0, fill);
     }
     return whole ? rb_ca_fetch_addr(result, 0) : result;
@@ -1121,7 +1160,7 @@ ca_check_rank_fits (long ndim, const char *name)
    too, since no ndim reaches it.  `name` and the insertion-position use of
    `ndim` are as for rb_ca_normalize_axis_for_ndim. */
 int
-ca_normalize_axis_arg (VALUE raxis, int ndim, const char *name)
+rb_ca_normalize_axis_arg (VALUE raxis, int ndim, const char *name)
 {
   ca_check_rank_fits(ndim, name);   /* no array has the axes to name */
   if ( RB_INTEGER_TYPE_P(raxis) && ! RB_FIXNUM_P(raxis) ) {
@@ -1136,11 +1175,11 @@ ca_normalize_axis_arg (VALUE raxis, int ndim, const char *name)
    for backward compatibility with the existing instance method
    `CArray#normalize_axis`. */
 int
-rb_ca_normalize_axis_value (VALUE self, VALUE raxis, const char *name)
+rb_ca_normalize_axis_value (volatile VALUE self, VALUE raxis, const char *name)
 {
   CArray *ca;
   GetCArray(self, ca);
-  return ca_normalize_axis_arg(raxis, (int) ca->ndim, name);
+  return rb_ca_normalize_axis_arg(raxis, (int) ca->ndim, name);
 }
 
 /* Ruby-facing `CArray#normalize_axis(axis, name=nil)` — returns the
@@ -1151,10 +1190,12 @@ rb_ca_normalize_axis_value (VALUE self, VALUE raxis, const char *name)
 static VALUE
 rb_ca_normalize_axis (int argc, VALUE *argv, VALUE self)
 {
-  VALUE raxis, rname;
+  VALUE raxis, rname_arg;
+  volatile VALUE rname;
   const char *name;
   int k;
-  rb_scan_args(argc, argv, "11", &raxis, &rname);
+  rb_scan_args(argc, argv, "11", &raxis, &rname_arg);
+  rname = rname_arg;
   name = NIL_P(rname) ? NULL : StringValueCStr(rname);
   k = rb_ca_normalize_axis_value(self, raxis, name);
   return INT2NUM(k);
@@ -1170,12 +1211,14 @@ rb_ca_normalize_axis (int argc, VALUE *argv, VALUE self)
 static VALUE
 rb_ca_s_normalize_axis (int argc, VALUE *argv, VALUE klass)
 {
-  VALUE raxis, rndim, rname;
+  VALUE raxis, rndim, rname_arg;
+  volatile VALUE rname;
   const char *name;
   int k;
-  rb_scan_args(argc, argv, "21", &raxis, &rndim, &rname);
+  rb_scan_args(argc, argv, "21", &raxis, &rndim, &rname_arg);
+  rname = rname_arg;
   name = NIL_P(rname) ? NULL : StringValueCStr(rname);
-  k = ca_normalize_axis_arg(raxis, NUM2INT(rndim), name);
+  k = rb_ca_normalize_axis_arg(raxis, NUM2INT(rndim), name);
   return INT2NUM(k);
 }
 
@@ -1186,15 +1229,17 @@ rb_ca_s_normalize_axis (int argc, VALUE *argv, VALUE klass)
  * normalization), or an Array<Integer> (each element normalized).
  * Raises on out-of-range or duplicate axes. */
 static VALUE
-rb_ca_normalize_axes (int argc, VALUE *argv, VALUE self)
+rb_ca_normalize_axes (int argc, VALUE *argv, volatile VALUE self)
 {
-  VALUE raxes, rname, out;
+  VALUE raxes, rname_arg, out;
+  volatile VALUE rname;
   CArray *ca;
   int8_t axes_buf[CA_RANK_MAX];
   int8_t naxes, i;
   const char *name;
 
-  rb_scan_args(argc, argv, "11", &raxes, &rname);
+  rb_scan_args(argc, argv, "11", &raxes, &rname_arg);
+  rname = rname_arg;
   name = NIL_P(rname) ? NULL : StringValueCStr(rname);   /* NULL: looked up on error */
   GetCArray(self, ca);
 
@@ -1240,10 +1285,11 @@ static const struct {
 
 
 
+/* recursion: re-enters once, with a Symbol as a String */
 int8_t
-rb_ca_guess_type (VALUE obj)
+rb_ca_guess_type (volatile VALUE obj)
 {
-  VALUE inspect;
+  volatile VALUE inspect;
 
   if ( TYPE(obj) == T_FIXNUM ) {
     /* Check before narrowing to int8_t, so the message names the id given. */
@@ -1323,7 +1369,7 @@ rb_ca_guess_type_and_bytes (VALUE rtype, VALUE rbytes,
     }
   }
   else {
-    CA_CHECK_DATA_TYPE_GIVEN(*data_type);
+    CA_CHECK_DATA_TYPE(*data_type);
     *bytes = ca_sizeof[*data_type];
     /* A width is chosen only for :fixlen; another type has its own.  0
        (the internal callers' "none") and the type's own width are no
@@ -1350,9 +1396,9 @@ rb_ca_s_guess_type_and_bytes (int argc, VALUE *argv, VALUE klass)
   VALUE rtype, rbytes;
   int8_t data_type;
   ca_size_t bytes;
-  rb_scan_args(argc, argv, "11", (VALUE *) &rtype, (VALUE *) &rbytes);
+  rb_scan_args(argc, argv, "11", &rtype, &rbytes);
   rb_ca_guess_type_and_bytes(rtype, rbytes, &data_type, &bytes);
-  return rb_assoc_new(INT2NUM(data_type), SIZE2NUM(bytes));
+  return rb_ary_new_from_args(2, INT2NUM(data_type), SIZE2NUM(bytes));
 }
 
 /* Takes the trailing keyword Hash off argv when the caller passed keywords.
@@ -1448,7 +1494,7 @@ rb_scan_options (VALUE ropt, const char *spec_in, ...)
     has_option = 1;
   }
   else if ( ! NIL_P(ropt) ) {
-    VALUE inspect = rb_inspect(ropt);
+    volatile VALUE inspect = rb_inspect(ropt);
     rb_raise(rb_eArgError,
              "<%s> is invalid option specifier",
              StringValuePtr(inspect));
@@ -1481,7 +1527,7 @@ rb_scan_options (VALUE ropt, const char *spec_in, ...)
       int found = 0;
       /* A value is read by Symbol above, so only a Symbol can name a key. */
       if ( SYMBOL_P(key) ) {
-        VALUE kname = rb_sym2str(key);
+        volatile VALUE kname = rb_sym2str(key);
         const char *kn = StringValueCStr(kname);
         long kn_len = RSTRING_LEN(kname);
         sp = spec_in;
@@ -1530,7 +1576,7 @@ rb_set_options (VALUE ropt, const char *spec_in, ...)
     has_option = 1;
   }
   else if ( ! NIL_P(ropt) ) {
-    VALUE inspect = rb_inspect(ropt);
+    volatile VALUE inspect = rb_inspect(ropt);
     rb_raise(rb_eArgError,
              "<%s> is invalid option specifier",
              StringValuePtr(inspect));
@@ -1621,9 +1667,6 @@ Init_carray_utils (void)
   rb_nativethread_lock_initialize(&ca_id_names_lock);
   rb_nativethread_lock_initialize(&ca_iseq_to_a_lock);
   id_answering = rb_intern("__carray_answering_method__");
-  id_begin    = rb_intern("begin");
-  id_end      = rb_intern("end");
-  id_excl_end = rb_intern("exclude_end?");
 
   rb_define_private_method(rb_singleton_class(rb_cCArray),
                            "instruction_sequence_to_a",

@@ -11,8 +11,6 @@
 # (fixing the memcmp mis-order) and, for value-returning min / max, re-lifts
 # the result back into the Face (scalar via storage_to_element, per-axis via
 # rb_ca_face_template) — so no per-Face lib override is needed.
-#
-# See devel/PROPOSAL_FACE_ORDERING_GATE.md (reduce-family extension).
 
 require "test/unit"
 require "carray"

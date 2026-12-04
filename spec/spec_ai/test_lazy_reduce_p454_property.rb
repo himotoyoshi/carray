@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 4.5 P.4.5.4 — DAG property test.
+# Lazy reduction DAG property test.
 #
 # Extension of Phase 4 P.4.5 (= random boolean tree) to reductions:
 # wrap random lazy expression trees in reduction ops and verify byte

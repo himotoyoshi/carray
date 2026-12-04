@@ -6,9 +6,9 @@
 # against:
 #   - basic correctness (= match against hand-computed expected values)
 #   - mask overlay (weights.mask OR self.mask)
-#   - 3.0 breaking semantics documented in PROPOSAL_WEIGHTED_REDUCTION rev3:
+#   - 3.0 breaking semantics:
 #     * calling convention: (w, *axes, min_count:, fill_value:)
-#     * min_count = "min valid required" (= Phase E sum precedent)
+#     * min_count = "min valid required" (= same as sum)
 #     * complex / CA_OBJECT rejection (= 3.0 breaking from legacy)
 #   - per-axis support (= "per-axis 解禁" original goal)
 #

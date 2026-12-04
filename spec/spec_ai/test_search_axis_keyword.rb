@@ -2,7 +2,7 @@
 #
 # spec_ai/test_search_axis_keyword.rb
 #
-# S.5 (PROPOSAL_SEARCH_AXIS): user-facing axis: keyword wrappers over
+# User-facing axis: keyword wrappers over
 # legacy bsearch / search / search_nearest + their _index variants.
 #
 # Coverage:

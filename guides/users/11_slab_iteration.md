@@ -61,7 +61,7 @@ Without a block, `each_slab` returns an enumerator, so methods such as `.map` an
 
 ```ruby
 m.each_slab(axis: 1).map { |slab| slab.sum }
-#  => [3.0, 12.0]
+#  => [3, 12]
 ```
 
 `break`, `next`, and `return` work in the block as in a normal Ruby iterator.
@@ -179,7 +179,7 @@ m[nil, :>].each { |slab| p slab.to_a }
 #  [3, 4, 5]
 
 m[nil, :>].sum
-#  => [ 3.0, 12.0 ]
+#  => [ 3, 12 ]
 
 c = CArray.int32(2, 3, 4).seq
 
@@ -189,7 +189,7 @@ c[:>, nil, :>].each { |slab| p slab.shape }
 #  [2, 4]
 
 c[:>, nil, :>].sum
-#  => [ 60.0, 92.0, 124.0 ]
+#  => [ 60, 92, 124 ]
 ```
 
 | with `axis:`                              | with `:>`                          |

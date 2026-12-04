@@ -141,8 +141,8 @@ by default: alongside each data run, the iterator delivers the corresponding mas
 run (`m`, or `NULL` if the source is unmasked), and gathers/materialises the mask
 in lockstep with the data, including a per-fiber mask gather for non-innermost
 axes. The kernel reads `m[j]` to skip masked cells and the result inherits the
-mask. So *any* kernel written on the standard surface propagates masks for free —
-the author writes no mask plumbing.
+mask. So *any* kernel written on the standard surface propagates masks with no extra code —
+the author writes no code that passes the mask.
 
 A kernel that genuinely cannot accept a masked source declares
 **`CA_KERNEL_NO_MASK`**; the engine then rejects a masked source at entry rather
@@ -357,20 +357,20 @@ The body chooses the answer of its family above.
 
 ## A worked propagation example
 
-A binop `+` that propagates masks looks like this in skeleton:
+A binop `+` that propagates masks looks like this in outline:
 
 ```c
 static VALUE
-rb_ca_my_binop (VALUE self, VALUE other)
+rb_ca_my_binop (volatile VALUE self, VALUE other)
 {
   CArray *ca; GetCArray(self, ca);
-  VALUE rother = rb_ca_wrap_readonly(other, INT2NUM(ca->data_type));
+  volatile VALUE rother = rb_ca_wrap_readonly(other, INT2NUM(ca->data_type));
   CArray *cb; GetCArray(rother, cb);
 
   ca_check_same_shape(ca, cb);
 
   /* (1) Allocate the output entity, same shape and type as inputs */
-  VALUE vout = rb_ca_template(self);
+  volatile VALUE vout = rb_ca_template(self);
   CArray *co; GetCArray(vout, co);
 
   /* (2) Propagate masks: union of ca.mask + cb.mask onto co.mask */
@@ -402,8 +402,6 @@ encapsulates.
   [ch. 3](03_memory_management.md).
 - The Ruby-facing mask surface (assign `UNDEF`, `mask_eq`,
   `count_masked`, …) → user's guide.
-- The C idiom for "set up a fresh output and propagate masks" →
-  [ch. 15a](15a_common_idioms.md).
 
 ---
 *When done, update the status row in [README](README.md).*

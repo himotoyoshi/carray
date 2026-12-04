@@ -137,9 +137,9 @@ A partial tile is reduced over **just the cells it holds** — there is no paddi
 
 ```ruby
 bi.sum
-#  => [ [ 12.0, 20.0, 13.0 ],     13 is the lone cell 4 (0-based [0,4]) plus 9
-#       [ 52.0, 60.0, 33.0 ],
-#       [ 41.0, 45.0, 24.0 ] ]
+#  => [ [ 12, 20, 13 ],     13 is the lone cell 4 (0-based [0,4]) plus 9
+#       [ 52, 60, 33 ],
+#       [ 41, 45, 24 ] ]
 
 bi.mean
 #  => [ [  3.0,  5.0,  6.5 ],     right column tiles average 2 cells
@@ -186,7 +186,7 @@ To **drop** the remainder entirely and pool only over full tiles (a floor grid),
 ```ruby
 a = CArray.int32(5).seq
 a[0...4].blocks(2).sum
-#  => [ 1.0, 5.0 ]               only the two full tiles, cell 4 discarded
+#  => [ 1, 5 ]               only the two full tiles, cell 4 discarded
 ```
 
 ## Masks
@@ -251,7 +251,7 @@ The tiles always start at index 0. To start them somewhere else, slice the array
 
 ```ruby
 CArray.int32(6).seq[1..-1].blocks(2).sum   # tiles start at cell 1
-#  => [ 3.0, 7.0, 5.0 ]                     # tiles [1,2] [3,4] [5]
+#  => [ 3, 7, 5 ]                     # tiles [1,2] [3,4] [5]
 ```
 
 ## Method reference

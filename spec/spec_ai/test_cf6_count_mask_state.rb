@@ -2,7 +2,7 @@
 # count_not_masked retain their existing implementations (per-axis
 # functional, accumulate-chain backed).
 #
-# PROPOSAL_COUNT_FAMILY.md rev3 sparring round 1 Q1: count(UNDEF) is
+# count(UNDEF) is
 # treated as mask-state vocabulary -- count_masked synonym.  This pins:
 #   - Q1 functional: count(UNDEF) returns count_masked result
 #   - count_masked / count_not_masked retain pre-existing per-axis paths

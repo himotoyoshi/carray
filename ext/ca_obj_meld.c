@@ -19,7 +19,7 @@
       structural + ma==0 = K contig xfer_stride into per-segment slot
       structural + ma!=0 = per-segment slab buf + row-major scatter/gather
       non-structural     = per-cell fallback via xfer_index (universal
-                           safety net; correctness-first, not perf-optimised)
+                           fallback; correctness-first, not perf-optimised)
     xfer_index:            binary-search seg_offset + parent dispatch
     xfer_addrs:            naive per-addr binary search (O(n log K))
                            (sortedness-aware O(n+K) merge is a future
@@ -28,7 +28,7 @@
     create_mask:           mask CAMeld over the parents' masks (mirrors CAStack)
     fold_stride:           decline (return 0)
 
-  Design ref: devel/MEMO_CAMELD_SEGMENT_MAJOR_ENGINE.md.  Meld-axis reduce
+  Meld-axis reduce
   fast path (per-parent decompose, eager parity) lives in Ruby land at
   lib/carray/meld_reduce.rb.  The internal-axis paths above give the
   deliver-it-anyway correctness contract; they are not tile-cache
@@ -612,7 +612,7 @@ ca_meld_xfer_stride_ma_internal (CAMeld *ca, ca_size_t *starts,
 }
 
 /* Non-structural fallback: per-cell xfer_index.  Universal correctness
-   safety net for arbitrary strides (works for any meld_axis, including
+   fallback for arbitrary strides (works for any meld_axis, including
    permutations like transpose).  Follows CAStack's per-cell shape:
      base = Σ starts[k] * native[k]         (byte addr in flat root space)
      toff = base + Σ idx[k]  * strides[k]   (composed byte offset)
@@ -1130,7 +1130,7 @@ rb_ca_meld_new (VALUE parents_ary, int8_t meld_axis)
   for ( i = 0; i < n; i++ ) {
     volatile VALUE p = rb_ary_entry(parents_ary, i);
     rb_check_carray_object(p);
-    TypedData_Get_Struct(p, CArray, &carray_data_type, parents[i]);
+    GetCArray(p, parents[i]);
     ca_multi_parent_check_part(parents[i], "meld");
   }
   ca  = ca_meld_new((int32_t) n, parents, meld_axis);
@@ -1149,7 +1149,7 @@ rb_ca_meld_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_meld_initialize_copy (VALUE self, VALUE other)
+rb_ca_meld_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAMeld *ca, *cs;
   TypedData_Get_Struct(self,  CAMeld, &cameld_data_type, ca);
@@ -1166,7 +1166,7 @@ rb_ca_meld_initialize_copy (VALUE self, VALUE other)
 
 /* CAMeld#initialize(list, axis: 0) */
 static VALUE
-rb_ca_meld_initialize (int argc, VALUE *argv, VALUE self)
+rb_ca_meld_initialize (int argc, VALUE *argv, volatile VALUE self)
 {
   CAMeld *ca;
   CArray **parents;
@@ -1186,8 +1186,8 @@ rb_ca_meld_initialize (int argc, VALUE *argv, VALUE self)
     CArray *ref;
     volatile VALUE first = rb_ary_entry(list, 0);
     rb_check_carray_object(first);
-    TypedData_Get_Struct(first, CArray, &carray_data_type, ref);
-    meld_axis = (int8_t) ca_normalize_axis_arg(
+    GetCArray(first, ref);
+    meld_axis = (int8_t) rb_ca_normalize_axis_arg(
         axis_val, (int) ref->ndim, "CAMeld.new");
   }
   TypedData_Get_Struct(self, CAMeld, &cameld_data_type, ca);
@@ -1196,7 +1196,7 @@ rb_ca_meld_initialize (int argc, VALUE *argv, VALUE self)
   for ( i = 0; i < n; i++ ) {
     volatile VALUE p = rb_ary_entry(list, i);
     rb_check_carray_object(p);
-    TypedData_Get_Struct(p, CArray, &carray_data_type, parents[i]);
+    GetCArray(p, parents[i]);
     ca_multi_parent_check_part(parents[i], "meld");
   }
   ca_meld_setup(ca, (int32_t) n, parents, meld_axis);
@@ -1241,9 +1241,10 @@ rb_ca_meld_s_new (int argc, VALUE *argv, VALUE klass)
 }
 
 static VALUE
-rb_ca_meld_n_parents (VALUE self)
+rb_ca_meld_n_parents (volatile VALUE self)
 {
-  CAMeld *ca = (CAMeld *) DATA_PTR(self);
+  CAMeld *ca;
+  TypedData_Get_Struct(self, CAMeld, &cameld_data_type, ca);
   return INT2NUM(ca->n_parents);
 }
 
@@ -1254,19 +1255,22 @@ rb_ca_meld_parents (VALUE self)
 }
 
 static VALUE
-rb_ca_meld_meld_axis (VALUE self)
+rb_ca_meld_meld_axis (volatile VALUE self)
 {
-  CAMeld *ca = (CAMeld *) DATA_PTR(self);
+  CAMeld *ca;
+  TypedData_Get_Struct(self, CAMeld, &cameld_data_type, ca);
   return INT2NUM((int) ca->meld_axis);
 }
 
 /* Ruby-visible segment offsets (K+1 entries, prefix sum along meld_axis). */
 static VALUE
-rb_ca_meld_seg_offsets (VALUE self)
+rb_ca_meld_seg_offsets (volatile VALUE self)
 {
-  CAMeld *ca = (CAMeld *) DATA_PTR(self);
-  VALUE ary = rb_ary_new_capa(ca->n_parents + 1);
+  CAMeld *ca;
+  VALUE ary;
   int32_t k;
+  TypedData_Get_Struct(self, CAMeld, &cameld_data_type, ca);
+  ary = rb_ary_new_capa(ca->n_parents + 1);
   for ( k = 0; k <= ca->n_parents; k++ ) {
     rb_ary_push(ary, LL2NUM((long long) ca->seg_offset[k]));
   }

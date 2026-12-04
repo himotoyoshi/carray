@@ -1,9 +1,9 @@
 require "test/unit"
 require "carray"
 
-# F.1 (PROPOSAL_FILL_DATA_OPTIMIZATION) — CAStride.fill_data の
-# wasted-gather skip。`CAStride(view) ← non-foldable parent` のとき、
-# parent.fill_data に直 delegate して gather/scatter を省略する。
+# CAStride.fill_data wasted-gather skip: for `CAStride(view) <- non-foldable
+# parent`, fill_data delegates directly to parent.fill_data and skips the
+# gather/scatter.
 #
 # Test coverage:
 #   - delegate path で各 view (CAGrid / CAFake / CASelect / CABitfield /

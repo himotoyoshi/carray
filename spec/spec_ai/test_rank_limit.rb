@@ -26,7 +26,7 @@ class TestRankLimit < Test::Unit::TestCase
   def child (code)
     script = "require 'carray'\nbegin\n#{code}\nputs :ok\n" \
              "rescue Exception => e\nputs \"\#{e.class}: \#{e.message}\"\nend\n"
-    out = IO.popen([RbConfig.ruby, *$LOAD_PATH.grep(/carray/).flat_map { |p| ["-I", p] },
+    out = IO.popen([RbConfig.ruby, *[File.expand_path("../../ext", __dir__), File.expand_path("../../lib", __dir__)].flat_map { |p| ["-I", p] },
                     "-e", script], err: File::NULL, &:read)
     st = $?
     st.signaled? ? "signal #{Signal.signame(st.termsig)}" : out.lines.last.to_s.chomp

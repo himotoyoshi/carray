@@ -2,7 +2,7 @@
 #
 # spec_ai/test_f2_innermost_stride.rb
 #
-# F-2 (PROPOSAL_F2_KERNEL_ITERATOR_ALIAS rev6): innermost-STRIDE L2 alias
+# Innermost-STRIDE L2 alias
 # path in kernel_iterator for descriptor-routed views (CAWindow / CAShift /
 # CSA / CAGrid).  Eligibility:
 #   - innermost descriptor axis kind == STRIDE

@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# Tests for CArray#unfold (PROPOSAL_VECTORIZE_PATTERNS Pattern D).
+# Tests for CArray#unfold.
 #
 # unfold is sliding_windows over the *leading* S axes, with the
 # trailing (ndim - S) axes passed through untouched and appended at the

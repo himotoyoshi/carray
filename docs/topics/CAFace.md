@@ -208,7 +208,7 @@ overrides that route through `parent` (e.g. `dt.sort` calls
 `parent.sort.time(unit: unit)`). See §6 / §9 for examples.
 
 External-gem Faces (`carray-text`, `carray-categorical`,
-`carray-sparse` etc.) gain the gate for free by setting
+`carray-sparse` etc.) gain the gate without extra code by setting
 `data_type = CA_FIXLEN` at setup; no coordination with the core
 flag mechanism is required. This is the design rationale for the
 FIXLEN-surface approach.
@@ -263,7 +263,7 @@ This is what makes external-gem Faces (`carray-text`,
 `carray-categorical`, `carray-money`, `carray-sparse`, …) tractable
 to build without touching CArray core: the Face substrate provides
 view-chain identity carry, mkkernel gating (via FIXLEN surface),
-mask propagation, and all the storage plumbing. (MemoryView export is
+mask propagation, and all storage access. (MemoryView export is
 not among them: a Face defined outside carray is refused, see §4.5.)
 The Ruby author writes only the semantic layer.
 
@@ -517,14 +517,14 @@ The Ruby constructor wraps the struct, records the storage as the Ruby-level par
 
 ```c
 static VALUE
-rb_milli_s_wrap (VALUE klass, VALUE parent_val)
+rb_milli_s_wrap (VALUE klass, volatile VALUE parent_val)
 {
   volatile VALUE obj;
   CArray *parent;
   CAMilli *ca;
   (void) klass;
   rb_check_carray_object(parent_val);
-  TypedData_Get_Struct(parent_val, CArray, &carray_data_type, parent);
+  GetCArray(parent_val, parent);
   ca  = milli_new(parent, 1000);
   obj = ca_wrap_struct(ca);
   rb_ca_set_parent(obj, parent_val);
@@ -546,7 +546,7 @@ rb_milli_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_milli_initialize_copy (VALUE self, VALUE other)
+rb_milli_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAMilli *ca, *cs;
   TypedData_Get_Struct(self,  CAMilli, &camilli_data_type, ca);
@@ -601,7 +601,7 @@ The two element hooks convert one cell in each direction (§6.1, §6.2). Because
 
 ```c
 static VALUE
-milli_storage_to_element (VALUE self, VALUE raw)
+milli_storage_to_element (volatile VALUE self, volatile VALUE raw)
 {
   CAMilli *ca;
   int32_t v;
@@ -619,7 +619,7 @@ milli_storage_to_element (VALUE self, VALUE raw)
 }
 
 static VALUE
-milli_element_to_storage (VALUE self, VALUE surface)
+milli_element_to_storage (volatile VALUE self, VALUE surface)
 {
   CAMilli *ca;
   TypedData_Get_Struct(self, CAMilli, &camilli_data_type, ca);
@@ -677,7 +677,7 @@ thin-forward path semantically equivalent to `ca_face_*`), so the
 view runs at C speed; the Ruby class is consulted only for
 operator dispatch, ivar carry, and scalar-return wrapping.
 
-### 5.1 Minimal skeleton
+### 5.1 Minimal example
 
 ```ruby
 class MyFace < CAObject
@@ -908,12 +908,12 @@ extension):
 
 ```c
 VALUE
-ca_face_lift (VALUE view, VALUE face_parent)
+ca_face_lift (volatile VALUE view, VALUE face_parent)
 {
   CArray *view_ca;
   VALUE   lifted;
 
-  TypedData_Get_Struct(view, CArray, &carray_data_type, view_ca);
+  GetCArray(view, view_ca);
 
   /* (a) Duplicate the Face's C struct (including tail), swap its
          parent to point at the new view, and wrap it under the
@@ -1015,7 +1015,7 @@ Ruby value in between:
 
 ```c
 static VALUE
-rb_ca_time_storage_to_element (VALUE self, VALUE raw)
+rb_ca_time_storage_to_element (volatile VALUE self, volatile VALUE raw)
 {
   CATime *ca; CATimeElement *s;
   int64_t epoch;
@@ -1240,7 +1240,7 @@ updated rather than quietly losing the coverage.
 It earns its keep immediately: its first run named `CAFixlenString#unique lost
 the Face (P1)`, which is how that gap got closed. Prevention is not available —
 the lift and gate points are per-site by construction (§6 says two dozen sites,
-and that is the price of not having a data type descriptor) — so detection is where
+and that is the cost of not having a data type descriptor) — so detection is where
 the effort belongs.
 
 ---

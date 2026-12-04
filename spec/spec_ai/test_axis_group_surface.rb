@@ -1,4 +1,4 @@
-# Test for the axis-group reduction surface (PROPOSAL_AXIS_GROUP Phase 3):
+# Test for the axis-group reduction surface:
 #   CACategorical (classifier), CArray#axis_group / CAAxisGroup, the [] type gate
 #   + CAGroupIterator, :group reduce dispatch, and CArray::GroupLabels.
 #

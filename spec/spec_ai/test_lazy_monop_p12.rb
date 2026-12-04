@@ -3,7 +3,7 @@ $LOAD_PATH.unshift File.expand_path("../../../lib", __FILE__)
 require "test/unit"
 require "carray"
 
-# PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 1 P.1.2 — byte-parity sweep across
+# Lazy monop byte-parity sweep across
 # all 34 monop/monfunc x ALL_NUMERIC data_type combinations, plus cast-node
 # insertion verification and chain-depth-independent scratch counter
 # behaviour.

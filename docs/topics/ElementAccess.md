@@ -111,7 +111,7 @@ When you are already inside a Ruby loop for other reasons (e.g. streaming
 raw bytes off a socket) and want to bump a counter cell:
 
 ```ruby
-hist = CA_INT64(256).fill(0)
+hist = CArray.int64(256).fill(0)
 stream.each_byte do |b|
   hist.elem_incr(b)
 end
@@ -160,7 +160,7 @@ Sample-by-sample decoding where each sample carries `(index, score)`
 and you want to keep the best per cell:
 
 ```ruby
-best = CA_FLOAT32(k).fill(-Float::INFINITY)
+best = CArray.float32(k).fill(-Float::INFINITY)
 stream.each do |index, score|
   best.elem_max(index, score)
 end
@@ -190,7 +190,7 @@ Track the maximum value ever seen at each cell as observations stream
 in:
 
 ```ruby
-watermark = CA_FLOAT64(*shape).fill(-Float::INFINITY)
+watermark = CArray.float64(*shape).fill(-Float::INFINITY)
 loop do
   y, x, v = next_observation
   break unless v

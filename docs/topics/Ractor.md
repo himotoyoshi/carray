@@ -35,6 +35,8 @@ A method that runs a block over the cells (`map!`, `convert`, `each_slab`, `map_
 | any array with `move: true` | refused: `can not move CArray object` |
 | the value a Ractor returns | the same object, not a copy: an array and a view of it come back as they were |
 
+The two "refused" rows for a view and for a Face hold on Ruby 3.4 and later. Ruby 3.2 does not refuse them (measured on Ruby 3.2.11; Ruby 3.3 was not measured). Ruby 3.2 copies the view or the Face, and the copy still refers to the cells of the array in the Ractor that passed it. A write through the copy changes that array, and nothing keeps the two Ractors from reading and writing the same cells at the same time. On Ruby 3.2, do not pass a view or a Face to another Ractor. Pass the array itself, or for a view pass `view.copy`, which is an array with its own cells.
+
 `Ractor.make_shareable(a)` freezes an array that is not frozen and shares it, as for any Ruby object. Given a view or a Face, it refuses: `Ractor::Error: can not make shareable object for <CABlock.int32(1) ...>`.
 
 ---

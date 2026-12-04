@@ -45,10 +45,10 @@
   } while (0)
 
 static VALUE
-rb_ca_addresses_by_category (VALUE self, volatile VALUE rcursor, VALUE rk, VALUE rnvalid)
+rb_ca_addresses_by_category (volatile VALUE self, volatile VALUE rcursor, VALUE rk, VALUE rnvalid)
 {
   CArray     *codes, *cursor, *result;
-  VALUE       rresult;
+  volatile VALUE rresult;
   int64_t     k, c, *cur, *out, tail, nvalid;
   ca_size_t   n, j, dim;
   int         overrun = 0;
@@ -85,7 +85,7 @@ rb_ca_addresses_by_category (VALUE self, volatile VALUE rcursor, VALUE rk, VALUE
   cur  = (int64_t *) cursor->ptr;
   tail = nvalid;
 
-  ca_attach(codes);   /* window: nothing below raises */
+  ca_attach(codes);   /* attach: nothing below raises */
   cmask = ca_mask_ptr(codes);
   switch ( codes->data_type ) {
   case CA_INT8:   ADDRESSES_BY_CATEGORY_BODY(int8_t);   break;
@@ -262,8 +262,8 @@ rb_ca_addresses_by_category (VALUE self, volatile VALUE rcursor, VALUE rk, VALUE
   } while (0)
 
 static VALUE
-rb_ca_reduceat_moments (VALUE self, VALUE roffsets, VALUE rcounts,
-                        VALUE rsums, volatile VALUE rmins, volatile VALUE rmaxs)
+rb_ca_reduceat_moments (volatile VALUE self, volatile VALUE roffsets, volatile VALUE rcounts,
+                        volatile VALUE rsums, volatile VALUE rmins, volatile VALUE rmaxs)
 {
   CArray     *grouped, *offsets, *counts, *sums, *mins, *maxs;
   int64_t     k, *offs, *countp;
@@ -396,12 +396,13 @@ ca_nth_element_double (double *a, ca_size_t n, ca_size_t kth)
   } while (0)
 
 static VALUE
-rb_ca_reduceat_percentile (VALUE self, volatile VALUE roffsets, VALUE rp, volatile VALUE rout)
+rb_ca_reduceat_percentile (volatile VALUE self, volatile VALUE roffsets, VALUE rp, volatile VALUE rout)
 {
   CArray     *grouped, *offsets, *out;
   int64_t     k, *offs;
   ca_size_t   n, c, maxseg = 0;
   double      p, *outp, *scratch = NULL;
+  volatile VALUE hscratch = 0;
   boolean8_t *gm, *outm;
 
   GetCArray(self,     grouped);
@@ -431,7 +432,7 @@ rb_ca_reduceat_percentile (VALUE self, volatile VALUE roffsets, VALUE rp, volati
     ca_size_t hi = (c + 1 < (ca_size_t) k) ? (ca_size_t) offs[c+1] : n;
     if ( hi - lo > maxseg ) maxseg = hi - lo;
   }
-  if ( maxseg > 0 ) scratch = (double *) xmalloc((size_t) maxseg * sizeof(double));
+  if ( maxseg > 0 ) scratch = ALLOCV_N(double, hscratch, maxseg);
 
   switch ( grouped->data_type ) {
   case CA_INT8:    REDUCEAT_PCT_BODY(int8_t);    break;
@@ -445,12 +446,12 @@ rb_ca_reduceat_percentile (VALUE self, volatile VALUE roffsets, VALUE rp, volati
   case CA_FLOAT32: REDUCEAT_PCT_BODY(float32_t); break;
   case CA_FLOAT64: REDUCEAT_PCT_BODY(float64_t); break;
   default:
-    if ( scratch ) xfree(scratch);
+    ALLOCV_END(hscratch);
     rb_raise(rb_eCADataTypeError,
              "__reduceat_percentile__: numeric value required (got data_type %d)",
              grouped->data_type);
   }
-  if ( scratch ) xfree(scratch);
+  ALLOCV_END(hscratch);
   return Qnil;
 }
 
@@ -501,8 +502,8 @@ rb_ca_reduceat_percentile (VALUE self, volatile VALUE roffsets, VALUE rp, volati
   } while (0)
 
 static VALUE
-rb_ca_reduceat_variance (VALUE self, VALUE roffsets, VALUE rmeans,
-                         VALUE rcounts, volatile VALUE rout, VALUE rddof)
+rb_ca_reduceat_variance (volatile VALUE self, volatile VALUE roffsets, volatile VALUE rmeans,
+                         volatile VALUE rcounts, volatile VALUE rout, VALUE rddof)
 {
   int64_t     ddof = NUM2LL(rddof);
   CArray     *grouped, *offsets, *means, *counts, *out;
@@ -582,7 +583,7 @@ rb_ca_reduceat_variance (VALUE self, VALUE roffsets, VALUE rmeans,
   } while (0)
 
 static VALUE
-rb_ca_reduceat_prod (VALUE self, VALUE roffsets, VALUE rout)
+rb_ca_reduceat_prod (volatile VALUE self, volatile VALUE roffsets, volatile VALUE rout)
 {
   CArray     *grouped, *offsets, *out;
   int64_t     k, *offs;
@@ -648,7 +649,7 @@ rb_ca_reduceat_prod (VALUE self, VALUE roffsets, VALUE rout)
   } while (0)
 
 static VALUE
-rb_ca_reduceat_argminmax (VALUE self, VALUE roffsets, volatile VALUE rminidx, volatile VALUE rmaxidx)
+rb_ca_reduceat_argminmax (volatile VALUE self, volatile VALUE roffsets, volatile VALUE rminidx, volatile VALUE rmaxidx)
 {
   CArray     *grouped, *offsets, *minidx, *maxidx;
   int64_t     k, *offs, *minp, *maxp;
@@ -698,7 +699,7 @@ rb_ca_reduceat_argminmax (VALUE self, VALUE roffsets, volatile VALUE rminidx, vo
    over present cells. Value data type must be boolean. Empty segment: all -> true,
    any -> false. */
 static VALUE
-rb_ca_reduceat_all_any (VALUE self, VALUE roffsets, VALUE rall, VALUE rany)
+rb_ca_reduceat_all_any (volatile VALUE self, volatile VALUE roffsets, volatile VALUE rall, volatile VALUE rany)
 {
   CArray     *grouped, *offsets, *all, *any;
   int64_t     k, *offs;
@@ -785,14 +786,15 @@ cmp_double (const void *a, const void *b)
   } while (0)
 
 static VALUE
-rb_ca_reduceat_quantile (VALUE self, VALUE roffsets, VALUE rp0, VALUE rp25,
+rb_ca_reduceat_quantile (volatile VALUE self, volatile VALUE roffsets, VALUE rp0, VALUE rp25,
                          VALUE rp50, VALUE rp75, VALUE rp100)
 {
   CArray     *grouped, *offsets, *outs[5];
-  VALUE       routs[5];
+  volatile VALUE routs[5];
   int64_t     k, *offs;
   ca_size_t   n, c, maxseg = 0;
   double     *outp[5], *scratch = NULL;
+  volatile VALUE hscratch = 0;
   boolean8_t *gm, *outm[5];
   int         t;
 
@@ -821,7 +823,7 @@ rb_ca_reduceat_quantile (VALUE self, VALUE roffsets, VALUE rp0, VALUE rp25,
     ca_size_t hi = (c + 1 < (ca_size_t) k) ? (ca_size_t) offs[c+1] : n;
     if ( hi - lo > maxseg ) maxseg = hi - lo;
   }
-  if ( maxseg > 0 ) scratch = (double *) xmalloc((size_t) maxseg * sizeof(double));
+  if ( maxseg > 0 ) scratch = ALLOCV_N(double, hscratch, maxseg);
 
   switch ( grouped->data_type ) {
   case CA_INT8:    REDUCEAT_QUANTILE_BODY(int8_t);    break;
@@ -835,12 +837,12 @@ rb_ca_reduceat_quantile (VALUE self, VALUE roffsets, VALUE rp0, VALUE rp25,
   case CA_FLOAT32: REDUCEAT_QUANTILE_BODY(float32_t); break;
   case CA_FLOAT64: REDUCEAT_QUANTILE_BODY(float64_t); break;
   default:
-    if ( scratch ) xfree(scratch);
+    ALLOCV_END(hscratch);
     rb_raise(rb_eCADataTypeError,
              "__reduceat_quantile__: numeric value required (got data_type %d)",
              grouped->data_type);
   }
-  if ( scratch ) xfree(scratch);
+  ALLOCV_END(hscratch);
   return Qnil;
 }
 
@@ -870,8 +872,8 @@ rb_ca_reduceat_quantile (VALUE self, VALUE roffsets, VALUE rp0, VALUE rp25,
   } while (0)
 
 static VALUE
-rb_ca_reduceat_wsum_wmean (VALUE self, VALUE roffsets, volatile VALUE rwg,
-                           VALUE rwsum, volatile VALUE rwmean)
+rb_ca_reduceat_wsum_wmean (volatile VALUE self, volatile VALUE roffsets, volatile VALUE rwg,
+                           volatile VALUE rwsum, volatile VALUE rwmean)
 {
   CArray     *grouped, *offsets, *wg, *wsum, *wmean;
   int64_t     k, *offs;
@@ -926,8 +928,9 @@ rb_ca_reduceat_wsum_wmean (VALUE self, VALUE roffsets, volatile VALUE rwg,
 
   The band-preserving sibling of __reduceat_moments__: reduces `h` along `axis`
   per (band-coord) fiber, dispatched by `codes`.  Ruby side broadcasts codes to
-  h.shape before this call so all three shape cases (A / B / band-only,
-  PROPOSAL_CATEGORICAL_REDUCE_AXIS §2.2) collapse to one kernel signature.
+  h.shape before this call, so all three shape cases (1-D codes along the
+  axis, codes of the source rank, or band-only codes one rank less) collapse
+  to one kernel signature.
 
   Not aligned kernel_iterator: output position depends on the codes value
   (data-dependent scatter), so ca_attach materialises the inputs into
@@ -1000,9 +1003,9 @@ rb_ca_reduceat_wsum_wmean (VALUE self, VALUE roffsets, volatile VALUE rwg,
   }
 
 static VALUE
-rb_ca_fiber_scatter_moments (VALUE self, VALUE rcodes, VALUE raxis, VALUE rk,
-                             VALUE rcounts, VALUE rsums,
-                             VALUE rmins, VALUE rmaxs)
+rb_ca_fiber_scatter_moments (volatile VALUE self, volatile VALUE rcodes, VALUE raxis, VALUE rk,
+                             volatile VALUE rcounts, volatile VALUE rsums,
+                             volatile VALUE rmins, volatile VALUE rmaxs)
 {
   CArray     *h, *codes, *counts, *sums, *mins, *maxs;
   int64_t     K, *countp;
@@ -1076,7 +1079,7 @@ rb_ca_fiber_scatter_moments (VALUE self, VALUE rcodes, VALUE raxis, VALUE rk,
   band_size  = outer_prod * inner_prod;
   total      = (ca_size_t)(K * band_size);
 
-  ca_attach_n(2, h, codes);   /* window: detached before each raise inside */
+  ca_attach_n(2, h, codes);   /* attach: detached before each raise */
   hm = ca_mask_ptr(h);
   cm = ca_mask_ptr(codes);
   countp = (int64_t *) counts->ptr;
@@ -1183,8 +1186,8 @@ rb_ca_fiber_scatter_moments (VALUE self, VALUE rcodes, VALUE raxis, VALUE rk,
   }
 
 static VALUE
-rb_ca_fiber_scatter_prod (VALUE self, VALUE rcodes, VALUE raxis,
-                          VALUE rk, VALUE rout)
+rb_ca_fiber_scatter_prod (volatile VALUE self, volatile VALUE rcodes, VALUE raxis,
+                          VALUE rk, volatile VALUE rout)
 {
   CArray     *h, *codes, *out;
   int64_t     K;
@@ -1244,7 +1247,7 @@ rb_ca_fiber_scatter_prod (VALUE self, VALUE rcodes, VALUE raxis,
   band_size  = outer_prod * inner_prod;
   total      = (ca_size_t)(K * band_size);
 
-  ca_attach_n(2, h, codes);   /* window: detached before each raise inside */
+  ca_attach_n(2, h, codes);   /* attach: detached before each raise */
   hm   = ca_mask_ptr(h);
   cm   = ca_mask_ptr(codes);
   outp = (double *) out->ptr;
@@ -1342,9 +1345,9 @@ rb_ca_fiber_scatter_prod (VALUE self, VALUE rcodes, VALUE raxis,
   }
 
 static VALUE
-rb_ca_fiber_scatter_wsum_wmean (VALUE self, VALUE rcodes, VALUE rweights,
+rb_ca_fiber_scatter_wsum_wmean (volatile VALUE self, volatile VALUE rcodes, volatile VALUE rweights,
                                 VALUE raxis, VALUE rk,
-                                VALUE rwsum, VALUE rwmean)
+                                volatile VALUE rwsum, volatile VALUE rwmean)
 {
   CArray     *h, *codes, *weights, *wsum, *wmean;
   int64_t     K, *cntp;
@@ -1413,7 +1416,7 @@ rb_ca_fiber_scatter_wsum_wmean (VALUE self, VALUE rcodes, VALUE rweights,
   band_size  = outer_prod * inner_prod;
   total      = (ca_size_t)(K * band_size);
 
-  ca_attach_n(3, h, codes, weights);   /* window: detached before each raise inside */
+  ca_attach_n(3, h, codes, weights);   /* attach: detached before each raise */
   hm  = ca_mask_ptr(h);
   cm  = ca_mask_ptr(codes);
   wm  = ca_mask_ptr(weights);

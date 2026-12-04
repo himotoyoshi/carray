@@ -13,7 +13,7 @@ Any array — a view included — can mark individual elements as undefined. The
 ```ruby
 a = CArray.float64(2, 3).seq!
 a[0, 1] = UNDEF
-a.sum(axis: 0)             #  => [ 3, 4, 7 ]
+a.sum(axis: 0)             #  => [ 3.0, 4.0, 7.0 ]
 ```
 
 Covered in full by the guide: [Masks and missing values](../guides/users/05_masks.md).

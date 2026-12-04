@@ -127,7 +127,7 @@ ca_project (CArray *ca, CArray *ci, char *lfill, char *ufill)
   obj = rb_carray_new(ca->data_type, ci->ndim, ci->dim, ca->bytes, NULL);
   GetCArray(obj, co);
 
-  ca_attach_n(2, ca, ci); /* window: nothing raises inside */
+  ca_attach_n(2, ca, ci); /* attach: nothing raises before the detach */
   ca_project_loop(co, ca, ci, lfill, ufill);
   ca_detach_n(2, ca, ci); /* DETACH */
 
@@ -168,7 +168,7 @@ ca_project (CArray *ca, CArray *ci, char *lfill, char *ufill)
   else             CA_COUNT_BELOW_LOOP(T, <)
 
 static VALUE
-rb_ca_count_below (VALUE self, volatile VALUE vq, VALUE vinclusive)
+rb_ca_count_below (volatile VALUE self, volatile VALUE vq, VALUE vinclusive)
 {
   volatile VALUE vout;
   CArray *cr, *cq, *co;
@@ -202,7 +202,7 @@ rb_ca_count_below (VALUE self, volatile VALUE vq, VALUE vinclusive)
   GetCArray(vout, co);
   out = (int64_t *) co->ptr;
 
-  ca_attach_n(2, cr, cq); /* window: nothing raises inside */
+  ca_attach_n(2, cr, cq); /* attach: nothing raises before the detach */
   switch ( cr->data_type ) {
   case CA_BOOLEAN:
   case CA_UINT8:   CA_COUNT_BELOW(uint8_t);  break;
@@ -234,9 +234,11 @@ rb_ca_count_below (VALUE self, volatile VALUE vq, VALUE vinclusive)
  * propagate as masked output.
  */
 VALUE
-rb_ca_project (int argc, VALUE *argv, VALUE self)
+rb_ca_project (int argc, VALUE *argv, volatile VALUE self)
 {
-  volatile VALUE obj, ridx, vlfval, vufval, vstorage;
+  volatile VALUE obj;
+  VALUE ridx;
+  volatile VALUE vlfval, vufval, vstorage;
   volatile VALUE hlfval = 0, hufval = 0;
   CArray *ca, *ci, *co;
   char *lfval, *ufval;
@@ -244,13 +246,13 @@ rb_ca_project (int argc, VALUE *argv, VALUE self)
 
   {
     VALUE ropt = Qnil, vfill = Qnil, vl = Qnil, vu = Qnil;
-    rb_scan_args(argc, argv, "1:", (VALUE *) &ridx, &ropt);
+    rb_scan_args(argc, argv, "1:", &ridx, &ropt);
     rb_scan_options(ropt, "fill_value,lfill,ufill", &vfill, &vl, &vu);
     vlfval = NIL_P(vl) ? vfill : vl;
     vufval = NIL_P(vu) ? vfill : vu;
   }
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   self_is_face = ca_is_face(ca);
 
   rb_check_carray_object(ridx);
@@ -280,7 +282,7 @@ rb_ca_project (int argc, VALUE *argv, VALUE self)
   vstorage = self;
   if ( self_is_face ) {
     vstorage = rb_ca_strip_face_value(self);
-    TypedData_Get_Struct(vstorage, CArray, &carray_data_type, ca);
+    GetCArray(vstorage, ca);
   }
 
   /* A fill of UNDEF is no fill: the cell is masked, as it is with none. */
@@ -408,7 +410,7 @@ ca_reshape_search_result (volatile VALUE query, VALUE rraw)
    array, so bsearch and search_nearest refuse it (search, which asks for
    equal cells, finds none). */
 static void
-ca_refuse_unordered_query (VALUE self, VALUE query)
+ca_refuse_unordered_query (volatile VALUE self, VALUE query)
 {
   CArray *ca;
   if ( ! RB_TYPE_P(query, T_COMPLEX) || ! rb_obj_is_carray(self) ) {
@@ -469,7 +471,7 @@ rb_ca_bsearch_addr_kw (int argc, VALUE *argv, VALUE self)
    cells that matched (none), in the type that holds the answer.  A Face that
    can not be searched is refused as for any query. */
 static void
-ca_search_query_read (VALUE *pself, VALUE *pquery)
+ca_search_query_read (volatile VALUE *pself, volatile VALUE *pquery)
 {
   CArray *ca;
   GetCArray(*pself, ca);
@@ -600,13 +602,13 @@ rb_ca_search_nearest_addr_kw (int argc, VALUE *argv, VALUE self)
 
 /* The key orders self's cells one for one, so it has self's shape. */
 static void
-ca_by_key_check_shape (VALUE self, VALUE rkey, const char *name)
+ca_by_key_check_shape (volatile VALUE self, volatile VALUE rkey, const char *name)
 {
   CArray *ca, *ck;
   int8_t i;
   rb_check_carray_object(rkey);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
-  TypedData_Get_Struct(rkey, CArray, &carray_data_type, ck);
+  GetCArray(self, ca);
+  GetCArray(rkey, ck);
   if ( ca->ndim == ck->ndim ) {
     for (i = 0; i < ca->ndim; i++) {
       if ( ca->dim[i] != ck->dim[i] ) break;
@@ -615,8 +617,7 @@ ca_by_key_check_shape (VALUE self, VALUE rkey, const char *name)
   }
   rb_raise(rb_eArgError, "%s: the key's shape %"PRIsVALUE" differs from "
            "the array's %"PRIsVALUE, name,
-           rb_funcall(rkey, rb_intern("shape"), 0),
-           rb_funcall(self, rb_intern("shape"), 0));
+           rb_ca_dim(rkey), rb_ca_dim(self));
 }
 
 /* self at the addresses an extremum by key found.  A fiber with no cell to
@@ -648,8 +649,8 @@ rb_ca_sort_by_key (int argc, VALUE *argv, VALUE self)
     : ca_symbol_choice(rmasked_position, "masked_position", "first", "last", NULL);
   ca_by_key_check_shape(self, rkey, "sort_by_key");
   if ( NIL_P(raxis) ) {
-    VALUE flat_key = rb_funcall(rkey, rb_intern("flatten"), 0);
-    VALUE flat     = rb_funcall(self, rb_intern("flatten"), 0);
+    VALUE flat_key = rb_ca_flatten(rkey);
+    VALUE flat     = rb_ca_flatten(self);
     VALUE addrs = rb_ca_sort_addr_c(flat_key, INT2FIX(0), 0, masked_last);
     return rb_ca_fetch(flat, addrs);
   }
@@ -660,10 +661,10 @@ rb_ca_sort_by_key (int argc, VALUE *argv, VALUE self)
 /* The extreme kernels have no fixlen lane: a fixlen key is read through the
    rank of its cells, which keeps ties and masked cells. */
 static VALUE
-ca_by_key_comparable (VALUE key)
+ca_by_key_comparable (volatile VALUE key)
 {
   CArray *ca;
-  TypedData_Get_Struct(key, CArray, &carray_data_type, ca);
+  GetCArray(key, ca);
   if ( ca->data_type == CA_FIXLEN ) {
     VALUE opts = rb_hash_new();
     rb_hash_aset(opts, ID2SYM(rb_intern("method")), ID2SYM(rb_intern("dense")));
@@ -774,11 +775,10 @@ rb_ca_put_along_axis (int argc, VALUE *argv, VALUE self)
      broadcast, UNDEF or a Face value means what it means unmasked), and
      only the cells at unmasked indices are written. */
   if ( RTEST(rb_ca_has_mask(addrs)) ) {
-    VALUE sel  = rb_funcall(addrs, rb_intern("is_not_masked"), 0);
+    VALUE sel  = rb_ca_is_not_masked(addrs);
     VALUE vals = rb_funcall(self, rb_intern("project"), 1, addrs);
-    rb_funcall(vals, rb_intern("[]="), 1, argv[1]);
-    rb_ca_store(self, rb_funcall(addrs, rb_intern("[]"), 1, sel),
-                rb_funcall(vals, rb_intern("[]"), 1, sel));
+    rb_ca_store2(vals, 0, NULL, argv[1]);
+    rb_ca_store(self, rb_ca_fetch(addrs, sel), rb_ca_fetch(vals, sel));
     return self;
   }
   rb_ca_store(self, addrs, argv[1]);
@@ -788,12 +788,12 @@ rb_ca_put_along_axis (int argc, VALUE *argv, VALUE self)
 /* ---- range -- (min..max) via fused minmax ----------------------------- */
 
 static VALUE
-rb_ca_range_method (VALUE self)
+rb_ca_range_method (volatile VALUE self)
 {
   VALUE mm_argv[1] = { Qnil };
   CArray *ca;
   VALUE pair;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   /* A Face answers its own minmax (in its order, with its elements). */
   pair = ca_is_face(ca) ? rb_funcall(self, rb_intern("minmax"), 0)
                         : rb_ca_minmax_ki(0, mm_argv, self);
@@ -868,6 +868,7 @@ ca_topk_cmp (const ca_topk_fiber_t *f, ca_size_t i, ca_size_t j)
 #undef CA_TOPK_CMP
 
 /* Merge sort of positions by (order, position). */
+/* recursion: a merge sort, log2 of the length deep */
 static void
 ca_topk_sort (const ca_topk_fiber_t *f, ca_size_t *p, ca_size_t *tmp, ca_size_t n)
 {
@@ -1224,17 +1225,17 @@ ca_topk_buffered_positions (volatile VALUE key, long cap, long axis, int desc)
 /* Per-axis top-k positions (cap clamped, axis normalized).
  * Called by rb_ca_topk_index below. */
 static VALUE
-rb_ca_topk_positions (VALUE self, long cap, long axis_norm, int desc)
+rb_ca_topk_positions (volatile VALUE self, long cap, long axis_norm, int desc)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   long dim_axis = (long) ca->dim[axis_norm];
   VALUE raxis_norm = LONG2NUM(axis_norm);
 
   /* The buffered walk reads any key but an object (its cells compare in
      Ruby) or a complex one (no order), and keeps cap cells per fiber. */
   if ( ca->data_type != CA_OBJECT && ! ca_is_complex_type(ca) ) {
-    VALUE key = ca_order_key(self, desc ? "nlargest" : "nsmallest");
+    volatile VALUE key = ca_order_key(self, desc ? "nlargest" : "nsmallest");
     CArray *ck;
     GetCArray(key, ck);
     if ( ck->data_type != CA_OBJECT && ! ca_is_complex_type(ck) &&
@@ -1302,10 +1303,10 @@ rb_ca_topk_positions (VALUE self, long cap, long axis_norm, int desc)
  * Called by rb_ca_nlargest_index / rb_ca_nsmallest_index (index
  * variants) and indirectly by rb_ca_topk_values below. */
 static VALUE
-rb_ca_topk_index (VALUE self, VALUE rn, VALUE raxis, int desc, const char *name)
+rb_ca_topk_index (volatile VALUE self, VALUE rn, VALUE raxis, int desc, const char *name)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   long a = rb_ca_normalize_axis_value(self, raxis, name);
   long n_val = ca_integer_arg(rn, "n", name);
   long dim_a = (long) ca->dim[a];
@@ -1405,7 +1406,7 @@ rb_ca_nsmallest (int argc, VALUE *argv, VALUE self)
  * order in both directions. */
 
 static VALUE
-rb_ca_rank_index (int argc, VALUE *argv, VALUE self)
+rb_ca_rank_index (int argc, VALUE *argv, volatile VALUE self)
 {
   VALUE ropt = rb_pop_options(&argc, &argv);
   VALUE raxis = Qnil, rdesc = Qfalse, rmethod = Qnil, rkind = Qnil;
@@ -1438,7 +1439,7 @@ rb_ca_rank_index (int argc, VALUE *argv, VALUE self)
     VALUE ranked = rb_ca_rank_index_ki_kind_dense(flat, INT2FIX(0), do_stable, kmode);
     /* reshape(*shape) */
     CArray *ca;
-    TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+    GetCArray(self, ca);
     VALUE shape_argv[CA_RANK_MAX];
     for ( long k = 0; k < (long) ca->ndim; k++ ) {
       shape_argv[k] = LONG2NUM((long) ca->dim[k]);
@@ -1457,10 +1458,10 @@ rb_ca_rank_index (int argc, VALUE *argv, VALUE self)
  * rb_ca_to_float64), then optionally flatten when axis is nil.
  * Called by rb_ca_linear_section_m and rb_ca_linear_fetch_m. */
 static VALUE
-ca_linear_prep (VALUE self, VALUE raxis, const char *name, long *axis_out)
+ca_linear_prep (volatile VALUE self, VALUE raxis, const char *name, long *axis_out)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   /* Face gate: linear_section / linear_fetch treat the axis as a continuous
      numeric coordinate (fractional index by interpolating the stored values).
      An ORDERABLE Face (storage order == surface order) is descended to its
@@ -1472,12 +1473,12 @@ ca_linear_prep (VALUE self, VALUE raxis, const char *name, long *axis_out)
   if ( ca_is_face(ca) ) {
     ca_face_require_orderable(self, name, "order");
     self = rb_ca_strip_face_value(self);
-    TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+    GetCArray(self, ca);
   }
-  VALUE sc = (ca->data_type == CA_FLOAT64) ? self : rb_ca_to_float64(self);
+  volatile VALUE sc = (ca->data_type == CA_FLOAT64) ? self : rb_ca_to_float64(self);
   if ( NIL_P(raxis) ) {
     CArray *sca;
-    TypedData_Get_Struct(sc, CArray, &carray_data_type, sca);
+    GetCArray(sc, sca);
     if ( sca->ndim > 1 ) {
       sc = rb_ca_flatten(sc);
     }
@@ -1489,7 +1490,7 @@ ca_linear_prep (VALUE self, VALUE raxis, const char *name, long *axis_out)
 }
 
 static VALUE
-rb_ca_linear_section_m (int argc, VALUE *argv, VALUE self)
+rb_ca_linear_section_m (int argc, VALUE *argv, volatile VALUE self)
 {
   VALUE ropt = rb_pop_options(&argc, &argv);
   VALUE raxis = Qnil, rmethod = ID2SYM(id_sym_binary);
@@ -1501,7 +1502,7 @@ rb_ca_linear_section_m (int argc, VALUE *argv, VALUE self)
      brought into one space (ca_face_reconcile_pair). */
   if ( rb_obj_is_carray(self) ) {
     CArray *sca;
-    TypedData_Get_Struct(self, CArray, &carray_data_type, sca);
+    GetCArray(self, sca);
     if ( ca_is_face(sca) ) {
       volatile VALUE ref = self, query = val;
       ca_face_reconcile_pair(&ref, &query, "linear_section");
@@ -1512,7 +1513,7 @@ rb_ca_linear_section_m (int argc, VALUE *argv, VALUE self)
 
   {
     CArray *ca;
-    TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+    GetCArray(self, ca);
     if ( ca_is_complex_type(ca) ) {
       rb_raise(rb_eCADataTypeError,
                "linear_section: a %s array has no order (complex numbers are "
@@ -1537,7 +1538,7 @@ rb_ca_linear_section_m (int argc, VALUE *argv, VALUE self)
 }
 
 static VALUE
-rb_ca_linear_fetch_m (int argc, VALUE *argv, VALUE self)
+rb_ca_linear_fetch_m (int argc, VALUE *argv, volatile VALUE self)
 {
   VALUE ropt = rb_pop_options(&argc, &argv);
   VALUE raxis = Qnil;
@@ -1549,7 +1550,7 @@ rb_ca_linear_fetch_m (int argc, VALUE *argv, VALUE self)
      weights are real, so each part is a real interpolation. */
   {
     CArray *ca;
-    TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+    GetCArray(self, ca);
     if ( ca_is_complex_type(ca) ) {
       VALUE args[2], re, im;
       int n = 1;

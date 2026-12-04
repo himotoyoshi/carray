@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 #
-# SO.4+ — percentile multi-p + method: tests (PROPOSAL_SORT_AXIS rev8).
+# percentile multi-p + method: tests.
 #
 # Pins:
 #   - The form p is written in decides the form of the answer: one p gives

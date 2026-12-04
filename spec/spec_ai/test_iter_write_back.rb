@@ -17,8 +17,6 @@
 # is what gets pushed back.  Every broken cell below is a CA_SLAB_AXES path
 # that broke that equality -- it gathers slab-sized or fiber-sized and then
 # scatters whole-view, or does not scatter at all.
-#
-# See devel/PROPOSAL_ITER_WRITE_BACK.md.
 
 require "test/unit"
 require "carray"

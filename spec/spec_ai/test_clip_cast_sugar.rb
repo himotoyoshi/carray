@@ -1,7 +1,5 @@
 # spec_ai/test_clip_cast_sugar.rb
 #
-# CC.2 acceptance pin for PROPOSAL_CLIP_CAST_SUGAR.
-#
 # CArray#clip_<dtype> — value -> bounded storage sugar, defined as
 # the literal sugar for `clip(<MIN>, <MAX>).as_<dtype>`.
 #
@@ -113,7 +111,7 @@ class TestClipCastSugar < Test::Unit::TestCase
   end
 
   def test_gnuplot_argb_pattern
-    # PROPOSAL §1: the canonical motivating example.
+    # The canonical motivating example.
     # ARGB #8000ff00 stored as signed -2147418368, round-tripped via
     # double, expected back as uint32 2147548928.
     # With raw as_uint32 this is platform-dependent (= ARM yields 0).

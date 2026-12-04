@@ -555,11 +555,11 @@ ca_operation_function_t ca_bincmp_func = {
 /* ------------------------------------------------------------------- */
 
 static VALUE
-collapse_marker (VALUE cary)
+collapse_marker (volatile VALUE cary)
 {
   CArray *ca;
   if ( ! rb_obj_is_carray(cary) ) return cary;
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, ca);
+  GetCArray(cary, ca);
   if ( ca->obj_type == CA_OBJ_LAZY_MARKER ) {
     return rb_ca_parent(cary);
   }
@@ -567,15 +567,15 @@ collapse_marker (VALUE cary)
 }
 
 static VALUE
-rb_ca_bincmp_new (VALUE l_cary, VALUE r_cary, uint16_t op_id, double eps)
+rb_ca_bincmp_new (volatile VALUE l_cary, volatile VALUE r_cary, uint16_t op_id, double eps)
 {
   volatile VALUE obj;
   CArray *l, *r;
   CABinCmp *ca;
   rb_check_carray_object(l_cary);
   rb_check_carray_object(r_cary);
-  TypedData_Get_Struct(l_cary, CArray, &carray_data_type, l);
-  TypedData_Get_Struct(r_cary, CArray, &carray_data_type, r);
+  GetCArray(l_cary, l);
+  GetCArray(r_cary, r);
   /* No kernel for the type the builder cast to: refuse as the eager
      comparison does, before anything is allocated. */
   {
@@ -594,19 +594,18 @@ rb_ca_bincmp_new (VALUE l_cary, VALUE r_cary, uint16_t op_id, double eps)
 /* An operand taken to data type dt: a scalar by value, an array through a
    cast view so the expression stays lazy. */
 static VALUE
-ca_bincmp_cast_operand (VALUE v, int8_t dt)
+ca_bincmp_cast_operand (volatile VALUE v, int8_t dt)
 {
   CArray *ca;
-  TypedData_Get_Struct(v, CArray, &carray_data_type, ca);
+  GetCArray(v, ca);
   if ( ca->data_type == dt ) return v;
   if ( rb_obj_is_cscalar(v) ) {
-    return rb_funcall(v, rb_intern("to_type"), 1, ID2SYM(ca_data_type_sym[dt]));
+    return rb_ca_to_type(v, INT2NUM(dt), Qnil);
   }
-  return rb_funcall(rb_const_get(rb_cObject, rb_intern("CAMonOp")),
-                    rb_intern("__build__"), 2,
-                    v, INT2NUM(CA_MONOP_CAST_BASE + dt));
+  return rb_ca_monop_build(v, CA_MONOP_CAST_BASE + dt);
 }
 
+/* recursion: re-enters once, with the operands resolved */
 VALUE
 rb_ca_bincmp_build (VALUE l_cary, VALUE r_cary, uint16_t op_id, double eps)
 {
@@ -677,8 +676,8 @@ rb_ca_bincmp_build (VALUE l_cary, VALUE r_cary, uint16_t op_id, double eps)
   }
 
   ca_refuse_without_common_type(l_resolved, r_resolved);
-  TypedData_Get_Struct(l_resolved, CArray, &carray_data_type, l);
-  TypedData_Get_Struct(r_resolved, CArray, &carray_data_type, r);
+  GetCArray(l_resolved, l);
+  GetCArray(r_resolved, r);
 
   /* Cast both operands to the common data_type. */
   ca_bincmp_kernel_input_data_types(op_id, l->data_type, r->data_type,
@@ -689,24 +688,18 @@ rb_ca_bincmp_build (VALUE l_cary, VALUE r_cary, uint16_t op_id, double eps)
   }
 
   if ( l_in_dt != l->data_type ) {
-    VALUE cast_op = INT2NUM(CA_MONOP_CAST_BASE + l_in_dt);
-    l_resolved = rb_funcall(rb_const_get(rb_cObject, rb_intern("CAMonOp")),
-                            rb_intern("__build__"), 2,
-                            l_resolved, cast_op);
-    TypedData_Get_Struct(l_resolved, CArray, &carray_data_type, l);
+    l_resolved = rb_ca_monop_build(l_resolved, CA_MONOP_CAST_BASE + l_in_dt);
+    GetCArray(l_resolved, l);
   }
   if ( r_in_dt != r->data_type ) {
-    VALUE cast_op = INT2NUM(CA_MONOP_CAST_BASE + r_in_dt);
-    r_resolved = rb_funcall(rb_const_get(rb_cObject, rb_intern("CAMonOp")),
-                            rb_intern("__build__"), 2,
-                            r_resolved, cast_op);
-    TypedData_Get_Struct(r_resolved, CArray, &carray_data_type, r);
+    r_resolved = rb_ca_monop_build(r_resolved, CA_MONOP_CAST_BASE + r_in_dt);
+    GetCArray(r_resolved, r);
   }
 
   /* Broadcast — same size-1-expansion logic as CABinOp. */
   ca_broadcast_pair(&l_resolved, &r_resolved);
-  TypedData_Get_Struct(l_resolved, CArray, &carray_data_type, l);
-  TypedData_Get_Struct(r_resolved, CArray, &carray_data_type, r);
+  GetCArray(l_resolved, l);
+  GetCArray(r_resolved, r);
 
   left_scalar = ca_is_scalar(l) && ! ca_is_scalar(r);
   if ( l->elements != r->elements || left_scalar ) {
@@ -724,10 +717,10 @@ rb_ca_bincmp_build (VALUE l_cary, VALUE r_cary, uint16_t op_id, double eps)
         for ( k = 0; k < r->ndim - 1; k++ ) count[k] = 1;
         count[r->ndim - 1] = 0;
         l_resolved = rb_ca_repeat_new(l_resolved, r->ndim, count);
-        TypedData_Get_Struct(l_resolved, CArray, &carray_data_type, l);
+        GetCArray(l_resolved, l);
       }
       l_resolved = ca_broadcast_view(l_resolved, r->ndim, r->dim);
-      TypedData_Get_Struct(l_resolved, CArray, &carray_data_type, l);
+      GetCArray(l_resolved, l);
     }
     else {
       /* Unreachable from Ruby; see the note in ca_obj_binop.c. */
@@ -761,7 +754,7 @@ rb_ca_bincmp_s_build (int argc, VALUE *argv, VALUE klass)
    than computing them: object cells, which call Ruby.  CArray::Fusion
    reads it so a plan carries the same rule. */
 static VALUE
-rb_ca_bincmp_trapping (VALUE self)
+rb_ca_bincmp_trapping (volatile VALUE self)
 {
   CABinCmp *bc;
   TypedData_Get_Struct(self, CABinCmp, &cabincmp_data_type, bc);
@@ -770,7 +763,7 @@ rb_ca_bincmp_trapping (VALUE self)
 }
 
 static VALUE
-rb_ca_bincmp_op_id (VALUE self)
+rb_ca_bincmp_op_id (volatile VALUE self)
 {
   CABinCmp *bc;
   TypedData_Get_Struct(self, CABinCmp, &cabincmp_data_type, bc);
@@ -838,7 +831,7 @@ rb_ca_bincmp_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_bincmp_initialize_copy (VALUE self, VALUE other)
+rb_ca_bincmp_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CABinCmp *ca, *cs;
   TypedData_Get_Struct(self,  CABinCmp, &cabincmp_data_type, ca);

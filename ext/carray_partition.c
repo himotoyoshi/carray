@@ -142,7 +142,7 @@ rb_ca_partition_copy_c (VALUE self, VALUE vkth, VALUE vaxis)
   /* Mask handling (= same as partition view). */
   volatile VALUE target = self;   /* cat points into it; the walk can run a GC */
   CArray *cat;
-  TypedData_Get_Struct(target, CArray, &carray_data_type, cat);
+  GetCArray(target, cat);
   if ( ca_has_mask(cat) ) {
     if ( RTEST(rb_ca_is_any_masked(target)) ) {
       rb_raise(rb_eArgError,
@@ -150,11 +150,11 @@ rb_ca_partition_copy_c (VALUE self, VALUE vkth, VALUE vaxis)
                "(use ca.value or ca.strip_mask(fill))");
     }
     target = rb_ca_value_array(target);
-    TypedData_Get_Struct(target, CArray, &carray_data_type, cat);
+    GetCArray(target, cat);
   }
 
   /* Normalize axis. */
-  int axis = ca_normalize_axis_arg(vaxis, cat->ndim, NULL);
+  int axis = rb_ca_normalize_axis_arg(vaxis, cat->ndim, NULL);
 
   ca_size_t fiber_n = cat->dim[axis];
   ca_size_t kth = partition_kth(fiber_n, vkth);
@@ -188,7 +188,7 @@ rb_ca_partition_copy_c (VALUE self, VALUE vkth, VALUE vaxis)
                                                    INT2NUM(cat->data_type),
                                                    INT2NUM((int) fbytes));
     CArray *cao;
-    TypedData_Get_Struct(vout, CArray, &carray_data_type, cao);
+    GetCArray(vout, cao);
     /* Two cells of scratch.  ALLOCV, not the stack: a cell can be wide. */
     volatile VALUE scratch_holder = 0;
     char *swap_tmp = ALLOCV_N(char, scratch_holder, 2 * (size_t) fbytes);
@@ -219,7 +219,7 @@ rb_ca_partition_copy_c (VALUE self, VALUE vkth, VALUE vaxis)
                                                  INT2NUM(cat->data_type),
                                                  INT2NUM(0));
   CArray *cao;
-  TypedData_Get_Struct(vout, CArray, &carray_data_type, cao);
+  GetCArray(vout, cao);
 
   /* Numeric path: per-type quickselect with inline cmp via the typed
      ca_partition_quick_* kernels (avoids the function-pointer
@@ -276,22 +276,21 @@ rb_ca_partition_copy_c (VALUE self, VALUE vkth, VALUE vaxis)
  * CA_FIXLEN / CA_OBJECT delegation pattern already used by sort_copy.
  * rb_ca_partition_copy_c itself keeps raising on masked input (its
  * other callers -- carray_median_percentile.c's flat lane -- always
- * pre-strip the mask before calling it, per
- * devel/MEMO_PER_AXIS_ORDER_STAT_MASK.md; per-axis order statistics
+ * pre-strip the mask before calling it; per-axis order statistics
  * with mask are a separate, still-open gap).
  */
 static VALUE
-rb_ca_partition_copy_c_mp (VALUE self, VALUE vkth, VALUE vaxis, int masked_last)
+rb_ca_partition_copy_c_mp (volatile VALUE self, VALUE vkth, VALUE vaxis, int masked_last)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( ! ca_has_mask(ca) ) {
     return rb_ca_partition_copy_c(self, vkth, vaxis);
   }
   /* Check axis and kth here, so a bad one is reported as partition_copy's
      rather than as the partition this delegates to. */
   {
-    int axis = ca_normalize_axis_arg(vaxis, ca->ndim, NULL);
+    int axis = rb_ca_normalize_axis_arg(vaxis, ca->ndim, NULL);
     partition_kth(ca->dim[axis], vkth);
   }
   /* rb_ca_partitioned_view's rb_scan_args "1:" pattern needs call-frame
@@ -315,7 +314,7 @@ rb_ca_partition_copy_c_mp (VALUE self, VALUE vkth, VALUE vaxis, int masked_last)
 /* Ruby entry: partition_copy(kth, axis: nil, masked_position: :last).
    No axis means the whole array, as for sort_copy: flatten first. */
 static VALUE
-rb_ca_partition_copy_body (int argc, VALUE *argv, VALUE self)
+rb_ca_partition_copy_body (int argc, VALUE *argv, volatile VALUE self)
 {
   VALUE vkth, rkw = Qnil;
   VALUE vaxis = Qnil;
@@ -338,7 +337,7 @@ rb_ca_partition_copy_body (int argc, VALUE *argv, VALUE self)
   volatile VALUE face = Qnil;
   {
     CArray *ca;
-    TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+    GetCArray(self, ca);
     if ( ca_is_face(ca) ) {
       if ( ca_face_orders_by_itself(self) ) {
         VALUE kw = rb_hash_new();
@@ -384,7 +383,7 @@ rb_ca_partition_copy_body (int argc, VALUE *argv, VALUE self)
  * from end).
  */
 static VALUE
-rb_ca_partitioned_view (int argc, VALUE *argv, VALUE self)
+rb_ca_partitioned_view (int argc, VALUE *argv, volatile VALUE self)
 {
   VALUE vkth, rkw = Qnil;
   VALUE vaxis = Qnil;
@@ -397,7 +396,7 @@ rb_ca_partitioned_view (int argc, VALUE *argv, VALUE self)
     : ca_symbol_choice(vmasked_position, "masked_position", "first", "last", NULL);
 
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   /* CA_FIXLEN flows through the same partition_addr_ki fixlen dialect
      as numeric; masked_position: applies uniformly across data types.

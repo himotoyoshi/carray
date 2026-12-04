@@ -38,7 +38,7 @@ ca_face_attach (void *ap)
 {
   CAView *cav = (CAView *) ap;
   CArray    *ca  = (CArray *) ap;
-  ca_attach(cav->parent);   /* window: a Face's attach slot; its detach slot releases */
+  ca_attach(cav->parent);   /* attach: a Face's attach slot; its detach slot releases */
   /* alias parent->ptr (Face has identical data layout, so copy is unneeded) */
   ca->ptr = cav->parent->ptr;
 }
@@ -121,7 +121,7 @@ ca_face_xfer_all (void *ap, void *data, int dir)
  *
  * Called from ca_face_lift and from subclass lift / clone / dup paths. */
 VALUE
-rb_ca_face_template (VALUE original_face, CArray *new_parent,
+rb_ca_face_template (volatile VALUE original_face, CArray *new_parent,
                      ca_size_t *new_dim)
 {
   CArray   *src;
@@ -130,7 +130,7 @@ rb_ca_face_template (VALUE original_face, CArray *new_parent,
   size_t    size;
   const rb_data_type_t *tdata;
 
-  TypedData_Get_Struct(original_face, CArray, &carray_data_type, src);
+  GetCArray(original_face, src);
   tdata = ca_typeddata[src->obj_type];
 
   /* The struct with its subclass tail.  struct_size is the struct alone;
@@ -193,7 +193,7 @@ static void
 ca_face_fresh_entity_is_writable (volatile VALUE lifted, VALUE face)
 {
   CArray *lc;
-  TypedData_Get_Struct(lifted, CArray, &carray_data_type, lc);
+  GetCArray(lifted, lc);
   if ( ca_test_flag(lc, CA_FLAG_READ_ONLY)
        && RTEST(rb_funcall(face, rb_intern("holds_new_values?"), 0)) ) {
     ca_unset_flag(lc, CA_FLAG_READ_ONLY);
@@ -205,15 +205,15 @@ ca_face_relift_entity (VALUE face, volatile VALUE result)
 {
   static ID id_copy_state = 0;
   CArray *rc, *lc;
-  VALUE lifted;
+  volatile VALUE lifted;
   if ( id_copy_state == 0 ) id_copy_state = rb_intern("copy_state");
-  TypedData_Get_Struct(result, CArray, &carray_data_type, rc);
+  GetCArray(result, rc);
   lifted = rb_ca_face_template(face, rc, rc->dim);
   rb_ca_set_parent(lifted, result);
   ca_face_fresh_entity_is_writable(lifted, face);
   if ( ca_has_mask(rc) ) {
     /* The template starts without a mask. */
-    TypedData_Get_Struct(lifted, CArray, &carray_data_type, lc);
+    GetCArray(lifted, lc);
     ca_copy_mask(lc, rc);
   }
   if ( rb_obj_respond_to(face, id_copy_state, Qtrue) ) {
@@ -247,14 +247,14 @@ ca_lift_move_mask_down (CArray *view_ca, CArray *wp)
  * Caller (rb_ca_aref / rb_ca_store) must have already checked that
  * face_parent carries the CA_FLAG_IS_FACE flag. */
 VALUE
-ca_face_lift (VALUE view, VALUE face_parent)
+ca_face_lift (volatile VALUE view, volatile VALUE face_parent)
 {
   CArray *view_ca;
-  VALUE  lifted;
+  volatile VALUE lifted;
   static ID id_copy_state = 0;
   if ( id_copy_state == 0 ) id_copy_state = rb_intern("copy_state");
 
-  TypedData_Get_Struct(view, CArray, &carray_data_type, view_ca);
+  GetCArray(view, view_ca);
 
   /* Idempotent lift: if the view is already a Face of the same class as
      face_parent, it has already been lifted — a builder that lifts internally
@@ -276,7 +276,7 @@ ca_face_lift (VALUE view, VALUE face_parent)
      presents the surface. */
   {
     CArray *fp, *p;
-    TypedData_Get_Struct(face_parent, CArray, &carray_data_type, fp);
+    GetCArray(face_parent, fp);
     p = fp;
     while (p && ca_is_face(p)) {
       p = ((CAView *) p)->parent;
@@ -332,7 +332,7 @@ ca_face_lift (VALUE view, VALUE face_parent)
   }
 
 #ifdef CARRAY_DEV_BUILD
-  /* Soundness tripwire (docs/internal/FaceLiftSoundness.md §0/§7): after a lift the view
+  /* Soundness check (docs/internal/FaceLiftSoundness.md §0/§7): after a lift the view
      node under the new Face must not point back at the Face we lifted from —
      the §8.3 one-level swap must have moved it exactly one level, so a
      redundant middle Face is structurally caught here, wherever it enters.
@@ -342,9 +342,9 @@ ca_face_lift (VALUE view, VALUE face_parent)
      ->parent (slot 0) is storage; this checks that slot. */
   {
     CArray *lifted_ca, *lp, *fps;
-    TypedData_Get_Struct(lifted, CArray, &carray_data_type, lifted_ca);
+    GetCArray(lifted, lifted_ca);
     lp = CAVIEW(lifted_ca)->parent;
-    TypedData_Get_Struct(face_parent, CArray, &carray_data_type, fps);
+    GetCArray(face_parent, fps);
     if ( lp && ca_is_view(lp) ) {
       if ( CAVIEW(lp)->parent == fps ) {
         rb_bug("ca_face_lift: §8.3 one-level swap did not fire — redundant "
@@ -375,12 +375,12 @@ ca_face_lift (VALUE view, VALUE face_parent)
  * builder handed us a view whose parent is the marker, and leaving it
  * there would stack a redundant marker in the middle. */
 static VALUE
-ca_lazy_marker_lift (VALUE view, volatile VALUE marker)
+ca_lazy_marker_lift (volatile VALUE view, volatile VALUE marker)
 {
   CArray *view_ca, *mp;
   extern VALUE rb_ca_lazy_marker_new (VALUE cary);
 
-  TypedData_Get_Struct(view, CArray, &carray_data_type, view_ca);
+  GetCArray(view, view_ca);
 
   /* Idempotent: a builder that wrapped internally already returned a
      marker (mirrors the same guard in ca_face_lift). */
@@ -388,7 +388,7 @@ ca_lazy_marker_lift (VALUE view, volatile VALUE marker)
     return view;
   }
 
-  TypedData_Get_Struct(marker, CArray, &carray_data_type, mp);
+  GetCArray(marker, mp);
 
   /* One-level swap (CAFace.md section 8.3, same reasoning): move the view
      off the marker and onto what the marker wraps.  Guarded on pointer
@@ -408,13 +408,13 @@ ca_lazy_marker_lift (VALUE view, volatile VALUE marker)
  * CA_WRAPPER_LIFT.  The macro has already established that wrapper_ca
  * carries one of the two flags and that view is a CArray. */
 VALUE
-ca_wrapper_lift (VALUE view, VALUE wrapper, void *wrapper_ca)
+ca_wrapper_lift (volatile VALUE view, VALUE wrapper, void *wrapper_ca)
 {
   CArray *ca = (CArray *) wrapper_ca;
 
   if ( ca_is_face(ca) ) {
     CArray *view_ca;
-    TypedData_Get_Struct(view, CArray, &carray_data_type, view_ca);
+    GetCArray(view, view_ca);
     /* Some builders (select / repeat / ...) lift their own result; a
        second lift here would double-wrap.  Mirrors the guard the `[]`
        call site used to carry inline. */
@@ -450,14 +450,14 @@ ca_strip_face (CArray *src)
  * result into a Face wrapper (index / addr / linear outputs are not
  * Face-semantic).  Complements ca_strip_face on the C-struct axis. */
 VALUE
-rb_ca_strip_face_value (VALUE v)
+rb_ca_strip_face_value (volatile VALUE v)
 {
   CArray *ca;
   if ( ! rb_obj_is_kind_of(v, rb_cCArray) ) return v;
-  TypedData_Get_Struct(v, CArray, &carray_data_type, ca);
+  GetCArray(v, ca);
   while ( ca_is_face(ca) ) {
     v = rb_ca_parent(v);
-    TypedData_Get_Struct(v, CArray, &carray_data_type, ca);
+    GetCArray(v, ca);
   }
   return v;
 }
@@ -497,7 +497,7 @@ rb_ca_face_s_allocate_forbidden (VALUE klass)
 }
 
 VALUE
-ca_face_storage_value (CArray *ca, VALUE raw)
+ca_face_storage_value (CArray *ca, volatile VALUE raw)
 {
   CArray *storage;
   CArray  as_storage;
@@ -600,7 +600,7 @@ ca_face_state_compatible (VALUE va, CArray *a, VALUE vb, CArray *b)
 
 /* Ruby-side: CArray#face_state_compatible?(other) */
 static VALUE
-rb_ca_face_state_compatible_p (VALUE self, VALUE other)
+rb_ca_face_state_compatible_p (volatile VALUE self, volatile VALUE other)
 {
   CArray *a, *b;
 
@@ -608,8 +608,8 @@ rb_ca_face_state_compatible_p (VALUE self, VALUE other)
     rb_raise(rb_eArgError,
              "face_state_compatible?: argument must be a CArray");
   }
-  TypedData_Get_Struct(self,  CArray, &carray_data_type, a);
-  TypedData_Get_Struct(other, CArray, &carray_data_type, b);
+  GetCArray(self, a);
+  GetCArray(other, b);
   if ( ! ca_is_face(a) || ! ca_is_face(b) ) {
     rb_raise(rb_eArgError,
              "face_state_compatible?: both receiver and argument must be Face");
@@ -778,10 +778,10 @@ ca_face_refuse_order (const char *name, VALUE face, const char *verb)
    when the Face is ORDERABLE; refuses otherwise (ca_face_refuse_order).  A
    family that can order by a key asks ca_face_orders_by_itself first. */
 void
-ca_face_require_orderable (VALUE face, const char *name, const char *verb)
+ca_face_require_orderable (volatile VALUE face, const char *name, const char *verb)
 {
   CArray *ca;
-  TypedData_Get_Struct(face, CArray, &carray_data_type, ca);
+  GetCArray(face, ca);
   if ( ! ca_test_flag(ca, CA_FLAG_FACE_ORDERABLE_STORAGE) ) {
     ca_face_refuse_order(name, face, verb);
   }
@@ -793,14 +793,14 @@ ca_face_require_orderable (VALUE face, const char *name, const char *verb)
    order.  CArray#rank_index is not one: it sorts the storage and comes back
    to the gate. */
 int
-ca_face_orders_by_itself (VALUE face)
+ca_face_orders_by_itself (volatile VALUE face)
 {
   ID id_order  = rb_intern("rank_index");
   ID id_method = rb_intern("method");
   ID id_owner  = rb_intern("owner");
   CArray *ca;
   VALUE m;
-  TypedData_Get_Struct(face, CArray, &carray_data_type, ca);
+  GetCArray(face, ca);
   if ( ca_test_flag(ca, CA_FLAG_FACE_ORDERABLE_STORAGE) ) {
     return 0;
   }
@@ -812,7 +812,7 @@ ca_face_orders_by_itself (VALUE face)
    whose cells encode its values rather than being numbers, pointing at what
    gives numbers.  Returns when `self` is not a Face. */
 void
-ca_face_refuse_numeric (VALUE self, const char *name, VALUE eclass)
+ca_face_refuse_numeric (volatile VALUE self, const char *name, VALUE eclass)
 {
   CArray *ca;
   if ( ! rb_obj_is_carray(self) ) {
@@ -840,13 +840,13 @@ ca_face_refuse_numeric (VALUE self, const char *name, VALUE eclass)
 }
 
 VALUE
-ca_face_operand_descend (VALUE operand, const char *name)
+ca_face_operand_descend (volatile VALUE operand, const char *name)
 {
   CArray *op;
   if ( ! RTEST(rb_obj_is_carray(operand)) ) {
     return operand;
   }
-  TypedData_Get_Struct(operand, CArray, &carray_data_type, op);
+  GetCArray(operand, op);
   if ( ! ca_is_face(op) ) {
     return operand;
   }
@@ -887,12 +887,12 @@ ca_face_operand_descend (VALUE operand, const char *name)
    strings of different widths), and `eql?`, which has to agree with #hash,
    answers false. */
 int
-ca_face_equal (VALUE va, VALUE vb, int strict)
+ca_face_equal (volatile VALUE va, volatile VALUE vb, int strict)
 {
   CArray *a, *b;
   int8_t i;
-  TypedData_Get_Struct(va, CArray, &carray_data_type, a);
-  TypedData_Get_Struct(vb, CArray, &carray_data_type, b);
+  GetCArray(va, a);
+  GetCArray(vb, b);
   if ( ! ca_is_face(a) || ! ca_is_face(b) ) {
     return 0;
   }
@@ -925,13 +925,13 @@ ca_face_equal (VALUE va, VALUE vb, int strict)
    (#to_string) or, for any other, its values (to_type(:object)).  Any
    other operand is returned as it is. */
 static VALUE
-ca_face_operand_values (VALUE operand)
+ca_face_operand_values (volatile VALUE operand)
 {
   CArray *op;
   if ( ! RTEST(rb_obj_is_carray(operand)) ) {
     return operand;
   }
-  TypedData_Get_Struct(operand, CArray, &carray_data_type, op);
+  GetCArray(operand, op);
   if ( ! ca_is_face(op) || op->obj_type == CA_OBJ_RECORD
        || ca_test_flag(op, CA_FLAG_FACE_ORDERABLE_STORAGE) ) {
     return operand;
@@ -939,7 +939,8 @@ ca_face_operand_values (VALUE operand)
   if ( rb_respond_to(operand, rb_intern("to_string")) ) {
     return rb_funcall(operand, rb_intern("to_string"), 0);
   }
-  return rb_funcall(operand, rb_intern("to_type"), 1, ID2SYM(ca_data_type_sym[CA_OBJECT]));
+  /* coerce: a fixed type, the operand's values as objects */
+  return rb_ca_to_type(operand, ID2SYM(ca_data_type_sym[CA_OBJECT]), Qnil);
 }
 
 /* Bring `operand` into the storage space of `reference`, a Face, so the
@@ -965,17 +966,17 @@ ca_face_operand_values (VALUE operand)
    UNDEF is undefined in every space, so it passes as it is and the entry
    answers it as it does for a plain array. */
 VALUE
-ca_face_reconcile_operand (VALUE reference, VALUE operand, const char *name)
+ca_face_reconcile_operand (volatile VALUE reference, volatile VALUE operand, const char *name)
 {
   CArray *ca;
   if ( operand == CA_UNDEF ) {
     return operand;
   }
-  TypedData_Get_Struct(reference, CArray, &carray_data_type, ca);
+  GetCArray(reference, ca);
   if ( ca->obj_type == CA_OBJ_RECORD ) {
     if ( RTEST(rb_obj_is_carray(operand)) ) {
       CArray *op;
-      TypedData_Get_Struct(operand, CArray, &carray_data_type, op);
+      GetCArray(operand, op);
       if ( ca_is_face(op) ) {
         if ( op->obj_type != CA_OBJ_RECORD ) {
           rb_raise(rb_eTypeError,
@@ -1033,12 +1034,13 @@ ca_face_reconcile_pair (volatile VALUE *pref, volatile VALUE *poperand,
                         const char *name)
 {
   static ID id_comparable_pair = 0;
-  VALUE ref = *pref, operand = *poperand;
+  volatile VALUE ref = *pref;
+  VALUE operand = *poperand;
   CArray *ca;
   if ( id_comparable_pair == 0 ) {
     id_comparable_pair = rb_intern("comparable_pair");
   }
-  TypedData_Get_Struct(ref, CArray, &carray_data_type, ca);
+  GetCArray(ref, ca);
   if ( operand != CA_UNDEF
        && ca->obj_type != CA_OBJ_RECORD
        && ! ca_test_flag(ca, CA_FLAG_FACE_COMPARABLE_STORAGE)
@@ -1077,10 +1079,10 @@ ca_face_list_class (VALUE list, const char *who)
   CArray *ref = NULL;
 
   for ( i = 0; i < n; i++ ) {
-    VALUE p = rb_ary_entry(list, i);
+    volatile VALUE p = rb_ary_entry(list, i);
     CArray *ca;
     rb_check_carray_object(p);
-    TypedData_Get_Struct(p, CArray, &carray_data_type, ca);
+    GetCArray(p, ca);
     if ( ! ca_is_face(ca) ) { all_face = 0; continue; }
     any_face = 1;
     if ( NIL_P(face_class) ) {
@@ -1126,9 +1128,9 @@ ca_face_list_class (VALUE list, const char *who)
              ca_face_conversion_hint(face));
   }
   for ( i = 1; i < n; i++ ) {
-    VALUE p = rb_ary_entry(list, i);
+    volatile VALUE p = rb_ary_entry(list, i);
     CArray *ca;
-    TypedData_Get_Struct(p, CArray, &carray_data_type, ca);
+    GetCArray(p, ca);
     if ( ! ca_face_state_compatible(rb_ary_entry(list, 0), ref, p, ca) ) {
       rb_raise(rb_eArgError,
                "%s: Face state mismatch (the %"PRIsVALUE" at index %ld differs from "
@@ -1139,10 +1141,10 @@ ca_face_list_class (VALUE list, const char *who)
 }
 
 VALUE
-ca_face_strip_one (VALUE v)
+ca_face_strip_one (volatile VALUE v)
 {
   CArray *c;
-  TypedData_Get_Struct(v, CArray, &carray_data_type, c);
+  GetCArray(v, c);
   return ca_is_face(c) ? rb_ca_parent(v) : v;
 }
 
@@ -1162,7 +1164,7 @@ rb_ca_s_face_state_portable_p (VALUE klass)
    CA_FLAG_FACE_ORDERABLE_STORAGE, false for a Face whose cells encode the
    value (a const string's ranges, a categorical's codes). */
 static VALUE
-rb_ca_orderable_storage_p (VALUE self)
+rb_ca_orderable_storage_p (volatile VALUE self)
 {
   CArray *ca;
   GetCArray(self, ca);
@@ -1175,7 +1177,7 @@ rb_ca_orderable_storage_p (VALUE self)
    for an array that is not a Face and for a Face that declares
    CA_FLAG_FACE_COMPARABLE_STORAGE. */
 static VALUE
-rb_ca_comparable_storage_p (VALUE self)
+rb_ca_comparable_storage_p (volatile VALUE self)
 {
   CArray *ca;
   GetCArray(self, ca);
@@ -1196,7 +1198,7 @@ rb_ca_face_storage (VALUE self)
    (ca_face_reconcile_operand for a Face, ca_face_operand_descend for an
    array that is not one).  For the families written in Ruby. */
 static VALUE
-rb_ca_reconcile_operand (VALUE self, VALUE operand, VALUE rname)
+rb_ca_reconcile_operand (volatile VALUE self, VALUE operand, volatile VALUE rname)
 {
   CArray *ca;
   const char *name = StringValueCStr(rname);
@@ -1213,18 +1215,18 @@ rb_ca_reconcile_operand (VALUE self, VALUE operand, VALUE rname)
    promote_list pass).  Delegates the data_type rewrite and optional
    copy_state callback to ca_face_lift. */
 static VALUE
-rb_ca_face_lift_method (VALUE self, VALUE face_parent)
+rb_ca_face_lift_method (volatile VALUE self, volatile VALUE face_parent)
 {
   CArray *fp, *vc, *storage;
   if ( ! rb_obj_is_kind_of(face_parent, rb_cCArray) ) {
     rb_raise(rb_eArgError, "face_lift: face_parent must be a CArray");
   }
-  TypedData_Get_Struct(face_parent, CArray, &carray_data_type, fp);
+  GetCArray(face_parent, fp);
   if ( ! ca_is_face(fp) ) {
     rb_raise(rb_eArgError, "face_lift: face_parent must be a Face instance");
   }
   rb_check_carray_object(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, vc);
+  GetCArray(self, vc);
   /* A Face of the same class is already lifted (see ca_face_lift). */
   if ( ca_is_face(vc) && rb_obj_class(self) == rb_obj_class(face_parent) ) {
     return self;
@@ -1263,13 +1265,13 @@ rb_ca_face_lift_method (VALUE self, VALUE face_parent)
 void
 ca_face_reconcile_comparison (volatile VALUE *pself, volatile VALUE *pother)
 {
-  VALUE self = *pself, other = *pother;
+  volatile VALUE self = *pself, other = *pother;
   CArray *sc, *storage;
 
   if ( ! rb_obj_is_kind_of(self, rb_cCArray) ) {
     return;
   }
-  TypedData_Get_Struct(self, CArray, &carray_data_type, sc);
+  GetCArray(self, sc);
   if ( ! ca_is_face(sc) ) {
     return;
   }
@@ -1282,7 +1284,7 @@ ca_face_reconcile_comparison (volatile VALUE *pself, volatile VALUE *pother)
     static ID id_to_string = 0;
     CArray *oc;
     if ( id_to_string == 0 ) id_to_string = rb_intern("to_string");
-    TypedData_Get_Struct(other, CArray, &carray_data_type, oc);
+    GetCArray(other, oc);
     if ( ca_is_face(oc) && rb_respond_to(self, id_to_string)
          && rb_respond_to(other, id_to_string)
          && ( rb_obj_class(self) != rb_obj_class(other)
@@ -1331,20 +1333,20 @@ ca_face_reconcile_comparison (volatile VALUE *pself, volatile VALUE *pother)
    face: true) is handed the same view as a subclass of CAFace.  Any other
    array gets its parent itself. */
 VALUE
-rb_ca_parent_method (VALUE self)
+rb_ca_parent_method (volatile VALUE self)
 {
   volatile VALUE st = rb_ca_parent(self), view;
   CArray *ca, *cs, *cv;
   if ( NIL_P(st) ) {
     return st;
   }
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( ! ca_is_face(ca) ) {
     return st;
   }
-  TypedData_Get_Struct(st, CArray, &carray_data_type, cs);
+  GetCArray(st, cs);
   view = rb_ca_refer_new(st, cs->data_type, cs->ndim, cs->dim, cs->bytes, 0);
-  TypedData_Get_Struct(view, CArray, &carray_data_type, cv);
+  GetCArray(view, cv);
   ca_set_flag(cv, CA_FLAG_READ_ONLY);
   return view;
 }

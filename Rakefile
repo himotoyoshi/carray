@@ -60,7 +60,7 @@ task :face_parts_check do
   ruby "utils/check_face_parts.rb" or exit($?.exitstatus)
 end
 
-desc "Check that an axis taken from Ruby is read by ca_normalize_axis_arg"
+desc "Check that an axis taken from Ruby is read by rb_ca_normalize_axis_arg"
 task :axis_normalize_check do
   ruby "utils/check_axis_normalize.rb" or exit($?.exitstatus)
 end
@@ -68,6 +68,21 @@ end
 desc "Check that a rank is held to CA_RANK_MAX by ca_check_rank_fits"
 task :rank_limit_check do
   ruby "utils/check_rank_limit.rb" or exit($?.exitstatus)
+end
+
+desc "Check that a CArray * is taken with GetCArray"
+task :get_carray_check do
+  ruby "utils/check_get_carray.rb" or exit($?.exitstatus)
+end
+
+desc "Check that a method of arity -1 reads its arguments through rb_scan_args, rb_check_arity or rb_pop_options"
+task :argument_form_check do
+  ruby "utils/check_argument_forms.rb" or exit($?.exitstatus)
+end
+
+desc "Check that an array written while attached is detached with ca_sync_detach and scratch memory is taken with ALLOCV_N"
+task :cleanup_form_check do
+  ruby "utils/check_cleanup_forms.rb" or exit($?.exitstatus)
 end
 
 desc "Check that an error's method name comes from ca_calling_method_name"
@@ -215,14 +230,19 @@ task :name_pointer_check do
   ruby "utils/check_name_pointers.rb" or exit($?.exitstatus)
 end
 
-desc "Check that a VALUE read into a CArray * is held while the pointer is used"
+desc "Check that a VALUE whose memory is in use is held by a volatile variable"
 task :gc_hold_check do
   ruby "utils/check_gc_holds.rb" or exit($?.exitstatus)
 end
 
-desc "Check that every attach window opened by hand says why it is safe"
-task :attach_window_check do
-  ruby "utils/check_attach_windows.rb" or exit($?.exitstatus)
+desc "Check that every ca_attach / ca_allocate called by hand says why its detach is not skipped"
+task :attach_note_check do
+  ruby "utils/check_attach_notes.rb" or exit($?.exitstatus)
+end
+
+desc "Check that every C function recursing along a chain of views checks the stack"
+task :recursion_stack_check do
+  ruby "utils/check_recursion_stack.rb" or exit($?.exitstatus)
 end
 
 desc "Check that every method named like __x__ is on utils/dunder_methods.txt"
@@ -314,7 +334,7 @@ end
 
 # A separately-compiled fixture / sample bundle must be rebuilt when its own
 # source OR any carray public header changes.  The op table and all CArray
-# struct layouts live in ext/*.h; growing e.g. ca_operation_function_t (Phase 0
+# struct layouts live in ext/*.h; growing e.g. ca_operation_function_t (the
 # pool framework added struct_size/pool_bytes/pool_init) is an ABI break for
 # these bundles because they hold the struct by value (`ca_mock_func =
 # ca_stride_func` etc.).  A stale bundle then reads the new trailing fields as
@@ -458,8 +478,8 @@ def run_spec_ai_parallel (files, jobs)
 end
 
 desc "Run spec_ai tests (ruby -I ext -I lib, SPEC_JOBS processes at once)"
-task :spec_ai => [:kernel_surface_check, :attach_window_check, :face_parts_check,
-                  :runtime_error_check, :index_error_check, :axis_normalize_check, :rank_limit_check, :method_naming_check, :define_method_check, :unnamed_raise_check, :read_only_refusal_check, :frame_column_verbs_check, :frame_repeated_names_check, :frame_keys_check, :frame_column_names_check, :frame_key_labels_check, :distance_limit_check, :type_label_check, :cell_buffer_check, :gc_hold_check, :name_pointer_check, :native_lock_check,
+task :spec_ai => [:kernel_surface_check, :attach_note_check, :recursion_stack_check, :face_parts_check,
+                  :runtime_error_check, :index_error_check, :axis_normalize_check, :rank_limit_check, :get_carray_check, :argument_form_check, :cleanup_form_check, :method_naming_check, :define_method_check, :unnamed_raise_check, :read_only_refusal_check, :frame_column_verbs_check, :frame_repeated_names_check, :frame_keys_check, :frame_column_names_check, :frame_key_labels_check, :distance_limit_check, :type_label_check, :cell_buffer_check, :gc_hold_check, :name_pointer_check, :native_lock_check,
                   :view_setup_mask_check, :protect_parts_check, :attach_then_alloc_check,
                   :setup_before_alloc_check, :integer_store_check, :one_sided_cast_check,
                   :empty_walk_check, :mask_standin_check, :nan_order_check, :query_match_check, :key_codes_check, :cell_raise_check,

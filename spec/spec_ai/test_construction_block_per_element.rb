@@ -1,4 +1,3 @@
-# MEMO_GALAPAGOS_ESCAPE.md 2026-05-28 + (later revision):
 # CArray.TYPE(dims) { ... } construction block is per-element sugar of
 # map_index!.  The block receives the multi-dimensional subscript as
 # individual integer arguments, so |i|, |i,j|, |i,j,k| all work

@@ -83,5 +83,10 @@ class CArray
 
     # @return [Integer] the seed the sequence was started from.
     attr_reader :seed
+
+    # @overload inspect
+    #   Returns the generator and the seed as text, without the state.
+    #   @return [String]
+    def inspect; end
   end
 end

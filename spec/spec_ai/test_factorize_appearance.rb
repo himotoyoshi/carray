@@ -117,7 +117,7 @@ class TestFactorizeAppearance < Test::Unit::TestCase
     # boolean is not integer?, so categorize must not route it to the integer
     # factorizer (which would raise "integer dtype required"). It takes the
     # sort-based discovery path (sort_addr + uniq_scan) instead; now that
-    # boolean is a full sort/order citizen, that path is functional.
+    # boolean is fully supported by sort/order, that path is functional.
     a = CArray.boolean(4) { |i| i.even? }   # [true, false, true, false]
     cat = a.categorize
     assert_equal [0, 1, 0, 1], cat.codes.to_a

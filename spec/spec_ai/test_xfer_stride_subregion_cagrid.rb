@@ -1,4 +1,3 @@
-# X.3 (PROPOSAL_XFER_STRIDE_PER_REGION_GAPS.md §4.3):
 # CAGrid xfer_stride opportunistic axis_dispatch path correctness pin.
 #
 # Tests:

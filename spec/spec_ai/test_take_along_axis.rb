@@ -2,11 +2,11 @@
 #
 #  spec_ai/test_take_along_axis.rb
 #
-#  Tests for PROPOSAL_TAKE_ALONG_AXIS T.1+T.2:
+#  Tests for:
 #    - CArray#take_along_axis(indices, axis: k)
 #    - CArray#put_along_axis(indices, values, axis: k)
 #
-#  Sparring round 1 verdict (Q1-Q5, recommended defaults):
+#  Contract:
 #    Q1 = (A) strict shape (indices.ndim == self.ndim, dim equality
 #         except axis)
 #    Q2 = (a) raise RangeError on OOB

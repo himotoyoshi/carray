@@ -26,7 +26,7 @@ month = CA_INT32([0, 0, 1, 1, 2, 2])          # 6 months -> 3 seasons
 season = month.categorize                     # labels [0, 1, 2]
 
 g = data[nil, season]                         # nil = keep axis 0, group axis 1
-g.mean(axis: :group)                          # => [4, 3]  per (station, season) mean
+g.mean(axis: :group).shape                    # => [4, 3]  per (station, season) mean
 ```
 
 - **Index the array** with a categorical in the slot of each axis you want to

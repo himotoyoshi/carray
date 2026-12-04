@@ -68,8 +68,8 @@ ca_fake_setup (CAFake *ca, CArray *parent, int8_t data_type, ca_size_t bytes)
 
   /* check arguments */
 
-  CA_CHECK_DATA_TYPE_GIVEN(data_type);
-  CA_CHECK_BYTES_GIVEN(data_type, bytes);
+  CA_CHECK_DATA_TYPE(data_type);
+  CA_CHECK_BYTES(data_type, bytes);
 
   /* ca == NULL asks for the checks above only, so that a constructor can
      run them before it allocates. */
@@ -419,7 +419,7 @@ ca_fake_func_detach (void *ap)
 }
 
 /* Thin wrapper around xfer_stride that walks native row-major
-   strides.  xfer_stride itself picks the right rung via
+   strides.  xfer_stride itself picks the right fast path via
    ca_xfer_stride_transform_fused:
      CAStride family parent            fused walk + cast in one pass
      Non-CAStride parent with live ptr fused via linear stride math
@@ -501,13 +501,13 @@ ca_operation_function_t ca_fake_func = {
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_fake_new (VALUE cary, int8_t data_type, ca_size_t bytes)
+rb_ca_fake_new (volatile VALUE cary, int8_t data_type, ca_size_t bytes)
 {
   volatile VALUE obj;
   CArray *parent;
   CAFake *ca;
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
   if ( ca_is_face(parent) && ( data_type == CA_OBJECT
                                || parent->data_type == CA_FIXLEN ) ) {
     /* A Face's cells do not mean their storage bytes, so reading them
@@ -531,11 +531,12 @@ rb_ca_fake_new (VALUE cary, int8_t data_type, ca_size_t bytes)
 VALUE
 rb_ca_fake (int argc, VALUE *argv, VALUE self)
 {
-  volatile VALUE obj, rtype, ropt, rbytes = Qnil;
+  volatile VALUE obj;
+  VALUE rtype, ropt, rbytes = Qnil;
   int8_t  data_type;
   ca_size_t bytes;
 
-  rb_scan_args(argc, argv, "11", (VALUE *) &rtype, (VALUE *) &ropt);
+  rb_scan_args(argc, argv, "11", &rtype, &ropt);
   rb_scan_options(ropt, "bytes", &rbytes);
   ca_refuse_type_number(rtype);
   if ( RTEST(rb_obj_is_data_class(rtype)) ) {
@@ -567,7 +568,7 @@ rb_ca_fake_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_fake_initialize_copy (VALUE self, VALUE other)
+rb_ca_fake_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAFake *ca, *cs;
 

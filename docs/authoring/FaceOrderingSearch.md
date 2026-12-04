@@ -363,7 +363,7 @@ All of them except `rb_ca_strip_face_value` take a Face as the reference, so the
 
 ```c
 static VALUE
-gate_count_le (VALUE mod, VALUE ref, VALUE operand)
+gate_count_le (VALUE mod, volatile VALUE ref, VALUE operand)
 {
   CArray *ca;
   ca_size_t i, n = 0;

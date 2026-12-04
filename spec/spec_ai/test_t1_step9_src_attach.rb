@@ -9,8 +9,6 @@
 # checks binary parity against `view.to_ca.dump_binary` for READ, or
 # observable parent state after WRITE.  CAReduce uses dedicated C
 # helpers (rb_t1_smoke_reduce_*) because it has no public Ruby ctor.
-#
-# Prep doc: devel/PROPOSAL_T1_STEP9_RESIDUAL.md rev2.
 
 require "test/unit"
 require_relative "../../lib/carray"

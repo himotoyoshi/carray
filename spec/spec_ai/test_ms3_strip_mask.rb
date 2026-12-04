@@ -1,6 +1,6 @@
 # MS.3: strip_mask(fill) -- the return-form "mask-dissociated copy".
 #
-# PROPOSAL_MASK_SET_FAMILY.md §2.2: strip_mask is the canonical name
+# strip_mask is the canonical name
 # (1 intent) replacing unmask_copy (= 2 intents: "unmask" + "copy").
 # Fill is mandatory (arity 1, no default) per the "all arguments
 # mandatory" regularity.

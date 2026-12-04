@@ -1,11 +1,10 @@
-# L.7 loop-interchange fast path — Tier 1 (contig-alias views) + Tier 2 (CAStack)
-# MEMO_REDUCTION_FASTPATH_ENTITY_ONLY_GUARD resolution.
+# Loop-interchange fast path over contig-alias views and CAStack.
 #
 # Pins bit-exact equivalence between the non-innermost single-axis reduce of
 # a view and the same reduce of its materialised entity, across the kernels
 # that carry the loop-interchange fast path (sum/mean/min/max/prod/variance).
 # Correctness is the contract; the speedup (view == eager) is a perf property
-# verified separately in devel/bench.
+# verified separately.
 
 require 'test/unit'
 require 'carray'

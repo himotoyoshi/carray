@@ -10,7 +10,7 @@
 #   3. callback dispatch (fetch_addr / fetch_index 片方だけ定義した時の翻訳経路)
 #   4. UNDEF 返却 -> mask 自動生成の GC 安全性
 #   5. read_only / 書き込み禁止経路 (FrozenError 経路 + flag inheritance)
-#   6. dup の foot-gun (ivar 共有: Ruby Object#dup の標準動作だが要注意)
+#   6. dup が ivar を共有する (Ruby Object#dup の標準動作だが要注意)
 #   7. bulk callback contract: copy_data は **必須** (fallback なし、未定義は NoMethodError)
 #   8. fixlen は bytes: 1 以上を要求する (省略と 0 は ArgumentError)
 #
@@ -284,7 +284,7 @@ class TestReadOnlyEnforcement < Test::Unit::TestCase
 end
 
 # ===========================================================================
-# 5. dup foot-gun (Ruby Object#dup は ivar を shallow copy するので、
+# 5. dup が ivar を共有する (Ruby Object#dup は ivar を shallow copy するので、
 # CAObject 派生で Ruby ivar に backing buffer を置いていると共有される)
 # これは bug ではなく Ruby の標準動作だが、CAObject ユーザは混乱しやすい。
 # 知っていれば回避できる罠として pin する。
@@ -301,7 +301,7 @@ class TestDupSharesIvars < Test::Unit::TestCase
     b[0] = 999
     assert_equal 999, a[0],
       "Object#dup shares ivars; CAObject subclass authors must override " \
-      "initialize_copy to deep-copy their state (or document the gotcha)."
+      "initialize_copy to deep-copy their state (or document that dup shares instance variables)."
   end
 
   def test_dup_preserves_shape_and_type

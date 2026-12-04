@@ -5,7 +5,7 @@ require "test/unit"
 # identity-bearing kernels, instead of UNDEF.  Covered kernels:
 #   sum -> 0, prod -> 1, accumulate -> 0, wsum -> 0.0, count(v) -> 0.
 #
-# Contract (devel/PROPOSAL_EMPTY_REDUCE_IDENTITY.md):
+# Contract:
 #   - default min_count: zero-contribution slab (empty OR all-masked) -> identity
 #   - min_count: K (K > 0) opt-in: < K valid cells -> UNDEF
 #   - partial-mask / normal reductions unchanged (masked cells skipped)

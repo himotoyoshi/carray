@@ -145,7 +145,7 @@ ca_stack_setup_with_axis (CAStack *ca, int32_t n_parents, CArray **parents,
     return 0;
   }
 
-  /* §8.3 / MEMO_FACE_DOUBLE_LIFT §15.3: pre-strip Face parents one level to
+  /* Pre-strip Face parents one level to
      storage so a stacked Face lifts to a single-Face chain
      (CATime[CAStack[entity, ...]]) instead of a Face on top of Face parents.
      One level (not a full walk) preserves any distinct Face a parent stacked
@@ -1062,6 +1062,7 @@ ca_value_trial_target (CArray *q)
   return -1;
 }
 
+/* recursion: stops at a depth of 64 */
 static int
 ca_value_trial_needed (CArray *ca, int depth)
 {
@@ -1097,20 +1098,24 @@ ca_value_trial_standin (CArray *q, VALUE keep, int depth)
   int32_t  n;
   int      t = ca_value_trial_target(q);
   if ( t >= 0 ) {
-    VALUE z = rb_carray_new((int8_t) t, q->ndim, q->dim, 0, NULL);
+    volatile VALUE z = rb_carray_new((int8_t) t, q->ndim, q->dim, 0, NULL);
     /* coerce: the stand-in converts as the part's own cast does */
-    VALUE w = rb_ca_wrap_writable(z, INT2NUM(q->data_type));
+    volatile VALUE w = rb_ca_wrap_writable(z, INT2NUM(q->data_type));
+    CArray *cw;
     rb_ary_push(keep, z);
     rb_ary_push(keep, w);
-    return (CArray *) DATA_PTR(w);
+    GetCArray(w, cw);
+    return cw;
   }
   if ( ca_value_trial_parts(q, &parts, &n) && ca_value_trial_needed(q, depth) ) {
     return ca_value_trial_like(q, keep, depth);
   }
   {
-    VALUE z = rb_carray_new(q->data_type, q->ndim, q->dim, q->bytes, NULL);
+    volatile VALUE z = rb_carray_new(q->data_type, q->ndim, q->dim, q->bytes, NULL);
+    CArray *cz;
     rb_ary_push(keep, z);
-    return (CArray *) DATA_PTR(z);
+    GetCArray(z, cz);
+    return cz;
   }
 }
 
@@ -1248,7 +1253,6 @@ ca_multi_parent_value_trial_through (CArray *m, VALUE (*body)(VALUE), VALUE arg)
   rb_ensure(ca_value_trial_swap_body, (VALUE) &t,
             ca_value_trial_swap_restore, (VALUE) &t);
   ALLOCV_END(holder);
-  RB_GC_GUARD(keep);
 }
 
 /* The table's write slots: after a write that may have put a true into a
@@ -1383,7 +1387,7 @@ ca_operation_function_t ca_stack_func = {
    beyond ca_stack_check_uniform (data_type + shape uniformity).
    Returns a fresh CAStack VALUE (not a Face-wrapped lift).
 
-   The Face dance (= homogeneity check + lift) lives in the high-level
+   The Face handling (= homogeneity check + lift) lives in the high-level
    Ruby `CArray.stack` defined in lib/carray/compose.rb, which calls
    `CArray.promote_list` for the homogeneity + state / portability
    verdict and `ca.face_lift(face_parent)` (= rb_ca_face_lift_method)
@@ -1409,7 +1413,7 @@ rb_ca_stack_new_with_axis (VALUE parents_ary, int8_t k_axis)
   for ( i = 0; i < n; i++ ) {
     volatile VALUE p = rb_ary_entry(parents_ary, i);
     rb_check_carray_object(p);
-    TypedData_Get_Struct(p, CArray, &carray_data_type, parents[i]);
+    GetCArray(p, parents[i]);
     ca_multi_parent_check_part(parents[i], "stack");
   }
   ca  = ca_stack_new_with_axis((int32_t) n, parents, k_axis);
@@ -1439,7 +1443,7 @@ rb_ca_stack_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_stack_initialize_copy (VALUE self, VALUE other)
+rb_ca_stack_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAStack *ca, *cs;
   TypedData_Get_Struct(self,  CAStack, &castack_data_type, ca);
@@ -1464,7 +1468,7 @@ rb_ca_stack_initialize_copy (VALUE self, VALUE other)
    by the high-level CArray.stack Ruby method (= lib/carray/compose.rb)
    which calls CAStack.new then ca.face_lift(face_parent). */
 static VALUE
-rb_ca_stack_initialize (int argc, VALUE *argv, VALUE self)
+rb_ca_stack_initialize (int argc, VALUE *argv, volatile VALUE self)
 {
   CAStack *ca;
   CArray **parents;
@@ -1486,8 +1490,8 @@ rb_ca_stack_initialize (int argc, VALUE *argv, VALUE self)
     CArray *ref;
     volatile VALUE first = rb_ary_entry(list, 0);
     rb_check_carray_object(first);
-    TypedData_Get_Struct(first, CArray, &carray_data_type, ref);
-    k_axis = (int8_t) ca_normalize_axis_arg(
+    GetCArray(first, ref);
+    k_axis = (int8_t) rb_ca_normalize_axis_arg(
         axis_val, (int) ref->ndim + 1, "CAStack.new");
   }
   TypedData_Get_Struct(self, CAStack, &castack_data_type, ca);
@@ -1496,7 +1500,7 @@ rb_ca_stack_initialize (int argc, VALUE *argv, VALUE self)
   for ( i = 0; i < n; i++ ) {
     volatile VALUE p = rb_ary_entry(list, i);
     rb_check_carray_object(p);
-    TypedData_Get_Struct(p, CArray, &carray_data_type, parents[i]);
+    GetCArray(p, parents[i]);
     ca_multi_parent_check_part(parents[i], "stack");
   }
   ca_stack_setup_with_axis(ca, (int32_t) n, parents, k_axis);
@@ -1550,9 +1554,10 @@ rb_ca_stack_s_new (int argc, VALUE *argv, VALUE klass)
 
 /* Public Ruby accessor: stack.n_parents → K */
 static VALUE
-rb_ca_stack_n_parents (VALUE self)
+rb_ca_stack_n_parents (volatile VALUE self)
 {
-  CAStack *ca = (CAStack *) DATA_PTR(self);
+  CAStack *ca;
+  TypedData_Get_Struct(self, CAStack, &castack_data_type, ca);
   return INT2NUM(ca->n_parents);
 }
 
@@ -1566,9 +1571,10 @@ rb_ca_stack_parents (VALUE self)
 
 /* Public Ruby accessor: stack.k_axis → K axis insertion position [0, parent_ndim]. */
 static VALUE
-rb_ca_stack_k_axis (VALUE self)
+rb_ca_stack_k_axis (volatile VALUE self)
 {
-  CAStack *ca = (CAStack *) DATA_PTR(self);
+  CAStack *ca;
+  TypedData_Get_Struct(self, CAStack, &castack_data_type, ca);
   return INT2NUM((int) ca->k_axis);
 }
 

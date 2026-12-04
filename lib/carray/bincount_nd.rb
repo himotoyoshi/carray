@@ -42,8 +42,7 @@
 #  label NaN cannot occur (float label arrays are rejected); weight NaN is
 #  skipped like histogram.
 #
-#  NOTE (implementation): a layout-dependent hybrid, gate-benched
-#  (devel/bench_bincount_nd_gate.rb):
+#  NOTE (implementation): a layout-dependent hybrid, chosen by benchmark:
 #    - FLAT (no fiber): Ruby `ravel + bincount`.  The discrete "binning" is a
 #      cheap, vectorisable ravel, so the separate vectorised ravel + the tuned
 #      `bincount` kernel beats fusing it into a scalar scatter loop.
@@ -77,7 +76,7 @@ class CArray
     #   @param weights_data_type [Symbol, nil] `data_type` for weighted
     #     accumulators; `nil` for pure counts (int64).
     #   @return [BincountND]
-    def initialize (lengths:, fiber_shape: [], weights_data_type: nil)
+    def initialize(lengths:, fiber_shape: [], weights_data_type: nil)
       raise ArgumentError, "lengths must be a non-empty list" if lengths.empty?
       lengths.each_with_index do |l, k|
         unless l.is_a?(Integer)
@@ -128,7 +127,7 @@ class CArray
     #   @param axis [Integer, nil] dimension to marginalise.
     #   @return [CArray]
     #   @raise [ArgumentError] when `axis` is required but omitted.
-    def over (axis: nil)
+    def over(axis: nil)
       raise ArgumentError, "axis: keyword required (M=#{@m})" if axis.nil? && @m > 1
       ax = axis.nil? ? 0 : CArray.normalize_axis(axis, @m, "over")
       base = [nil] * @fiber_shape.size
@@ -180,7 +179,7 @@ class CArray
     #   @return [self]
     #   @raise [ArgumentError] on shape / axis / label / weighted
     #     mismatch.
-    def add (chunk, axis: nil, weights: nil)
+    def add(chunk, axis: nil, weights: nil)
       # Keep the labels in their native integer type (no int64 coercion): an
       # int32 label array stays int32 through the ravel, and `bincount` picks
       # a uint32 output when the table fits.  Forcing int64 would materialise
@@ -252,7 +251,7 @@ class CArray
       # ~4.4 vs ~1.6 ns/sample).  With fibers we loop one small ravel+bincount
       # per fiber so each fiber's counts slice stays L1-resident, rather than
       # one giant bincount over the whole F*total_ext table (which is cache-
-      # cold and ~1.7x slower).  See devel/bench_bincount_nd_gate.rb.
+      # cold and ~1.7x slower).
       ext_sizes   = @lengths.map { |l| l + 1 }      # +1: upper overflow cell
       strides_ext = ext_sizes.each_with_index.map { |_, k| ext_sizes[(k + 1)..].inject(1, :*) }
       total_ext   = ext_sizes.inject(:*)
@@ -323,7 +322,7 @@ class CArray
     #   @param other [BincountND] compatible accumulator.
     #   @return [BincountND]
     #   @raise [ArgumentError] when structure does not match.
-    def + (other)
+    def +(other)
       raise ArgumentError, "type mismatch" unless other.is_a?(BincountND)
       raise ArgumentError, "M mismatch" unless @m == other.m
       raise ArgumentError, "lengths mismatch" unless @lengths == other.lengths
@@ -349,7 +348,7 @@ class CArray
 
     private
 
-    def sum_along_bin_axes (arr)
+    def sum_along_bin_axes(arr)
       out = arr
       @m.times { out = out.accumulate(axis: out.ndim - 1) }
       out
@@ -372,7 +371,7 @@ class CArray
   #     axis pair.
   #   @param weights [CArray, nil] optional per-sample weights.
   #   @return [BincountND]
-  def bincount_nd (lengths:, axis: [-2, -1], weights: nil)
+  def bincount_nd(lengths:, axis: [-2, -1], weights: nil)
     raise ArgumentError, "lengths must be an Array of per-dim extents" unless lengths.is_a?(Array)
     axis = [-2, -1] if axis.nil?
     unless axis.is_a?(Array) && axis.size == 2

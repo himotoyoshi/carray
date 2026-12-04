@@ -34,7 +34,7 @@ class CArray
   #   its own unit); the counts are always a plain `:int64` CArray.
   #
   #   @return [Array(CArray, CArray)] `[values, counts]`.
-  def value_counts (sort: false)
+  def value_counts(sort: false)
     unless [false, :count, :value].include?(sort)
       raise ArgumentError, "value_counts: sort must be false, :count, or :value"
     end

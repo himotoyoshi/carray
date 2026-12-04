@@ -2,7 +2,7 @@
 #
 # spec_ai/test_fiber_delivery.rb
 #
-# PROPOSAL_FIBER_DELIVERY F.3 — catalog macro test pin.
+# Fiber catalog macro test pin.
 #
 # Verifies the 4-form catalog (CA_FOR_EACH_FIBER / _INOUT / _MASKED /
 # _INOUT_MASKED, F.2) delivers contig data + mask + output for the
@@ -23,8 +23,6 @@
 #
 # Smoke kernels driven: caf_fiber_smoke_{sum,double,unmasked_sum,
 # zero_masked}_f64 (registered in Init_ca_kernel_iterator, F.2).
-#
-# Doc: devel/PROPOSAL_FIBER_DELIVERY.md §7 DoD.
 
 require "test/unit"
 require_relative "../../lib/carray"

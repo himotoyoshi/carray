@@ -216,8 +216,8 @@ ca_ipower_cmplx128_t (ca_size_t n, boolean8_t *m,
     while (n--) { (*p2) = ca_ipow_cmplx128_t(*p1, ipow); p1++; p2++; }
 }
 
-/* The data types the ipower kernels cover; checked before any window
-   opens, so the switches inside cannot fall through to a raise. */
+/* The data types the ipower kernels cover; checked before anything is
+   attached, so the switches inside cannot fall through to a raise. */
 static int
 ca_ipower_type_ok (CArray *ca)
 {
@@ -239,7 +239,7 @@ ca_ipower_type_ok (CArray *ca)
  * mask attach).  Called by rb_ca_pow when the fast-path predicate
  * matches. */
 static VALUE
-rb_ca_ipower (VALUE self, VALUE other)
+rb_ca_ipower (volatile VALUE self, VALUE other)
 {
   volatile VALUE obj;
   CArray *ca, *co;
@@ -248,7 +248,7 @@ rb_ca_ipower (VALUE self, VALUE other)
 
   ipow = NUM2LL(other);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ! ca_ipower_type_ok(ca) ) {
     rb_raise(rb_eCADataTypeError, "invalid data type for ipower");
@@ -261,7 +261,7 @@ rb_ca_ipower (VALUE self, VALUE other)
   m = ( co->mask ) ? (boolean8_t *)co->mask->ptr : NULL;
 
   if ( ca_attach_is_alias(ca) ) {
-    ca_attach(ca);   /* window: nothing raises inside */
+    ca_attach(ca);   /* attach: nothing raises before the detach */
     switch ( ca->data_type ) {
     case CA_FLOAT32:
       ca_ipower_float32_t(ca->elements, m, ca->ptr, ipow, co->ptr);  break;
@@ -297,21 +297,23 @@ rb_ca_ipower (VALUE self, VALUE other)
 }
 
 static VALUE
-rb_ca_ipower_bang (VALUE self, VALUE other)
+rb_ca_ipower_bang (volatile VALUE self, VALUE other)
 {
   CArray *ca;
   int64_t ipow;
   boolean8_t *m;
 
+  rb_ca_modify(self);
+
   ipow = NUM2LL(other);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ! ca_ipower_type_ok(ca) ) {
     rb_raise(rb_eRuntimeError, "invalid data type for ipower");
   }
 
-  ca_attach(ca);   /* window: nothing raises inside until ca_sync_detach */
+  ca_attach(ca);   /* attach: nothing raises before ca_sync_detach */
 
   m = ( ca->mask ) ? (boolean8_t *)ca->mask->ptr : NULL;
 
@@ -349,12 +351,12 @@ ca_pow_wide_exponent (VALUE other)
  * ipower fast path in this file; everything else falls through to the
  * mkkernel-generated general pow/cpow (rb_ca_power in
  * ext/carray_kernels.c). */
-static VALUE rb_ca_pow (VALUE self, VALUE other)
+static VALUE rb_ca_pow (volatile VALUE self, VALUE other)
 {
   volatile VALUE obj;
   CArray *ca;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( ca_is_float_type(ca) || ca_is_complex_type(ca) ) {
     other = ca_pow_wide_exponent(other);
   }
@@ -371,10 +373,10 @@ static VALUE rb_ca_pow (VALUE self, VALUE other)
 /* CArray#pow!(other) — in-place variant of #pow.  Dispatch mirrors
  * rb_ca_pow (fast path for Float/Complex ** Integer, otherwise
  * general rb_ca_power_bang). */
-static VALUE rb_ca_pow_bang (VALUE self, VALUE other)
+static VALUE rb_ca_pow_bang (volatile VALUE self, VALUE other)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( ca_is_float_type(ca) || ca_is_complex_type(ca) ) {
     other = ca_pow_wide_exponent(other);
   }

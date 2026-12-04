@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# PROPOSAL_CARRAY_BROADCAST_STRICT_NDIM acceptance pin (AC1-AC7).
+# CArray.broadcast strict-ndim pin.
 #
 # 3.0 breaking: CArray.broadcast no longer trailing-aligns args of
 # different ndim.  Cross-ndim is rejected with an educational error

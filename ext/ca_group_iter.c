@@ -32,7 +32,7 @@ static VALUE rb_cAxisGroup       = Qnil;
 static VALUE rb_cCAGroupIterator = Qnil;
 
 static ID id_value, id_spec, id_axis_group, id_reduce_plan, id_parse_axis;
-static ID id_axis_group_reduce, id_reshape, id_transpose, id_labels;
+static ID id_axis_group_reduce, id_transpose, id_labels;
 
 /* CArray.register_axis_group_classes(CACategorical, CAAxisGroup) — called
    from the top of lib/carray/axis_group.rb so the C type gate can recognise
@@ -80,7 +80,7 @@ ca_argv_has_group (int argc, VALUE *argv)
 {
   int i;
   for ( i = 0; i < argc; i++ ) {
-    VALUE a = argv[i];
+    volatile VALUE a = argv[i];
     if ( RB_TYPE_P(a, T_OBJECT) ) {
       if ( ! NIL_P(rb_cAxisGroup) && rb_obj_is_kind_of(a, rb_cAxisGroup) ) {
         return 1;
@@ -88,7 +88,8 @@ ca_argv_has_group (int argc, VALUE *argv)
     }
     else if ( RB_TYPE_P(a, T_DATA)
               && rb_typeddata_is_kind_of(a, &carray_data_type) ) {
-      CArray *ca = (CArray *) DATA_PTR(a);
+      CArray *ca;
+      GetCArray(a, ca);
       if ( ca->data_type == CA_FIXLEN ) {
         if ( NIL_P(rb_cCategorical) ) {
           rb_require("carray/axis_group");   /* lazily arm (registers) */
@@ -162,7 +163,7 @@ rb_ca_group_iter_labels (int argc, VALUE *argv, VALUE self)
                                   -> transpose to slot order (perm)
                                   -> squeeze the length-1 fused-band axes. */
 static VALUE
-group_iter_shape_output (VALUE result, VALUE group_dims, VALUE perm, VALUE squeeze)
+group_iter_shape_output (volatile VALUE result, VALUE group_dims, VALUE perm, VALUE squeeze)
 {
   CArray *cr;
   VALUE   dims[CA_RANK_MAX];
@@ -182,7 +183,7 @@ group_iter_shape_output (VALUE result, VALUE group_dims, VALUE perm, VALUE squee
   for ( i = 0; i < nband; i++ ) {
     dims[ng + i] = SIZE2NUM(cr->dim[i + 1]);
   }
-  result = rb_funcall2(result, id_reshape, (int) nd, dims);
+  result = rb_ca_reshape((int) nd, dims, result);
 
   /* transpose to slot order */
   for ( i = 0; i < nd; i++ ) {
@@ -204,7 +205,7 @@ group_iter_shape_output (VALUE result, VALUE group_dims, VALUE perm, VALUE squee
     for ( i = 0; i < cr->ndim; i++ ) {
       if ( ! drop[i] ) keep[nkeep++] = SIZE2NUM(cr->dim[i]);
     }
-    result = rb_funcall2(result, id_reshape, (int) nkeep, keep);
+    result = rb_ca_reshape((int) nkeep, keep, result);
   }
   return result;
 }
@@ -281,7 +282,6 @@ Init_ca_group_iter (void)
   id_reduce_plan       = rb_intern("reduce_plan");
   id_parse_axis        = rb_intern("parse_axis");
   id_axis_group_reduce = rb_intern("__reduce_by_axis_groups__");
-  id_reshape           = rb_intern("reshape");
   id_transpose         = rb_intern("transpose");
   id_labels            = rb_intern("labels");
 

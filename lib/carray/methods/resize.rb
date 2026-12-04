@@ -24,7 +24,7 @@ class CArray
   NO_FILL_VALUE = ::Object.new.freeze
   private_constant :NO_FILL_VALUE
 
-  def resize (*newdim, fill_value: NO_FILL_VALUE)
+  def resize(*newdim, fill_value: NO_FILL_VALUE)
     raise ArgumentError, "ndim mismatch" if newdim.size != ndim
     offset = Array.new(ndim, 0)
     newdim = newdim.each_with_index.map do |d, i|

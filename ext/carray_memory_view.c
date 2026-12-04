@@ -22,7 +22,7 @@
     other producers emit).  A record's member names, which Ruby's format
     cannot carry, are CARecord#memory_view_field_names.
   - See docs/interop/MemoryViewFormat.md for the format-string contract.
-  - See devel/DESIGN_MemoryView.md for the design rationale.
+  - See guides/devel/18_memory_view_protocol.md for the design.
   - See docs/interop/MemoryView.md for the user-facing MV API.
 
 ---------------------------------------------------------------------------- */
@@ -481,12 +481,12 @@ ca_mv_carray_bytes_for (int8_t data_type, ssize_t item_size)
 /* ---------------- helpers ---------------- */
 
 static int
-ca_mv_extract (VALUE obj, CArray **out)
+ca_mv_extract (volatile VALUE obj, CArray **out)
 {
   if (! rb_typeddata_is_kind_of(obj, &carray_data_type)) {
     return 0;
   }
-  *out = (CArray *) DATA_PTR(obj);
+  GetCArray(obj, *out);
   return 1;
 }
 
@@ -728,6 +728,7 @@ ca_mv_fixlen_format (ca_size_t bytes)
     return (const char *) found;
   }
   rb_nativethread_lock_unlock(&ca_mv_fixlen_formats_lock);
+  /* buffer: kept by the cache; freed here only when another thread stored it first */
   fmt = ALLOC_N(char, 24);
   snprintf(fmt, 24, "%llds", (long long) bytes);
   /* lock: st_insert can run a GC, which does not take this lock */
@@ -800,12 +801,12 @@ ca_mv_get (VALUE obj, rb_memory_view_t *view, int flags)
      private_data, freed by ca_mv_release. */
   if (ca->data_type == CA_FIXLEN && RTEST(rb_ca_has_data_class(obj))) {
     VALUE klass = rb_ca_data_class(obj);
-    VALUE fmt   = ca_mv_struct_format_for_data_class(klass);
+    volatile VALUE fmt   = ca_mv_struct_format_for_data_class(klass);
     long  len   = RSTRING_LEN(fmt);
+    /* buffer: kept by the view; freed here only when the export fails */
     record_format = ALLOC_N(char, len + 1);
     memcpy(record_format, RSTRING_PTR(fmt), len);
     record_format[len] = '\0';
-    RB_GC_GUARD(fmt);
     format = record_format;
   }
   else if (ca->data_type == CA_FIXLEN) {
@@ -843,6 +844,7 @@ ca_mv_get (VALUE obj, rb_memory_view_t *view, int flags)
        BUG). */
     int8_t k;
     shape = ca_mv_alloc_shape(ca);
+    /* buffer: kept by the view; freed here only when the export fails */
     strides = (ssize_t *) xmalloc(sizeof(ssize_t) * ca->ndim);
     for (k = 0; k < ca->ndim; k++) strides[k] = (ssize_t) composed_strides[k];
     data_ptr = resolved_entity->ptr + composed_base;
@@ -1315,10 +1317,10 @@ static int8_t
 ca_mv_extract_type_and_mask_kwargs (int argc, VALUE *argv,
                                     VALUE *out_obj, VALUE *out_mask)
 {
-  volatile VALUE robj = Qnil, ropt = Qnil, rtype = Qnil, rmask = Qnil;
+  VALUE robj = Qnil, ropt = Qnil, rtype = Qnil, rmask = Qnil;
   int8_t data_type = -1;
   ca_size_t bytes;
-  rb_scan_args(argc, argv, "1:", (VALUE *) &robj, (VALUE *) &ropt);
+  rb_scan_args(argc, argv, "1:", &robj, &ropt);
   if (! NIL_P(ropt)) {
     rb_scan_options(ropt, "data_type,mask", &rtype, &rmask);
   }
@@ -1489,8 +1491,6 @@ ca_mv_wrap (VALUE obj, VALUE mask_obj, VALUE target_class,
     ca_mv_holder_release(a.data);
     rb_jump_tag(tag);
   }
-  RB_GC_GUARD(a.data_holder_obj);
-  RB_GC_GUARD(a.mask_holder_obj);
   return result;
 }
 
@@ -1514,7 +1514,7 @@ rb_ca_s_wrap_memory_view (int argc, VALUE *argv, VALUE klass)
   VALUE obj, mask_obj, target_class;
   int8_t explicit_data_type =
     ca_mv_extract_type_and_mask_kwargs(argc, argv,
-                                        (VALUE *) &obj, (VALUE *) &mask_obj);
+                                        &obj, &mask_obj);
 
   target_class = ( klass == rb_cCArray ) ? rb_cCAWrap : klass;
   if ( ! RTEST(rb_class_inherited_p(target_class, rb_cCAWrap)) ) {
@@ -1596,7 +1596,7 @@ rb_ca_s_from_memory_view (int argc, VALUE *argv, VALUE klass)
   volatile VALUE result;
   int8_t explicit_data_type =
     ca_mv_extract_type_and_mask_kwargs(argc, argv,
-                                        (VALUE *) &obj, (VALUE *) &mask_obj);
+                                        &obj, &mask_obj);
 
   if ( klass != rb_cCArray &&
        ! RTEST(rb_class_inherited_p(klass, rb_cCAWrap)) ) {
@@ -1607,8 +1607,6 @@ rb_ca_s_from_memory_view (int argc, VALUE *argv, VALUE klass)
   ca_mv_import_args_init(&a, obj, mask_obj);
   a.explicit_data_type = explicit_data_type;
   result = rb_ensure(ca_mv_from_body, (VALUE) &a, ca_mv_from_release, (VALUE) &a);
-  RB_GC_GUARD(a.data_holder_obj);
-  RB_GC_GUARD(a.mask_holder_obj);
   return result;
 }
 
@@ -1675,7 +1673,7 @@ rb_ca_s_memory_view_reject_reason (VALUE klass, VALUE obj)
    a producer that emits every synonym.  Returns the CArray data_type
    integer on accept, or nil on reject. */
 static VALUE
-rb_ca_s_parse_memory_view_format (VALUE klass, VALUE fmt_v, VALUE item_size_v)
+rb_ca_s_parse_memory_view_format (VALUE klass, volatile VALUE fmt_v, VALUE item_size_v)
 {
   const char *fmt = NIL_P(fmt_v) ? NULL : StringValueCStr(fmt_v);
   ssize_t item_size = (ssize_t) NUM2LL(item_size_v);

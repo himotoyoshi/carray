@@ -21,7 +21,7 @@ most of the battle:
 |---|---|---|---|
 | **kernel iterator** ([ch. 11](11_kernel_iterator.md)) | `ext/ca_kernel_iterator.h` | the **default** — any per-element or per-axis kernel; receives all ~22 view kinds uniformly | `ca_iter_state` + `ca_axis_descriptor` + per-view xfer ops |
 | **mkkernel DSL** ([ch. 12](12_mkkernel_dsl.md)) | `ext/mkkernel.rb` → `ext/carray_kernels.c` | the **default landing for a new standard operation** — emits typed coverage for every data type at once | the kernel iterator macros |
-| **sweep author surface** ([ch. 13](13_sweep_author_surface.md)) | `ext/ca_for_buffer.h` | whole-buffer delivery to external libraries (`rb_ca_call_with_buffer`) | carray's own sweep engine; same `xfer_all` plumbing |
+| **sweep author surface** ([ch. 13](13_sweep_author_surface.md)) | `ext/ca_for_buffer.h` | whole-buffer delivery to external libraries (`rb_ca_call_with_buffer`) | carray's own sweep engine; same `xfer_all` path |
 | **call_cfunc** ([ch. 14](14_call_cfunc.md)) | `ext/carray_call_cfunc.h` (generated) | element-wise work: a per-cell C function, or a per-chunk loop | carray's own sweep engine (typed wrapper) |
 
 Two non-surfaces, listed for the same reason they show up in conversations:
@@ -153,13 +153,14 @@ first"` is not an answer). The lifecycle (`ca_attach` / `ca_sync` /
 performance inside the library; the Ruby-facing surface should stay
 clean.
 
-### 5. kernel iterator is default; `ca_attach` is the last resort
+### 5. Use the kernel iterator; use `ca_attach` only where it cannot be used
 
-`ca_attach` force-materialises every view — it is the nuclear option.
+`ca_attach` materialises the whole view when the view cannot point at its
+parent's memory.
 Reaching for it at a kernel's entry ("entity-ify everything first") is
-exactly the mistake the kernel iterator exists to prevent. The only
-routine justification is a `CA_OBJECT` per-cell Ruby callback, which
-the iterator can't transparently deliver ([ch. 11](11_kernel_iterator.md)).
+exactly the mistake the kernel iterator exists to prevent. The iterator
+also delivers `CA_OBJECT` data and a CAObject (a view whose cells come
+from a Ruby callback) ([ch. 11](11_kernel_iterator.md)).
 
 ### 6. Don't grow the vocabulary
 

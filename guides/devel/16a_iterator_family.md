@@ -149,7 +149,7 @@ is UNDEF, so the core's mask skipping makes an edge window fold only its
 in-bounds cells, and the core's `min_count:` / `fill_value:` kwargs — passed
 straight through — express the whole strictness spectrum ("fold whatever is
 present" up to "full windows only, edges filled") with no window-specific
-knob. Order statistics leave the margin out the same way.
+option. Order statistics leave the margin out the same way.
 
 `correlate(kernel)` / `convolve(kernel)` are member-specific: a bounded
 cross-correlation/convolution expressed as a multiply of the window view by
@@ -177,7 +177,7 @@ because tiles do not overlap:
 So a 2-D source with both axes ragged costs four core reductions (interior,
 right edge, bottom edge, corner) — a constant number independent of N.
 
-There is deliberately **no boundary-policy knob**: the sole behaviour is full
+There is deliberately **no boundary-policy option**: the sole behaviour is full
 coverage (every cell belongs to a tile; edge tiles fold whatever is present).
 A partial edge tile carries fewer real cells, so the core's `min_count:`
 naturally marks it UNDEF when it is not full, and "valid pooling" (drop the
@@ -344,7 +344,7 @@ A new member (or a companion gem adding one) must keep:
    reduction fall through to something that silently folds wrong — that is
    the entire point of the no-Enumerable design.
 3. **Delegate to core reductions wherever possible.** Every contract you
-   care about (dtype, mask, empty/all-masked, ε-close) then comes for free.
+   care about (dtype, mask, empty/all-masked, ε-close) then holds without extra code.
    Write a dedicated C kernel only when the piece layout makes delegation
    impossible (data-dependent scatter, held segments for order statistics) —
    and then reproduce the core contract exactly, pinned by tests.

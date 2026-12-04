@@ -14,14 +14,14 @@ class CArray
   #      anything, which a transpose or a strided view does not give;
   #    - byte equality is not the family's contract for floats, where
   #      every NaN is one value and -0.0 is +0.0;
-  #    - masks fold for free -- a CARefer that covers several parent
+  #    - masks fold with no extra code -- a CARefer that covers several parent
   #      cells with one view cell OR-reduces their mask bits, so a
   #      sub-array holding a masked cell is a masked sub-array and the
   #      kernels skip it.
   #
   #  Returns a 1-D fixlen array, one cell per sub-array, for the caller
   #  to run an ordinary cell-level discovery method over.
-  private def fibers_as_cells (along, caller_name)
+  private def fibers_as_cells(along, caller_name)
     if ndim < 2
       raise ArgumentError,
             "#{caller_name}: along: compares sub-arrays, and a #{ndim}-D array " \
@@ -63,7 +63,7 @@ class CArray
 
   #  `axis:` and `along:` ask different questions of the same array, so
   #  answering both at once has no meaning.
-  private def reject_axis_with_along (axis, along, caller_name)
+  private def reject_axis_with_along(axis, along, caller_name)
     return unless axis and along
     raise ArgumentError,
           "#{caller_name}: axis: and along: cannot be given together -- " \

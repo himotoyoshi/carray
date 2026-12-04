@@ -2,7 +2,7 @@
 #
 # spec_ai/test_caremap_skeleton.rb
 #
-# M.1 skeleton tests for CARemap (PROPOSAL_CAREMAP_INTERNAL.md).
+# Basic tests for CARemap.
 #
 # CARemap is reachable from Ruby as the class of `ca[mapper]` when
 # mapper is a same-shape CA_SIZE CArray and ref is N-D (N ≥ 2; the

@@ -1,5 +1,4 @@
-# X.4 (PROPOSAL_XFER_STRIDE_PER_REGION_GAPS.md §4.4):
-# transform-fused inner-contig fast path correctness pin.
+# Transform-fused inner-contig fast path correctness pin.
 #
 # Tests:
 #   - whole-view CAFake / CAByteSwap byte parity vs xfer_all

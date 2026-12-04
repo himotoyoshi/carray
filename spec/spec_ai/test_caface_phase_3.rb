@@ -1,4 +1,4 @@
-# PROPOSAL_CAFACE_PHASE_2 F.3.x — CAObject + Face integration tests
+# CAObject + Face integration tests
 #
 # CAObject 派生 Face (= Ruby 実装 Face) の動作確認。
 # `:face` option + `copy_state` callback による ivar carry を pin。

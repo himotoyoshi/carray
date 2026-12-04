@@ -168,7 +168,7 @@ GC anchor that keeps the underlying owner alive.
 
 ### The CAStride family
 
-All inherit the four-level fast-path ladder (alias / P1 / P2 / P3), plus a
+All inherit the four fast paths (alias / P1 / P2 / P3), plus a
 naive per-element fallback, and the compose-fold integration. The
 subclass-specific notes:
 
@@ -413,7 +413,7 @@ left unset, so the type stays on the legacy `ALLOC` path
 and keeps `dim` inline. What the slots *do* is the view's business: CASelect
 routes its attach / sync / xfer through the shared `ca_axis_dispatch_*` engine
 via a one-axis `describe_axes` producer, whereas CAObject routes them through
-`rb_funcall` per cell — either way the op table is the seam.
+`rb_funcall` per cell — either way the op table is where the class supplies the behavior.
 
 `ca_select_func` and the descriptor engine are carray's own. An extension fills its table with these public parts:
 
@@ -564,7 +564,7 @@ so the source writes its own obj_type back afterwards. A struct taken from
 `ALLOC` has `_pool = NULL` before this call.
 
 **2 — Stay cold at rest if the backend can move the buffer.** This is the one
-that bites, and it runs opposite to the intuition. `ca->ptr` is not what makes
+that most often goes wrong, and it runs opposite to the intuition. `ca->ptr` is not what makes
 your slots work — it is what makes the core *skip* them. While `ptr` is
 non-NULL, `ca_xfer_stride_dispatch` and `ca_xfer_addrs_dispatch` move bytes
 straight through it ([ch. 4](04_attach_lifecycle.md)); with `ptr` NULL every
@@ -610,7 +610,7 @@ side of that test and your struct is on the other:
 Read that way, the two failures above stop being surprises. The `detach` that
 follows `allocate` is not unpaired — `ca_allocate` raised the same counter the
 `detach` lowers; it only looks unpaired if you count calls to `func.attach` and
-miss the hold `func.allocate` took. And overlapping attach windows cannot strand
+miss the hold `func.allocate` took. And overlapping attaches cannot strand
 a view, because `func.detach` runs for the last holder only.
 
 So the `CA_VIEW_ARRAY` row of the table above comes with cold-at-rest and hold

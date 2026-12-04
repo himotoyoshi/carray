@@ -546,8 +546,7 @@ ca_select_func_fill_data (void *ap, void *ptr)
      the unselected cells make the round trip for nothing -- and through a
      lossy transform layer they do not come back the same.  Descend per cell
      instead; the cost then follows the selection.  Kept in step with the
-     CAStride form, so both spellings of a partial fill behave alike.
-     (PROPOSAL_PARTIAL_FILL_WHOLE_ROOT_WRITEBACK.md sections 3.3 / 6.2) */
+     CAStride form, so both spellings of a partial fill behave alike. */
   if ( !ca_is_attached(ca->parent) && !ca_attach_is_alias(ca->parent) ) {
     /* indices[] are already the selected positions in the parent's flat
        space, so the selection passes down as it stands -- one hop, no
@@ -592,15 +591,15 @@ ca_operation_function_t ca_select_func = {
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_select_new (VALUE cary, volatile VALUE select)
+rb_ca_select_new (volatile VALUE cary, volatile VALUE select)
 {
   volatile VALUE obj;
   CArray *parent, *cselect;
   CASelect *ca;
   rb_check_carray_object(cary);
   rb_check_carray_object(select);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
-  TypedData_Get_Struct(select, CArray, &carray_data_type, cselect);
+  GetCArray(cary, parent);
+  GetCArray(select, cselect);
   ca = (CASelect *) ca_select_new(parent, cselect);
   if ( ! ca ) {
     return Qnil;
@@ -612,7 +611,7 @@ rb_ca_select_new (VALUE cary, volatile VALUE select)
 }
 
 VALUE
-rb_ca_select_new_share (VALUE cary, VALUE select)
+rb_ca_select_new_share (volatile VALUE cary, volatile VALUE select)
 {
   /* Alias of the snapshot constructor.  The `referred_index` ivar is
      set so consumers that expect the original selector to be
@@ -622,8 +621,8 @@ rb_ca_select_new_share (VALUE cary, VALUE select)
   CASelect *ca;
   rb_check_carray_object(cary);
   rb_check_carray_object(select);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
-  TypedData_Get_Struct(select, CArray, &carray_data_type, cselect);
+  GetCArray(cary, parent);
+  GetCArray(select, cselect);
   ca = (CASelect *) ca_select_new_share(parent, cselect);
   if ( ! ca ) {
     return Qnil;
@@ -644,7 +643,7 @@ rb_cm_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_cm_initialize_copy (VALUE self, VALUE other)
+rb_cm_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CASelect *ca, *cs;
 

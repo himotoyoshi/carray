@@ -567,8 +567,7 @@ class TestCACategoricalFace < Test::Unit::TestCase
   #
   # The codes are storage and the labels are the values, so the family answers
   # in labels.  Before these overrides `unique` handed back the raw code bytes
-  # and `is_in` compared labels against codes -- false everywhere
-  # (devel/PROPOSAL_DISCOVERY_FAMILY_FACE_GATE.md Phase 3).
+  # and `is_in` compared labels against codes -- false everywhere.
 
   def test_discovery_answers_in_label_space
     # labels land in first-appearance order: b, a, c

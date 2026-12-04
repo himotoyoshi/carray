@@ -3,7 +3,7 @@
 `CAObject` is the bridge that lets you **define a new kind of CArray in
 Ruby** by writing fetch/store callbacks. Most CArray subclasses are
 *views* — they reference a parent CArray and present it through a
-different lens. `CAObject` is different: it lets the Ruby side *produce*
+different interpretation. `CAObject` is different: it lets the Ruby side *produce*
 the array contents on demand.
 
 Use it when you want a CArray-shaped object whose data comes from
@@ -16,7 +16,7 @@ somewhere the built-in views cannot express:
 
 The mechanism is intentionally general but it is **not a fast path**:
 every fetch goes through a Ruby method call. Treat `CAObject` as a
-substrate for prototyping, glue, and small/medium arrays. For
+substrate for prototyping, small scripts, and small/medium arrays. For
 production-scale hot paths the right answer is to promote the pattern
 to a C-level view (see *When not to use* below).
 
@@ -30,7 +30,7 @@ fills in. Writing a `CAObject` subclass is structurally the same
 exercise as writing a C subclass — only the language changes. This is
 deliberate: a working Ruby prototype maps slot-for-slot to a future C
 implementation, so when a `CAObject` subclass graduates to a C
-extension, the shape of the work is already known. Some of the apparent ceremony in
+extension, the shape of the work is already known. Some of the apparently unneeded code in
 the Ruby surface — most notably the empty-bodied `create_mask`
 override (see §2) — exists to keep that mapping honest, by surfacing
 slots that would also need a counterpart in C.
@@ -222,7 +222,7 @@ range, a region that drops an axis).
   and `addrs` what it means in `copy_addrs`.
 - The chain is the same: `fill_block`, then `fill_addrs`, then one
   `store_addr` per cell. A partial fill **never** escalates to filling
-  the whole view, whichever rung it lands on — the per-cell floor already
+  the whole view, whichever of these it uses — the per-cell floor already
   touched only the cells the caller named. What these buy is the cost of
   getting there.
 
@@ -578,7 +578,7 @@ crosses the C → Ruby boundary, which costs roughly two orders of
 magnitude more than a native CArray view access. That is fine for:
 
 - prototyping a new view kind before committing to a C implementation,
-- glue code that runs once or a few times per request,
+- code that connects other code and runs once or a few times per request,
 - arrays where the *computation* dominates and the dispatch cost is
   noise (e.g. a block that does heavy work for each cell).
 
@@ -600,10 +600,10 @@ keeps both in the same class hierarchy so that an exploratory
 `CAObject` subclass and a hand-tuned `CAStride` view share the same
 public interface — you can swap them later without rewriting callers.
 
-### The prototyping ladder
+### The prototyping steps
 
-`CAObject` is designed as a four-rung path from "idea" to "production
-C view", and each rung is cheap to climb. You only pay for the rung
+`CAObject` is designed as a four-step path from "idea" to "production
+C view", and each step needs little extra code. You stop at the step
 you actually need:
 
 1. **Sketch.** One fetcher (`fetch_addr` *or* `fetch_index`). The
@@ -618,7 +618,7 @@ you actually need:
    Ruby array where indexing N times is much faster than calling
    `fetch_addr` N times. Partial requests no longer escalate to per-
    cell loops, and importantly **they do not escalate to whole-view
-   materialise either** — so this rung is also the right choice when
+   materialise either** — so this step is also the right choice when
    the whole array is too large to fit in memory at once.
 3. **Speed up further — whole view.** Add `copy_data` (and, for
    writable arrays, `sync_data` / `fill_data`) when even partial
@@ -635,7 +635,7 @@ you actually need:
    swap because both subclasses share the same public CArray
    interface.
 
-You can stop at any rung without rewriting the surface, and that is
+You can stop at any step without rewriting the surface, and that is
 the whole point.
 
 ---

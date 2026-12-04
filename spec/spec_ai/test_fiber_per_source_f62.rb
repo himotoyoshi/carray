@@ -2,7 +2,7 @@
 #
 # spec_ai/test_fiber_per_source_f62.rb
 #
-# PROPOSAL_FIBER_PER_SOURCE_PATH F.6.2 regression pin.
+# Per-source fiber path regression pin.
 #
 # Verifies the per-fiber fused dispatch (CA_ITER_ALIAS_PER_FIBER_FUSED)
 # is correctly enabled for CAFake / CAByteSwap when the fiber-axis

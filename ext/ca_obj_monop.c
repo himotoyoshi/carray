@@ -821,7 +821,7 @@ ca_monop_func_sync (void *ap)
   }
   else {
     /* byte_swap (involution): swap a copy back to the parent's byte order.
-       Not ca.ptr in place -- the window stays open after a sync, and a
+       Not ca.ptr in place -- the view stays attached after a sync, and a
        second sync (a stack holding this view twice) would swap it again. */
     memcpy(ca->parent->ptr, ca->ptr, ca_length(ca));
     ca_byte_swap_buffer(ca->data_type, ca->bytes, ca->elements,
@@ -959,13 +959,13 @@ ca_is_lazy_view (void *ap)
    Used internally by the public builder below for the cast node and the
    final op node.  */
 static VALUE
-rb_ca_monop_new (VALUE cary, uint16_t op_id)
+rb_ca_monop_new (volatile VALUE cary, uint16_t op_id)
 {
   volatile VALUE obj;
   CArray *parent;
   CAMonOp *ca;
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
   ca  = ca_monop_new(parent, op_id);
   obj = ca_wrap_struct(ca);
   rb_ca_set_parent(obj, cary);
@@ -979,21 +979,21 @@ rb_ca_monop_new (VALUE cary, uint16_t op_id)
    If `cary` is a CALazyMarker, collapse-on-consume: use marker's parent
    as the actual node parent so the marker doesn't appear in the tree.  */
 VALUE
-rb_ca_monop_build (VALUE cary, uint16_t op_id)
+rb_ca_monop_build (volatile VALUE cary, uint16_t op_id)
 {
   CArray *parent;
-  VALUE  target = cary;
+  volatile VALUE target = cary;
   int8_t parent_dt;
   int8_t kernel_in_dt;
 
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
 
   /* Collapse-on-consume: if cary is a marker, replace it with its Ruby
      parent for both the CAMonOp parent and the data_type probe.  */
   if ( parent->obj_type == CA_OBJ_LAZY_MARKER ) {
     target = rb_ca_parent(cary);
-    TypedData_Get_Struct(target, CArray, &carray_data_type, parent);
+    GetCArray(target, parent);
   }
 
   parent_dt    = parent->data_type;
@@ -1009,7 +1009,7 @@ rb_ca_monop_build (VALUE cary, uint16_t op_id)
     }
     if ( ca_monop_kernel_lookup(op_id, CA_BOOLEAN) == ca_monop_not_implement ) {
       target = rb_ca_monop_new(target, CA_MONOP_CAST_BASE + CA_INT64);
-      TypedData_Get_Struct(target, CArray, &carray_data_type, parent);
+      GetCArray(target, parent);
       parent_dt = CA_INT64;
     }
   }
@@ -1054,10 +1054,10 @@ rb_ca_monop_s_build (VALUE klass, VALUE cary, VALUE op_id_val)
 
 /* Ruby predicate: true if self is a lazy view (CAMonOp or CALazyMarker).  */
 static VALUE
-rb_ca_is_lazy_view_p (VALUE self)
+rb_ca_is_lazy_view_p (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ca_is_lazy_view(ca) ? Qtrue : Qfalse;
 }
 
@@ -1066,7 +1066,7 @@ rb_ca_is_lazy_view_p (VALUE self)
    than computing them: a kernel that can raise on a cell or calls Ruby
    for it.  CArray::Fusion reads it so a plan carries the same rule. */
 static VALUE
-rb_ca_monop_trapping (VALUE self)
+rb_ca_monop_trapping (volatile VALUE self)
 {
   CAMonOp *mo;
   TypedData_Get_Struct(self, CAMonOp, &camonop_data_type, mo);
@@ -1076,7 +1076,7 @@ rb_ca_monop_trapping (VALUE self)
 }
 
 static VALUE
-rb_ca_monop_op_id (VALUE self)
+rb_ca_monop_op_id (volatile VALUE self)
 {
   CAMonOp *mo;
   TypedData_Get_Struct(self, CAMonOp, &camonop_data_type, mo);
@@ -1127,7 +1127,7 @@ rb_ca_monop_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_monop_initialize_copy (VALUE self, VALUE other)
+rb_ca_monop_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAMonOp *ca, *cs;
   TypedData_Get_Struct(self,  CAMonOp, &camonop_data_type, ca);

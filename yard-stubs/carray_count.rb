@@ -7,7 +7,7 @@ class CArray
 
   # @overload count(axis: nil)
   #   With no value argument, returns the number of present (not-masked)
-  #   cells — the arity-0 rung of the dispatch ladder, answering "how
+  #   cells — the arity-0 case of dispatch by arity, answering "how
   #   many are there".  Forwards to {#count_not_masked} (which stays as
   #   an explicit, self-documenting named method).
   #
@@ -20,7 +20,7 @@ class CArray
   #   Returns the number of cells of `self` that equal `v`, with
   #   mask-aware reduction along `axis`.
   #
-  #   `count` is an orthogonal arity-dispatch ladder (like Ruby's
+  #   `count` dispatches by arity (like Ruby's
   #   `Array#count`): no argument counts present cells, `count(UNDEF)`
   #   counts masked cells, and `count(v)` counts cells equal to `v`.
   #   Mask-cardinality and value-match are distinct concepts, so the

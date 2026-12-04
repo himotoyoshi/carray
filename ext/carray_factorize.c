@@ -100,8 +100,7 @@
    storage's, so descending would answer the wrong question.  CAConstString is
    the live example -- a cell is a (start, end) byte range, so two equal strings
    at different offsets have different storage -- and it needs its own
-   discovery surface rather than this gate (see
-   devel/PROPOSAL_DISCOVERY_FAMILY_FACE_GATE.md §4). */
+   discovery surface rather than this gate. */
 
 /* The value-hash family decides whether two cells hold the same value: every
    NaN is one value, and -0.0 is the same value as +0.0.  A float cell's key
@@ -155,7 +154,7 @@ fz_canonical_float (float v)
    (-0.0 as 0.0, every NaN as one NaN), with the mask kept.  The fixlen lane
    then answers equality for complex values. */
 static VALUE
-fz_complex_key (VALUE self)
+fz_complex_key (volatile VALUE self)
 {
   volatile VALUE out;
   CArray *ca, *co;
@@ -176,14 +175,13 @@ fz_complex_key (VALUE self)
   if ( ca_has_mask(ca) ) {
     ca_copy_mask(co, ca);
   }
-  RB_GC_GUARD(self);   /* read through ca after rb_carray_new allocates */
   return out;
 }
 
 /* The members whose output carries no values (a mask, a count) read a
    complex array through its keys and need nothing back. */
 static VALUE
-fz_complex_as_key (VALUE self)
+fz_complex_as_key (volatile VALUE self)
 {
   CArray *ca;
   GetCArray(self, ca);
@@ -198,7 +196,7 @@ fz_complex_as_key (VALUE self)
    is turned into hash keys (fz_complex_key) and *pface keeps it, so the
    re-lift reads the values back as complex. */
 static VALUE
-fz_face_descend (VALUE self, volatile VALUE *pface, const char *name)
+fz_face_descend (volatile VALUE self, volatile VALUE *pface, const char *name)
 {
   CArray *ca;
   GetCArray(self, ca);
@@ -231,7 +229,7 @@ fz_face_descend (VALUE self, volatile VALUE *pface, const char *name)
    (ca_face_reconcile_operand).  A complex reference instead turns the
    operand into keys of its own complex type. */
 static VALUE
-fz_face_reconcile (VALUE reference, VALUE operand, const char *name)
+fz_face_reconcile (volatile VALUE reference, volatile VALUE operand, const char *name)
 {
   CArray *ca;
   if ( NIL_P(reference) ) {
@@ -258,7 +256,7 @@ fz_face_reconcile (VALUE reference, VALUE operand, const char *name)
 /* Put the Face back on a value-carrying output, or read complex keys back
    as complex values. */
 static VALUE
-fz_face_relift (VALUE out, VALUE face)
+fz_face_relift (volatile VALUE out, volatile VALUE face)
 {
   CArray *cf, *co;
   if ( NIL_P(face) ) {
@@ -343,18 +341,20 @@ fz_tmp_alloc (VALUE *store, size_t bytes)
 }
 
 static void *
-fz_tmp_realloc (VALUE store, size_t bytes)
+fz_tmp_realloc (volatile VALUE store, size_t bytes)
 {
-  fz_buffer *b = (fz_buffer *) DATA_PTR(store);
+  fz_buffer *b;
+  TypedData_Get_Struct(store, fz_buffer, &fz_buffer_type, b);
   b->buf = (char *) xrealloc(b->buf, bytes);
   return b->buf;
 }
 
 /* Mark the n VALUEs at vals (inside store's buffer); they must be valid. */
 static void
-fz_tmp_values (VALUE store, void *vals, ca_size_t n)
+fz_tmp_values (volatile VALUE store, void *vals, ca_size_t n)
 {
-  fz_buffer *b = (fz_buffer *) DATA_PTR(store);
+  fz_buffer *b;
+  TypedData_Get_Struct(store, fz_buffer, &fz_buffer_type, b);
   b->voff  = (ca_size_t) ((char *) vals - b->buf);
   b->nvals = n;
 }
@@ -363,7 +363,9 @@ static void
 fz_tmp_free (VALUE *store)
 {
   if ( *store ) {
-    fz_buffer *b = (fz_buffer *) DATA_PTR(*store);
+    /* gc: the caller holds the store */
+    fz_buffer *b;
+    TypedData_Get_Struct(*store, fz_buffer, &fz_buffer_type, b);
     b->nvals = 0;
     xfree(b->buf);
     b->buf = NULL;
@@ -821,7 +823,7 @@ fz_factorize_appearance_body (VALUE arg)
   CArray *ca;
   volatile VALUE face;
   fr->self = self = fz_face_descend(self, &face, "categorize");
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   int8_t dt = ca->data_type;
   switch ( dt ) {
@@ -844,7 +846,7 @@ fz_factorize_appearance_body (VALUE arg)
   /* uint32 code scratch, same shape as self; narrowed once k is known. */
   volatile VALUE vu32 = rb_carray_new(CA_UINT32, ca->ndim, ca->dim, 0, NULL);
   CArray *cu32;
-  TypedData_Get_Struct(vu32, CArray, &carray_data_type, cu32);
+  GetCArray(vu32, cu32);
 
   fz_hash h;
   fz_levels lv;
@@ -959,14 +961,14 @@ fz_factorize_appearance_body (VALUE arg)
   else if ( k <= 0xFFFF ) { code_dt = CA_UINT16; }
   else                    { code_dt = CA_UINT32; }
 
-  VALUE vcodes;
+  volatile VALUE vcodes;
   if ( code_dt == CA_UINT32 ) {
     vcodes = vu32;                          /* sentinel already 0xFFFFFFFF */
   }
   else {
     vcodes = rb_carray_new(code_dt, ca->ndim, ca->dim, 0, NULL);
     CArray *cco;
-    TypedData_Get_Struct(vcodes, CArray, &carray_data_type, cco);
+    GetCArray(vcodes, cco);
     const uint32_t *up = (const uint32_t *) cu32->ptr;
     if ( code_dt == CA_UINT8 ) {
       uint8_t *cp = (uint8_t *) cco->ptr;
@@ -986,16 +988,16 @@ fz_factorize_appearance_body (VALUE arg)
      element width; numeric / object use bytes = 0. */
   ca_size_t ldim[1];
   ldim[0] = k;
-  VALUE vlev = rb_carray_new(dt, 1, ldim, (dt == CA_FIXLEN) ? ca->bytes : 0, NULL);
+  volatile VALUE vlev = rb_carray_new(dt, 1, ldim, (dt == CA_FIXLEN) ? ca->bytes : 0, NULL);
   CArray *clev;
-  TypedData_Get_Struct(vlev, CArray, &carray_data_type, clev);
+  GetCArray(vlev, clev);
   if ( k > 0 ) {
     memcpy(clev->ptr, lv.p, (size_t) k * (size_t) ca->bytes);
   }
   fz_levels_free(&lv);
 
   /* codes stay plain; levels are *values* and become categorize's labels */
-  return rb_ary_new3(2, vcodes, fz_face_relift(vlev, face));
+  return rb_ary_new_from_args(2, vcodes, fz_face_relift(vlev, face));
 }
 
 static VALUE
@@ -1030,7 +1032,7 @@ fz_mask_duplicates_body (VALUE arg)
   volatile VALUE self = fr->self;
   VALUE vaxis = fr->a;
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   int8_t dt = ca->data_type;
   switch ( dt ) {
@@ -1053,9 +1055,9 @@ fz_mask_duplicates_body (VALUE arg)
     rb_raise(rb_eArgError, "__mask_duplicates__: axis %d out of range", axis);
   }
 
-  VALUE vout = rb_carray_new(CA_BOOLEAN, ca->ndim, ca->dim, 0, NULL);
+  volatile VALUE vout = rb_carray_new(CA_BOOLEAN, ca->ndim, ca->dim, 0, NULL);
   CArray *cout;
-  TypedData_Get_Struct(vout, CArray, &carray_data_type, cout);
+  GetCArray(vout, cout);
 
   fz_hash h;
   if      ( dt == CA_OBJECT ) { fz_hash_init_obj(&h); }
@@ -1192,7 +1194,7 @@ fz_unique_flat_body (VALUE arg)
   CArray *ca;
   volatile VALUE face;
   fr->self = self = fz_face_descend(self, &face, "unique");
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   int8_t dt = ca->data_type;
   switch ( dt ) {
@@ -1304,9 +1306,9 @@ fz_unique_flat_body (VALUE arg)
   ca_size_t ldim[1];
   ldim[0] = k;
   /* CA_FIXLEN carries its element width; numeric / object use bytes = 0. */
-  VALUE vlev = rb_carray_new(dt, 1, ldim, (dt == CA_FIXLEN) ? ca->bytes : 0, NULL);
+  volatile VALUE vlev = rb_carray_new(dt, 1, ldim, (dt == CA_FIXLEN) ? ca->bytes : 0, NULL);
   CArray *clev;
-  TypedData_Get_Struct(vlev, CArray, &carray_data_type, clev);
+  GetCArray(vlev, clev);
   if ( k > 0 ) {
     memcpy(clev->ptr, lv.p, (size_t) k * (size_t) ca->bytes);
   }
@@ -1429,7 +1431,7 @@ fz_is_in_body (VALUE arg)
 {
   fz_frame *fr = (fz_frame *) arg;
   volatile VALUE self = fr->self;
-  VALUE rvalues = fr->a;
+  volatile VALUE rvalues = fr->a;
   CArray *ca, *cv;
   volatile VALUE face;
   fr->self = self    = fz_face_descend(self, &face, "is_in");
@@ -1480,7 +1482,7 @@ fz_is_in_body (VALUE arg)
   fz_intern_all(&fr->st[2], &h, cv, NULL);
 
   /* ---- Phase 2: probe every cell of self, writing the boolean membership. */
-  VALUE vout = rb_carray_new(CA_BOOLEAN, ca->ndim, ca->dim, 0, NULL);
+  volatile VALUE vout = rb_carray_new(CA_BOOLEAN, ca->ndim, ca->dim, 0, NULL);
   CArray *cout;
   GetCArray(vout, cout);
   {
@@ -1592,7 +1594,7 @@ fz_locate_addr_body (VALUE arg)
 {
   fz_frame *fr = (fz_frame *) arg;
   volatile VALUE self = fr->self;
-  VALUE rref = fr->a;
+  volatile VALUE rref = fr->a;
   CArray *ca, *cr;
   /* Here the *reference* is the argument (self is the query being placed on
      rref), so the gate runs the other way round: rref reconciles self.  The
@@ -1733,7 +1735,7 @@ fz_locate_addr_body (VALUE arg)
   }
 
   /* ---- Phase 2: probe every cell of self, writing the int64 address + UNDEF. */
-  VALUE vout = rb_carray_new(CA_INT64, ca->ndim, ca->dim, 0, NULL);
+  volatile VALUE vout = rb_carray_new(CA_INT64, ca->ndim, ca->dim, 0, NULL);
   CArray *cout;
   GetCArray(vout, cout);
   int64_t    *out = (int64_t *) cout->ptr;
@@ -1859,7 +1861,7 @@ fz_set_relation_body (VALUE arg)
 {
   fz_frame *fr = (fz_frame *) arg;
   volatile VALUE self = fr->self;
-  VALUE rother = fr->a;
+  volatile VALUE rother = fr->a;
   int keep_when_hit = fr->i;
   CArray *ca, *co;
   volatile VALUE face;
@@ -2009,7 +2011,7 @@ fz_set_relation_body (VALUE arg)
 
   ca_size_t ldim[1];
   ldim[0] = k;
-  VALUE vlev = rb_carray_new(dt, 1, ldim, (dt == CA_FIXLEN) ? ca->bytes : 0, NULL);
+  volatile VALUE vlev = rb_carray_new(dt, 1, ldim, (dt == CA_FIXLEN) ? ca->bytes : 0, NULL);
   CArray *clev;
   GetCArray(vlev, clev);
   if ( k > 0 ) {
@@ -2055,7 +2057,7 @@ fz_set_union_body (VALUE arg)
 {
   fz_frame *fr = (fz_frame *) arg;
   volatile VALUE self = fr->self;
-  VALUE rother = fr->a;
+  volatile VALUE rother = fr->a;
   CArray *ca, *co;
   volatile VALUE face;
   fr->self = self   = fz_face_descend(self, &face, "union");
@@ -2112,7 +2114,7 @@ fz_set_union_body (VALUE arg)
 
   ca_size_t ldim[1];
   ldim[0] = k;
-  VALUE vlev = rb_carray_new(dt, 1, ldim, (dt == CA_FIXLEN) ? ca->bytes : 0, NULL);
+  volatile VALUE vlev = rb_carray_new(dt, 1, ldim, (dt == CA_FIXLEN) ? ca->bytes : 0, NULL);
   CArray *clev;
   GetCArray(vlev, clev);
   if ( k > 0 ) {
@@ -2152,7 +2154,7 @@ fz_value_counts_flat_body (VALUE arg)
   CArray *ca;
   volatile VALUE face;
   fr->self = self = fz_face_descend(self, &face, "value_counts");
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   int8_t dt = ca->data_type;
   switch ( dt ) {
@@ -2286,12 +2288,12 @@ fz_value_counts_flat_body (VALUE arg)
   ca_size_t ldim[1];
   ldim[0] = k;
   /* CA_FIXLEN carries its element width; numeric / object use bytes = 0. */
-  VALUE vlev = rb_carray_new(dt, 1, ldim, (dt == CA_FIXLEN) ? ca->bytes : 0, NULL);
+  volatile VALUE vlev = rb_carray_new(dt, 1, ldim, (dt == CA_FIXLEN) ? ca->bytes : 0, NULL);
   CArray *clev;
-  TypedData_Get_Struct(vlev, CArray, &carray_data_type, clev);
-  VALUE vcnt = rb_carray_new(CA_INT64, 1, ldim, 0, NULL);
+  GetCArray(vlev, clev);
+  volatile VALUE vcnt = rb_carray_new(CA_INT64, 1, ldim, 0, NULL);
   CArray *ccnt;
-  TypedData_Get_Struct(vcnt, CArray, &carray_data_type, ccnt);
+  GetCArray(vcnt, ccnt);
   if ( k > 0 ) {
     memcpy(clev->ptr, lv.p, (size_t) k * (size_t) ca->bytes);
     memcpy(ccnt->ptr, ct.p, (size_t) k * sizeof(int64_t));
@@ -2300,7 +2302,7 @@ fz_value_counts_flat_body (VALUE arg)
   fz_levels_free(&ct);
 
   /* values carry the Face, counts stay plain int64 */
-  return rb_ary_new3(2, fz_face_relift(vlev, face), vcnt);
+  return rb_ary_new_from_args(2, fz_face_relift(vlev, face), vcnt);
 }
 
 static VALUE
@@ -2328,7 +2330,7 @@ fz_nunique_body (VALUE arg)
   VALUE vaxis = fr->a;
   VALUE vkeep = fr->b;
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   int8_t dt = ca->data_type;
   switch ( dt ) {
@@ -2350,9 +2352,9 @@ fz_nunique_body (VALUE arg)
   int8_t naxes = rb_ca_parse_reduce_axes_kw_ctx(vaxis, ca, axes, "nunique");
   int keep_axis = ca_bool_arg(vkeep, "keep_axis");
 
-  VALUE vout = rb_ca_new_reduced(self, axes, naxes, CA_INT64, keep_axis);
+  volatile VALUE vout = rb_ca_new_reduced(self, axes, naxes, CA_INT64, keep_axis);
   CArray *cout;
-  TypedData_Get_Struct(vout, CArray, &carray_data_type, cout);
+  GetCArray(vout, cout);
   int64_t *op = (int64_t *) cout->ptr;
 
   fz_hash h;
@@ -2474,7 +2476,7 @@ fz_is_mode_body (VALUE arg)
   volatile VALUE self = fr->self;
   VALUE vaxis = fr->a;
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   int8_t dt = ca->data_type;
   switch ( dt ) {
@@ -2496,9 +2498,9 @@ fz_is_mode_body (VALUE arg)
     rb_raise(rb_eArgError, "__is_mode__: axis %d out of range", axis);
   }
 
-  VALUE vout = rb_carray_new(CA_BOOLEAN, ca->ndim, ca->dim, 0, NULL);
+  volatile VALUE vout = rb_carray_new(CA_BOOLEAN, ca->ndim, ca->dim, 0, NULL);
   CArray *cout;
-  TypedData_Get_Struct(vout, CArray, &carray_data_type, cout);
+  GetCArray(vout, cout);
 
   fz_hash h;
   fz_levels ct;   /* int64 count per code (code == push index), reset per fiber */
@@ -2690,12 +2692,12 @@ static VALUE
 fz_mode_axis_body (VALUE arg)
 {
   fz_frame *fr = (fz_frame *) arg;
-  VALUE self = fr->self;
+  volatile VALUE self = fr->self;
   VALUE vaxis = fr->a;
   CArray *ca;
   volatile VALUE face;
   fr->self = self = fz_face_descend(self, &face, "mode");
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   int8_t dt = ca->data_type;
   switch ( dt ) {
@@ -2848,9 +2850,9 @@ fz_mode_axis_body (VALUE arg)
      UNDEF when r has fewer than j+1 modes.  K == 0 -> empty Array. */
   VALUE result = rb_ary_new_capa((long) Kmax);
   for ( ca_size_t j = 0; j < Kmax; j++ ) {
-    VALUE col = rb_ca_new_reduced(self, &ax, 1, dt, 0);
+    volatile VALUE col = rb_ca_new_reduced(self, &ax, 1, dt, 0);
     CArray *cc;
-    TypedData_Get_Struct(col, CArray, &carray_data_type, cc);
+    GetCArray(col, cc);
     ca_create_mask(cc);
     boolean8_t *cm = (boolean8_t *) cc->mask->ptr;
     char *dst = cc->ptr;

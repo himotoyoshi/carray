@@ -2,7 +2,7 @@
 #
 #  mkkernel.rb -- code generator for kernel_iterator-based reduction kernels
 #
-#  Sibling generator to mkmath.rb, but targeting the Phase D kernel_iterator
+#  Sibling generator to mkmath.rb, but targeting the kernel_iterator
 #  surface instead of the legacy eager-materialise operators.  Clean slate:
 #  no dependency on carray_config.h, no complex/long-double remnants, no
 #  per-cell fetch/store template.
@@ -41,7 +41,7 @@ module MkKernel
   # full numeric span of CArray (CA_BOOLEAN is reduction-special and
   # CA_CMPLX* / CA_OBJECT / CA_FIXLEN are deferred to future dialects).
   # `num2c` is the Ruby VALUE -> C type conversion macro used by
-  # value_arg: dispatchers (CF.1) to cast a positional Ruby argument to
+  # value_arg: dispatchers to cast a positional Ruby argument to
   # the kernel's T_IN type.  Signed integers use NUM2LL, unsigned
   # NUM2ULL, floats NUM2DBL, with the dispatcher adding the per-type cast.
   # `c` of a multi-byte type is its unaligned typedef from carray.h
@@ -68,7 +68,7 @@ module MkKernel
            limit_hi: "INFINITY",   limit_lo: "-INFINITY" },
     f64: { c: "ca_u_float64_t",   ca: "CA_FLOAT64", ruby: "rb_float_new", num2c: "NUM2DBL",
            limit_hi: "INFINITY",   limit_lo: "-INFINITY" },
-    # E.6a (2026-06-03): boolean as a first-class source DTYPE.
+    # Boolean as a first-class source DTYPE.
     # Intentionally NOT included in ALL_NUMERIC -- kernels opt boolean in
     # explicitly via `source: [..., :bool]` (with a `bool:` body entry
     # since the :numeric family alias does not match :bool).  Boolean
@@ -81,13 +81,13 @@ module MkKernel
     # domain, so min/max init reuse them directly.
     bool: { c: "boolean8_t", ca: "CA_BOOLEAN", ruby: "INT2NUM",
             limit_hi: "1",   limit_lo: "0" },
-    # SO.1 (2026-06-04): ca_size_t output data_type for sort_index_ki etc.
+    # ca_size_t output data_type for sort_index_ki etc.
     # CA_SIZE = CA_INT64 on 64-bit, CA_INT32 on 32-bit (platform-dependent).
     # Used as the output data_type of position-returning kernels (= :sort kind).
     # Intentionally NOT in ALL_NUMERIC -- only sort family uses it as output.
     ca_size: { c: "ca_size_t", ca: "CA_SIZE", ruby: "SIZE2NUM",
                limit_hi: "0", limit_lo: "0" },   # limits unused for sort
-    # ----- P.5b.1 (mkmath retarget B1): math family DTYPE extensions ------
+    # ----- math family DTYPE extensions ------
     # `MkKernel.monop` / `.binop` / `.moncmp` / `.bincmp` emit eager-style
     # kernels matching the existing mkmath calling convention.  For full
     # CA_NTYPE coverage parity with mkmath, mkkernel needs to know the
@@ -99,7 +99,7 @@ module MkKernel
                 num2c: "NUM2CC",  limit_hi: "0", limit_lo: "0" },
     object:   { c: "VALUE",           ca: "CA_OBJECT",   ruby: "(VALUE)",
                 num2c: "(VALUE)", limit_hi: "0", limit_lo: "0" },
-    # P.5b.4: fixlen for bincmp (= match, eq/ne/gt/lt/ge/le against
+    # Fixlen for bincmp (= match, eq/ne/gt/lt/ge/le against
     # fixed-byte strings).  The c: type is `char` because fixlen kernels
     # operate on raw byte pointers with explicit `b1` byte-width.  Opt-in
     # via explicit `source: [..., :fixlen]` in bincmp declarations.
@@ -227,7 +227,7 @@ module MkKernel
   # search-family kernels for fuzzy float comparison.  Integer data_types get
   # "0" so eps is effectively ignored (exact equality semantics).  Float
   # data_types get FLT_EPSILON / DBL_EPSILON from <float.h> (legacy convention
-  # `defeps * fabs(val)`, S.3 PROPOSAL_SEARCH_AXIS).
+  # `defeps * fabs(val)`).
   def self.eps_default_for(src)
     case src
     when :f32, :cmplx64  then "FLT_EPSILON"
@@ -243,7 +243,7 @@ module MkKernel
 
   KERNELS = []
 
-  # P.5b.5: Arbitrary C code injected at the top of the generated
+  # Arbitrary C code injected at the top of the generated
   # carray_kernels.c, after the standard `#include` block but before
   # the first kernel.  Used for shared macros that multiple kernels
   # reference (e.g. op_powi for the `power` binop).
@@ -300,8 +300,7 @@ module MkKernel
   #                  default).  With min_count: K (K > 0), output cell
   #                  is UNDEF when valid_cnt < K (= "need K valid cells").
   #                  :fill_value substitutes for UNDEF in the result.
-  #                  This is the mode required by Phase E migration of
-  #                  legacy rb_ca_sum / mean / variance etc.
+  #                  This is the mode sum / mean / variance etc. use.
   #
   # When mask_policy is set, the generator:
   #   - uses CA_SLAB_REDUCE_T_EX so the kernel sees masked_cnt
@@ -309,9 +308,9 @@ module MkKernel
   #   - writes the mask bit for the offending output cell
   #   - returns Object::UNDEF for the full-reduction case when the
   #     single output cell is masked, instead of the Ruby scalar.
-  # value_arg: (CF.1, count family) -- accept one positional Ruby argument
+  # value_arg: (count family) -- accept one positional Ruby argument
   # at runtime and bind it to the kernel as a C variable named `value_arg`
-  # of type T_IN (the source data_type's C type, per Q5 sparring confirmed).
+  # of type T_IN (the source data_type's C type).
   #
   # DSL:
   #   value_arg: { target: :T_IN }    # current only supported form
@@ -323,7 +322,7 @@ module MkKernel
   #     casts via DTYPES[src][:num2c] inside each per-src switch case.
   #   - The reduce: body can reference `value_arg` as a plain C identifier.
   #
-  # array_arg: (W.1, weighted reduction family) -- accept one positional
+  # array_arg: (weighted reduction family) -- accept one positional
   # Ruby CArray argument at runtime as a same-shape second operand
   # (= "weights" for wsum/wmean, future wvariance/wstddev).  Walked in
   # lockstep with the source slab via the CA_SLAB_REDUCE_ARRAY_T_EX
@@ -342,7 +341,7 @@ module MkKernel
   #     shape: :rev5_strict,        # W-A1 scalar / W-A4 shape of the reduced axes /
   #                                 # W-A3 self.shape (:match_source = W-A3 only)
   #     mask:  :overlay,            # weights.mask OR'd into self.mask before
-  #                                 # kernel call (= legacy parity, Q3 (A))
+  #                                 # kernel call
   #   }
   #
   # Generator effects:
@@ -357,8 +356,8 @@ module MkKernel
   #     the CA_SLAB_REDUCE_ARRAY_T_EX second type param (T_W), decoupled from T.
   #
   # Incompatibilities:
-  #   - array_arg + value_arg in the same kernel is rejected (no
-  #     customer demand; sparring round 1 confirms wsum/wmean only).
+  #   - array_arg + value_arg in the same kernel is rejected (only
+  #     wsum / wmean take an array_arg).
   def self.reduce(name, source:, output:, init: nil,
                   reduce: nil, state: nil, finish: nil,
                   ruby_scalar: :auto, fallback: :raise,
@@ -389,13 +388,12 @@ module MkKernel
                   # walks each slab twice (Pass 1: Σx -> mean, Pass 2:
                   # Σ(x-mean)² -> M2) and produces variance = M2/divisor,
                   # optionally sqrt-clamped for stddev.  Both passes reuse
-                  # the existing SL.1.1 CA_SLAB_REDUCE_T_PLUS_EX macro so
+                  # the CA_SLAB_REDUCE_T_PLUS_EX macro so
                   # SIMD :plus reduction license carries over.  Cancellation-
                   # free even at absolute values >= 1e6 (= the one-pass
                   # Σx² - (Σx)²/n form loses relative precision there and
                   # drops the sign for >= 1e8; two-pass centred stays at
-                  # ε-close over the entire f64 range).  Reference:
-                  # devel/PROPOSAL_VARIANCE_STABLE_KERNEL.md.
+                  # ε-close over the entire f64 range).
                   # state_from_slab_size: [:cnt, ...]
                   #   Names of state vars whose per-cell increment in REDUCE
                   #   is equivalent to `st.slab_elements - masked_cnt` at
@@ -464,7 +462,7 @@ module MkKernel
     raise "unknown output #{output}" unless output == :preserve || DTYPES.key?(output) || output.is_a?(Hash)
     raise "unknown fallback #{fallback}" unless %i[raise wrap_to_f64].include?(fallback)
     raise "unknown mask_policy #{mask_policy}" unless [nil, :strict, :all_masked, :min_count].include?(mask_policy)
-    # ERI.0: identity_on_empty makes empty / all-masked slabs emit the
+    # identity_on_empty makes empty / all-masked slabs emit the
     # reduction identity (= acc_init via finish: "acc") instead of UNDEF,
     # for the default min_count (< 0).  Only meaningful for :min_count
     # kernels whose finish returns the accumulator unchanged (sum/prod/
@@ -490,12 +488,11 @@ module MkKernel
       raise "#{name}: settled requires a single-accumulator reduction without mask_policy, value_arg or array_arg" \
         unless state.nil? && mask_policy.nil? && value_arg.nil? && array_arg.nil? && outputs == 1
     end
-    # SL.1.0: reduction_kind: licenses a SIMD-friendly contig-branch macro
+    # reduction_kind: licenses a SIMD-friendly contig-branch macro
     # variant (CA_SLAB_REDUCE_T_{PLUS,MIN,MAX,STAR,VAR}_EX).  default
     # :none keeps the existing CA_SLAB_REDUCE_T_EX path (= unchanged
     # behavior for argmin/argmax/any/all/etc).  Multi-acc variants pass
     # a Hash (= variance: { sum: :plus, sumsq: :plus, cnt: :induction }).
-    # See PROPOSAL_REDUCTION_SIMD_LICENSE §2.3.
     unless reduction_kind == :none ||
            %i[plus min max star induction].include?(reduction_kind) ||
            reduction_kind.is_a?(Hash)
@@ -581,28 +578,26 @@ module MkKernel
       raise "#{name}: source includes :fixlen but no fixlen: spec given"
     end
 
-    # FM.1 (PROPOSAL_FUSED_MINMAX): multi-output reduce (= fused minmax etc).
+    # Multi-output reduce (= fused minmax etc).
     # outputs: 2 is the only non-default form supported.  Compatibility gates:
     #   - finish must be Hash with exactly 2 entries (e.g. {min: "lo", max: "hi"})
     #     — the Hash keys are informational only (= used as Ruby return-shape
     #     placeholders); the values are the per-output finish expressions.
-    #   - mask_policy: nil for FM.1.0; mask propagation to multi-output added
-    #     in FM.1.5.
-    #   - value_arg / array_arg / view_flat: rejected in FM.1.0 (= no demand,
-    #     scope creep avoidance per PROPOSAL §2.2).
+    #   - mask_policy: nil or :min_count.
+    #   - value_arg / array_arg / view_flat: rejected.
     #   - reduction_kind: must be :none (= multi-output uses
     #     CA_SLAB_REDUCE_T_EX baseline, SIMD license per reduction is future
-    #     work — proposal §8.3).
+    #     work).
     raise "#{name}: outputs must be Integer 1 or 2 (got #{outputs.inspect})" \
       unless outputs.is_a?(Integer) && (1..2).include?(outputs)
     if outputs == 2
       raise "#{name}: outputs: 2 requires finish: Hash with exactly 2 entries" \
         unless finish.is_a?(Hash) && finish.size == 2
-      raise "#{name}: outputs: 2 with mask_policy supports only nil or :min_count (FM.1.5)" \
+      raise "#{name}: outputs: 2 with mask_policy supports only nil or :min_count" \
         unless [nil, :min_count].include?(mask_policy)
-      raise "#{name}: outputs: 2 currently does not support value_arg / array_arg (FM.1.0)" \
+      raise "#{name}: outputs: 2 currently does not support value_arg / array_arg" \
         if value_arg || array_arg
-      raise "#{name}: outputs: 2 requires semantics: :fiber_local (FM.1.0)" \
+      raise "#{name}: outputs: 2 requires semantics: :fiber_local" \
         unless semantics == :fiber_local
       # A Hash of :plus states licenses the loop interchange along a
       # non-innermost axis (emit_reduce_native_multi).
@@ -623,17 +618,17 @@ module MkKernel
       # :int64 reads the weight as an int64 (the integer fold behind wsum).
       raise "#{name}: array_arg: data_type must be :promote, :int64 or :match_source" \
         unless [:promote, :int64, :match_source].include?(array_arg[:data_type])
-      # PROPOSAL_REDUCTION_PER_FIBER_AUX_OPERAND rev1: shape acceptance expanded
-      # to W-A1 (scalar) / W-A4 (shape of the reduced axes) / W-A3 (self.shape).
+      # Accepted shapes: W-A1 (scalar) / W-A4 (shape of the reduced axes) /
+      # W-A3 (self.shape).
       # :match_source = legacy W-A3 only (kept for forward-compat in DSL).
-      # :rev5_strict = W-A1 + W-A4 + W-A3 acceptance (= new default for wsum/wmean).
+      # :rev5_strict = W-A1 + W-A4 + W-A3 acceptance (= what wsum / wmean use).
       raise "#{name}: array_arg: shape must be :match_source or :rev5_strict" \
         unless [:match_source, :rev5_strict].include?(array_arg[:shape])
-      raise "#{name}: array_arg: mask must be :overlay (W.1 MVP)" \
+      raise "#{name}: array_arg: mask must be :overlay" \
         unless array_arg[:mask] == :overlay
-      raise "#{name}: array_arg + value_arg in same kernel is not supported (W.1 MVP)" \
+      raise "#{name}: array_arg + value_arg in same kernel is not supported" \
         if value_arg
-      raise "#{name}: array_arg + :wrap_to_f64 fallback is not supported (W.1 MVP); use :raise" \
+      raise "#{name}: array_arg + :wrap_to_f64 fallback is not supported; use :raise" \
         if fallback == :wrap_to_f64
     end
 
@@ -832,7 +827,7 @@ module MkKernel
   # input shape == output shape, one axis at a time).  Generated method
   # takes exactly one axis argument.
   #
-  # Semantics (rev6):
+  # Semantics:
   #   :fiber_local  -> output[cell] in 0..dim[axis]-1 (sort index
   #                    along axis).  Used by sort_index_ki, the user-
   #                    facing sort-index entry.
@@ -853,16 +848,15 @@ module MkKernel
   # (= Linux glibc qsort is msort-based, so stable in practice).
   #
   # Sort kind selection (:quicksort / :mergesort / :stable / :heapsort) is
-  # NOT exposed on the Ruby surface in 3.0 (rev5 design decision); add it
-  # back via kind_options field if/when demand emerges.
+  # NOT exposed on the Ruby surface; it can be added
+  # via a kind_options field.
   #
   # bind_ruby:
   #   true (default)  -> rb_define_method(rb_cCArray, "<name>_ki", ...).
   #   false           -> emit rb_ca_<name>_ki C entry but DO NOT bind
   #                      a Ruby method.  Used by sort_addr_ki which is
   #                      consumed only at the C level by the public
-  #                      `sort(axis:)` method (= rev6 design, rev3
-  #                      defers `sort_addr(axis:)` public form).
+  #                      `sort(axis:)` method.
   #
   # DSL:
   #   MkKernel.sort :sort_index,
@@ -880,7 +874,7 @@ module MkKernel
   #     fallback:   :raise,
   #     bind_ruby:  false            # internal-only kernel
   #
-  # algorithm: (SO.3+, rev8)
+  # algorithm:
   #   :full       (default) -> full stable sort (qsort/mergesort).  Ruby
   #                method takes 1 positional arg (axis).
   #   :partition  -> quickselect: ensures arr[kth] is the kth-smallest;
@@ -890,7 +884,7 @@ module MkKernel
   #                positional args (axis, kth).  Used by
   #                partition_index_ki / partition_addr_ki.
   #
-  # mask_self: (MASKED_POSITION rev1)
+  # mask_self:
   #   :raise     -> ca_has_mask(self) raises ArgumentError before dispatch;
   #                 the kernel body never sees a masked source.
   #   :skip      -> masked cells are excluded from the sort entirely (used
@@ -964,12 +958,7 @@ module MkKernel
   # tail-append rule for incompatible shapes).  Generated method takes
   # a `val` argument (scalar or CArray) and `axis:` keyword.
   #
-  # Phase S.1 (PROPOSAL_SEARCH_AXIS_S1.md rev2): DSL form only — emit
-  # is implemented in S.1.2.  Registering a :search kernel before S.1.2
-  # lands will fail at `MkKernel.emit` time (unknown kind in dispatch),
-  # which is the intended guard rail.
-  #
-  # Author surface (Q1=B sparring confirmed): the author writes the
+  # Author surface: the author writes the
   # inner per-slab kernel body in C, the generator emits the outer
   # (query × base) walk.  This is needed because:
   #   - bsearch family calls libc bsearch() directly
@@ -979,7 +968,7 @@ module MkKernel
   # author convenience (~15 lines of C body) for production flexibility
   # across all 5 families.
   #
-  # Broadcast rule (Q2=A sparring confirmed, PROPOSAL_SEARCH_AXIS §2.3):
+  # Broadcast rule:
   #   base_shape = self.shape with axis removed
   #   if val.shape broadcasts against base_shape:
   #     output.shape = broadcast(base_shape, val.shape)
@@ -1079,7 +1068,7 @@ module MkKernel
     # no_match sentinel) marks the corresponding output cell UNDEF (masked)
     # instead of writing the raw -1 sentinel.  This unifies the "not found"
     # representation with the no-axis flat path, which already returns UNDEF
-    # for array queries (PROPOSAL_SEARCH_SEMANTICS_UNIFY S1).  Only valid for
+    # for array queries.  Only valid for
     # the default-sentinel family (no_match_check == nil); the NAN-sentinel
     # interpolation kernels (linear_section / linear_fetch) keep their in-band
     # float sentinel and must not set this flag.
@@ -1109,7 +1098,7 @@ module MkKernel
     }
   end
 
-  # ---- P.5b.1 (mkmath retarget B1): math family DSL ----------------------
+  # ---- math family DSL ----------------------
   #
   # Eager monop: `<op>` is a per-element function `T -> T` (preserve) or
   # `T -> Twider` (widening; widening is handled in carray_math.rb's
@@ -1185,7 +1174,7 @@ module MkKernel
     KERNELS << { kind: :monop_alias, op: op.to_s, name: name.to_s }
   end
 
-  # ---- P.5b.3: binop DSL ------------------------------------------------
+  # ---- binop DSL ------------------------------------------------
   #
   # Eager binop: per-element function `(T, T) -> T` (preserve data_type).  The
   # emitted kernel signature matches mkmath's calling convention:
@@ -1262,7 +1251,7 @@ module MkKernel
     }
   end
 
-  # ---- P.5b.4: moncmp DSL ------------------------------------------------
+  # ---- moncmp DSL ------------------------------------------------
   #
   # Eager moncmp: per-element predicate `T -> bool`.  Kernel signature:
   #
@@ -1284,7 +1273,7 @@ module MkKernel
     }
   end
 
-  # ---- P.5b.4: bincmp DSL ------------------------------------------------
+  # ---- bincmp DSL ------------------------------------------------
   #
   # Eager bincmp: per-element predicate `(T, T) -> bool`.  Kernel
   # signature includes byte-width parameters b1/b2/b3 for FIXLEN cmp:
@@ -1346,7 +1335,7 @@ module MkKernel
   # wants for its complex family: the magnitude of a cmplx64 is a
   # float32, the same width `.real` and `.imag` already return.  Naming
   # :f64 there would hand cmplx64 the real width of cmplx128.
-  # SL.1.1: Resolve the reduce macro suffix for a given kernel entry,
+  # Resolve the reduce macro suffix for a given kernel entry,
   # driven by reduction_kind.  Returns "" for :none (= legacy
   # CA_SLAB_REDUCE_T_EX), or "_PLUS" / "_MIN" / "_MAX" / "_STAR" to
   # license a SIMD-friendly contig-branch variant.
@@ -1357,8 +1346,7 @@ module MkKernel
   # inline by REDUCE) are auto-vectorised by the compiler when
   # appropriate.
   #
-  # See PROPOSAL_REDUCTION_SIMD_LICENSE §2.3 + §5 Q2 closure.
-  # Horizontal 8-way accumulator split (2026-07-19, extension of the
+  # Horizontal 8-way accumulator split (extension of the
   # variance/stddev SUM8 fix): eligibility gate for the standard reducer
   # emit path.  Returns true when the caller should emit CA_SLAB_REDUCE_
   # {SUM,MIN,MAX,STAR}8_EX instead of the legacy single-accumulator
@@ -1406,7 +1394,7 @@ module MkKernel
     # -> smin.4s / smin.16b on arm64, gcc -> vpminsd on AVX2) is
     # already excellent — a manual 8-way scalar split *prevents* that
     # specific packed-min lowering by fragmenting the conditional
-    # across 8 independent lanes.  Observed 2026-07-19: M4 int32 min
+    # across 8 independent lanes.  Observed: M4 int32 min
     # regressed 2.5x (36 -> 90 us) under 8-way while f64 min improved
     # 3.7x (459 -> 123 us) because the compiler wasn't vectorizing FP
     # min in the first place.  Restrict 8-way min/max to floating-point
@@ -1855,7 +1843,7 @@ module MkKernel
       #include <stdint.h>
       #include <stdlib.h>   /* qsort, mergesort (HAVE_MERGESORT) -- for :sort kind */
 
-      /* MEMO_REDUCTION_FASTPATH_ENTITY_ONLY_GUARD Tier 2: CAStack identity is
+      /* CAStack identity (for the CAStack reduce fast path) is
          probed by operation-table function pointer (obj_type is runtime-
          assigned, so no CA_OBJ_STACK compile-time constant exists). */
       extern ca_operation_function_t ca_stack_func;
@@ -1984,7 +1972,7 @@ module MkKernel
   end
 
   def self.emit_reduce_native(io, k, src)
-    # FM.1.0: multi-output reduce delegates to dedicated emitter.  outputs:2
+    # Multi-output reduce delegates to dedicated emitter.  outputs:2
     # path is simpler than the single-output path (= no streaming, view_flat,
     # array_arg, mask_policy support yet — gated by reduce DSL validation).
     return emit_reduce_native_multi(io, k, src) if k[:outputs] == 2
@@ -2036,10 +2024,10 @@ module MkKernel
     extra_args += ", #{si[:c]} value_arg" if k[:value_arg]
     extra_args += ", ca_size_t min_count" if k[:mask_policy] == :min_count
 
-    # P.4.5.3b/c: streaming branch emitted before the SRC_ATTACH path.
+    # Streaming branch emitted before the SRC_ATTACH path.
     # Conditions for streaming:
     #   - flat reduction (naxes == ca->ndim)
-    #   - any ndim >= 1 (P.4.5.3c: N-D via outer-axis chunking)
+    #   - any ndim >= 1 (N-D via outer-axis chunking)
     #   - lazy view source (CAMonOp/CABinOp/CABinCmp/CAMonCmp)
     #   - no mask source — masked operands fall back to SRC_ATTACH
     #   - no array_arg (weighted reductions) — wsum/wmean fall back
@@ -2066,23 +2054,23 @@ module MkKernel
       emit_reduce_streaming_call(io, k, src)
     end
 
-    # L.1 / L.3 / L.4 (PROPOSAL_REDUCTION_LOOP_INTERCHANGE):
+    # Loop interchange:
     # Non-innermost single-axis reduce on row-major entity gets a
     # loop-interchange fast path -- contig load, contig output accumulator,
-    # SIMD-vectorised inner loop.  L.0 bench shows 4-7x slow vs torch on
-    # this case; the interchange recovers parity by reordering iteration
+    # SIMD-vectorised inner loop.  Without it this case walks the strided
+    # axis in the inner loop; the interchange reorders iteration
     # so the inner loop walks the contig (innermost) axis instead of the
     # strided reduce axis.
     #
     # Eligible kernels:
-    #   L.1: single :plus state (sum / accumulate / count / count_true /
+    #   - single :plus state (sum / accumulate / count / count_true /
     #        count_false / count_not_masked)
-    #   L.3: :plus + :induction (mean) -- induction var (= cnt) is
+    #   - :plus + :induction (mean) -- induction var (= cnt) is
     #        precomputed as __li_M outside the SIMD loop
-    #   L.4: N :plus + 0 or 1 :induction (variance / stddev) -- multi-
+    #   - N :plus + 0 or 1 :induction (variance / stddev) -- multi-
     #        buffer path, one out_buf per :plus state
-    # Wider coverage in L.5 (min / max), L.6 (prod).  wsum / wmean
-    # (array_arg) deferred.
+    #   - single :min / :max / :star (min / max / prod)
+    # wsum / wmean (array_arg) do not take this path.
     # Buf-kinds = reduction kinds whose per-cell update is independent
     # across output positions and thus benefit from a per-cell out_buf
     # in the interchange path: :plus (sum), :star (prod), :min, :max.
@@ -2101,7 +2089,7 @@ module MkKernel
     else
       buf_count = induction_count = other_count = 0
     end
-    # L.5: limit multi-buffer support to single-kind groups (= all bufs
+    # Limit multi-buffer support to single-kind groups (= all bufs
     # are :plus, or single :min, or single :max, or single :star).
     # Mixed :plus + :min (no real kernel today) would need careful
     # finish ordering; reject for now.
@@ -2142,7 +2130,7 @@ module MkKernel
     end
 
     io.puts <<~C
-        VALUE   vout  = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
+        volatile VALUE vout  = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
         CArray *co;
         GetCArray(vout, co);
         #{oi[:c]} *op = (#{oi[:c]} *) co->ptr;
@@ -2222,7 +2210,7 @@ module MkKernel
     if k[:mask_policy]
       io.puts "      ca_size_t masked_cnt = 0;"
       if k[:array_arg]
-        # SL.1.4b: array_arg path now dispatches via suffix.  Only :plus
+        # The array_arg path dispatches via suffix.  Only :plus
         # variant is implemented at the array level (CA_SLAB_REDUCE_ARRAY_
         # T_PLUS_EX); other kinds fall back to legacy ARRAY_T_EX.
         suffix = MkKernel.reduce_macro_suffix(k, src)
@@ -2359,9 +2347,9 @@ module MkKernel
     io.puts "{"
     io.puts "  ca_size_t K = ca->bytes;   /* uniform fixlen byte width */"
     if index_out
-      io.puts "  VALUE   vout = rb_ca_new_reduced(self, slab_axes, naxes, CA_INT64, keep_axis);"
+      io.puts "  volatile VALUE vout = rb_ca_new_reduced(self, slab_axes, naxes, CA_INT64, keep_axis);"
     else
-      io.puts "  VALUE   vout = rb_ca_new_reduced_bytes(self, slab_axes, naxes, CA_FIXLEN, K, keep_axis);"
+      io.puts "  volatile VALUE vout = rb_ca_new_reduced_bytes(self, slab_axes, naxes, CA_FIXLEN, K, keep_axis);"
     end
     io.puts "  CArray *co;"
     io.puts "  GetCArray(vout, co);"
@@ -2457,7 +2445,7 @@ module MkKernel
     io.puts "}"
   end
 
-  # L.1 (PROPOSAL_REDUCTION_LOOP_INTERCHANGE): emit the loop-interchange
+  # Emit the loop-interchange
   # fast-path body inside name_ki_native_<src>.  Runtime-eligible when the
   # source is a row-major entity (no mask, single reduce axis, axis is not
   # the innermost).  Output buffer holds T_OUT accumulators sized to the
@@ -2467,7 +2455,7 @@ module MkKernel
   #
   # Threshold gate (INNER >= 64 && INNER*M >= 1024) skips the path when
   # the size cannot amortise the alloc + 2-pass init/finish overhead.
-  # The curve is L.7's job; initial values are seed estimates.
+  # The values are seed estimates.
   # Two-pass centred variance / stddev emitter.
   #
   # Layout per slab:
@@ -2498,7 +2486,7 @@ module MkKernel
     oi   = output_info(k, src)
     ruby_wrap = ruby_scalar(k, oi)
 
-    # Per-src plumbing.
+    # Per-src types and literals.
     #   sum_c    : C type of sum / mean
     #   sum_init : init literal for sum
     #   p1_body  : Pass 1 reduce statement (populates `sum`)
@@ -2615,13 +2603,13 @@ module MkKernel
     # statistic undefined, so the cell is UNDEF: the sample variance of one
     # value is 0/0.
 
-    # Reduce-call plumbing.  :object keeps the scalar rb_funcall loop
+    # Reduce-call setup.  :object keeps the scalar rb_funcall loop
     # (CA_SLAB_REDUCE_T_EX).  Every other src uses the 8-way accumulator
     # split (CA_SLAB_REDUCE_SUM8_EX) driven by function-like EXPR macros,
     # defined at file scope with a per-kernel/src-unique name so the P2
     # macro's `mean` reference resolves inside the emitted function and no
     # preprocessor directive lands inside the heredoc body.  This is the
-    # variance/stddev AVX2-regression fix (2026-07-18): GCC won't split the
+    # variance/stddev AVX2-regression fix: GCC won't split the
     # pragma-simd FMA reduction into multiple accumulators, so we write the
     # split in source (see the CA_SLAB_REDUCE_SUM8_EX header comment).
     if src == :object
@@ -2653,7 +2641,7 @@ module MkKernel
       static VALUE
       #{name}_ki_native_#{src} (VALUE self, CArray *ca, int8_t *slab_axes, int8_t naxes, int keep_axis#{extra_args})
       {
-        VALUE   vout  = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
+        volatile VALUE vout  = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
         CArray *co;
         GetCArray(vout, co);
         #{out_c} *op = (#{out_c} *) co->ptr;
@@ -2755,7 +2743,7 @@ module MkKernel
     writes = outs.zip(finish_sfs).map do |o, f|
       "op#{o ? "_#{o}" : ""}[__sf_o] = (#{oi[:c]}) (#{f});"
     end.join("\n        ")
-    ret = multi_finishes ? "rb_assoc_new(vout_a, vout_b)" : "vout"
+    ret = multi_finishes ? "rb_ary_new_from_args(2, vout_a, vout_b)" : "vout"
 
     decls = info.map { |i| "#{i[:c_type]} #{i[:var]} = (#{i[:c_type]}) (#{i[:init]});" }
                 .join("\n              ")
@@ -2793,7 +2781,7 @@ module MkKernel
           ca_size_t __sf_M     = ca->dim[ca->ndim - 1];
           ca_size_t __sf_OUTER = ca->elements / __sf_M;
           #{vout_decls}
-          ca_attach(ca);   /* window: numeric lanes only, nothing raises inside; O(1) alias attach */
+          ca_attach(ca);   /* attach: numeric lanes only, nothing raises before the detach; O(1) alias attach */
           const #{si[:c]} *p_root = (const #{si[:c]} *) ca->ptr;
           for ( ca_size_t __sf_o = 0; __sf_o < __sf_OUTER; __sf_o++ ) {
             const #{si[:c]} *__sf_row = p_root + __sf_o * __sf_M;
@@ -2858,7 +2846,7 @@ module MkKernel
       finish_lis = finish_lis.map { |f| f.gsub(/\b#{ind_pat}\b/, "((int64_t)__li_M)") }
     end
 
-    # L.7: tile INNER into L1d-friendly chunks (TILE = 512 f64 cells =
+    # Tile INNER into L1d-friendly chunks (TILE = 512 f64 cells =
     # 4 KiB).  Output buffer fits in L1d regardless of INNER size; rows
     # read are streaming (= each iteration's row is a fresh contig read).
     # Buffer always stack-allocated (no heap path), one per :plus state.
@@ -2918,7 +2906,7 @@ module MkKernel
       "              }\n"
     end.join
 
-    # The L.7 core (OUTER / INNER-tile / M nested loops): parametrized by
+    # The tiled core (OUTER / INNER-tile / M nested loops): parametrized by
     # the source base pointer, output base pointer, and outer count so it
     # can be emitted once for the Tier 1 single-buffer path (entity / alias
     # view) and once per parent for the Tier 2 CAStack path.  __li_M,
@@ -2997,21 +2985,21 @@ module MkKernel
             ca_size_t __li_OUTER = 1;
             for ( int8_t __k = 0; __k < __li_ax; __k++ ) __li_OUTER *= ca->dim[__k];
             if ( __li_INNER >= 64 && __li_M * __li_INNER >= 1024 ) {
-              VALUE   vout_a = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
-              VALUE   vout_b = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
+              volatile VALUE vout_a = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
+              volatile VALUE vout_b = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
               CArray *co_a, *co_b;
               GetCArray(vout_a, co_a);
               GetCArray(vout_b, co_b);
               #{oi[:c]} *op_a = (#{oi[:c]} *) co_a->ptr;
               #{oi[:c]} *op_b = (#{oi[:c]} *) co_b->ptr;
-              ca_attach(ca);   /* window: numeric lanes only, nothing raises inside; O(1) alias attach */
+              ca_attach(ca);   /* attach: numeric lanes only, nothing raises before the detach; O(1) alias attach */
               const #{si[:c]} *p_root = (const #{si[:c]} *) ca->ptr;
       #{buf_decls.rstrip}
               ca_size_t __li_plane_elems = __li_M * __li_INNER;
               const ca_size_t __li_TILE = 512;
       #{core.call("p_root", %w[op_a op_b], "__li_OUTER")}
               ca_detach(ca);
-              return rb_assoc_new(vout_a, vout_b);
+              return rb_ary_new_from_args(2, vout_a, vout_b);
             }
           }
       C
@@ -3019,10 +3007,8 @@ module MkKernel
     end
 
     io.puts <<~C
-        /* L.1 / L.7: loop-interchange fast path with inner-tiling
-           (PROPOSAL_REDUCTION_LOOP_INTERCHANGE).
-           MEMO_REDUCTION_FASTPATH_ENTITY_ONLY_GUARD Tier 1: extend from
-           entity-only to any contig row-major buffer.  ca_attach_is_alias
+        /* Loop-interchange fast path with inner-tiling, for any contig
+           row-major buffer (not only an entity).  ca_attach_is_alias
            is true for CA_OBJ_ARRAY and for CAStride-family views whose
            composed strides are row-major contiguous (CARefer reshape,
            contig CABlock, CAFarray, alias CAStride, ...); ca_attach then
@@ -3041,11 +3027,11 @@ module MkKernel
 
           /* Threshold gate: skip when too small to amortise alloc + 2-pass overhead. */
           if ( __li_INNER >= 64 && __li_M * __li_INNER >= 1024 ) {
-            VALUE   vout = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
+            volatile VALUE vout = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
             CArray *co;
             GetCArray(vout, co);
             #{oi[:c]} *op = (#{oi[:c]} *) co->ptr;
-            ca_attach(ca);   /* window: numeric lanes only, nothing raises inside; O(1) alias attach */
+            ca_attach(ca);   /* attach: numeric lanes only, nothing raises before the detach; O(1) alias attach */
             const #{si[:c]} *p_root = (const #{si[:c]} *) ca->ptr;
 
             /* Per-buffer stack accumulators (one per :plus state, sized
@@ -3062,13 +3048,13 @@ module MkKernel
           }
         }
 
-        /* MEMO_REDUCTION_FASTPATH_ENTITY_ONLY_GUARD Tier 2: CAStack source.
+        /* CAStack source.
            view.reduce(axis: ax>=1) is exactly K independent per-parent
            reduces over (ax - 1) of each contiguous parent; output row k
-           = parent k's reduced plane.  Run the L.7 core per parent (each
+           = parent k's reduced plane.  Run the tiled core per parent (each
            attach is O(1) for entity parents), no whole-view materialise.
 
-           K.3 (PROPOSAL_CASTACK_K_AXIS, 2026-06-20): gated to k_axis == 0
+           Gated to k_axis == 0
            because the per-parent output layout in dst assumes K is the
            outermost output axis (= each parent contributes a contiguous
            block of parent_OUTER * parent_INNER cells).  For k_axis != 0
@@ -3099,7 +3085,7 @@ module MkKernel
           }
 
           if ( __li_ok && __li_INNER >= 64 && __li_M * __li_INNER >= 1024 ) {
-            VALUE   vout = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
+            volatile VALUE vout = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
             CArray *co;
             GetCArray(vout, co);
             #{oi[:c]} *op = (#{oi[:c]} *) co->ptr;
@@ -3110,7 +3096,7 @@ module MkKernel
             ca_size_t __li_parent_out  = __li_OUTER * __li_INNER;
             const ca_size_t __li_TILE = 512;
             for ( int32_t __kk = 0; __kk < __li_st->n_parents; __kk++ ) {
-              ca_attach(__li_st->parents[__kk]);   /* window: a parent may run Ruby to fill itself (a CAObject's copy_data); a raising attach holds nothing and the earlier parents are already detached, and the numeric loop after it does not raise */
+              ca_attach(__li_st->parents[__kk]);   /* attach: a parent may run Ruby to fill itself (a CAObject's copy_data); a raising attach holds nothing and the earlier parents are already detached, and the numeric loop after it does not raise */
               const #{si[:c]} *p_root = (const #{si[:c]} *) __li_st->parents[__kk]->ptr;
               #{oi[:c]} *__li_op_k = op + (ca_size_t) __kk * __li_parent_out;
     #{core.call("p_root", "__li_op_k", "__li_OUTER")}
@@ -3121,8 +3107,7 @@ module MkKernel
           }
         }
 
-        /* M.1.0 + M.2.0a (PROPOSAL_MKKERNEL_TIER2_K_AXIS_GEN, 2026-06-20):
-           Tier 2 fast path for CAStack with k_axis > 0, covering two
+        /* Fast path for CAStack with k_axis > 0, covering two
            structurally-equivalent cases:
 
              M.1  ax > k_axis              parent INNER all post-K in output
@@ -3168,7 +3153,7 @@ module MkKernel
           }
 
           if ( __li_ok && __li_INNER >= 64 && __li_M * __li_INNER >= 1024 ) {
-            VALUE   vout = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
+            volatile VALUE vout = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
             CArray *co;
             GetCArray(vout, co);
             #{oi[:c]} *op = (#{oi[:c]} *) co->ptr;
@@ -3205,7 +3190,7 @@ module MkKernel
             ca_size_t __li_plane_elems = __li_M * __li_INNER;
             const ca_size_t __li_TILE = 512;
             for ( int32_t __kk = 0; __kk < __li_st->n_parents; __kk++ ) {
-              ca_attach(__li_st->parents[__kk]);   /* window: a parent may run Ruby to fill itself (a CAObject's copy_data); a raising attach holds nothing and the earlier parents are already detached, and the numeric loop after it does not raise */
+              ca_attach(__li_st->parents[__kk]);   /* attach: a parent may run Ruby to fill itself (a CAObject's copy_data); a raising attach holds nothing and the earlier parents are already detached, and the numeric loop after it does not raise */
               const #{si[:c]} *p_root = (const #{si[:c]} *) __li_st->parents[__kk]->ptr;
               ca_size_t __li_k_base = (ca_size_t) __kk * __li_k_stride;
 
@@ -3251,14 +3236,13 @@ module MkKernel
           }
         }
 
-        /* M.2.0b (PROPOSAL_MKKERNEL_TIER2_K_AXIS_GEN, 2026-06-20):
-           Case M.2b (ax < k_axis - 1): parent INNER axes are split by K
+        /* Case M.2b (ax < k_axis - 1): parent INNER axes are split by K
            in the output.  Strategy C (effective OUTER expansion): treat
            INNER_pre_K dims (parent dims [pa+1..k_axis-1]) as part of an
            extended effective OUTER, and use effective INNER = parent dims
            [k_axis..pndim-1] (= INNER_post_K, contig at output tail).
 
-           L.7 core variant: M-step stride in parent = full parent INNER
+           Tiled core variant: M-step stride in parent = full parent INNER
            total (= Π pdim[pa+1..pndim-1]), separate from the tile loop
            bound (= eff_INNER).  Inner read stride 1 in parent + output
            write stride 1 (= contig output tail) both preserved -> SIMD
@@ -3270,15 +3254,14 @@ module MkKernel
            = 2.38x slow.  Root cause is the multi-parent data layout
            (= 5 separate 9 MB regions instead of one contig 46 MB),
            which costs DRAM/TLB/prefetcher efficiency irrespective of
-           strategy.  Strategy A (temp buf + scatter, explored rev1
-           sparring round 1) was implemented and benched at 3783 us
+           strategy.  Strategy A (temp buf + scatter)
+           was implemented and benched at 3783 us
            = within noise of Strategy C, confirming the bottleneck is
            structural, NOT cache-stride from this branch.  Strategy C
-           is shipped here (= simpler emit, no malloc) per round 2
-           sparring decision; the 3.94x win vs generic fallback
+           is shipped here (= simpler emit, no malloc); the 3.94x win vs generic fallback
            (.copy.sum at 14872 us) justifies landing despite missing
-           eager-entity parity.  Strategy A retained in PROPOSAL as
-           future-optimization substrate (= multi-level tile-M + tile-
+           eager-entity parity.  Strategy A remains a possible later
+           optimization (= multi-level tile-M + tile-
            INNER could reclaim DRAM efficiency if revisited).
 
            Threshold eff_INNER >= 32 auto-bypasses at = -1 (k_axis =
@@ -3313,7 +3296,7 @@ module MkKernel
           }
 
           if ( __li_ok && __li_eff_INNER >= 32 && __li_M * __li_eff_INNER >= 1024 ) {
-            VALUE   vout = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
+            volatile VALUE vout = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
             CArray *co;
             GetCArray(vout, co);
             #{oi[:c]} *op = (#{oi[:c]} *) co->ptr;
@@ -3363,7 +3346,7 @@ module MkKernel
 
             const ca_size_t __li_TILE = 512;
             for ( int32_t __kk = 0; __kk < __li_st->n_parents; __kk++ ) {
-              ca_attach(__li_st->parents[__kk]);   /* window: a parent may run Ruby to fill itself (a CAObject's copy_data); a raising attach holds nothing and the earlier parents are already detached, and the numeric loop after it does not raise */
+              ca_attach(__li_st->parents[__kk]);   /* attach: a parent may run Ruby to fill itself (a CAObject's copy_data); a raising attach holds nothing and the earlier parents are already detached, and the numeric loop after it does not raise */
               const #{si[:c]} *p_root = (const #{si[:c]} *) __li_st->parents[__kk]->ptr;
               ca_size_t __li_k_base = (ca_size_t) __kk * __li_k_stride;
 
@@ -3379,7 +3362,7 @@ module MkKernel
                 }
                 #{oi[:c]} *__li_op_k = op + __li_obase;
                 const #{si[:c]} *__li_plane = p_root + __li_pbase;
-                /* L.7 core variant: M-step uses __li_M_stride, tile loop uses __li_eff_INNER. */
+                /* Tiled core variant: M-step uses __li_M_stride, tile loop uses __li_eff_INNER. */
                 for ( ca_size_t __li_tile = 0; __li_tile < __li_eff_INNER; __li_tile += __li_TILE ) {
                   ca_size_t __li_tile_len = (__li_eff_INNER - __li_tile < __li_TILE)
                                             ? (__li_eff_INNER - __li_tile) : __li_TILE;
@@ -3413,12 +3396,12 @@ module MkKernel
     C
   end
 
-  # FM.1.0/FM.1.5 (PROPOSAL_FUSED_MINMAX): multi-output (outputs: 2) reduce
-  # emitter.  Allocates 2 output CArrays, writes both inside the slab loop,
-  # returns a Ruby Array [out1, out2] (= Q1 closure: `[min, max]` Array).
-  # Scope per PROPOSAL_FUSED_MINMAX:
+  # Multi-output (outputs: 2) reduce emitter.  Allocates 2 output CArrays,
+  # writes both inside the slab loop, returns a Ruby Array [out1, out2]
+  # (`[min, max]` for minmax).
+  # Scope:
   #   - 2 outputs only (= asserted by reduce DSL validation)
-  #   - mask_policy: nil or :min_count (FM.1.5; the latter propagates the
+  #   - mask_policy: nil or :min_count (the latter propagates the
   #     input mask to both output cells with identical bits since both
   #     reductions consume the same slab)
   #   - no streaming / view_flat / array_arg / value_arg
@@ -3472,8 +3455,8 @@ module MkKernel
       io.puts "  }" if min_count
     end
     io.puts <<~C
-        VALUE vout_a = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
-        VALUE vout_b = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
+        volatile VALUE vout_a = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
+        volatile VALUE vout_b = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
         CArray *co_a, *co_b;
         GetCArray(vout_a, co_a);
         GetCArray(vout_b, co_b);
@@ -3541,11 +3524,11 @@ module MkKernel
       # UNDEF, still as a pair -- the shape of the answer does not depend on
       # the data.  (Both op_mask_a and op_mask_b share the same bit since
       # both reductions consume the same slab, so checking _a is sufficient.)
-      io.puts "        if ( op_mask_a && op_mask_a[0] ) return rb_assoc_new(CA_UNDEF, CA_UNDEF);"
+      io.puts "        if ( op_mask_a && op_mask_a[0] ) return rb_ary_new_from_args(2, CA_UNDEF, CA_UNDEF);"
     end
-    io.puts "        return rb_assoc_new(#{ruby_wrap}(op_a[0]), #{ruby_wrap}(op_b[0]));"
+    io.puts "        return rb_ary_new_from_args(2, #{ruby_wrap}(op_a[0]), #{ruby_wrap}(op_b[0]));"
     io.puts "      }"
-    io.puts "      return rb_assoc_new(vout_a, vout_b);"
+    io.puts "      return rb_ary_new_from_args(2, vout_a, vout_b);"
     io.puts "    }"
   end
 
@@ -3608,7 +3591,7 @@ module MkKernel
     # all-NaN fix-up, streaming variant.  The other two paths confirm a
     # suspicious answer by re-reading the data; here re-reading means
     # evaluating the lazy chain a second time, so the flag rides along in
-    # the chunk loop instead.  The loop already pays for producing each
+    # the chunk loop instead.  The loop already does the work of producing each
     # cell, which is what makes one more compare affordable here and not
     # in the tiled core.
     all_nan_stream = k[:all_nan_result] == :nan && FLOAT_DTYPES.include?(src)
@@ -3747,11 +3730,11 @@ module MkKernel
       # integer fold and, where the total may be out of range, this
       # kernel's own float64 fold (the _general function below).
       general = "rb_ca_#{name}_ki_general"
-      io.puts "VALUE rb_ca_#{k[:integer_total]}_ki (int argc, VALUE *argv, VALUE self);"
-      io.puts "static VALUE #{general} (int argc, VALUE *argv, VALUE self);"
+      io.puts "VALUE rb_ca_#{k[:integer_total]}_ki (int argc, VALUE *argv, volatile VALUE self);"
+      io.puts "static VALUE #{general} (int argc, VALUE *argv, volatile VALUE self);"
       io.puts
       io.puts "VALUE"
-      io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, VALUE self)"
+      io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, volatile VALUE self)"
       io.puts "{"
       io.puts "  CArray *src;"
       io.puts "  GetCArray(self, src);"
@@ -3764,10 +3747,10 @@ module MkKernel
       io.puts "}"
       io.puts
       io.puts "static VALUE"
-      io.puts "#{general} (int argc, VALUE *argv, VALUE self)"
+      io.puts "#{general} (int argc, VALUE *argv, volatile VALUE self)"
     else
       io.puts "VALUE"
-      io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, VALUE self)"
+      io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, volatile VALUE self)"
     end
     io.puts "{"
     io.puts "  CArray *src;"
@@ -3795,21 +3778,20 @@ module MkKernel
       emit_reduce_face_gate(io, name, k[:face_gate] == :relift)
     end
 
-    # API harmonisation A.2 (PROPOSAL_AXIS_KWARG_UNIFICATION.md rev2):
-    # pop trailing kwargs hash exactly once.  axis: lives in this hash
+    # Pop trailing kwargs hash exactly once.  axis: lives in this hash
     # along with min_count: / fill_value:.  Positional args carry weights
-    # (array_arg) and value (value_arg) only.  Variadic axis form is
-    # gone (= clean break per sparring D-1).
+    # (array_arg) and value (value_arg) only.  There is no variadic axis
+    # form.
     io.puts "  volatile VALUE ropt = rb_pop_options(&argc, &argv);"
     # PoC scan-merge: scan every accepted option key in a single
     # rb_scan_options call up front, instead of a second scan in the
     # min_count section below.  Variables for the later sections are
     # declared here and consumed where they are needed.
     if min_count
-      io.puts "  volatile VALUE raxis = Qnil, rkeep_axis = Qnil, rmin_count = Qnil, rfval = Qnil;"
+      io.puts "  VALUE raxis = Qnil, rkeep_axis = Qnil, rmin_count = Qnil, rfval = Qnil;"
       io.puts "  rb_scan_options(ropt, \"axis,keep_axis,min_count,fill_value\", &raxis, &rkeep_axis, &rmin_count, &rfval);"
     else
-      io.puts "  volatile VALUE raxis = Qnil, rkeep_axis = Qnil;"
+      io.puts "  VALUE raxis = Qnil, rkeep_axis = Qnil;"
       io.puts "  rb_scan_options(ropt, \"axis,keep_axis\", &raxis, &rkeep_axis);"
     end
     io.puts "  int keep_axis = ca_bool_arg(rkeep_axis, \"keep_axis\");"
@@ -3843,16 +3825,20 @@ module MkKernel
       # materialization sites (W-A1 / W-A4 / W-A3) allocate/wrap against, and
       # must agree with the T_W the reduce macro reads (double for :promote).
       waca = { promote: "CA_FLOAT64", int64: "CA_INT64" }.fetch(k[:array_arg][:data_type], "src->data_type")
-      # PROPOSAL_REDUCTION_PER_FIBER_AUX_OPERAND rev1: weights acceptance
-      # expanded to 3 forms (W-A1 scalar / W-A4 shape of the reduced axes / W-A3
+      # Weights are accepted in 3 forms (W-A1 scalar / W-A4 shape of the
+      # reduced axes / W-A3
       # full per-element).  W-A1 / W-A4 are materialized to W-A3 form
-      # at dispatch (= simple, uniform kernel path).  rev5 strict acceptance
-      # mirrors PROPOSAL_LINEAR_INTERP_PER_FIBER_MATCHED rev5 in spirit.
+      # at dispatch (= simple, uniform kernel path).
       io.puts "  if ( argc < 1 ) {"
       io.puts %Q[    rb_raise(rb_eArgError, "%s: missing weights argument (1+ required, got 0)", ca_calling_method_name());]
       io.puts "  }"
       io.puts "  volatile VALUE rweights = argv[0];"
       io.puts "  argc--; argv++;"
+      # nil is no weight.  The cell-value refusal it would reach below
+      # suggests UNDEF to mask a cell, which is not what a weight asks.
+      io.puts "  if ( NIL_P(rweights) ) {"
+      io.puts %Q[    rb_raise(rb_eTypeError, "%s: nil is not a weight; give a number, or a CArray of weights", ca_calling_method_name());]
+      io.puts "  }"
       # A CScalar is a scalar weight.  Any other array, one with a single
       # element included, is held to the shape rules below.
       io.puts "  if ( rb_obj_is_carray(rweights) ) {"
@@ -3934,7 +3920,7 @@ module MkKernel
       wio.puts "      if ( ca_has_mask(cv) ) {"
       wio.puts "        ca_create_mask(cw);"
       wio.puts "      }"
-      wio.puts "      ca_attach(cv);   /* window: nothing raises inside */"
+      wio.puts "      ca_attach(cv);   /* attach: nothing raises before the detach */"
       wio.puts "      {"
       wio.puts "        ca_size_t idx[CA_RANK_MAX], wstep[CA_RANK_MAX];"
       wio.puts "        ca_size_t step = 1;"
@@ -3980,12 +3966,12 @@ module MkKernel
       wio.puts "  }"
       # Attached last, after the overlay's copy of the source (which can
       # raise), and detached right after the switch.
-      wio.puts "  ca_attach(cw);   /* window: nothing raises inside; the kernels are numeric */"
+      wio.puts "  ca_attach(cw);   /* attach: nothing raises before the detach; the kernels are numeric */"
       weights_io = wio
     end
 
     if has_varg
-      # CF.1 (count family): pop the first positional argument as the
+      # Pop the first positional argument as the
       # runtime value_arg (e.g. `a.count_equal(5, 0)` -- 5 is value_arg,
       # 0 is axis).  Per-src cast happens inside the switch case below.
       io.puts "  if ( argc < 1 ) {"
@@ -4008,12 +3994,12 @@ module MkKernel
       io.puts "    keep_axis  = 1;"
       io.puts "    fill_whole = 1;"
       io.puts "  }"
-      io.puts "  VALUE result;"
+      io.puts "  volatile VALUE result;"
     elsif has_aarg
       # array_arg without min_count: still need a single exit so we can
       # detach cw before returning.  Use the same `VALUE result; ...; break;`
       # pattern as min_count, then return result after the switch.
-      io.puts "  VALUE result;"
+      io.puts "  volatile VALUE result;"
     end
 
     use_result_var = min_count || has_aarg
@@ -4064,20 +4050,19 @@ module MkKernel
         io.print varg_decl unless varg_decl.empty?
         if use_result_var
           io.puts "      result = #{name}_ki_native_#{s}(self, src, slab_axes, naxes, keep_axis#{extra_call});"
-          io.puts "      RB_GC_GUARD(self);"
           io.puts "      break;"
         else
-          io.puts "      CA_RETURN_KEEPING(self, #{name}_ki_native_#{s}(self, src, slab_axes, naxes, keep_axis#{extra_call}));"
+          io.puts "      { volatile VALUE answer = #{name}_ki_native_#{s}(self, src, slab_axes, naxes, keep_axis#{extra_call}); return answer; }"
         end
         io.puts "    }"
       else
-        io.puts "    case #{si[:ca]}: CA_RETURN_KEEPING(self, #{name}_ki_native_#{s}(self, src, slab_axes, naxes, keep_axis));"
+        io.puts "    case #{si[:ca]}: { volatile VALUE answer = #{name}_ki_native_#{s}(self, src, slab_axes, naxes, keep_axis); return answer; }"
       end
     end
     case k[:fallback]
     when :wrap_to_f64
       io.puts "    default: {"
-      io.puts "      /* Phase E: only wrap data_types that have a meaningful float64"
+      io.puts "      /* Only wrap data_types that have a meaningful float64"
       io.puts "         representation.  Complex / fixlen / object would lose"
       io.puts "         structure (e.g. complex -> float strips imaginary part)"
       io.puts "         so reject explicitly, matching legacy DataTypeError. */"
@@ -4087,7 +4072,7 @@ module MkKernel
       io.puts %Q[          ca_face_refuse_numeric(self, ca_calling_method_name(), rb_eCADataTypeError);]
       io.puts %Q[          rb_raise(rb_eCADataTypeError, "%s: source data_type :%s not supported (expected one of: #{MkKernel.type_names(k[:source])}, or boolean)", ca_calling_method_name(), ca_type_name[src->data_type]);]
       io.puts "      }"
-      io.puts "      VALUE   vsrc = rb_ca_wrap_readonly(self, INT2NUM(CA_FLOAT64));"
+      io.puts "      volatile VALUE vsrc = rb_ca_wrap_readonly(self, INT2NUM(CA_FLOAT64));"
       io.puts "      CArray *casted;"
       io.puts "      GetCArray(vsrc, casted);"
       if has_varg
@@ -4097,10 +4082,9 @@ module MkKernel
       end
       if use_result_var
         io.puts "      result = #{name}_ki_native_f64(vsrc, casted, slab_axes, naxes, keep_axis#{extra_call});"
-        io.puts "      RB_GC_GUARD(vsrc);"
         io.puts "      break;"
       else
-        io.puts "      CA_RETURN_KEEPING(vsrc, #{name}_ki_native_f64(vsrc, casted, slab_axes, naxes, keep_axis#{extra_call}));"
+        io.puts "      { volatile VALUE answer = #{name}_ki_native_f64(vsrc, casted, slab_axes, naxes, keep_axis#{extra_call}); return answer; }"
       end
       io.puts "    }"
     when :raise
@@ -4210,7 +4194,7 @@ module MkKernel
       static VALUE
       #{name}_ki_native_#{src} (VALUE self, CArray *ca, int axis)
       {
-        VALUE   vout = rb_ca_template_with_type(self, INT2NUM(#{oi[:ca]}),
+        volatile VALUE vout = rb_ca_template_with_type(self, INT2NUM(#{oi[:ca]}),
                                                 INT2NUM(sizeof(#{oi[:c]})));
         CArray *co;
         GetCArray(vout, co);
@@ -4253,21 +4237,21 @@ module MkKernel
   def self.emit_scan_dispatch(io, k)
     name = k[:name]
     io.puts
-    # API harmonisation A.2: scan kernels accept `axis:` kwarg only.
-    # Array form is rejected at the caller side (= sparring D-4) because
+    # Scan kernels accept `axis:` kwarg only.
+    # Array form is rejected at the caller side because
     # multi-axis scan is semantically ambiguous (flatten-and-cumsum vs
     # 2D prefix sum); users must chain explicitly.  Arity flips from 1
     # (positional Integer axis) to -1 (kwarg dispatcher).
     if k[:face_gate]
       # The scan proper runs on the storage; the bound entry below gates the
       # Face and re-lifts the result.
-      io.puts "static VALUE rb_ca_#{name}_ki_storage (int argc, VALUE *argv, VALUE self);"
+      io.puts "static VALUE rb_ca_#{name}_ki_storage (int argc, VALUE *argv, volatile VALUE self);"
       io.puts
       io.puts "static VALUE"
-      io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, VALUE self)"
+      io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, volatile VALUE self)"
       io.puts "{"
       io.puts "  CArray *src;"
-      io.puts "  VALUE result;"
+      io.puts "  volatile VALUE result;"
       io.puts "  GetCArray(self, src);"
       emit_reduce_face_gate(io, name, true)
       io.puts "  result = rb_ca_#{name}_ki_storage(argc, argv, self);"
@@ -4276,17 +4260,17 @@ module MkKernel
       io.puts "}"
       io.puts
       io.puts "static VALUE"
-      io.puts "rb_ca_#{name}_ki_storage (int argc, VALUE *argv, VALUE self)"
+      io.puts "rb_ca_#{name}_ki_storage (int argc, VALUE *argv, volatile VALUE self)"
     elsif k[:integer_total]
       # An integer array scans in int64 / uint64 by ca_integer_scan, which
       # falls back to the float64 scan below (_general) where it wrapped.
       general = "rb_ca_#{name}_ki_general"
       kind = name.to_s.include?("prod") ? "CA_INTEGER_TOTAL_PROD" : "CA_INTEGER_TOTAL_SUM"
-      io.puts "static VALUE rb_ca_#{k[:integer_total]}_ki (int argc, VALUE *argv, VALUE self);"
-      io.puts "static VALUE #{general} (int argc, VALUE *argv, VALUE self);"
+      io.puts "static VALUE rb_ca_#{k[:integer_total]}_ki (int argc, VALUE *argv, volatile VALUE self);"
+      io.puts "static VALUE #{general} (int argc, VALUE *argv, volatile VALUE self);"
       io.puts
       io.puts "static VALUE"
-      io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, VALUE self)"
+      io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, volatile VALUE self)"
       io.puts "{"
       io.puts "  CArray *src;"
       io.puts "  GetCArray(self, src);"
@@ -4298,17 +4282,17 @@ module MkKernel
       io.puts "}"
       io.puts
       io.puts "static VALUE"
-      io.puts "#{general} (int argc, VALUE *argv, VALUE self)"
+      io.puts "#{general} (int argc, VALUE *argv, volatile VALUE self)"
     else
       io.puts "static VALUE"
-      io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, VALUE self)"
+      io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, volatile VALUE self)"
     end
     io.puts "{"
     io.puts "  CArray *src;"
     io.puts "  GetCArray(self, src);"
     emit_lazy_evaluated(io)
     io.puts "  volatile VALUE ropt = rb_pop_options(&argc, &argv);"
-    io.puts "  volatile VALUE raxis = Qnil;"
+    io.puts "  VALUE raxis = Qnil;"
     io.puts "  rb_scan_options(ropt, \"axis\", &raxis);"
     io.puts "  if ( argc > 0 ) {"
     io.puts %Q[    rb_raise(rb_eArgError, "%s: takes no positional arguments (given %d); give the axis as a keyword, e.g. a.#{name}(axis: 0)", ca_calling_method_name(), argc);]
@@ -4323,15 +4307,15 @@ module MkKernel
       io.puts "    switch ( fsrc->data_type ) {"
       k[:source].each do |s|
         si = DTYPES[s]
-        io.puts "      case #{si[:ca]}: CA_RETURN_KEEPING(vflat, #{name}_ki_native_#{s}(vflat, fsrc, 0));"
+        io.puts "      case #{si[:ca]}: { volatile VALUE answer = #{name}_ki_native_#{s}(vflat, fsrc, 0); return answer; }"
       end
       case k[:fallback]
       when :wrap_to_f64
         io.puts "      default: {"
-        io.puts "        VALUE   vsrc = rb_ca_wrap_readonly(vflat, INT2NUM(CA_FLOAT64));"
+        io.puts "        volatile VALUE vsrc = rb_ca_wrap_readonly(vflat, INT2NUM(CA_FLOAT64));"
         io.puts "        CArray *casted;"
         io.puts "        GetCArray(vsrc, casted);"
-        io.puts "        CA_RETURN_KEEPING(vsrc, #{name}_ki_native_f64(vsrc, casted, 0));"
+        io.puts "        { volatile VALUE answer = #{name}_ki_native_f64(vsrc, casted, 0); return answer; }"
         io.puts "      }"
       when :raise
         io.puts "      default:"
@@ -4351,19 +4335,19 @@ module MkKernel
     io.puts "  if ( TYPE(raxis) == T_ARRAY ) {"
     io.puts %Q[    rb_raise(rb_eArgError, "%s: axis must be a single Integer (got Array); a scan over several axes is ambiguous, chain explicitly: a.#{name}(axis: 0).#{name}(axis: 1)", ca_calling_method_name());]
     io.puts "  }"
-    io.puts "  int axis = ca_normalize_axis_arg(raxis, src->ndim, NULL);"
+    io.puts "  int axis = rb_ca_normalize_axis_arg(raxis, src->ndim, NULL);"
     io.puts "  switch ( src->data_type ) {"
     k[:source].each do |s|
       si = DTYPES[s]
-      io.puts "    case #{si[:ca]}: CA_RETURN_KEEPING(self, #{name}_ki_native_#{s}(self, src, axis));"
+      io.puts "    case #{si[:ca]}: { volatile VALUE answer = #{name}_ki_native_#{s}(self, src, axis); return answer; }"
     end
     case k[:fallback]
     when :wrap_to_f64
       io.puts "    default: {"
-      io.puts "      VALUE   vsrc = rb_ca_wrap_readonly(self, INT2NUM(CA_FLOAT64));"
+      io.puts "      volatile VALUE vsrc = rb_ca_wrap_readonly(self, INT2NUM(CA_FLOAT64));"
       io.puts "      CArray *casted;"
       io.puts "      GetCArray(vsrc, casted);"
-      io.puts "      CA_RETURN_KEEPING(vsrc, #{name}_ki_native_f64(vsrc, casted, axis));"
+      io.puts "      { volatile VALUE answer = #{name}_ki_native_f64(vsrc, casted, axis); return answer; }"
       io.puts "    }"
     when :raise
       io.puts "    default:"
@@ -4391,7 +4375,7 @@ module MkKernel
     emit_sort_dispatch(io, k)
   end
 
-  # SO.3+ (rev8): per-(kernel, data_type) quickselect on the (value, idx) pair
+  # Per-(kernel, data_type) quickselect on the (value, idx) pair
   # array.  After return: arr[kth] is the kth-smallest by cmp; arr[lo..kth-1]
   # all compare <= arr[kth]; arr[kth+1..hi] all compare >= arr[kth].
   # Median-of-three pivot; small-range insertion sort (n < 8); Hoare
@@ -4610,8 +4594,8 @@ module MkKernel
     rank      = (k[:algorithm] == :rank)
     mask_skip = (k[:mask_self] == :skip)
     mask_sentinel = (k[:mask_self] == :sentinel)
-    # PROPOSAL_PORTABLE_TEXTBOOK_SORT §9.5.2 Option γ: :full and :rank
-    # algorithms accept `do_stable` parameter (= 0 for quicksort, 1 for
+    # :full and :rank algorithms accept `do_stable` parameter (= 0 for
+    # quicksort, 1 for
     # bottom-up mergesort).  :partition has no kind concept (partial sort).
     has_kind  = (k[:algorithm] != :partition)
     extra     = partition ? ", ca_size_t kth" : (has_kind ? ", int do_stable" : "")
@@ -4621,7 +4605,7 @@ module MkKernel
     io.puts "static VALUE"
     io.puts "#{name}_ki_native_#{src} (VALUE self, CArray *ca, int axis#{extra})"
     io.puts "{"
-    io.puts "  VALUE   vout = rb_ca_template_with_type(self, INT2NUM(#{oi[:ca]}),"
+    io.puts "  volatile VALUE vout = rb_ca_template_with_type(self, INT2NUM(#{oi[:ca]}),"
     io.puts "                                          INT2NUM(0));"
     io.puts "  CArray *co;"
     io.puts "  GetCArray(vout, co);"
@@ -4809,7 +4793,7 @@ module MkKernel
       # shared ca_pair_/ca_sort_*_pair_ helpers through u8 (the per-kernel
       # #{name}_pair_bool buffer keeps boolean8_t v and casts cleanly).
       pair_src     = (src == :bool) ? :u8 : src
-      io.puts "    /* P.4 / §9.5.2 Option γ: portable textbook pair quick or merge"
+      io.puts "    /* Portable textbook pair quick or merge"
       io.puts "       sort.  Both forms use the (value, fiber-local index) pair"
       io.puts "       layout (= ca_pair_#{src}) with index tie-break, so both are"
       io.puts "       algorithmically stable; do_stable: 1 selects bottom-up"
@@ -4839,7 +4823,7 @@ module MkKernel
         io.puts "    (void) do_stable;"
         io.puts "    qsort(#{buf_expr}, (size_t) #{sort_n_expr}, sizeof(#{name}_pair_#{src}), #{name}_cmp_#{src});"
       elsif is_fp_kernel
-        io.puts "    /* P.3/P.4: NaN pre-partition for float argsort -- NaN pairs are"
+        io.puts "    /* NaN pre-partition for float argsort -- NaN pairs are"
         io.puts "       pushed to the tail (= NaN-at-end policy, matches sort_copy"
         io.puts "       AC8).  Only the finite slice is sorted. */"
         io.puts "    ca_size_t finite_n = ca_partition_nan_pair_#{src}((ca_pair_#{src} *) #{buf_expr}, (ca_size_t) #{sort_n_expr}, (ca_pair_#{src} *) aux);"
@@ -4989,7 +4973,7 @@ module MkKernel
     end
     io.puts "  if ( ca_is_face(src) ) {"
     io.puts "    VALUE _face = self;"
-    io.puts "    VALUE _st;"
+    io.puts "    volatile VALUE _st;"
     io.puts "    CArray *_sc;"
     io.puts %Q[    ca_face_require_orderable(_face, ca_calling_method_name(), "order");]
     io.puts "    _st = rb_ca_strip_face_value(self);"
@@ -5042,7 +5026,7 @@ module MkKernel
     name          = k[:name]
     partition     = (k[:algorithm] == :partition)
     rank          = (k[:algorithm] == :rank)
-    has_kind      = !partition   # :full and :rank gain kind: dispatch (Option γ)
+    has_kind      = !partition   # :full and :rank gain kind: dispatch
     mask_sentinel = (k[:mask_self] == :sentinel)
     # bind_ruby: false kernels are consumed by other .c files at the C
     # level (carray_sort.c / carray_partition.c call the _mp twins).
@@ -5061,20 +5045,19 @@ module MkKernel
     # through their _mp twins, so the fixed-masked_last entries below
     # would have no caller.
     mp_only = (k[:mask_self] == :sentinel && k[:bind_ruby] == false)
-    # PROPOSAL_PORTABLE_TEXTBOOK_SORT §9.5.2 Option γ:
     #   For algorithm :full / :rank, dispatch emits THREE C-level entries:
     #     rb_ca_<name>_ki_quick  (self, vaxis)  -> do_stable=0
     #     rb_ca_<name>_ki_stable (self, vaxis)  -> do_stable=1
     #     rb_ca_<name>_ki        (self, vaxis)  -> alias of _ki_quick
     #   All arity 2 (C-level); _ki binds to Ruby at arity 1 -- same as
-    #   before.  This structurally avoids the distributed signature mismatch
-    #   root cause documented in §9.4 (= the P.6.1 crash).
+    #   before.  One signature in one place keeps the entries from
+    #   disagreeing on arity.
     #
     #   For algorithm :partition (kth, no kind concept): unchanged,
     #     rb_ca_<name>_ki (self, vaxis, vkth).
     #
     # mask_self: :sentinel kernels additionally thread a `masked_last`
-    # runtime parameter through the dispatcher (see MASKED_POSITION rev1
+    # runtime parameter through the dispatcher (see the mask_self:
     # doc on MkKernel.sort above).  The 2-/3-arg convenience entries
     # (_ki_quick / _ki_stable / _ki) hardcode masked_last=1 (:last) so
     # existing C-level callers (carray_order.c topk / order) keep their
@@ -5093,7 +5076,7 @@ module MkKernel
       dispatch_extra += rank ? ", int dense" : ""
       io.puts
       io.puts "static VALUE"
-      io.puts "#{name}_ki_dispatch (VALUE self, VALUE vaxis, int do_stable#{dispatch_extra})"
+      io.puts "#{name}_ki_dispatch (volatile VALUE self, VALUE vaxis, int do_stable#{dispatch_extra})"
       io.puts "{"
       io.puts "  CArray *src;"
       io.puts "  GetCArray(self, src);"
@@ -5110,13 +5093,13 @@ module MkKernel
         io.puts %Q[    rb_raise(rb_eArgError, "%s: masked input not supported (use ca.value or ca.strip_mask(fill))", ca_calling_method_name());]
         io.puts "  }"
       end
-      io.puts "  int axis = ca_normalize_axis_arg(vaxis, src->ndim, NULL);"
+      io.puts "  int axis = rb_ca_normalize_axis_arg(vaxis, src->ndim, NULL);"
       io.puts "  switch ( src->data_type ) {"
       k[:source].each do |s|
         si = DTYPES[s]
         native_extra  = mask_sentinel ? ", masked_last" : ""
         native_extra += rank ? ", dense" : ""
-        io.puts "    case #{si[:ca]}: CA_RETURN_KEEPING(self, #{name}_ki_native_#{s}(self, src, axis, do_stable#{native_extra}));"
+        io.puts "    case #{si[:ca]}: { volatile VALUE answer = #{name}_ki_native_#{s}(self, src, axis, do_stable#{native_extra}); return answer; }"
       end
       io.puts "    default:"
       io.puts %Q[      ca_face_refuse_numeric(self, ca_calling_method_name(), rb_eCADataTypeError);]
@@ -5201,7 +5184,7 @@ module MkKernel
       dispatch_extra = mask_sentinel ? ", int masked_last" : ""
       io.puts
       io.puts "static VALUE"
-      io.puts "#{name}_ki_dispatch (VALUE self, VALUE vaxis, VALUE vkth#{dispatch_extra})"
+      io.puts "#{name}_ki_dispatch (volatile VALUE self, VALUE vaxis, VALUE vkth#{dispatch_extra})"
       io.puts "{"
       io.puts "  CArray *src;"
       io.puts "  GetCArray(self, src);"
@@ -5215,7 +5198,7 @@ module MkKernel
         io.puts %Q[    rb_raise(rb_eArgError, "%s: masked input not supported (use ca.value or ca.strip_mask(fill))", ca_calling_method_name());]
         io.puts "  }"
       end
-      io.puts "  int axis = ca_normalize_axis_arg(vaxis, src->ndim, NULL);"
+      io.puts "  int axis = rb_ca_normalize_axis_arg(vaxis, src->ndim, NULL);"
       io.puts "  ca_size_t kth_raw = (ca_size_t) ca_integer_arg(vkth, \"kth\", NULL);"
       io.puts "  ca_size_t kth = kth_raw;"
       io.puts "  ca_size_t axis_n = src->dim[axis];"
@@ -5227,7 +5210,7 @@ module MkKernel
       k[:source].each do |s|
         si = DTYPES[s]
         native_extra = mask_sentinel ? ", masked_last" : ""
-        io.puts "    case #{si[:ca]}: CA_RETURN_KEEPING(self, #{name}_ki_native_#{s}(self, src, axis, kth#{native_extra}));"
+        io.puts "    case #{si[:ca]}: { volatile VALUE answer = #{name}_ki_native_#{s}(self, src, axis, kth#{native_extra}); return answer; }"
       end
       io.puts "    default:"
       io.puts %Q[      ca_face_refuse_numeric(self, ca_calling_method_name(), rb_eCADataTypeError);]
@@ -5269,22 +5252,22 @@ module MkKernel
       legacy_name = k[:public_method].to_s
       io.puts
       io.puts "static VALUE"
-      io.puts "rb_ca_#{name}_kw (int argc, VALUE *argv, VALUE self)"
+      io.puts "rb_ca_#{name}_kw (int argc, VALUE *argv, volatile VALUE self)"
       io.puts "{"
       io.puts "  volatile VALUE ropt = rb_pop_options(&argc, &argv);"
-      io.puts "  volatile VALUE raxis = Qnil;"
+      io.puts "  VALUE raxis = Qnil;"
       scan_keys = ["axis"]
       scan_keys << "kind" if has_kind
       scan_keys << "masked_position" if mask_sentinel
       scan_keys << "method" if rank
       if has_kind
-        io.puts "  volatile VALUE rkind = Qnil;"
+        io.puts "  VALUE rkind = Qnil;"
       end
       if mask_sentinel
-        io.puts "  volatile VALUE rmasked_position = Qnil;"
+        io.puts "  VALUE rmasked_position = Qnil;"
       end
       if rank
-        io.puts "  volatile VALUE rmethod = Qnil;"
+        io.puts "  VALUE rmethod = Qnil;"
       end
       scan_targets = ["&raxis"]
       scan_targets << "&rkind" if has_kind
@@ -5312,7 +5295,7 @@ module MkKernel
         # position); :dense assigns tied values the same rank (no gaps),
         # the standard "dense rank" used to compose rank as a sort_addr
         # priority key without silently dropping lower-priority keys on
-        # ties (see MASKED_POSITION's sibling proposal thread).
+        # ties.
         io.puts "  int dense = NIL_P(rmethod) ? 0 : ca_symbol_choice(rmethod, \"method\", \"ordinal\", \"dense\", NULL);"
       end
       if mask_sentinel
@@ -5371,7 +5354,7 @@ module MkKernel
   # Generated signature: rb_ca_<name>_ki(VALUE self, VALUE rval, VALUE raxis)
   # bound as `<name>_ki(val, axis)` (2 positional args).
   #
-  # Author body bindings (per the kernel author surface, Q1=B sparring):
+  # Author body bindings (per the kernel author surface):
   #   slab_ptr    char *           per-slab base pointer (slab axis = search axis)
   #   slab_n      ca_size_t        slab length (= ca->dim[axis])
   #   slab_stride ca_size_t        byte stride along slab axis
@@ -5421,9 +5404,9 @@ module MkKernel
 
     # body: Hash form picks per-data_type-kind branch (= :int / :float /
     # :object / :fixlen); String form is uniform.
-    # PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH Phase 4: :object branch added for
-    # CA_OBJECT (equality via ca_obj_equal, ordering via rb_funcall(<=>)).
-    # PROPOSAL_SEARCH_SEMANTICS_UNIFY S2: :fixlen branch added for CA_FIXLEN
+    # The :object branch serves CA_OBJECT (equality via ca_obj_equal,
+    # ordering via rb_funcall(<=>)).
+    # The :fixlen branch serves CA_FIXLEN
     # (the cell is a runtime-width byte blob; comparison is memcmp over
     # ca->bytes, the same total order fixlen bincmp uses).
     body_kind = if is_object then :object
@@ -5448,7 +5431,7 @@ module MkKernel
     mask_unused_decl_bc = (k[:mask_self] == :skip) ? "" : "            (void) mask_in;\n            (void) slab_mask_stride;  /* mask_self: :raise rejects upstream */"
 
     # eps resolution boilerplate (only emitted when runtime_args includes :eps)
-    # PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH Phase 4: CA_OBJECT has no
+    # CA_OBJECT has no
     # meaningful eps semantic (= arbitrary Ruby objects, no scalar
     # multiplier on query_val).  When src == :object, eps is silently
     # treated as 0 (= exact equality only) regardless of user-supplied
@@ -5553,7 +5536,7 @@ module MkKernel
       ? "(result == (#{oi[:c]})(#{no_match})) ? (#{oi[:c]})(#{no_match}) : (#{oi[:c]})(outer_off + (ca_size_t)result * axis_vstride)" \
       : "result"
 
-    # undef_no_match (PROPOSAL_SEARCH_SEMANTICS_UNIFY S1): a per-fiber /
+    # undef_no_match: a per-fiber /
     # per-cell no-match marks the output cell UNDEF (masked) instead of
     # writing the raw -1 sentinel, unifying "not found" with the no-axis
     # flat array path.  op_mask is lazily allocated on the first no-match.
@@ -5570,7 +5553,7 @@ module MkKernel
     undef_query_a = <<~C.chomp
       if ( rval == CA_UNDEF ) {
             int8_t  undef_axes[1] = { (int8_t) axis };
-            VALUE   voutu = rb_ca_new_reduced(self, undef_axes, 1, #{oi[:ca]}, 0);
+            volatile VALUE voutu = rb_ca_new_reduced(self, undef_axes, 1, #{oi[:ca]}, 0);
             CArray *cou;
             GetCArray(voutu, cou);
             MEMZERO((#{oi[:c]} *) cou->ptr, #{oi[:c]}, cou->elements);
@@ -5637,9 +5620,9 @@ module MkKernel
     io.puts
     io.puts <<~C
       static VALUE
-      #{name}_ki_native_#{src} (VALUE self, CArray *ca, VALUE rval, int axis#{extra_params})
+      #{name}_ki_native_#{src} (VALUE self, CArray *ca, volatile VALUE rval, int axis#{extra_params})
       {
-        /* rev4 A1 via single-element CArray: convert CScalar / [1] 1-D /
+        /* A1 via single-element CArray: convert CScalar / [1] 1-D /
            all dim==1 etc. to a Ruby Float and route it through the Case A
            scalar path. The data type matches ca (= rb_ca_obj2ptr coerces it
            downstream). */
@@ -5657,7 +5640,7 @@ module MkKernel
           #{eps_setup_a}
 
           int8_t slab_axes[1] = { (int8_t) axis };
-          VALUE   vout = rb_ca_new_reduced(self, slab_axes, 1, #{oi[:ca]}, 0);
+          volatile VALUE vout = rb_ca_new_reduced(self, slab_axes, 1, #{oi[:ca]}, 0);
           CArray *co;
           GetCArray(vout, co);
           #{oi[:c]} *op = (#{oi[:c]} *) co->ptr;
@@ -5755,9 +5738,8 @@ module MkKernel
     end
 
     io.puts <<~C
-        /* ===== case B/C: CArray val (rev4 strict acceptance) =====
-           PROPOSAL_LINEAR_INTERP_PER_FIBER_MATCHED rev4: 5 forms only,
-           outer product / implicit broadcast fallback removed.
+        /* ===== case B/C: CArray val =====
+           5 forms only, outer product / implicit broadcast fallback removed.
 
              A1   scalar / 0-D                 -> handled in Case A above
              A2   1-D length M (shared)        -> axis k replaced by M
@@ -5787,8 +5769,8 @@ module MkKernel
           if ( i != axis ) { base_dim[j] = ca->dim[i]; base_to_self[j] = i; j++; }
         }
 
-        /* rev5 form detection (= A1 -> A3 -> A2 -> A2.5 priority; preserves
-           the §3.1 unified rule across all self.ndim).
+        /* Form detection (= A1 -> A3 -> A2 -> A2.5 priority, the same
+           rule across all self.ndim).
 
            A3 (cv.ndim == ca.ndim): commit on non-target match, raise on mismatch
            A2 (cv.ndim == 1): commit for M >= 1 (= 1-D is unconditionally shared)
@@ -5797,9 +5779,8 @@ module MkKernel
                 excludes a dispatch collision with a 1-D val)
            else raise
 
-           rev4 -> rev5 priority flip: 1-D val is placed above A2.5. The
-           reason is detailed in §3.2 (numerics-side 2026-06-17 feedback,
-           preserving the §3.1 unified rule).
+           A 1-D val is placed above A2.5, so that a 1-D val means the
+           same thing whatever self.ndim is.
         */
         enum { CV_FORM_A3, CV_FORM_A25, CV_FORM_A2 } cv_form;
         int cv_form_set = 0;
@@ -5823,7 +5804,7 @@ module MkKernel
         }
 
         if ( ! cv_form_set && cv->ndim == 1 ) {
-          /* A2: 1-D shared M-query (M >= 1); placed above A2.5 in rev5 */
+          /* A2: 1-D shared M-query (M >= 1); placed above A2.5 */
           if ( cv->dim[0] < 1 ) {
             rb_raise(rb_eArgError,
                      "%s: empty query (val.dim[0] = 0)", ca_calling_method_name());
@@ -5834,7 +5815,7 @@ module MkKernel
 
         if ( ! cv_form_set && cv->ndim >= 2 && cv->ndim == base_ndim ) {
           /* A2.5: per-fiber scalar query, restricted to ndim>=2. A collision
-             with a 1-D val is structurally excluded by cv->ndim >= 2 (rev5). */
+             with a 1-D val is structurally excluded by cv->ndim >= 2. */
           int match = 1;
           for ( int8_t k = 0; k < base_ndim; k++ ) {
             if ( cv->dim[k] != base_dim[k] ) { match = 0; break; }
@@ -5876,21 +5857,22 @@ module MkKernel
         /* out_ndim == 0 is unreachable here (A1 handled above; A2.5 with
            base_ndim == 0 means self is 1-D, but then ca->ndim == 1 routes
            to A3 candidate path, leaving base_ndim path inaccessible). */
-        VALUE   vout = rb_carray_new(#{oi[:ca]}, out_ndim, out_dim, 0, NULL);
+        volatile VALUE vout = rb_carray_new(#{oi[:ca]}, out_ndim, out_dim, 0, NULL);
         CArray *co;
         GetCArray(vout, co);
         #{oi[:c]} *op = (#{oi[:c]} *) co->ptr;
         #{op_mask_decl}
 
         #{entity_bc}
-        /* The output mask is made before the window opens, since making it
-           allocates; it comes off again below when no cell needed it. */
+        /* The output mask is made before anything is attached, since
+           making it allocates; it comes off again below when no cell needed
+           it. */
         if ( #{undef_nm ? "1" : "ca_has_mask(cv)"} ) {
           ca_create_mask(co);
           op_mask = (boolean8_t *) co->mask->ptr;
         }
-        /* Attach self + val; rev4 uses raw row-major byte addressing. */
-        ca_attach_n(2, ca, cv);   /* window: numeric bodies do not raise; the object lane reads entities */
+        /* Attach self + val; raw row-major byte addressing. */
+        ca_attach_n(2, ca, cv);   /* attach: numeric bodies do not raise; the object lane reads entities */
 
         /* self_byte_stride[j] = bytes to advance along self axis j (row-major). */
         ca_size_t self_byte_stride[CA_RANK_MAX];
@@ -6016,9 +5998,9 @@ module MkKernel
     io.puts
     io.puts "VALUE"
     if has_eps
-      io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, VALUE self)"
+      io.puts "rb_ca_#{name}_ki (int argc, VALUE *argv, volatile VALUE self)"
     else
-      io.puts "rb_ca_#{name}_ki (VALUE self, VALUE rval, VALUE raxis)"
+      io.puts "rb_ca_#{name}_ki (volatile VALUE self, volatile VALUE rval, VALUE raxis)"
     end
     io.puts "{"
     io.puts "  CArray *src;"
@@ -6035,10 +6017,9 @@ module MkKernel
 
     if has_eps
       # arity = -1, accept (val, axis) or (val, axis, eps).  eps is the
-      # only runtime arg supported in S.3 (PROPOSAL_SEARCH_AXIS §2.6,
-      # 3.0 breaking from positional to keyword postponed to S.5).
+      # only runtime arg.
       io.puts "  rb_check_arity(argc, 2, 3);"
-      io.puts "  VALUE rval  = argv[0];"
+      io.puts "  volatile VALUE rval = argv[0];"
       io.puts "  VALUE raxis = argv[1];"
       io.puts "  VALUE reps  = (argc >= 3) ? argv[2] : Qnil;"
       io.puts "  /* A tolerance is a distance: a negative one (or NaN) means nothing. */"
@@ -6084,11 +6065,11 @@ module MkKernel
       # body handles mask_in or ignores it
     end
 
-    io.puts "  int axis = ca_normalize_axis_arg(raxis, src->ndim, NULL);"
+    io.puts "  int axis = rb_ca_normalize_axis_arg(raxis, src->ndim, NULL);"
     io.puts "  switch ( src->data_type ) {"
     k[:source].each do |s|
       si = DTYPES[s]
-      io.puts "    case #{si[:ca]}: CA_RETURN_KEEPING(self, #{name}_ki_native_#{s}(self, src, rval, axis#{extra_arg}));"
+      io.puts "    case #{si[:ca]}: { volatile VALUE answer = #{name}_ki_native_#{s}(self, src, rval, axis#{extra_arg}); return answer; }"
     end
     io.puts "    default:"
     io.puts %Q[      ca_face_refuse_numeric(self, ca_calling_method_name(), rb_eCADataTypeError);]
@@ -6098,7 +6079,7 @@ module MkKernel
     io.puts "}"
   end
 
-  # ---- P.5b.1 monop emit (mkmath-compatible) ------------------------------
+  # ---- monop emit (mkmath-compatible) ------------------------------
 
   # Per-data_type suffix used in math family symbol names
   # (`ca_monop_<name>_<suffix>`).  mkmath uses typedef names
@@ -6190,8 +6171,7 @@ module MkKernel
     # Some monops (e.g. zero / one / frac-int) don't read input — emit a leaner
     # body without p1/q1 to avoid -Wunused-but-set-variable on p1.
     uses_input = raw.include?("#1")
-    # SL.2.x phase 2 (monop emit substrate hardening, MEMO_MONOP_STRIDED_AUDIT.md):
-    # 3-way split (mask / contig / strided) symmetric with binop SL.2.x phase 1.
+    # 3-way split (mask / contig / strided), symmetric with the binop emit.
     # contig branch (i1==1 && i2==1) uses index form + `omp simd` (`__restrict__`
     # only when input and output are apart).
     # strided branch uses `p += i` increment form (per-iter multiply removed).
@@ -6343,7 +6323,7 @@ module MkKernel
 
   def self.emit_monop_wrappers(io, k)
     name = k[:name]
-    # P.5b.2: rb_ca_<name> emitted as non-static (= ABI-visible across
+    # rb_ca_<name> is emitted as non-static (= ABI-visible across
     # translation units) so hand-written wrappers in ext/carray_math.c
     # (e.g. rb_ca_abs which dispatches to rb_ca_abs_i) can still link
     # against kernels now living in ext/carray_kernels.c.
@@ -6361,11 +6341,11 @@ module MkKernel
            current source family resolves to :preserve in the Hash output
            form, e.g. numeric abs).  For source data_types where output data_type
            differs (e.g. complex abs -> f64), raise. */
-        VALUE rb_ca_#{name}_bang (VALUE self)
+        VALUE rb_ca_#{name}_bang (volatile VALUE self)
         {
           CArray *ca;
           int8_t  in_dt;
-          TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+          GetCArray(self, ca);
           in_dt = ca->data_type;
           if ( ca_monop_#{name}_out_data_type[in_dt] <= CA_NONE ) {
             rb_raise(rb_eCADataTypeError,
@@ -6390,7 +6370,7 @@ module MkKernel
           return rb_ca_call_monop(self, ca_monop_#{name});
         }
 
-        VALUE rb_ca_#{name}_bang (VALUE self)
+        VALUE rb_ca_#{name}_bang (volatile VALUE self)
         { return rb_ca_call_monop_bang(self, ca_monop_#{name}); }
       C
     else
@@ -6398,7 +6378,7 @@ module MkKernel
         VALUE rb_ca_#{name} (VALUE self)
         { return rb_ca_call_monop(self, ca_monop_#{name}); }
 
-        VALUE rb_ca_#{name}_bang (VALUE self)
+        VALUE rb_ca_#{name}_bang (volatile VALUE self)
         { return rb_ca_call_monop_bang(self, ca_monop_#{name}); }
       C
     end
@@ -6411,7 +6391,7 @@ module MkKernel
     end
   end
 
-  # ---- P.5b.3 binop emit (mkmath-compatible) ------------------------------
+  # ---- binop emit (mkmath-compatible) ------------------------------
 
   def self.emit_binop(io, k)
     io.puts
@@ -6431,7 +6411,7 @@ module MkKernel
     suffix = math_suffix(src)
     raw = monop_expr_for(k, src)
     # binop uses #1, #2 for inputs and #3 for output
-    # P.5b.5: also substitute <type> placeholder (= mkmath idiom, e.g.
+    # Also substitute <type> placeholder (= mkmath idiom, e.g.
     # `op_powi_<type>` resolves to `op_powi_int8_t` for int8 source).
     # Substitution uses math_suffix (= typedef name, matches the suffix
     # used in op_powi macro instantiations in ca_op_powi.h).
@@ -6439,11 +6419,10 @@ module MkKernel
     # pragma there only adds a "loop not vectorized" warning.
     simd = ( src == :object ) ? "" : "#pragma omp simd"
     expr_body = raw.gsub(/#1/, "*p1").gsub(/#2/, "*p2").gsub(/#3/, "*p3").gsub(/<type>/, suffix)
-    # Option B+C pilot (binop emit substrate hardening, MEMO_BINOP_STRIDED_AUDIT.md):
     # The no-mask body is split into a contig branch (i1==i2==i3==1) using the
     # `q[k]` index form with `#pragma omp simd` (`__restrict__`-qualified only
     # when the output is apart from both inputs)
-    # (SL.2.x-style insurance, element-wise has no reassoc -> ε-close unaffected),
+    # (insurance for auto-vectorisation; element-wise has no reassoc -> ε-close unaffected),
     # and a strided branch using `p += i` increment form (numo-shape inner loop).
     # `i1`/`i2`/`i3` remain element units (NOT byte) -- byte-flip is Option A scope.
     # The mask branch is left unchanged: masked binop is not a hot path and
@@ -6728,7 +6707,7 @@ module MkKernel
     C
   end
 
-  # ---- P.5b.4 moncmp / bincmp emit (mkmath-compatible) ---------------------
+  # ---- moncmp / bincmp emit (mkmath-compatible) ---------------------
 
   # Substitute mkmath placeholders `<type>` and `<epsilon>` for a given
   # source data_type.  Used by feq and any future bincmp using these macros.
@@ -7120,9 +7099,9 @@ module MkKernel
       static VALUE
       rb_ca_s_kernel_body (VALUE klass, VALUE rkind, VALUE rname, VALUE rtype)
       {
-        VALUE kind = rb_obj_as_string(rkind);
-        VALUE name = rb_obj_as_string(rname);
-        VALUE type = rb_obj_as_string(rtype);
+        volatile VALUE kind = rb_obj_as_string(rkind);
+        volatile VALUE name = rb_obj_as_string(rname);
+        volatile VALUE type = rb_obj_as_string(rtype);
         const char *k = StringValueCStr(kind);
         const char *n = StringValueCStr(name);
         const char *t = StringValueCStr(type);
@@ -7197,12 +7176,12 @@ module MkKernel
   # behind `.real`, the lazy `arg`, the object-only `quo`, the kernel behind
   # `&` `|` `^`): its own name and its bang are bound privately.  The
   # operator a binop is bound to (`&` for bit_and_i) stays public.
-  def self.define_fn (name)
+  def self.define_fn(name)
     name.to_s.match?(/_i!?\z/) ? "rb_define_private_method" : "rb_define_method"
   end
 
   def self.emit_init_line(io, k)
-      # P.5b.1: monop kernels register as `<op>` / `<op>!` (= mkmath
+      # Monop kernels register as `<op>` / `<op>!` (= mkmath
       # surface) + optional CAMath module function, NOT as `<name>_ki`.
       if k[:kind] == :monop
         io.puts %Q[  #{define_fn(k[:op])}(rb_cCArray, "#{k[:op]}", rb_ca_#{k[:name]}, 0);] if k[:bind]
@@ -7210,7 +7189,7 @@ module MkKernel
         io.puts %Q[  rb_define_module_function(rb_mCAMath, "#{k[:name]}", rb_cmath_#{k[:name]}, 1);] if k[:cmath] && define_fn(k[:name]) == "rb_define_method"
         return
       end
-      # P.5b.2: monop alias = rb_define_alias to an existing monop method
+      # Monop alias = rb_define_alias to an existing monop method
       # (e.g. "-@" alias of "neg").  rb_define_alias requires the source
       # method to already be registered, so declarations must order
       # alias_monop AFTER the corresponding monop.
@@ -7218,7 +7197,7 @@ module MkKernel
         io.puts %Q[  rb_define_alias(rb_cCArray, "#{k[:op]}", "#{k[:name]}");]
         return
       end
-      # P.5b.3: binop kernel = `<op>` + `<name>!` (= mkmath surface).
+      # Binop kernel = `<op>` + `<name>!` (= mkmath surface).
       if k[:kind] == :binop
         io.puts %Q[  #{define_fn(k[:op])}(rb_cCArray, "#{k[:op]}", rb_ca_#{k[:name]}, 1);] if k[:op] && k[:bind]
         io.puts %Q[  #{define_fn("#{k[:name]}!")}(rb_cCArray, "#{k[:name]}!", rb_ca_#{k[:name]}_bang, 1);] if k[:bind]
@@ -7231,24 +7210,24 @@ module MkKernel
         io.puts %Q[  #{define_fn("#{k[:name]}!")}(rb_cCArray, "#{k[:name]}!", rb_ca_#{k[:name]}_bang, 2);] if k[:bang] != false
         return
       end
-      # P.5b.3: binop alias = rb_define_alias (e.g. "add" alias of "+").
+      # Binop alias = rb_define_alias (e.g. "add" alias of "+").
       if k[:kind] == :binop_alias
         io.puts %Q[  rb_define_alias(rb_cCArray, "#{k[:alias_name]}", "#{k[:target_name]}");]
         return
       end
-      # P.5b.4: moncmp kernel = `<op>` only (no bang form; predicate).
+      # Moncmp kernel = `<op>` only (no bang form; predicate).
       if k[:kind] == :moncmp
         io.puts %Q[  rb_define_method(rb_cCArray, "#{k[:op]}", rb_ca_#{k[:name]}, 0);] if k[:op]
         return
       end
-      # P.5b.4: bincmp kernel = `<op>` (no bang form; predicate).
+      # Bincmp kernel = `<op>` (no bang form; predicate).
       # IC.1: tolerance ops take 2 args (other + tol).
       if k[:kind] == :bincmp
         bincmp_arity = k[:tolerance] ? 2 : 1
         io.puts %Q[  rb_define_method(rb_cCArray, "#{k[:op]}", rb_ca_#{k[:name]}, #{bincmp_arity});] if k[:op]
         return
       end
-      # P.5b.4: bincmp alias.
+      # Bincmp alias.
       if k[:kind] == :bincmp_alias
         io.puts %Q[  rb_define_alias(rb_cCArray, "#{k[:alias_name]}", "#{k[:target_name]}");]
         return
@@ -7257,27 +7236,22 @@ module MkKernel
               when :reduce then -1   # axis: kwarg + optional weights/value positional
               when :scan   then -1   # axis: kwarg (Integer required)
               when :sort
-                # SO.3+ (rev8): :partition algorithm takes (axis, kth) = arity 2
+                # :partition algorithm takes (axis, kth) = arity 2
                 (k[:algorithm] == :partition) ? 2 : 1
               when :search
                 # (val, axis) base; runtime_args adds optional positionals
                 # -> variadic argc when any runtime arg is configured.
                 k[:runtime_args].empty? ? 2 : -1
               end
-      # E.8: reductions no longer expose `<name>_ki` Ruby binding.
-      # The 14 reduction _ki names were a transitional surface for
-      # bench A/B comparison during Phase E (E.1-E.5); after E.7 they
-      # are retired.  Maps and scans keep their `_ki` names because
-      # they have no user-facing equivalent yet (cumsum etc. pending
-      # rewire).
+      # Reductions do not expose a `<name>_ki` Ruby binding.  Maps and
+      # scans keep their `_ki` names.
       #
-      # SO.2 rev6 (2026-06-04): sort kernels can opt out of the _ki
+      # Sort kernels can opt out of the _ki
       # binding via bind_ruby: false (= internal-only kernels consumed
       # only at the C level).  Used by sort_addr_ki which feeds the
       # public sort(axis:) method without exposing its own surface.
       # bind_ruby resolves per-kind:
-      #   reduce: default false (E.8 retire), opt-in via bind_ruby: true
-      #           (used by CF.1 count_equal smoke + future kernel testing)
+      #   reduce: default false, opt-in via bind_ruby: true
       #   sort:   default true,  opt-out via bind_ruby: false
       #   scan:   bound as <name>_ki, or only privately as <name> (private:)
       bind = case k[:kind]
@@ -7290,8 +7264,7 @@ module MkKernel
         io.puts %Q[  rb_define_private_method(rb_cCArray, "#{k[:name]}", rb_ca_#{k[:name]}_ki, #{arity});]
       end
       # Smoke kernels (e.g. count_equal) expose their _ki binding only
-      # in dev builds, gated by CARRAY_DEV_BUILD.  See
-      # devel/PROPOSAL_SMOKE_DEV_BUILD_GATE.md.
+      # in dev builds, gated by CARRAY_DEV_BUILD.
       # `<name>_ki` is the kernel's own name, not a public method.  When a
       # public name below reaches the same function (a scan with
       # axis_default: :flatten, or public_method: outside sort), the `_ki`
@@ -7311,9 +7284,8 @@ module MkKernel
       if k[:kind] == :scan && k[:axis_default] == :flatten && ! k[:private]
         io.puts %Q[  rb_define_method(rb_cCArray, "#{k[:name]}", rb_ca_#{k[:name]}_ki, #{arity});]
       end
-      # Phase E rewire: when this kernel replaces a legacy CArray method,
-      # rebind the legacy name to the ki entry.  The legacy rb_ca_<name>
-      # function in carray_stat_proc.c was removed in E.7.
+      # When this kernel is the implementation of a public CArray method,
+      # bind the public name to the ki entry.
       #
       # Sort form uses a kwarg trampoline (_kw) instead of the positional
       # _ki so the public surface is `name(axis: 0)` / `name(kth, axis: 0)`.
@@ -7323,7 +7295,7 @@ module MkKernel
           io.puts %Q[  /* Sort kwarg surface: '#{legacy_name}' dispatches via #{k[:name]}_kw trampoline */]
           io.puts %Q[  rb_define_method(rb_cCArray, "#{legacy_name}", rb_ca_#{k[:name]}_kw, -1);]
         else
-          io.puts %Q[  /* Phase E rewire: legacy '#{legacy_name}' now dispatches via #{k[:name]}_ki */]
+          io.puts %Q[  /* '#{legacy_name}' dispatches via #{k[:name]}_ki */]
           io.puts %Q[  rb_define_method(rb_cCArray, "#{legacy_name}", rb_ca_#{k[:name]}_ki, #{arity});]
         end
       end
@@ -7332,43 +7304,38 @@ end
 
 # ---- kernel definitions ------------------------------------------------
 
-# PROPOSAL_BOOLEAN_REDUCE_ACCEPT (2026-06-15): :bool source added with
-# u64 output (= count of true).  Restores 2.x idiom `(a > 0).sum`
-# (count of true cells).  Comment in DTYPES[:bool] (line ~68)
-# is still relevant for min/max/variance — those stay rejected because
-# they overlap semantically with .all / .any / Bernoulli-variance which
-# users should request explicitly.  sum / mean are the "natural numeric
-# extension" cases (= count / proportion).
+# :bool source has u64 output (= count of true cells), so `(a > 0).sum`
+# counts the true cells.
 MkKernel.reduce :sum,
   init:            { numeric: "0", complex: "0", bool: "0",
                      object:  "INT2FIX(0)" },
   reduce:          { numeric: "acc += v", complex: "acc += v", bool: "acc += v",
                      object:  'acc = rb_funcall(acc, rb_intern("+"), 1, v)' },
-  reduction_kind:  :plus,     # SL.1.0: DSL wiring verification (stub forward = no behavior change)
+  reduction_kind:  :plus,
   source:          MkKernel::ALL_NUMERIC + MkKernel::CMPLX_DTYPES + [:bool, :object],
   output:          { numeric: :f64, complex: :cmplx128, bool: :u64,
                      object:  :object },
   ruby_scalar:     :auto,     # per-output-data_type: f64 -> rb_float_new, cmplx128 -> CC2NUM, u64 -> ULL2NUM, object -> (VALUE)
   fallback:        :raise,    # was :wrap_to_f64 (silent NUM2DBL on bool/object); 3.0 breaking
-  mask_policy:     :min_count,   # Phase E: accept :min_count / :fill_value opts
-  identity_on_empty: true,       # ERI.0: empty / all-masked -> 0 (additive identity), not UNDEF
+  mask_policy:     :min_count,   # accept :min_count / :fill_value opts
+  identity_on_empty: true,       # empty / all-masked -> 0 (additive identity), not UNDEF
   integer_total:   :sum_wrapping, # an integer array: the exact total, float64 past the range
-  public_method: true          # Phase E: rebind "sum" -> rb_ca_sum_ki
+  public_method: true          # bind "sum" -> rb_ca_sum_ki
 
 MkKernel.reduce :prod,
   init:            { numeric: "1", complex: "1", bool: "1",
                      object:  "INT2FIX(1)" },
   reduce:          { numeric: "acc *= v", complex: "acc *= v", bool: "acc *= v",
                      object:  'acc = rb_funcall(acc, rb_intern("*"), 1, v)' },
-  reduction_kind:  :star,        # SL.1.4
+  reduction_kind:  :star,
   source:          MkKernel::ALL_NUMERIC + MkKernel::CMPLX_DTYPES + [:bool, :object],
   output:          { numeric: :f64, complex: :cmplx128, bool: :u64, object: :object },
   ruby_scalar:     :auto,
   fallback:        :raise,
-  mask_policy:     :min_count,   # Phase E
-  identity_on_empty: true,       # ERI.1: empty / all-masked -> 1 (multiplicative identity)
+  mask_policy:     :min_count,
+  identity_on_empty: true,       # empty / all-masked -> 1 (multiplicative identity)
   integer_total:   :prod_wrapping, # an integer array: the exact product, float64 past the range
-  public_method: true          # Phase E: rebind "prod" -> rb_ca_prod_ki
+  public_method: true          # bind "prod" -> rb_ca_prod_ki
 
 # The integer folds behind sum and prod (integer_total:), not bound to Ruby;
 # ca_integer_total (carray_integer_total.c) reads them.
@@ -7423,8 +7390,7 @@ MkKernel.reduce :prod_wrapping,
   identity_on_empty: true
 
 MkKernel.reduce :min,
-  # PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH Phase 3: :object uses Qundef
-  # sentinel + "first cell as init" pattern (Q1 case A).  No identity
+  # :object uses a Qundef sentinel + "first cell as init" pattern.  No identity
   # value exists for arbitrary Comparable; the first reduce() call
   # adopts v as acc.  mask_policy: :min_count ensures masked cells are
   # skipped before reduce() fires, so the sentinel check fires exactly
@@ -7432,7 +7398,7 @@ MkKernel.reduce :min,
   # reach finish (= min_count trigger writes UNDEF), so the dangling
   # Qundef is safe.
   init:            { numeric: "T_LIMIT_HI", bool: "T_LIMIT_HI", object: "Qundef" },
-  # SL.1.2: ternary form (= branchless) lets clang vectorize under
+  # Ternary form (= branchless) lets clang vectorize under
   # `#pragma omp simd reduction(min:acc)`.  The `if (v < acc) acc = v`
   # form is semantically equivalent but clang does not pattern-match
   # it for SIMD reduction; ternary is canonical for the OpenMP min:
@@ -7447,7 +7413,7 @@ MkKernel.reduce :min,
                      # load to match and avoid a signed/unsigned compare.
                      bool:    "acc = ((uint64_t) v < acc) ? (uint64_t) v : acc",
                      object:  'if (acc == Qundef || ca_obj_extremum_replaces(v, acc, rb_intern("<"))) acc = v;' },
-  reduction_kind:  :min,     # SL.1.2
+  reduction_kind:  :min,
   all_nan_result:  :nan,
   # CA_FIXLEN: memcmp lexicographic min (byte order == the fixlen sort
   # order); the numeric reduce/init above are unused for fixlen (bespoke
@@ -7457,22 +7423,22 @@ MkKernel.reduce :min,
   output:          { numeric: :preserve, bool: :u64, object: :preserve },
   ruby_scalar:     :auto,
   fallback:        :raise,
-  mask_policy:     :min_count,   # Phase E
+  mask_policy:     :min_count,
   # An ORDERABLE Face descends to numeric storage, then the result is
   # re-lifted into the Face (scalar via storage_to_element, per-axis via
   # ca_face_relift_entity).  This replaces per-Face lib overrides.
   face_gate:       :relift,
-  public_method: true          # Phase E: rebind "min" -> rb_ca_min_ki
+  public_method: true          # bind "min" -> rb_ca_min_ki
 
 MkKernel.reduce :max,
   init:            { numeric: "T_LIMIT_LO", bool: "T_LIMIT_LO", object: "Qundef" },
-  # SL.1.2: ternary form for clang OpenMP `reduction(max:acc)`
+  # Ternary form for clang OpenMP `reduction(max:acc)`
   # vectorization.  See :min for rationale.  bool: u64 output (Integer
   # 0/1); the boolean-returning twin is `any` (= bool max).
   reduce:          { numeric: "acc = (v > acc) ? v : acc",
                      bool:    "acc = ((uint64_t) v > acc) ? (uint64_t) v : acc",
                      object:  'if (acc == Qundef || ca_obj_extremum_replaces(v, acc, rb_intern(">"))) acc = v;' },
-  reduction_kind:  :max,     # SL.1.2
+  reduction_kind:  :max,
   all_nan_result:  :nan,
   # CA_FIXLEN: memcmp lexicographic max (byte order == the fixlen sort order).
   fixlen:          :max,
@@ -7480,15 +7446,14 @@ MkKernel.reduce :max,
   output:          { numeric: :preserve, bool: :u64, object: :preserve },
   ruby_scalar:     :auto,
   fallback:        :raise,
-  mask_policy:     :min_count,   # Phase E
+  mask_policy:     :min_count,
   face_gate:       :relift,
-  public_method: true          # Phase E: rebind "max" -> rb_ca_max_ki
+  public_method: true          # bind "max" -> rb_ca_max_ki
 
 # all / any reduce: bool input -> bool output, axis-aware.  Replaces the
 # flat-only hand-written rb_ca_all_equal_p / rb_ca_any_equal_p /
 # all_close? / any_close? / all_equiv? / any_equiv? in carray_stat.c
-# (the predicate bridge methods were dropped 2026-06-23 as galapagos
-# thin wrappers; canonical idiom is `a.eq(v).all` / `a.is_close(v, t).any`).
+# (there are no predicate bridge methods; the canonical idiom is `a.eq(v).all` / `a.is_close(v, t).any`).
 #
 # Mask policy: default (no propagation flag) -- masked input cells are
 # simply skipped by CA_SLAB_REDUCE_T's mask-aware branch, so acc keeps
@@ -7577,8 +7542,8 @@ MkKernel.reduce :none,
 # mean_ki — sum / count, with mask-aware count.
 # REDUCE updates two state vars per cell; finish does the division
 # (guarded against empty / all-masked slabs).
-# PROPOSAL_BOOLEAN_REDUCE_ACCEPT (2026-06-15): :bool source added with
-# f64 output (= proportion of true cells, Bernoulli mean).  Companion
+# :bool source has f64 output (= proportion of true cells, Bernoulli
+# mean).  Companion
 # to bool sum above.
 MkKernel.reduce :mean,
   state:           { acc: :acc_type, cnt: :int64_t },
@@ -7589,8 +7554,8 @@ MkKernel.reduce :mean,
                      complex: "(acc += v, cnt++)",
                      bool:    "(acc += v, cnt++)",
                      object:  '(acc = rb_funcall(acc, rb_intern("+"), 1, v), cnt++)' },
-  reduction_kind:  { acc: :plus, cnt: :induction },   # SL.1.0: DSL wiring verification
-  # 8-way accumulator split follow-up (2026-07-19): mean's cnt is the
+  reduction_kind:  { acc: :plus, cnt: :induction },
+  # 8-way accumulator split follow-up: mean's cnt is the
   # count of valid (non-masked) cells, which equals slab_elements minus
   # masked_cnt at slab end.  Declaring cnt as state_from_slab_size lets
   # the 8-way emit path drop `cnt++` from the per-cell reduce (which
@@ -7607,8 +7572,8 @@ MkKernel.reduce :mean,
   output:          { numeric: :f64, complex: :cmplx128, bool: :f64, object: :object },
   ruby_scalar:     :auto,
   fallback:        :raise,
-  mask_policy:     :min_count,   # Phase E
-  public_method: true          # Phase E: rebind "mean" -> rb_ca_mean_ki
+  mask_policy:     :min_count,
+  public_method: true          # bind "mean" -> rb_ca_mean_ki
 
 # variancep / variance / stddevp / stddev — centred two-pass algorithm.
 #
@@ -7617,13 +7582,13 @@ MkKernel.reduce :mean,
 # variance = M2 / n  (population) or M2 / (n-1)  (sample)
 # stddev  = sqrt(fmax(variance, 0.0))
 #
-# Migration rationale (rev1, 2026-07-17): the one-pass sum-of-squares
+# Why two passes: the one-pass sum-of-squares
 # form Σx² - (Σx)²/n loses precision catastrophically for large absolute
 # values (e.g. mean=1e5 K temperatures with variance 1.0 -> rel_err 1e-2;
 # mean >= 1e8 flips the sign of the raw diff and produces sqrt(neg)=NaN
 # or values off by orders of magnitude).  Two-pass centred subtracts the
 # mean first, so (x - mean) is O(spread) and its square has no
-# cancellation.  Both passes use the existing SL.1.1 SIMD :plus macro
+# cancellation.  Both passes use the SIMD :plus macro
 # so vectorization is preserved; PoC (M2 Max, 1M f64) shows 1.75x
 # slowdown vs the one-pass form -- much smaller than Welford's 31x.
 #
@@ -7686,21 +7651,19 @@ MkKernel.reduce :stddev,
   mask_policy:      :min_count,
   public_method:    true
 
-# ---- minmax (FM.1.0, PROPOSAL_FUSED_MINMAX) --------------------------
+# ---- minmax --------------------------------------------------------
 
 # minmax_ki -- single-pass fused min+max reduction.  Returns Ruby Array
 # [min_val, max_val] for flat reduction, [min_ca, max_ca] for per-axis.
 #
-# PoC (devel/poc_minmax.c) shows i64 1.73x / f64 2.00x speedup over
+# A PoC showed i64 1.73x / f64 2.00x speedup over
 # `a.min; a.max` separate calls on Apple Silicon M2 (clang -O3 -march=native
-# -fopenmp-simd).  The 2x f64 speedup survives SL.1.2's reduction(min/max:)
+# -fopenmp-simd).  The 2x f64 speedup survives the reduction(min/max:)
 # vectorizer reject because fminnm + fmaxnm dual-issue on M2's two FP pipes.
 #
 # if-form discipline for multi-reduction fused kernels:
 # the body uses `if (v < lo) lo = v;` etc, NOT ternary `lo = (v < lo) ? v : lo;`.
 # DO NOT change to ternary — pragma-less ILP path depends on if-form.
-#
-# FM.1.0 scope: mask not yet propagated (FM.1.5).  Numeric data types only.
 
 MkKernel.reduce :minmax,
   state:           { lo: :load_type, hi: :load_type },
@@ -7708,7 +7671,6 @@ MkKernel.reduce :minmax,
                      hi: { numeric: "T_LIMIT_LO", bool: "T_LIMIT_LO", object: "Qundef" } },
   reduce:          { numeric: "if (v < lo) lo = v; if (v > hi) hi = v;",
                      bool:    "if (v < lo) lo = v; if (v > hi) hi = v;",
-                     # PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH Phase 3.5:
                      # CA_OBJECT minmax via Qundef sentinel + first-cell-init.
                      # One sentinel guards both lo + hi (they go Qundef
                      # together on init, get set together on first reduce).
@@ -7722,7 +7684,7 @@ MkKernel.reduce :minmax,
   output:          { bool: :u64, default: :preserve },
   ruby_scalar:     :auto,
   fallback:        :raise,
-  mask_policy:     :min_count,   # FM.1.5: match existing min / max behaviour
+  mask_policy:     :min_count,   # match min / max
   face_gate:       :relift,
   public_method: :minmax    # bind public name `minmax` -> rb_ca_minmax_ki
                               # (= surface-name override, no actual legacy)
@@ -7742,8 +7704,7 @@ MkKernel.reduce :minmax,
 # Exposed as Ruby `min_index` / `max_index` (= the naming rule that a
 # method returning a position uses the `_index` suffix; see the rules
 # table in guides/devel/00_glossary.md).  These
-# replace the legacy `min_addr` / `max_addr` retired in E.7 stat_proc
-# retire (commit f5c7ecd).  3.0 breaking: name change from `*_addr` to
+# replace the 2.x `min_addr` / `max_addr`; the name change from `*_addr` to
 # `*_index` is intentional.
 #
 # best_i starts at -1 (no cell taken yet), so the first unmasked non-NaN
@@ -7811,11 +7772,9 @@ MkKernel.reduce :argmax,
 #     view-flat row-major), no transform needed
 #   - 1 < naxes < ndim: raises ArgumentError (multi-axis partial
 #     view_flat would require slab→view-flat decomposition; not
-#     implemented in W.1)
+#     implemented)
 #
-# Replaces the Ruby-side _argaddr_along_axis helper added in the
-# PROPOSAL_TAKE_ALONG_AXIS rev2 follow-up commit (now removed; the
-# kernel below is the canonical impl).
+# Replaces a Ruby-side _argaddr_along_axis helper (now removed).
 
 MkKernel.reduce :argmin_addr,
   state:           { best_v: :load_type, best_i: :int64_t },
@@ -7853,8 +7812,8 @@ MkKernel.reduce :argmax_addr,
   all_nan_result:  :undef,
   public_method: :max_addr
 
-# accumulate -- sum that preserves input data_type (legacy rb_ca_accum,
-# retired in E.7).  Same machinery as sum_ki but output: :preserve so
+# accumulate -- sum that preserves input data_type (the 2.x rb_ca_accum).
+# Same machinery as sum_ki but output: :preserve so
 # int8 stays int8 (will overflow on long arrays = legacy behaviour).
 # Use :sum for the safe widening f64 variant.
 #
@@ -7875,17 +7834,17 @@ MkKernel.reduce :accumulate,
                      object:  "INT2FIX(0)" },
   reduce:          { numeric: "acc += v", complex: "acc += v", bool: "acc ^= v",
                      object:  'acc = rb_funcall(acc, rb_intern("+"), 1, v)' },
-  reduction_kind:  :plus,        # SL.1.4c: same mechanism as :sum, output preserve
+  reduction_kind:  :plus,        # same mechanism as :sum, output preserve
   no_simd_src:     [:bool],      # boolean lane is XOR, not the `+` :plus implies
   source:          MkKernel::ALL_NUMERIC + MkKernel::CMPLX_DTYPES + [:bool, :object],
   output:          :preserve,
   ruby_scalar:     :auto,
   fallback:        :raise,
   mask_policy:     :min_count,
-  identity_on_empty: true,       # ERI.1: empty / all-masked -> 0 (additive identity)
+  identity_on_empty: true,       # empty / all-masked -> 0 (additive identity)
   public_method: true
 
-# count_true / count_false -- boolean-only reduction (E.6a).
+# count_true / count_false -- boolean-only reduction.
 # Per-axis support via the standard mkkernel reduction machinery; flatten
 # (= no axis arg) returns Ruby Integer directly via :LL2NUM ruby_scalar.
 # Output data_type = :i64, matching count_equal (= count(v) numeric): a
@@ -7911,13 +7870,13 @@ MkKernel.reduce :accumulate,
 MkKernel.reduce :count_true,
   init:        "0",
   reduce:      "acc += v",
-  reduction_kind: :plus,         # SL.1.4c
+  reduction_kind: :plus,
   source:      [:bool],
   output:      :i64,
   ruby_scalar: :LL2NUM,
   mask_policy: :min_count,
-  identity_on_empty: true        # ERI.2: empty / all-masked -> 0 (count over the empty set)
-  # CF.7 (2026-06-04): public_method retired -- the new user-facing
+  identity_on_empty: true        # empty / all-masked -> 0 (count over the empty set)
+  # No public_method here -- the user-facing
   # entry is `a.count(true)` on bool data_type which dispatches to this
   # kernel via rb_ca_count in carray_count.c.  The kernel itself stays
   # bound only for internal C dispatch (no Ruby surface).
@@ -7925,15 +7884,15 @@ MkKernel.reduce :count_true,
 MkKernel.reduce :count_false,
   init:        "0",
   reduce:      "acc += !v",
-  reduction_kind: :plus,         # SL.1.4c
+  reduction_kind: :plus,
   source:      [:bool],
   output:      :i64,
   ruby_scalar: :LL2NUM,
   mask_policy: :min_count,
-  identity_on_empty: true        # ERI.2: empty / all-masked -> 0 (count over the empty set)
-  # CF.7: see count_true above; `a.count(false)` is the user-facing entry.
+  identity_on_empty: true        # empty / all-masked -> 0 (count over the empty set)
+  # See count_true above; `a.count(false)` is the user-facing entry.
 
-# count_equal -- CF.1 first user of the value_arg: DSL framework.
+# count_equal -- a user of the value_arg: DSL framework.
 # Numeric value-comparison count: counts cells where v == value_arg.
 # value_arg is cast to the source data_type at the dispatcher boundary so
 # integer == comparisons stay in integer space (no f64 round-trip),
@@ -7953,7 +7912,7 @@ MkKernel.reduce :count_equal,
   # the same object.
   reduce:      { numeric: "if (v == value_arg) acc += 1",
                  object:  "if (ca_obj_equal(v, value_arg)) acc += 1" },
-  reduction_kind: :plus,         # SL.1.4 (conditional predication; clang predicates safely under reduction(+:acc))
+  reduction_kind: :plus,         # conditional predication (clang predicates safely under reduction(+:acc))
   source:      MkKernel::ALL_NUMERIC + [:object, :fixlen],
   fixlen:      :count_equal,   # bespoke memcmp walk (a blob has no scalar C type)
   output:      :i64,
@@ -7961,18 +7920,16 @@ MkKernel.reduce :count_equal,
   fallback:    :raise,
   value_arg:   { target: :T_IN },
   mask_policy: :min_count,
-  identity_on_empty: true,       # ERI.2: empty / all-masked -> 0 (count of matches in the empty set)
+  identity_on_empty: true,       # empty / all-masked -> 0 (count of matches in the empty set)
   bind_ruby:   false  # internal-only; count(v) dispatcher in carray_count.c
                       # is the user-facing entry
 
-# ---- weighted reduction family migration (W.2) -----------------------
+# ---- weighted reduction family ---------------------------------------
 #
-# W.1 framework smoke (:wsum_smoke + spec_ai/test_w1_array_arg_framework.rb)
-# was retired once W.2 :wsum landed -- the production kernel below now
-# serves as the sole array_arg DSL contract pin via spec_ai/test_w2_wsum.rb.
+# The kernel below is what pins the array_arg DSL contract, via
+# spec_ai/test_w2_wsum.rb.
 
-# wsum -- W.2 production migration of legacy rb_ca_wsum (carray_stat.c
-# proc_wsum macro retired in same commit).  array_arg framework user.
+# wsum -- weighted sum.  array_arg framework user.
 #
 # 3.0 breaking semantic changes vs legacy:
 #   - **calling convention**: legacy `wsum(weights, min_count, fill_value)`
@@ -7982,7 +7939,7 @@ MkKernel.reduce :count_equal,
 #     the old form now means "reduce axis 0" (= per-axis).
 #   - **min_count semantic**: legacy was "max masked tolerable" (count >
 #     min_count -> UNDEF), new is "min valid required" (valid_count <
-#     min_count -> UNDEF).  Phase E sum/mean precedent (= feature_mask_spec
+#     min_count -> UNDEF), as for sum / mean (= feature_mask_spec
 #     line 371-374 documents the mapping).
 #   - **complex / CA_OBJECT dropped**: legacy CMPLX64/CMPLX128/CA_OBJECT
 #     paths removed (= ALL_NUMERIC + :raise fallback).  Re-add via demand-
@@ -7997,7 +7954,7 @@ MkKernel.reduce :count_equal,
 MkKernel.reduce :wsum,
   init:            "0.0",
   reduce:          "acc += (double) v * (double) w",
-  reduction_kind:  :plus,        # SL.1.4b: FMA-friendly weighted sum
+  reduction_kind:  :plus,        # FMA-friendly weighted sum
   source:          MkKernel::ALL_NUMERIC,
   output:          :f64,
   ruby_scalar:     :rb_float_new,
@@ -8005,7 +7962,7 @@ MkKernel.reduce :wsum,
   array_arg:       { name: :weights, data_type: :promote,
                      shape: :rev5_strict, mask: :overlay },
   mask_policy:     :min_count,
-  identity_on_empty: true,       # ERI.2: empty / all-masked -> 0.0 (weighted sum identity)
+  identity_on_empty: true,       # empty / all-masked -> 0.0 (weighted sum identity)
   object_escape:   :wsum_object,   # CA_OBJECT -> (w*self).sum (runtime.rb)
   bool_as:         :u8,            # a boolean array weighs its 0/1 cells
   integer_total:   :wsum_wrapping, # integer values and weights: the exact total, float64 past the range
@@ -8029,7 +7986,7 @@ MkKernel.reduce :wsum_wrapping,
   mask_policy:     :min_count,
   identity_on_empty: true
 
-# wmean -- W.3 production migration of legacy rb_ca_wmean.  Same array_arg
+# wmean -- weighted mean.  Same array_arg
 # framework as wsum, but uses state+finish form (= sum + den) for the
 # normalisation `mean = Σv*w / Σw` semantic.
 #
@@ -8037,9 +7994,9 @@ MkKernel.reduce :wsum_wrapping,
 # both signs) leave the mean undefined: the cell is UNDEF, as for a slab
 # with no valid cell, rather than 0/0 = NaN or x/0 = +-Infinity.
 #
-# 3.0 breaking semantic changes vs legacy (= identical to wsum W.2):
+# 3.0 breaking semantic changes vs legacy (= identical to wsum):
 #   - calling convention positional -> kwargs (axes positional, opts kw)
-#   - min_count semantic "max masked" -> "min valid required" (Phase E)
+#   - min_count semantic "max masked" -> "min valid required"
 #   - complex (CMPLX64/128) dropped (= ALL_NUMERIC + :raise)
 #   - per-axis support gained
 # CA_OBJECT is handled via object_escape (runtime.rb wmean_object), not
@@ -8050,7 +8007,7 @@ MkKernel.reduce :wmean,
   state:           { sum: :acc_type, den: :acc_type },
   init:            { sum: "0",        den: "0" },
   reduce:          "(sum += (double) v * (double) w, den += (double) w)",
-  reduction_kind:  { sum: :plus, den: :plus },     # SL.1.4b
+  reduction_kind:  { sum: :plus, den: :plus },
   finish:          "sum / den",
   undefined_if:    "den == 0",
   source:          MkKernel::ALL_NUMERIC,
@@ -8068,7 +8025,7 @@ MkKernel.reduce :wmean,
 # ---- scan kernels (cumulative / prefix scan along one axis) ----------
 
 # cumsum / cumprod: data_type-conditional output (numeric -> f64 widening,
-# complex -> cmplx128 widening).  Matches the pre-Phase E hand-written
+# complex -> cmplx128 widening).  Matches the earlier hand-written
 # rb_ca_cumsum / rb_ca_cumprod which widened cmplx64/cmplx128 inputs to
 # cmplx128 outputs.  Object / bool / fixlen raise explicitly via
 # fallback: :raise (3.0 breaking from the old :wrap_to_f64 that silently
@@ -8208,8 +8165,7 @@ MkKernel.scan :cumcount,
 # masked positions are already set).
 #
 # Designed for use AFTER sort_addr(axis:) gather, so equal values
-# already cluster together adjacent along the scan axis.  See
-# PROPOSAL_UNIQ_AXIS.md §3 for the full pipeline.
+# already cluster together adjacent along the scan axis.
 #
 # acc_type: :load_type -> acc carries T_LOAD (= last seen input value).
 # STEP additionally sees `first` (int) marking the first live cell of
@@ -8228,7 +8184,7 @@ MkKernel.scan :uniq_scan,
   step:     "if (first) { acc = v; r = 0; } else if (v == acc) { r = 1; } else { acc = v; r = 0; }",
   fallback: :raise
 
-# ---- Sort family kernels (PROPOSAL_SORT_AXIS.md SO.1 / SO.2) -----------
+# ---- Sort family kernels -----------------------------------------------
 #
 # sort_index: per-axis sort index.  Returns CA_SIZE array of fiber-local
 # indices (= 0..dim[axis]-1) giving the sorted order along axis k.
@@ -8251,8 +8207,6 @@ MkKernel.sort :sort_index,
 # fiber-local indices, so the output can feed directly into
 # ca_remap_new as a CARemap.idx.  Internal-only (bind_ruby: false):
 # used by `a.sort(axis: k)` at the C level via rb_ca_sort_addr_ki_*_mp.
-# rev3 of PROPOSAL_SORT_AXIS defers `sort_addr(axis: k)` as a public
-# method to a future phase; here we just need the kernel machinery.
 MkKernel.sort :sort_addr,
   source:     MkKernel::ALL_NUMERIC + [:bool] + [:object] + [:fixlen],
   output:     :ca_size,
@@ -8323,12 +8277,6 @@ MkKernel.sort :rank_index,
 
 # ---- search family ------------------------------------------------------
 #
-# Phase S.1 (PROPOSAL_SEARCH_AXIS_S1.md): demo kernel for the search form.
-# S.1.2a scope: case A (= scalar query) only.  S.1.2b will extend case B
-# (val.shape append to output tail) and case C (val.shape == base_shape).
-# S.2-S.4 will land production family kernels (bsearch / search /
-# search_nearest) using this same DSL form.
-#
 # find_value_index_ki: per-slice linear scan returning the first matching
 # position (first index where slice == v).  No-match returns
 # -1 sentinel (mapped to nil in scalar return path).  mask_self: :raise
@@ -8383,8 +8331,7 @@ MkKernel.search :find_value_index,
 #
 # Source coverage: ALL_NUMERIC + object (rb_funcall <=> ordering) + fixlen
 # (memcmp lexicographic).  This is the sole bsearch implementation: the
-# no-axis (flat) surface routes here via flatten + axis 0
-# (PROPOSAL_SEARCH_SEMANTICS_UNIFY S2/S3; the legacy flat scan was removed).
+# no-axis (flat) surface routes here via flatten + axis 0.
 MkKernel.search :bsearch,
   source:    MkKernel::ALL_NUMERIC + [:bool, :object, :fixlen],
   output:    :ca_size,
@@ -8465,8 +8412,7 @@ MkKernel.search :bsearch,
 # uses `fabs(v - query_val) <= query_eps` (eps_default = FLT_EPSILON*|val|
 # or DBL_EPSILON*|val|); object uses ca_obj_equal (eps ignored); fixlen uses
 # memcmp exact match (eps ignored).  Sole search implementation: the
-# no-axis (flat) surface routes here via flatten + axis 0
-# (PROPOSAL_SEARCH_SEMANTICS_UNIFY S2/S3; the legacy flat scan was removed).
+# no-axis (flat) surface routes here via flatten + axis 0.
 MkKernel.search :search,
   source:    MkKernel::ALL_NUMERIC + MkKernel::CMPLX_DTYPES + [:bool, :object, :fixlen],
   output:    :ca_size,
@@ -8827,7 +8773,7 @@ MkKernel.search :search_nearest_addr,
   fallback:  :raise,
   semantics: :view_flat
 
-# ---- LINEAR_INTERP_AXIS (L.1, PROPOSAL_LINEAR_INTERP_AXIS rev2) ----------
+# ---- LINEAR_INTERP_AXIS ---------------------------------------------------
 #
 # Per-axis 1-D linear interpolation family, replacing legacy section /
 # section_linear / vectorized_section{,_linear} / fetch_linear_addr{,_*} /
@@ -8845,13 +8791,12 @@ MkKernel.search :search_nearest_addr,
 # Integer self is cast in the Ruby wrapper (lib/carray/ordering.rb).
 #
 # No-match sentinel = NaN.  Scalar return path uses isnan() detection
-# (= via the no_match_check: DSL hook added in L.1) to return Qnil.
+# (= via the no_match_check: DSL hook) to return Qnil.
 # Array return path leaves NaN in the output cell (= matches existing
-# search family pattern, no mask creation; future work per §2.6).
+# search family pattern, no mask creation).
 #
-# SLAB API (= MkKernel.search form) chosen per §3.5 Reject: FIBER catalog
-# adoption is out of scope.  F.7 phase (Landed 2026-06-07) confirmed SLAB
-# verdict for the same kind of early-break + scalar-output kernels.
+# Written with the SLAB API (= MkKernel.search form), as the other
+# early-break + scalar-output kernels are.
 
 MkKernel.search :linear_section_binary,
   source:         [:f64],
@@ -9005,10 +8950,9 @@ MkKernel.search :linear_fetch,
   C
   fallback: :raise
 
-# ---- P.5b.1: math family (monop / monfunc / binop / moncmp / bincmp) ----
+# ---- math family (monop / monfunc / binop / moncmp / bincmp) ----
 #
-# Phase 5b B1: migrate eager math kernel declarations from
-# ext/carray_math.rb to mkkernel.rb so a single op definition emits both
+# The eager math kernel declarations live here so a single op definition emits both
 # the eager surface (= `rb_ca_<name>` + `ca_<form>_<name>[CA_NTYPE]`
 # table) AND, via ca_<form>_dispatch.c which extern-references the
 # tables, the lazy (CAMonOp / CABinOp / CAMonCmp / CABinCmp) dispatch
@@ -9104,7 +9048,7 @@ MkKernel.monop :abs,
 # the cabs() sqrt.  Provided as a first-class primitive so that code
 # working over either real or complex arrays can use the same idiom, and
 # so that "distance squared" style expressions (Mandelbrot escape,
-# optics, signal processing) do not pay for a sqrt they immediately
+# optics, signal processing) do not compute a sqrt they immediately
 # square away.
 #
 # Output data_type follows :abs: numeric preserved, complex demoted to
@@ -9560,7 +9504,7 @@ MkKernel.monfunc :rad_pi,
     SNIPPET
   }
 
-# ---- P.5b.3: binop family --------------------------------------------------
+# ---- binop family --------------------------------------------------
 
 # Pair-wise max / min — two flavours:
 #
@@ -9881,7 +9825,7 @@ MkKernel.alias_binop :bit_xor,     :"^"
 MkKernel.alias_binop :bit_lshift,  :"<<"
 MkKernel.alias_binop :bit_rshift,  :">>"
 
-# P.5b.5: power binop.  Integer variants use `op_powi_<type>` from
+# Power binop.  Integer variants use `op_powi_<type>` from
 # ca_op_powi.h (binary exponentiation, O(log p)).  Float / complex use
 # pow / cpow.  Object uses Ruby's `**`.  No Ruby method: CArray#pow,
 # #** and #pow! (ext/ca_op_ipower.c) call rb_ca_power / rb_ca_power_bang.
@@ -10037,7 +9981,7 @@ MkKernel.binop :logaddexp,
   }.merge(MkKernel.float_widths(
     "(#3) = fmax<f>((#1), (#2)) + log1p<f>(exp<f>(-fabs<f>((#1) - (#2))));"))
 
-# ---- P.5b.4: moncmp family (predicates returning bool) ----------------
+# ---- moncmp family (predicates returning bool) ----------------
 
 MkKernel.moncmp :is_nan,
   source: MkKernel::MATH_NUMERIC + [:object],
@@ -10103,7 +10047,7 @@ MkKernel.moncmp :signbit,
             '(RTEST(rb_funcall((#1), rb_intern("negative?"), 0)) ? 1 : 0);',
   }
 
-# ---- P.5b.4: bincmp family (predicates returning bool) ----------------
+# ---- bincmp family (predicates returning bool) ----------------
 
 # feq: float-only fuzzy equality using <epsilon> placeholder.
 MkKernel.bincmp :feq,

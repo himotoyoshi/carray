@@ -16,11 +16,9 @@
 # leave `ptr` NULL at rest: while `ptr` is published the core moves bytes
 # straight through it and the source's own slots are bypassed. What is
 # pinned here is that the guard fires everywhere, that a revoked buffer
-# is refused everywhere, and that overlapping attach windows still work
+# is refused everywhere, and that overlapping attaches still work
 # (which needs the fixture's hold counting, since entities carry no
 # attach reference count of their own).
-#
-# See devel/PROPOSAL_CASOURCE.md §10.1.
 
 require "test/unit"
 require "tempfile"
@@ -445,7 +443,7 @@ class TestCASourceInPlaceReads < Test::Unit::TestCase
 
 end
 
-# A window that yields to a block is closed by an ensure, which Ruby does
+# Arrays attached for a block are detached by an ensure, which Ruby does
 # not run for a suspended Fiber that is collected (an Enumerator stopped
 # with #next and dropped).  The hold it took has to come back once the
 # Fiber is gone, or the source stays published and stops checking its

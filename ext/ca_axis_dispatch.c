@@ -1067,6 +1067,7 @@ ca_axis_dispatch_outer_has_shift (const ca_axis_desc_t *descs,
    ========================================================================== */
 
 /* The whole view as one region request to its own xfer_stride slot. */
+/* recursion: calls the slot of this array itself, not of its parent */
 static void
 ca_axis_view_xfer_region (CArray *ca, void *data, int dir)
 {
@@ -1098,15 +1099,17 @@ ca_axis_view_xfer_all (void *ap, ca_axis_view_fast_t fast, int region_ok,
   }
 
   if ( ca_attach_is_alias(parent) ) {
-    ca_attach(parent);   /* window: an alias attach, cannot raise */
+    ca_attach(parent);   /* attach: an alias attach, cannot raise */
     fast(ca, (char *) data, dir);
     /* An entity that keeps no buffer at rest (the mask of a CAObject, a
        CASource) attaches a copy, which only its sync writes back; for
        memory it lends, the sync does nothing. */
     if ( dir == CA_XFER_PUT ) {
-      ca_sync(parent);
+      ca_sync_detach(parent);
     }
-    ca_detach(parent);
+    else {
+      ca_detach(parent);
+    }
     return;
   }
 
@@ -1163,6 +1166,7 @@ ca_axis_view_attach_owned (void *ap)
   ca->ptr = buf;
 }
 
+/* recursion: calls the slot of this array itself, not of its parent */
 void
 ca_axis_view_sync_owned (void *ap)
 {

@@ -226,6 +226,7 @@ ca_operation_function_t ca_const_string_func = {
 static VALUE
 ca_const_string_decode (CAConstString *ca, int64_t start, int64_t end)
 {
+  /* gc: the CAConstString marks (and so pins) its buffer */
   const char *buf = RSTRING_PTR(ca->buffer);
   long buflen = RSTRING_LEN(ca->buffer);
   int64_t len = end - start;
@@ -246,7 +247,7 @@ ca_const_string_decode (CAConstString *ca, int64_t start, int64_t end)
    16-byte raw String = the (start,end) int64 pair.  Decode the buffer slice
    → frozen Ruby String (plain frozen String, no Scalar wrapper). */
 static VALUE
-rb_ca_const_string_storage_to_element (VALUE self, VALUE raw)
+rb_ca_const_string_storage_to_element (volatile VALUE self, volatile VALUE raw)
 {
   CAConstString *ca;
   int64_t pair[2];
@@ -268,13 +269,13 @@ rb_ca_const_string_storage_to_element (VALUE self, VALUE raw)
 /* CAConstString.wrap(int64_offsets, buffer:, encoding:) — low-level Face wrap of an
    existing fixlen-16 (start,end) pair entity + pure-concatenation buffer. */
 static VALUE
-rb_ca_const_string_wrap (VALUE parent_val, VALUE buffer, int encoding_id)
+rb_ca_const_string_wrap (volatile VALUE parent_val, VALUE buffer, int encoding_id)
 {
   CArray *parent;
   CAConstString *ca;
   VALUE obj;
 
-  TypedData_Get_Struct(parent_val, CArray, &carray_data_type, parent);
+  GetCArray(parent_val, parent);
   if ( parent->data_type != CA_FIXLEN || parent->bytes != 2 * (ca_size_t) sizeof(int64_t) ) {
     rb_raise(rb_eTypeError,
              "CAConstString.wrap requires a fixlen-16 (start,end) pair entity "
@@ -303,7 +304,7 @@ rb_ca_const_string_wrap (VALUE parent_val, VALUE buffer, int encoding_id)
     boolean8_t *m;
 
     ca_update_mask(parent);
-    ca_attach(parent);   /* window: detached before its one raise */
+    ca_attach(parent);   /* attach: detached before its one raise */
     n    = parent->elements;
     pair = (int64_t *) parent->ptr;
     m    = parent->mask ? (boolean8_t *) parent->mask->ptr : NULL;
@@ -383,7 +384,7 @@ rb_ca_const_string_build (VALUE klass, volatile VALUE values, VALUE renc)
 
   /* size hint: sum String lengths cheaply (skip non-String coercion here) */
   for ( i = 0; i < n; i++ ) {
-    VALUE s = RARRAY_AREF(values, i);
+    volatile VALUE s = RARRAY_AREF(values, i);
     if ( RB_TYPE_P(s, T_STRING) ) hint += RSTRING_LEN(s);
   }
   buffer = rb_str_buf_new(hint);
@@ -391,7 +392,7 @@ rb_ca_const_string_build (VALUE klass, volatile VALUE values, VALUE renc)
 
   dim[0] = (ca_size_t) n;
   vpair  = rb_carray_new(CA_FIXLEN, 1, dim, 2 * sizeof(int64_t), NULL);
-  TypedData_Get_Struct(vpair, CArray, &carray_data_type, pe);
+  GetCArray(vpair, pe);
   pair = (int64_t *) pe->ptr;
 
   for ( i = 0; i < n; i++ ) {
@@ -426,7 +427,7 @@ rb_ca_const_string_build (VALUE klass, volatile VALUE values, VALUE renc)
 
 /* CAConstString#encoding → Encoding */
 static VALUE
-rb_ca_const_string_encoding (VALUE self)
+rb_ca_const_string_encoding (volatile VALUE self)
 {
   CAConstString *ca;
   TypedData_Get_Struct(self, CAConstString, &catext_data_type, ca);
@@ -441,7 +442,7 @@ rb_ca_const_string_encoding (VALUE self)
    element; `wrap` is where a hand-built pair array is checked against a
    buffer. */
 static VALUE
-rb_ca_const_string_buffer (VALUE self)
+rb_ca_const_string_buffer (volatile VALUE self)
 {
   CAConstString *ca;
   TypedData_Get_Struct(self, CAConstString, &catext_data_type, ca);
@@ -453,7 +454,7 @@ rb_ca_const_string_buffer (VALUE self)
 /* to_string: the cells as a CAString over an object array of Strings, in
    one pass over the buffer (shape and mask carried). */
 static VALUE
-rb_ca_const_string_to_string (VALUE self)
+rb_ca_const_string_to_string (volatile VALUE self)
 {
   CAConstString *ca;
   volatile VALUE vpairs, out;
@@ -467,19 +468,20 @@ rb_ca_const_string_to_string (VALUE self)
 
   TypedData_Get_Struct(self, CAConstString, &catext_data_type, ca);
   vpairs = rb_ca_parent(self);
-  TypedData_Get_Struct(vpairs, CArray, &carray_data_type, pe);
+  GetCArray(vpairs, pe);
   if ( ! ca_is_entity(pe) ) {
     vpairs = rb_ca_copy(vpairs);
-    TypedData_Get_Struct(vpairs, CArray, &carray_data_type, pe);
+    GetCArray(vpairs, pe);
   }
   enc = rb_enc_from_index(ca->encoding_id);
   out = rb_carray_new(CA_OBJECT, pe->ndim, pe->dim, 0, NULL);
-  TypedData_Get_Struct(out, CArray, &carray_data_type, co);
+  GetCArray(out, co);
   m = ca_has_mask(pe) ? (boolean8_t *) pe->mask->ptr : NULL;
   if ( m ) {
     ca_create_mask(co);
     memcpy(co->mask->ptr, m, pe->elements);
   }
+  /* gc: the CAConstString marks (and so pins) its buffer */
   buf   = RSTRING_PTR(ca->buffer);
   pair  = (const int64_t *) pe->ptr;
   cells = (VALUE *) co->ptr;
@@ -492,8 +494,6 @@ rb_ca_const_string_to_string (VALUE self)
     cells[i] = rb_enc_str_new(buf + pair[2 * i],
                               (long) ( pair[2 * i + 1] - pair[2 * i] ), enc);
   }
-  RB_GC_GUARD(vpairs);
-  RB_GC_GUARD(self);
   return rb_funcall(rb_const_get(rb_cObject, rb_intern("CAString")),
                     rb_intern("wrap"), 1, out);
 }
@@ -508,8 +508,8 @@ typedef struct {
   ca_size_t   n;
 } ca_const_string_scan_t;
 
-/* What a scan's body runs with the window open.  s holds one scan, or two
-   for an operation on a pair of arrays. */
+/* What a scan's body runs while the columns are attached.  s holds one
+   scan, or two for an operation on a pair of arrays. */
 typedef VALUE (*ca_const_string_scan_body_t) (ca_const_string_scan_t *s, void *arg);
 
 typedef struct {
@@ -528,6 +528,7 @@ ca_const_string_run_body (VALUE varg)
     ca_const_string_scan_t *s = &r->s[k];
     s->off    = (int64_t *) s->ca->ptr;
     s->m      = s->ca->mask ? (boolean8_t *) s->ca->mask->ptr : NULL;
+    /* gc: the CAConstString marks (and so pins) its buffer */
     s->buf    = RSTRING_PTR(s->ca->buffer);
     s->buflen = RSTRING_LEN(s->ca->buffer);
     s->n      = s->ca->elements;
@@ -536,7 +537,7 @@ ca_const_string_run_body (VALUE varg)
 }
 
 /* Runs body(s, arg) with the offsets of the n (1 or 2) columns in cols
-   attached, s[k] scanning cols[k], and closes the window however body
+   attached, s[k] scanning cols[k], and detaches them however body
    leaves: what body allocates can fail, and body may raise. */
 static VALUE
 ca_const_string_scan_cols (int32_t n, const VALUE *cols,
@@ -552,6 +553,7 @@ ca_const_string_scan_cols (int32_t n, const VALUE *cols,
   r.body = body;
   r.arg  = arg;
   for ( k = 0; k < n; k++ ) {
+    /* gc: the caller holds the columns */
     TypedData_Get_Struct(cols[k], CAConstString, &catext_data_type, s[k].ca);
     ca_update_mask((CArray *) s[k].ca);
     list[k] = (CArray *) s[k].ca;
@@ -596,7 +598,8 @@ ca_const_string_copy_body (ca_const_string_scan_t *scan, void *arg)
   /* fresh fixlen-16 pair entity, same shape (N-D preserved) */
   c->pairs = rb_carray_new(CA_FIXLEN, s->ca->ndim, s->ca->dim,
                            2 * sizeof(int64_t), NULL);
-  TypedData_Get_Struct(c->pairs, CArray, &carray_data_type, co);
+  /* gc: c lives in the caller's frame, and its fields are volatile */
+  GetCArray(c->pairs, co);
   dst_pair = (int64_t *) co->ptr;
 
   /* growable compacted buffer (BINARY) */
@@ -692,10 +695,10 @@ ca_const_string_record (ca_const_string_scan_t *s, ca_size_t i, const char **pp,
 static VALUE
 ca_const_string_bool_out (ca_const_string_scan_t *s, boolean8_t **op)
 {
-  VALUE vout;
+  volatile VALUE vout;
   CArray *co;
   vout = rb_carray_new(CA_BOOLEAN, s->ca->ndim, s->ca->dim, 0, NULL);
-  TypedData_Get_Struct(vout, CArray, &carray_data_type, co);
+  GetCArray(vout, co);
   *op = (boolean8_t *) co->ptr;
   if ( s->m ) {
     ca_size_t i;
@@ -736,7 +739,7 @@ ca_const_string_bytesize_body (ca_const_string_scan_t *scan, void *arg)
   ca_size_t i;
 
   vout = rb_carray_new(CA_INT32, s->ca->ndim, s->ca->dim, 0, NULL);
-  TypedData_Get_Struct(vout, CArray, &carray_data_type, co);
+  GetCArray(vout, co);
   op = (int32_t *) co->ptr;
   for ( i = 0; i < s->n; i++ ) {
     op[i] = ca_const_string_record(s, i, &p, &len) ? (int32_t) len : 0;
@@ -824,9 +827,9 @@ ca_const_string_predicate (VALUE self, VALUE query, int op)
   q.qlen = RSTRING_LEN(vquery);
   q.op   = op;
   {
-    VALUE out = ca_const_string_scan_run(self, &s,
-                                         ca_const_string_predicate_body, &q);
-    RB_GC_GUARD(vquery);
+    /* the scan reads q.qp, a pointer into vquery */
+    volatile VALUE out = ca_const_string_scan_run(self, &s,
+                                                  ca_const_string_predicate_body, &q);
     return out;
   }
 }
@@ -843,6 +846,7 @@ ca_const_string_ask_strings (VALUE self, const char *name, int argc, VALUE *argv
 static VALUE
 rb_ca_const_string_start_with (int argc, VALUE *argv, VALUE self)
 {
+  /* args: a fast path for one String; anything else goes to String#start_with? as given */
   if ( argc == 1 && RB_TYPE_P(argv[0], T_STRING) ) {
     return ca_const_string_predicate(self, argv[0], CA_TEXT_START);
   }
@@ -852,6 +856,7 @@ rb_ca_const_string_start_with (int argc, VALUE *argv, VALUE self)
 static VALUE
 rb_ca_const_string_end_with (int argc, VALUE *argv, VALUE self)
 {
+  /* args: a fast path for one String; anything else goes to String#end_with? as given */
   if ( argc == 1 && RB_TYPE_P(argv[0], T_STRING) ) {
     return ca_const_string_predicate(self, argv[0], CA_TEXT_END);
   }
@@ -965,7 +970,7 @@ ca_const_string_query_run (VALUE self, VALUE query,
   ca_const_string_scan_t s;
   ca_const_string_query_t q;
   volatile VALUE vquery = query;
-  VALUE out;
+  volatile VALUE out;   /* the scan reads q.qp, a pointer into vquery */
 
   if ( TYPE(vquery) != T_STRING ) {
     vquery = rb_obj_as_string(vquery);
@@ -974,7 +979,6 @@ ca_const_string_query_run (VALUE self, VALUE query,
   q.qlen = RSTRING_LEN(vquery);
   q.op   = CA_TEXT_EQ;
   out = ca_const_string_scan_run(self, &s, body, &q);
-  RB_GC_GUARD(vquery);
   return out;
 }
 
@@ -1013,6 +1017,7 @@ rb_ca_const_string_find_value_index (VALUE self, VALUE query)
 static VALUE
 rb_ca_const_string_search (int argc, VALUE *argv, VALUE self)
 {
+  /* args: a fast path for one String; anything else goes to the string array's search as given */
   if ( rb_keyword_given_p() ) {
     return rb_funcallv_kw(rb_funcall(self, rb_intern("to_string"), 0),
                           rb_intern("search"), argc, argv, RB_PASS_KEYWORDS);
@@ -1102,7 +1107,7 @@ ca_const_string_sort_index_body (ca_const_string_scan_t *s, void *arg)
   idx = ALLOCV_N(ca_size_t, holder, s->n > 0 ? s->n : 1);
   ca_const_string_sort_perm(s, idx);
   vout = rb_carray_new(CA_INT64, s->ca->ndim, s->ca->dim, 0, NULL);
-  TypedData_Get_Struct(vout, CArray, &carray_data_type, co);
+  GetCArray(vout, co);
   op = (int64_t *) co->ptr;
   for ( i = 0; i < s->n; i++ ) op[i] = (int64_t) idx[i];
   ALLOCV_END(holder);
@@ -1174,7 +1179,7 @@ static VALUE rb_ca_const_string_max (VALUE self) { return ca_const_string_extrem
 /* Native factorize: categorize's discovery pass, read from the bytes.  The
    storage cells are byte ranges, so the fixlen lane of
    CArray#__factorize_appearance__ would tell ranges apart, not strings.  A
-   String is made per distinct value only, after the scan's window closes. */
+   String is made per distinct value only, after the scan detaches. */
 
 static uint64_t
 ca_const_string_hash_bytes (const char *p, int64_t len)
@@ -1239,7 +1244,7 @@ ca_const_string_factorize_body (ca_const_string_scan_t *scan, void *arg)
    and the type-max sentinel, which masked cells store; levels are the k
    distinct Strings in first-appearance order. */
 static VALUE
-rb_ca_const_string_factorize_appearance (VALUE self)
+rb_ca_const_string_factorize_appearance (volatile VALUE self)
 {
   ca_const_string_scan_t s;
   CAConstString *ca;
@@ -1250,7 +1255,7 @@ rb_ca_const_string_factorize_appearance (VALUE self)
   size_t cap = 16, mask_bits;
   ca_size_t n, i, k = 0;
   int8_t code_dt;
-  VALUE  slot_holder = 0, start_holder = 0, len_holder = 0;
+  volatile VALUE slot_holder = 0, start_holder = 0, len_holder = 0;
 
   TypedData_Get_Struct(self, CAConstString, &catext_data_type, ca);
   n = ca->elements;
@@ -1261,11 +1266,11 @@ rb_ca_const_string_factorize_appearance (VALUE self)
     cap <<= 1;
   }
   mask_bits = cap - 1;
-  /* Everything the scan writes is allocated before its window opens, and
-     held by the collector: opening the window reads the offsets, which
-     can raise for a parent that answers in Ruby. */
+  /* Everything the scan writes is allocated before it attaches, and held
+     by the collector: attaching reads the offsets, which can raise for a
+     parent that answers in Ruby. */
   vcodes    = rb_carray_new(CA_UINT32, ca->ndim, ca->dim, 0, NULL);
-  TypedData_Get_Struct(vcodes, CArray, &carray_data_type, co);
+  GetCArray(vcodes, co);
   codes     = (uint32_t *) co->ptr;
   slot      = ALLOCV_N(uint32_t, slot_holder, cap);  /* code + 1; 0 is empty */
   MEMZERO(slot, uint32_t, cap);
@@ -1285,9 +1290,10 @@ rb_ca_const_string_factorize_appearance (VALUE self)
   }
   ALLOCV_END(slot_holder);
 
-  /* The buffer is the column's frozen String, alive past the window. */
+  /* The buffer is the column's frozen String, alive after the detach. */
   levels = rb_ary_new_capa(k);
   {
+    /* gc: the CAConstString marks (and so pins) its buffer */
     const char *buf = RSTRING_PTR(ca->buffer);
     rb_encoding *enc = rb_enc_from_index(ca->encoding_id);
     for ( i = 0; i < k; i++ ) {
@@ -1301,9 +1307,9 @@ rb_ca_const_string_factorize_appearance (VALUE self)
   else if ( k <= 0xFFFF ) { code_dt = CA_UINT16; }
   else                    { code_dt = CA_UINT32; }
   if ( code_dt != CA_UINT32 ) {
-    VALUE vnarrow = rb_carray_new(code_dt, ca->ndim, ca->dim, 0, NULL);
+    volatile VALUE vnarrow = rb_carray_new(code_dt, ca->ndim, ca->dim, 0, NULL);
     CArray *cn;
-    TypedData_Get_Struct(vnarrow, CArray, &carray_data_type, cn);
+    GetCArray(vnarrow, cn);
     if ( code_dt == CA_UINT8 ) {
       uint8_t *cp = (uint8_t *) cn->ptr;
       for ( i = 0; i < n; i++ ) {
@@ -1318,7 +1324,7 @@ rb_ca_const_string_factorize_appearance (VALUE self)
     }
     vcodes = vnarrow;
   }
-  return rb_ary_new3(2, vcodes, levels);
+  return rb_ary_new_from_args(2, vcodes, levels);
 }
 
 /* ------------------------------------------------------------------- */
@@ -1331,7 +1337,7 @@ rb_ca_const_string_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_const_string_initialize_copy (VALUE self, VALUE other)
+rb_ca_const_string_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAConstString *ca, *cs;
   TypedData_Get_Struct(self,  CAConstString, &catext_data_type, ca);

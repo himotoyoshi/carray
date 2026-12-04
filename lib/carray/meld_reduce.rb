@@ -28,7 +28,7 @@
 # stay on the SRC_ATTACH path, which is already essentially parity because
 # the sort cost dominates.
 #
-# See docs/objects/CAMeld.md and devel/bench_cameld_*.rb for numbers.
+# See docs/objects/CAMeld.md.
 
 class CAMeld
 
@@ -202,7 +202,7 @@ class CAMeld
   # parents' integer sums are added by the core's own sum over them; `+`
   # would wrap.  nil when a parent's own sum is already past the range: its
   # float64 total is no longer exact, and the caller takes the generic path.
-  def meld_sum_of_parents (axis)
+  def meld_sum_of_parents(axis)
     parts = axis.nil? ? parents.map(&:sum) : parents.map { |p| p.sum(axis: axis) }
     return parts.inject(:+) unless integer? || boolean?
     if axis.nil?
@@ -239,7 +239,8 @@ class CAMeld
     parts = parents.map { |p| p.public_send(op, axis: axis) }
     axis_norm = normalize_axis(axis)
     new_meld_axis = axis_norm < meld_axis ? meld_axis - 1 : meld_axis
-    CArray.meld(parts, axis: new_meld_axis).copy
+    joined = CArray.send(:integer_total_join_type, parts)
+    CArray.meld(parts, axis: new_meld_axis, data_type: joined).copy
   end
 
   def variance_family(args, kw, sample:, sqrt:)

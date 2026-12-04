@@ -1,9 +1,9 @@
 require_relative "../../lib/carray"
 require "test/unit"
 
-# PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH Phase 3: min / max / prod with
+# min / max / prod with
 # CA_OBJECT source via mkkernel :object dtype branch.  min / max use
-# Qundef sentinel + "first cell as init" pattern (Q1 case A) since no
+# Qundef sentinel + "first cell as init" pattern since no
 # identity value exists for arbitrary Comparable.
 
 class TestObjectMinMaxProd < Test::Unit::TestCase

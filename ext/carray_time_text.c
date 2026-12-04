@@ -102,7 +102,7 @@ ca_time_text_days_from_civil (int64_t y, int64_t m, int64_t d)
 }
 
 static int
-ca_time_text_read (VALUE str, ca_time_text_t *t, int wide)
+ca_time_text_read (volatile VALUE str, ca_time_text_t *t, int wide)
 {
   const char *s = RSTRING_PTR(str);
   long n = RSTRING_LEN(str);
@@ -378,28 +378,28 @@ rb_ca_parse_time_text (int argc, VALUE *argv, VALUE self)
     }
   }
 
-  TypedData_Get_Struct(src, CArray, &carray_data_type, ca);
+  GetCArray(src, ca);
   if ( ca->data_type != CA_OBJECT ) {
     rb_raise(rb_eArgError, "time text reading needs an object array");
   }
   if ( ! ca_is_entity(ca) || ! ca->ptr ) {
     src = rb_ca_copy(src);
-    TypedData_Get_Struct(src, CArray, &carray_data_type, ca);
+    GetCArray(src, ca);
   }
 
   out = rb_carray_new(CA_INT64, ca->ndim, ca->dim, 0, NULL);
-  TypedData_Get_Struct(out, CArray, &carray_data_type, co);
+  GetCArray(out, co);
   vmask = rb_carray_new(CA_BOOLEAN, ca->ndim, ca->dim, 0, NULL);
   vdays = rb_carray_new(CA_INT64, ca->ndim, ca->dim, 0, NULL);
-  TypedData_Get_Struct(vdays, CArray, &carray_data_type, cdays);
+  GetCArray(vdays, cdays);
   vnsod = rb_carray_new(CA_INT64, ca->ndim, ca->dim, 0, NULL);
-  TypedData_Get_Struct(vnsod, CArray, &carray_data_type, cnsod);
+  GetCArray(vnsod, cnsod);
   vmonths = rb_carray_new(CA_INT64, ca->ndim, ca->dim, 0, NULL);
-  TypedData_Get_Struct(vmonths, CArray, &carray_data_type, cmonths);
+  GetCArray(vmonths, cmonths);
 
   cells = (VALUE *) ca->ptr;
   m_in  = ca_has_mask(ca) ? (boolean8_t *) ca->mask->ptr : NULL;
-  TypedData_Get_Struct(vmask, CArray, &carray_data_type, cmask);
+  GetCArray(vmask, cmask);
   m_out = (boolean8_t *) cmask->ptr;
   days  = (int64_t *) cdays->ptr;
   nsod  = (int64_t *) cnsod->ptr;
@@ -478,12 +478,7 @@ rb_ca_parse_time_text (int argc, VALUE *argv, VALUE self)
   }
 
   ca_mask_from_bytes(co, m_out);
-  RB_GC_GUARD(src);
-  RB_GC_GUARD(vdays);
-  RB_GC_GUARD(vnsod);
-  RB_GC_GUARD(vmonths);
-  RB_GC_GUARD(vmask);
-  return rb_assoc_new(out, ID2SYM(unit));
+  return rb_ary_new_from_args(2, out, ID2SYM(unit));
 }
 
 /* Floor division of an int128 by a positive int64. */
@@ -509,9 +504,10 @@ ca_time_floor_div (__int128 a, int64_t b)
    only. */
 static VALUE
 rb_ca_s_time_ticks_from_fields (VALUE klass,
-                                VALUE vyear, VALUE vmon, VALUE vday,
-                                VALUE vsod, VALUE vfrac, VALUE voff,
-                                VALUE vpresent, VALUE rkind, VALUE rper)
+                                volatile VALUE vyear, volatile VALUE vmon,
+                                volatile VALUE vday, volatile VALUE vsod,
+                                volatile VALUE vfrac, volatile VALUE voff,
+                                volatile VALUE vpresent, VALUE rkind, VALUE rper)
 {
   volatile VALUE out, vmask;
   CArray *cy, *cm, *cd, *cs, *cf, *co_, *cp, *co, *cmask;
@@ -525,8 +521,9 @@ rb_ca_s_time_ticks_from_fields (VALUE klass,
   if ( per <= 0 ) {
     rb_raise(rb_eArgError, "tick length must be positive");
   }
+/* gc: v is one of the volatile parameters */
 #define CA_TIME_FIELD(v, c, field, T)                                  \
-  TypedData_Get_Struct(v, CArray, &carray_data_type, c);               \
+  GetCArray(v, c);               \
   if ( ! ca_is_entity(c) ) {                                           \
     rb_raise(rb_eArgError, "time fields must be entities");            \
   }                                                                     \
@@ -551,10 +548,10 @@ rb_ca_s_time_ticks_from_fields (VALUE klass,
   }
 
   out = rb_carray_new(CA_INT64, 1, &n, 0, NULL);
-  TypedData_Get_Struct(out, CArray, &carray_data_type, co);
+  GetCArray(out, co);
   vmask = rb_carray_new(CA_BOOLEAN, 1, &n, 0, NULL);
   ticks = (int64_t *) co->ptr;
-  TypedData_Get_Struct(vmask, CArray, &carray_data_type, cmask);
+  GetCArray(vmask, cmask);
   m_out = (boolean8_t *) cmask->ptr;
 
   for (i = 0; i < n; i++) {
@@ -584,7 +581,6 @@ rb_ca_s_time_ticks_from_fields (VALUE klass,
     }
   }
   ca_mask_from_bytes(co, m_out);
-  RB_GC_GUARD(vmask);
   return out;
 }
 
@@ -1007,7 +1003,7 @@ ca_strp_supported (const char *f, long flen)
 /* One text in a format: CA_STRP_OK with the fields in *t, CA_STRP_FAIL,
    or CA_STRP_DEFER. */
 static int
-ca_strp_text (VALUE str, const char *f, long flen, int strict, ca_strp_t *t)
+ca_strp_text (volatile VALUE str, const char *f, long flen, int strict, ca_strp_t *t)
 {
   const char *s = RSTRING_PTR(str);
   long n = RSTRING_LEN(str);
@@ -1058,7 +1054,7 @@ static VALUE
 rb_ca_strptime_fields (VALUE self, VALUE rformat, VALUE rstrict)
 {
   volatile VALUE src = self, rf = rformat;
-  VALUE fields[7];
+  volatile VALUE fields[7];
   volatile VALUE unreadable, deferred;
   CArray *ca, *cf[7];
   int64_t *y, *mo, *d, *sod, *frac, *off;
@@ -1078,17 +1074,17 @@ rb_ca_strptime_fields (VALUE self, VALUE rformat, VALUE rstrict)
   if ( ! ca_strp_supported(f, flen) ) {
     return Qnil;
   }
-  TypedData_Get_Struct(src, CArray, &carray_data_type, ca);
+  GetCArray(src, ca);
   if ( ca->data_type != CA_OBJECT ) {
     rb_raise(rb_eArgError, "strptime reading needs an object array");
   }
   if ( ! ca_is_entity(ca) || ! ca->ptr ) {
     src = rb_ca_copy(src);
-    TypedData_Get_Struct(src, CArray, &carray_data_type, ca);
+    GetCArray(src, ca);
   }
   for (k = 0; k < 7; k++) {
     fields[k] = rb_carray_new(k == 6 ? CA_UINT8 : CA_INT64, 1, &ca->elements, 0, NULL);
-    TypedData_Get_Struct(fields[k], CArray, &carray_data_type, cf[k]);
+    GetCArray(fields[k], cf[k]);
   }
   y = (int64_t *) cf[0]->ptr;
   mo = (int64_t *) cf[1]->ptr;
@@ -1103,7 +1099,7 @@ rb_ca_strptime_fields (VALUE self, VALUE rformat, VALUE rstrict)
   cells = (VALUE *) ca->ptr;
   m_in = ca_has_mask(ca) ? (boolean8_t *) ca->mask->ptr : NULL;
   for (i = 0; i < ca->elements; i++) {
-    VALUE v = cells[i];
+    volatile VALUE v = cells[i];
     ca_strp_t t;
     int rc;
     y[i] = 1970; mo[i] = 1; d[i] = 1; sod[i] = 0; frac[i] = 0; off[i] = 0;
@@ -1145,8 +1141,6 @@ rb_ca_strptime_fields (VALUE self, VALUE rformat, VALUE rstrict)
       rb_ary_push(unreadable, SIZET2NUM(i));
     }
   }
-  RB_GC_GUARD(src);
-  RB_GC_GUARD(rf);
   return rb_ary_new_from_args(10, fields[0], fields[1], fields[2], fields[3],
                               fields[4], fields[5], fields[6],
                               unreadable, deferred, INT2NUM(fraction));
@@ -1163,7 +1157,7 @@ rb_ca_s_strptime_fits (VALUE klass, VALUE text, VALUE formats)
   StringValue(text);
   Check_Type(formats, T_ARRAY);
   for (i = 0; i < RARRAY_LEN(formats); i++) {
-    VALUE f = rb_ary_entry(formats, i);
+    volatile VALUE f = rb_ary_entry(formats, i);
     ca_strp_t t;
     StringValue(f);
     if ( ca_strp_supported(RSTRING_PTR(f), RSTRING_LEN(f))

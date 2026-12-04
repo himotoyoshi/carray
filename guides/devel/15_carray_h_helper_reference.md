@@ -214,11 +214,11 @@ void ca_detach_n (int n, ...);
 void ca_update_n (int n, ...);
 ```
 
-`ca_attach` is **the last resort** for an ext author — kernel_iterator
+An ext author does not call `ca_attach` in most code: kernel_iterator
 ([ch. 11](11_kernel_iterator.md)) and sweep ([ch. 13](13_sweep_author_surface.md))
-deliver data without you ever calling attach. Reach for `ca_attach`
-directly only for CAObject (per-cell Ruby callback) or a documented
-boundary that genuinely needs whole-view materialisation.
+deliver data without a call to attach, also for a CAObject (a view whose
+cells come from a Ruby callback). Call `ca_attach` directly only at a
+documented boundary that needs the whole view materialised.
 
 ### Alias-eligibility predicate
 
@@ -441,6 +441,7 @@ VALUE rb_pop_options    (int *argc, VALUE **argv);
 void  rb_scan_options   (VALUE opt, const char *spec, ...);
 void  rb_set_options    (VALUE opt, const char *spec, ...);
 
+int   rb_ca_normalize_axis_arg    (VALUE raxis, int ndim, const char *name);
 int   rb_ca_normalize_axis_value  (VALUE self, VALUE raxis, const char *name);
 int   rb_ca_normalize_axis_for_ndim(long raw, int ndim, const char *name);
 ```
@@ -449,9 +450,10 @@ int   rb_ca_normalize_axis_for_ndim(long raw, int ndim, const char *name);
 combined with `rb_scan_options` it's how mkkernel-generated dispatchers
 read `axis:` / `keep_axis:` / similar kwargs.
 
-An axis taken from Ruby is read by one part. Inside the library that is
-`ca_normalize_axis_arg(raxis, ndim, name)` (`carray_internal.h`); an
-extension calls `rb_ca_normalize_axis_value`, which goes through it. It
+An axis taken from Ruby is read by one part,
+`rb_ca_normalize_axis_arg(raxis, ndim, name)`;
+`rb_ca_normalize_axis_value(self, raxis, name)` calls it with the `ndim`
+of `self`. It
 takes the argument as Ruby gave it, so the range is checked before the
 value is narrowed to a C type: an Integer in `[-ndim, ndim)` counts a
 negative axis from the end, any other Integer, however wide, raises
@@ -462,12 +464,11 @@ axis_normalize_check` refuses `ca_axis_integer` and a hand-written range
 message outside `carray_utils.c`.
 
 Every `dim[]` in the library is `CA_RANK_MAX` long, so a rank given or
-computed is held to it by one part, `ca_check_rank_fits(ndim, name)`
-(`carray_internal.h`), before a single dim is written; it raises
-`ArgumentError` "<method>: ndim <n> exceeds CA_RANK_MAX 16". A constructor
-inside the library uses `CA_CHECK_RANK_GIVEN`, which also refuses no axes
-at all and calls the part; the public `CA_CHECK_RANK` is for extensions.
-`ca_normalize_axis_arg` asks the part first, so an axis read against
+computed is held to it by one part, `ca_check_rank_fits(ndim, name)`,
+before a single dim is written; it raises `ArgumentError` "<method>: ndim
+<n> exceeds CArray::RANK_MAX 16". `CA_CHECK_RANK` also refuses no axes at
+all and calls the part.
+`rb_ca_normalize_axis_arg` asks the part first, so an axis read against
 `ndim + 1` (an insertion position) refuses a result over the limit. `rake
 rank_limit_check` refuses a rank compared with `CA_RANK_MAX` by hand; a
 count that is not a rank (bundles, indices, a list of axes) says so with
@@ -565,7 +566,7 @@ include them even when that directory is on its include path.
 
 - The macros these primitives underpin → [ch. 11](11_kernel_iterator.md),
   [ch. 13](13_sweep_author_surface.md).
-- Why `ca_attach` is the last resort, not a primitive to reach for →
+- Why to use `ca_attach` only where the kernel iterator cannot be used →
   [ch. 10](10_author_surface_overview.md), [ch. 4](04_attach_lifecycle.md).
 - Bridging a scalar C function instead of a per-axis kernel →
   [ch. 14](14_call_cfunc.md).

@@ -5,8 +5,8 @@ require "carray"
 # divisor does not raise, and a cell that does raise leaves nothing
 # attached.  The eager operators and the lazy views decide which ops can
 # raise on a cell from one part (ca_op_raises_on_cell); this checks the two
-# paths agree on every op of that list, over views so that a window left
-# open would show.
+# paths agree on every op of that list, over views so that a view left
+# attached would show.
 
 class TestMaskedCellNotEvaluated < Test::Unit::TestCase
 

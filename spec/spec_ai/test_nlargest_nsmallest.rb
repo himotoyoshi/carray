@@ -8,8 +8,8 @@
 #  sort_index (O(N) average + O(n log n)).
 #
 #  Flat addresses idiom: a.flatten.nlargest_index(n, axis: 0).
-#  No dedicated _addr method (= degenerate axis-less form rejected
-#  per CLAUDE.md _addr convention).
+#  No dedicated _addr method: without an axis the position is already
+#  the flat address.
 #
 # ----------------------------------------------------------------------------
 

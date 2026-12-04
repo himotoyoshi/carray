@@ -2,7 +2,7 @@
 # an internal invariant (reached only through a bug in CArray), a write to a
 # read-only array and a to_ca(writable: true) refusal; everything a caller can
 # get wrong raises ArgumentError, TypeError, IndexError, RangeError or
-# CArray::DataTypeError (guides/devel/15a_common_idioms.md).
+# CArray::DataTypeError.
 #
 # The sites that remain were each found to be one of the three allowed kinds,
 # so this lint is a ratchet: it records how many rb_eRuntimeError raises each
@@ -48,6 +48,7 @@ COUNTS = {
   "carray_sort.c" => 1,
   "carray_struct.c" => 8,
   "carray_test.c" => 1,
+  "carray_utils.c" => 1,
   "mkkernel.rb" => 11,
 }.freeze
 

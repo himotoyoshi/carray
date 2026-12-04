@@ -556,14 +556,27 @@ extern VALUE rb_eCADataTypeError;
 
 /* -------------------------------------------------------------------- */
 
+/* The name of the method the user called, found from the frames: an error
+   message opens with "%s: " and this, so a part shared by many methods
+   names the one that was called (carray_utils.c). */
+const char *ca_calling_method_name (void);
+
+/* Refuse a rank above CA_RANK_MAX, naming the method (`name`, or the method
+   the user called when NULL), before any dim is written (carray_utils.c). */
+void    ca_check_rank_fits (long ndim, const char *name);
+
+/* The checks below raise naming the method the user called. */
+
 #define CA_CHECK_DATA_TYPE(data_type) \
   do { \
     int ca_dt_ = (data_type); \
     if ( ca_dt_ <= CA_NONE || ca_dt_ >= CA_NTYPE ) { \
-      rb_raise(rb_eArgError, "invalid data_type id %i", ca_dt_);     \
+      rb_raise(rb_eArgError, "%s: invalid data_type id %i", \
+               ca_calling_method_name(), ca_dt_); \
     } \
     if ( ! ca_valid[ca_dt_] ) { \
-      rb_raise(rb_eCADataTypeError, "data_type %s is disabled", ca_type_name[ca_dt_]);    \
+      rb_raise(rb_eCADataTypeError, "%s: data_type %s is disabled", \
+               ca_calling_method_name(), ca_type_name[ca_dt_]); \
     } \
   } while (0)
 
@@ -572,23 +585,28 @@ extern VALUE rb_eCADataTypeError;
     int ca_dt_ = (data_type); \
     if ( ca_dt_ <= CA_NONE || ca_dt_ >= CA_NTYPE || !ca_valid[ca_dt_] || \
          ca_dt_ == CA_FIXLEN || ca_dt_ == CA_OBJECT ) { \
-      rb_raise(rb_eCADataTypeError, "invalid numeric data type"); \
+      rb_raise(rb_eCADataTypeError, "%s: invalid numeric data type", \
+               ca_calling_method_name()); \
     } \
   } while (0)
 
+/* No axes at all is no shape; above CA_RANK_MAX goes to ca_check_rank_fits. */
 #define CA_CHECK_RANK(ndim) \
   do { \
-    if ( (ndim) <= 0 || (ndim) > CA_RANK_MAX ) { \
-      rb_raise(rb_eArgError, "invalid ndim"); \
+    long ca_nd_ = (long) (ndim); \
+    if ( ca_nd_ <= 0 ) { \
+      rb_raise(rb_eArgError, "%s: invalid ndim", ca_calling_method_name()); \
     } \
+    ca_check_rank_fits(ca_nd_, NULL); \
   } while (0)
 
-#define CA_CHECK_DIM(ndim, dim)     \
+#define CA_CHECK_DIM(ndim, dim) \
   do { \
     int8_t i_; \
-    for (i_=0; i_<(ndim); i_++) { \
+    for (i_ = 0; i_ < (ndim); i_++) { \
       if ( (dim)[i_] < 0 ) { \
-        rb_raise(rb_eArgError, "negative size dimension at %i-dim", i_);  \
+        rb_raise(rb_eArgError, "%s: negative size dimension at %i-dim", \
+                 ca_calling_method_name(), i_); \
       } \
     } \
   } while (0)
@@ -599,15 +617,16 @@ extern VALUE rb_eCADataTypeError;
 #define CA_CHECK_BYTES(data_type, bytes) \
   do { \
     if ( (data_type) == CA_FIXLEN ) { \
-      if ( (bytes) <= 0 ) {                            \
-        rb_raise(rb_eArgError,                   \
-                 "invalid bytes (a fixlen needs bytes: of 1 or more)"); \
+      if ( (bytes) <= 0 ) { \
+        rb_raise(rb_eArgError, \
+                 "%s: invalid bytes (a fixlen needs bytes: of 1 or more)", \
+                 ca_calling_method_name()); \
       } \
     } \
     else { \
       (bytes) = ca_sizeof[(data_type)]; \
-      if ( (bytes) <= 0 ) {           \
-        rb_raise(rb_eArgError, "invalid bytes"); \
+      if ( (bytes) <= 0 ) { \
+        rb_raise(rb_eArgError, "%s: invalid bytes", ca_calling_method_name()); \
       } \
     } \
   } while (0)
@@ -629,6 +648,52 @@ NORETURN(void ca_index_out_of_range (ca_size_t idx, ca_size_t n, const char *wha
       ca_index_out_of_range(ca_check_index_given_, (dim), "index"); \
     } \
   } while (0)
+
+/* ---- Empty regions ---------------------------------------------------------
+
+   A region with a zero count on some axis has no cells.  The per-cell walks
+   visit their first cell before they test the counts, so every region
+   transfer returns on an empty region before it walks: a zero-cell caller
+   buffer has no room for that first cell. */
+
+static inline int
+ca_region_is_empty (int8_t ndim, const ca_size_t *counts)
+{
+  int8_t k;
+  for ( k = 0; k < ndim; k++ ) {
+    if ( counts[k] <= 0 ) return 1;
+  }
+  return 0;
+}
+
+/* ---- An index into n places ----------------------------------------------
+
+   A negative index counts from the end; one outside 0...n after that raises
+   IndexError, naming the method the user called, `what` the index is (an
+   "index", an "address") and the value given. */
+
+static inline ca_size_t
+ca_index_in_range (ca_size_t idx, ca_size_t n, const char *what)
+{
+  ca_size_t i = ( idx < 0 ) ? idx + n : idx;
+  if ( i < 0 || i >= n ) {
+    ca_index_out_of_range(idx, n, what);
+  }
+  return i;
+}
+
+/* The same for an index on axis `axis` of a multi-axis index. */
+NORETURN(void ca_index_out_of_range_at (ca_size_t idx, ca_size_t n, int axis));
+
+static inline ca_size_t
+ca_index_in_range_at (ca_size_t idx, ca_size_t n, int axis)
+{
+  ca_size_t i = ( idx < 0 ) ? idx + n : idx;
+  if ( i < 0 || i >= n ) {
+    ca_index_out_of_range_at(idx, n, axis);
+  }
+  return i;
+}
 
 /* -------------------------------------------------------------------- */
 
@@ -961,41 +1026,13 @@ int     ca_is_valid_index (void *ap, ca_size_t *idx);
 
 /* API : allocate, attach, update, sync, detach */
 
-/* Attach lifecycle contract (R1-R6).  Ownership-based, and NOT transitive.
-   This block is the canonical statement of the contract; the other documents
-   copy it.  guides/devel/04_attach_lifecycle.md discusses it at length.
+/* To read or write the cells of an array, use the kernel iterator
+   (ca_kernel_iterator.h) or ca_xfer_all / ca_copy_data / ca_sync_data.
+   Use ca_attach only where these cannot be used: attaching a view can copy
+   its cells into a new buffer.  The rules for code that attaches (R1-R6)
+   are in guides/devel/04_attach_lifecycle.md. */
 
-     R1 (validity)   ca_attach(x) makes x->ptr only valid.  It says nothing
-                     about any other array.
-     R2 (no transit) Attaching a child does not attach its parent.  An
-                     implementation may do so as an internal optimisation;
-                     never rely on it.
-     R3 (necessity)  To touch ca->parent->ptr, call ca_attach(ca->parent)
-                     yourself.
-     R4 (ordering)   Attaching both parent and child: open parent -> child,
-                     close child -> parent, sync in attach order.  Symmetric
-                     nesting stays correct when a view double-attaches
-                     internally (views carry an attach refcount; entities do
-                     not).
-     R5 (traffic)    Attach hands you a buffer, not a live array.  Use x->ptr;
-                     a view derived from x may read past the buffer to the
-                     root (a CAStride-family view over a CAStride-family x
-                     does) or read the buffer (others), so writes to the
-                     buffer are not seen through derived views until x is
-                     synced.
-     R6 (raising)    ca_allocate and ca_attach that raise have taken
-                     nothing; ca_allocate_n and ca_attach_n take all of
-                     their arrays or none.  Close a window with
-                     ca_sync_detach, which detaches even when the sync
-                     raises -- ca_sync then ca_detach leaves the window open
-                     on a raise.  ca_sync_detach syncs, so it raises on a
-                     read-only array; a window that only read closes with
-                     ca_detach.  Anything between that can raise (Ruby
-                     called from inside the window) needs an ensure of its
-                     own.
-*/
-
-/* ca_allocate opens a window for writing every cell: what the cells held
+/* ca_allocate attaches an array for writing every cell: what the cells held
    before is not kept, also when the array is already attached (object cells
    are reset to 0 and the mask is cleared). */
 void    ca_allocate (void *ap);
@@ -1012,6 +1049,16 @@ void    ca_attach_n (int n, ...);
 void    ca_update_n (int n, ...);
 void    ca_sync_n (int n, ...);
 void    ca_detach_n (int n, ...);
+
+/* For code that runs Ruby or can raise while arrays are attached.  It
+   attaches list[0..n-1], one mode per array ('r' attach, 'w' attach and
+   sync, 'a' allocate and sync), runs body(arg), and detaches every array
+   however body leaves.  The arrays are attached all or none.  On a raise a
+   'w' array is synced with what was written, and an 'a' array is not
+   synced (allocate does not read the cells, so the unwritten ones hold
+   nothing). */
+VALUE   ca_attach_window (int32_t n, CArray **list, const char *modes,
+                          VALUE (*body)(VALUE), VALUE arg);
 
 /* API : lending the addresses of cells
 
@@ -1071,10 +1118,12 @@ VALUE   ca_with_address_bases (int32_t n, CArray **arrays, const int *writable,
    wrapped, and wrapping allocates: for an object array use rb_ca_copy, which
    keeps them alive and returns the wrapped copy. */
 CArray *ca_copy (void *ap);           /* use rb_ca_copy() */
-CArray *ca_template (void *ap);       /* use rb_ca_template() */
-CArray *ca_template_safe (void *ap);  /* use rb_ca_template() */
+/* A new entity of the shape of ap, without a mask: the cells are left as
+   allocated (ca_template) or zero-filled (_safe).  Wrap it with
+   ca_wrap_struct before anything can raise, or use rb_ca_template(). */
+CArray *ca_template (void *ap);
+CArray *ca_template_safe (void *ap);
 CArray *ca_template_safe2 (void *ap, int8_t data_type, ca_size_t bytes);
-                                      /* use rb_ca_template() */
 
 /* API : fetch, store */
 
@@ -1174,9 +1223,11 @@ void    ca_val2ptr (int8_t data_type1, void *ptr1, void *ap2, void *ptr2);
 void    ca_val2val (int8_t data_type1, void *ptr1, int8_t data_type2, void *ptr2);
 
 #define ca_wrap_writable(obj, data_type) \
-  (obj = rb_ca_wrap_writable(obj, INT2NUM(data_type)), (CArray*) DATA_PTR(obj))
+  (obj = rb_ca_wrap_writable(obj, INT2NUM(data_type)), \
+   (CArray *) rb_check_typeddata((obj), &carray_data_type))
 #define ca_wrap_readonly(obj, data_type) \
-  (obj = rb_ca_wrap_readonly(obj, INT2NUM(data_type)), (CArray*) DATA_PTR(obj))
+  (obj = rb_ca_wrap_readonly(obj, INT2NUM(data_type)), \
+   (CArray *) rb_check_typeddata((obj), &carray_data_type))
 
 VALUE   rb_carray_wrap_ptr (int8_t data_type,
                             int8_t ndim, ca_size_t *dim, ca_size_t bytes,
@@ -1192,7 +1243,18 @@ void    ca_parse_range (VALUE vrange, ca_size_t size,
 void    ca_zerodiv(void)  __attribute__((noreturn));
 
 int     rb_ca_normalize_axis_value (VALUE self, VALUE raxis, const char *name);
+/* An `axis` argument as an axis in [0, ndim): an Integer, negative counting
+   from the end.  Any other Integer raises ArgumentError naming the value,
+   and anything else raises TypeError.  `name` names the method in the
+   message (NULL: the method the user called).  For an insertion position,
+   pass ndim + 1. */
+int     rb_ca_normalize_axis_arg (VALUE raxis, int ndim, const char *name);
 int     rb_ca_normalize_axis_for_ndim (long raw, int ndim, const char *name);
+
+/* A Ruby value read for an integer cell of `data_type`: an Integer, refused
+   with RangeError naming the method when it does not fit the type.  Any
+   other value goes through Integer() (1.5 is 1; nil and NaN raise). */
+VALUE   rb_ca_obj2integer_fitting (VALUE v, int8_t data_type);
 
 /* API : high level */
 

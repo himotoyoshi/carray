@@ -35,8 +35,8 @@ The result is always 1-D, regardless of the input shape: an N-D array is flatten
 Masked cells are excluded, and NaN cells collapse into a single NaN:
 
 ```ruby
-m = CA_INT32([1, 2, 2, 3, 1]); m[1] = UNDEF
-m.unique          #  => [ 1, 3 ]           (2 was the only cell masked)
+m = CA_INT32([1, 2, 3, 3, 1]); m[1] = UNDEF
+m.unique          #  => [ 1, 3 ]           (the only 2 is masked)
 
 f = CA_FLOAT64([1.0, Float::NAN, 2.0, Float::NAN, 1.0])
 f.unique          #  => [ 1.0, NaN, 2.0 ]  (both NaNs folded into one)
@@ -133,8 +133,8 @@ To recover a rectangular result, use `is_mode(axis: 1)` instead:
 
 ```ruby
 m.is_mode(axis: 1).to_a
-#  => [ [1, 1, 1, 1],   # both 1 and 2 are modes of row 0
-#       [1, 1, 1, 0] ]  # only 3 is the mode of row 1
+#  => [ [true, true, true, true],    # both 1 and 2 are modes of row 0
+#       [true, true, true, false] ]  # only 3 is the mode of row 1
 ```
 
 ## `is_in` — set membership as a shape-preserving mask

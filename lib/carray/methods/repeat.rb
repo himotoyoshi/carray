@@ -2,7 +2,7 @@ class CArray
 
   #  One index argument per axis: the gathered index on the axis being
   #  repeated, whole axes everywhere else.
-  private def gather_args (index, along)
+  private def gather_args(index, along)
     return [index] unless along
     args = [nil] * ndim
     args[along] = index
@@ -56,7 +56,7 @@ class CArray
   #   @param axis [Integer, nil] axis whose index enumerates the
   #     sub-arrays to repeat; `nil` repeats cells in flatten order.
   #   @return [CArray] the repeated elements, as a view of `self`.
-  def repeat (count, axis: nil)
+  def repeat(count, axis: nil)
     along = axis.nil? ? nil : normalize_axis(axis, "repeat")
     width = along ? shape[along] : elements
 

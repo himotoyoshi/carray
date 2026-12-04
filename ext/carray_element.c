@@ -108,7 +108,7 @@ elem_entity_addr (CArray *ca, ca_size_t *idx)
  * a flat Integer address or an Array<Integer> of per-axis indices. */
 
 VALUE
-rb_ca_elem_swap (VALUE self, VALUE ridx1, VALUE ridx2)
+rb_ca_elem_swap (volatile VALUE self, VALUE ridx1, VALUE ridx2)
 {
   CArray *ca;
   ca_size_t idx1[CA_RANK_MAX], idx2[CA_RANK_MAX];
@@ -120,7 +120,7 @@ rb_ca_elem_swap (VALUE self, VALUE ridx1, VALUE ridx2)
 
   rb_ca_modify(self);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   has_mask = elem_probe_mask(ca);
 
@@ -197,7 +197,7 @@ rb_ca_elem_swap (VALUE self, VALUE ridx1, VALUE ridx2)
  * `idx1` into the cell at `idx2`; source cell is left unchanged. */
 
 VALUE
-rb_ca_elem_copy (VALUE self, VALUE ridx1, VALUE ridx2)
+rb_ca_elem_copy (volatile VALUE self, VALUE ridx1, VALUE ridx2)
 {
   CArray *ca;
   ca_size_t idx1[CA_RANK_MAX], idx2[CA_RANK_MAX];
@@ -209,7 +209,7 @@ rb_ca_elem_copy (VALUE self, VALUE ridx1, VALUE ridx2)
 
   rb_ca_modify(self);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   has_mask = elem_probe_mask(ca);
 
@@ -255,7 +255,7 @@ rb_ca_elem_copy (VALUE self, VALUE ridx1, VALUE ridx2)
  * masks the cell. */
 
 VALUE
-rb_ca_elem_store (VALUE self, VALUE ridx, VALUE obj)
+rb_ca_elem_store (volatile VALUE self, VALUE ridx, VALUE obj)
 {
   CArray *ca;
   ca_size_t idx[CA_RANK_MAX];
@@ -264,7 +264,7 @@ rb_ca_elem_store (VALUE self, VALUE ridx, VALUE obj)
 
   rb_ca_modify(self);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( TYPE(ridx) == T_ARRAY ) {
     elem_parse_idx_array(ca, ridx, idx);
@@ -375,12 +375,12 @@ rb_ca_elem_store (VALUE self, VALUE ridx, VALUE obj)
  * `self` is empty. */
 
 VALUE
-rb_ca_elem_fetch (VALUE self, VALUE ridx)
+rb_ca_elem_fetch (volatile VALUE self, VALUE ridx)
 {
   CArray *ca;
   ca_size_t idx[CA_RANK_MAX];
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( TYPE(ridx) == T_ARRAY ) {
     volatile VALUE out;
@@ -478,7 +478,7 @@ rb_ca_elem_fetch (VALUE self, VALUE ridx)
  * `nil`).  Raises for non-integer data_type. */
 
 VALUE
-rb_ca_elem_incr (VALUE self, VALUE ridx1)
+rb_ca_elem_incr (volatile VALUE self, VALUE ridx1)
 {
   volatile VALUE out;
   CArray *ca;
@@ -491,7 +491,7 @@ rb_ca_elem_incr (VALUE self, VALUE ridx1)
 
   rb_ca_modify(self);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ! ca_is_integer_type(ca) ) {
     rb_raise(rb_eCADataTypeError,
@@ -569,7 +569,7 @@ rb_ca_elem_incr (VALUE self, VALUE ridx1)
  * `nil`).  Raises for non-integer data_type. */
 
 VALUE
-rb_ca_elem_decr (VALUE self, VALUE ridx1)
+rb_ca_elem_decr (volatile VALUE self, VALUE ridx1)
 {
   volatile VALUE out;
   CArray *ca;
@@ -582,7 +582,7 @@ rb_ca_elem_decr (VALUE self, VALUE ridx1)
 
   rb_ca_modify(self);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ! ca_is_integer_type(ca) ) {
     rb_raise(rb_eCADataTypeError,
@@ -657,13 +657,13 @@ rb_ca_elem_decr (VALUE self, VALUE ridx1)
  * masked. */
 
 VALUE
-rb_ca_elem_test_masked (VALUE self, VALUE ridx1)
+rb_ca_elem_test_masked (volatile VALUE self, VALUE ridx1)
 {
   CArray *ca;
   ca_size_t idx1[CA_RANK_MAX];
   boolean8_t m = 0;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   /* Super-hot path: entity.  Covers both no-mask (Qfalse fast) and masked
      (direct ca->mask->ptr read) cases without dispatch.  Mask itself is
@@ -706,14 +706,14 @@ rb_ca_elem_test_masked (VALUE self, VALUE ridx1)
  * later `elem_unmask(idx)` restores it. */
 
 VALUE
-rb_ca_elem_mask (VALUE self, VALUE ridx)
+rb_ca_elem_mask (volatile VALUE self, VALUE ridx)
 {
   CArray *ca;
   ca_size_t idx[CA_RANK_MAX];
 
   rb_ca_modify(self);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   /* Super-hot path: entity.  Materialise mask on first call (one-time per
      array), then direct ptr write. */
@@ -754,14 +754,14 @@ rb_ca_elem_mask (VALUE self, VALUE ridx)
  * the stored data unchanged.  No-op if `self` has no mask. */
 
 VALUE
-rb_ca_elem_unmask (VALUE self, VALUE ridx)
+rb_ca_elem_unmask (volatile VALUE self, VALUE ridx)
 {
   CArray *ca;
   ca_size_t idx[CA_RANK_MAX];
 
   rb_ca_modify(self);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   /* Super-hot path: entity.  If no mask exists, nothing to clear. */
   if ( ca_is_entity(ca) ) {
@@ -844,14 +844,14 @@ rb_ca_elem_unmask (VALUE self, VALUE ridx)
 } while (0)
 
 VALUE
-rb_ca_elem_min (VALUE self, VALUE ridx, VALUE rval)
+rb_ca_elem_min (volatile VALUE self, VALUE ridx, VALUE rval)
 {
   CArray *ca;
   ca_size_t idx[CA_RANK_MAX];
 
   rb_ca_modify(self);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ! ca_is_numeric_type(ca) ) {
     rb_raise(rb_eCADataTypeError,
@@ -912,14 +912,14 @@ rb_ca_elem_min (VALUE self, VALUE ridx, VALUE rval)
  * rule.  Raises for non-numeric data_type. */
 
 VALUE
-rb_ca_elem_max (VALUE self, VALUE ridx, VALUE rval)
+rb_ca_elem_max (volatile VALUE self, VALUE ridx, VALUE rval)
 {
   CArray *ca;
   ca_size_t idx[CA_RANK_MAX];
 
   rb_ca_modify(self);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ! ca_is_numeric_type(ca) ) {
     rb_raise(rb_eCADataTypeError,

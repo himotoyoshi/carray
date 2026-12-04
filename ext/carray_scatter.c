@@ -249,10 +249,10 @@ ca_scatter_is_scalar (VALUE v)
 #define AT_SETUP_BODY(name) \
   ca_check_index_array(raddrs); \
   raddrs = rb_ca_wrap_readonly(raddrs, INT2NUM(CA_SIZE)); \
-  TypedData_Get_Struct(raddrs, CArray, &carray_data_type, ci); \
+  GetCArray(raddrs, ci); \
   if ( ca_shares_root(ci, ca) ) { \
     raddrs = rb_ca_copy(raddrs); \
-    TypedData_Get_Struct(raddrs, CArray, &carray_data_type, ci); \
+    GetCArray(raddrs, ci); \
   } \
   n = ci->elements; \
   if ( n == 0 ) return self; \
@@ -267,15 +267,15 @@ ca_scatter_is_scalar (VALUE v)
   } \
   else { \
     if ( rb_obj_is_carray(rvals) ) { \
-      TypedData_Get_Struct(rvals, CArray, &carray_data_type, cv); \
+      GetCArray(rvals, cv); \
       ca_refuse_complex_into_real(ca, cv); \
     } \
     /* coerce: a store into the receiver */ \
     rvals = rb_ca_wrap_readonly(rvals, INT2NUM(ca->data_type)); \
-    TypedData_Get_Struct(rvals, CArray, &carray_data_type, cv); \
+    GetCArray(rvals, cv); \
     if ( ca_shares_root(cv, ca) ) { \
       rvals = rb_ca_copy(rvals); \
-      TypedData_Get_Struct(rvals, CArray, &carray_data_type, cv); \
+      GetCArray(rvals, cv); \
     } \
     if ( cv->elements != n ) { \
       rb_raise(rb_eArgError, \
@@ -297,7 +297,7 @@ ca_scatter_is_scalar (VALUE v)
 #define AT_SETUP_OR_RETURN(name, how) \
   AT_SETUP_LOCALS \
   rb_ca_modify(self); \
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca); \
+  GetCArray(self, ca); \
   { \
     volatile VALUE scalar_vals_ = rvals; \
     ca_scalar_operand_for_op(&scalar_vals_, self, (how)); \
@@ -325,7 +325,7 @@ ca_scatter_is_scalar (VALUE v)
 #define AT_SETUP_OR_RETURN_REPLACE(name) \
   AT_SETUP_LOCALS \
   rb_ca_modify(self); \
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca); \
+  GetCArray(self, ca); \
   if ( ! ca_is_numeric_type(ca) && ca->data_type != CA_BOOLEAN ) { \
     rb_raise(rb_eCADataTypeError, \
       name " requires a numeric or boolean array"); \
@@ -394,11 +394,12 @@ typedef struct {
   VALUE (*kernel)(VALUE);
 } ca_scatter_region_arg_t;
 
-/* Window body for a self that does not lend its memory (a selection, a
-   converting view, ...).  Attaching such a self would materialise every
-   cell and push every cell back, so cells the addresses never name would
-   make a round trip through the view -- and come back changed when the
-   view converts lossily.  Only the cells named are read and written.
+/* ca_attach_window body for a self that does not lend its memory (a
+   selection, a converting view, ...).  Attaching such a self would
+   materialise every cell and push every cell back, so cells the addresses
+   never name would make a round trip through the view -- and come back
+   changed when the view converts lossily.  Only the cells named are read
+   and written.
 
    The pairs before the first address out of range are applied, then the
    range error is raised, as in the direct form. */
@@ -518,9 +519,6 @@ ca_scatter_region_body (VALUE varg)
     ca_attach_window(vals_scalar ? 1 : 2, list_, "rr", \
                      ca_scatter_region_body, (VALUE) &ra_); \
   } \
-  /* the views AT_SETUP_BODY made are reached only through ci and cv */ \
-  RB_GC_GUARD(raddrs); \
-  RB_GC_GUARD(rvals); \
 } while (0)
 
 /* --------------------------------------------------------------- */
@@ -531,7 +529,7 @@ AT_BODY(ca_scatter_add_body, DISPATCH_ARITH(OP_ADD))
  * vals[i] (or += vals when scalar).  Duplicate addrs accumulate
  * (unbuffered), unlike self[addrs] += vals which is last-wins. */
 static VALUE
-rb_ca_scatter_add_bang (VALUE self, VALUE raddrs, VALUE rvals)
+rb_ca_scatter_add_bang (volatile VALUE self, volatile VALUE raddrs, volatile VALUE rvals)
 {
   AT_SETUP_OR_RETURN("scatter_add!", CA_SCALAR_FOR_RING);
   AT_RUN(ca_scatter_add_body);
@@ -545,7 +543,7 @@ AT_BODY(ca_scatter_sub_body, DISPATCH_ARITH(OP_SUB))
 /* CArray#scatter_sub!(addrs, vals) — for each i, self[addrs[i]] -=
  * vals[i].  Same mask/cast/bounds policy as scatter_add!. */
 static VALUE
-rb_ca_scatter_sub_bang (VALUE self, VALUE raddrs, VALUE rvals)
+rb_ca_scatter_sub_bang (volatile VALUE self, volatile VALUE raddrs, volatile VALUE rvals)
 {
   AT_SETUP_OR_RETURN("scatter_sub!", CA_SCALAR_FOR_RING);
   AT_RUN(ca_scatter_sub_body);
@@ -561,7 +559,7 @@ AT_BODY(ca_scatter_mul_body, DISPATCH_ARITH(OP_MUL))
  * missing-value rule); integer overflow wraps.  Otherwise identical
  * to scatter_add! (mask / cast / bounds). */
 static VALUE
-rb_ca_scatter_mul_bang (VALUE self, VALUE raddrs, VALUE rvals)
+rb_ca_scatter_mul_bang (volatile VALUE self, volatile VALUE raddrs, volatile VALUE rvals)
 {
   AT_SETUP_OR_RETURN("scatter_mul!", CA_SCALAR_FOR_RING);
   AT_RUN(ca_scatter_mul_body);
@@ -577,7 +575,7 @@ AT_BODY(ca_scatter_min_body, DISPATCH_ORDERED(OP_MIN_INT, OP_MIN_FLT))
  * (NaN is treated as missing).  Same mask/cast/bounds policy as
  * scatter_add!. */
 static VALUE
-rb_ca_scatter_min_bang (VALUE self, VALUE raddrs, VALUE rvals)
+rb_ca_scatter_min_bang (volatile VALUE self, volatile VALUE raddrs, volatile VALUE rvals)
 {
   AT_SETUP_OR_RETURN("scatter_min!", CA_SCALAR_FOR_MIN);
   AT_RUN(ca_scatter_min_body);
@@ -592,7 +590,7 @@ AT_BODY(ca_scatter_max_body, DISPATCH_ORDERED(OP_MAX_INT, OP_MAX_FLT))
  * max(self[addrs[i]], vals[i]).  Float types follow the fmax rule.
  * Otherwise identical to scatter_add!. */
 static VALUE
-rb_ca_scatter_max_bang (VALUE self, VALUE raddrs, VALUE rvals)
+rb_ca_scatter_max_bang (volatile VALUE self, volatile VALUE raddrs, volatile VALUE rvals)
 {
   AT_SETUP_OR_RETURN("scatter_max!", CA_SCALAR_FOR_MAX);
   AT_RUN(ca_scatter_max_body);
@@ -611,7 +609,7 @@ AT_BODY(ca_scatter_replace_body, DISPATCH_NUMERIC_REPLACE())
  * mask is overwritten (masked vals[i] flips target to masked, valid
  * vals[i] clears target's mask). */
 static VALUE
-rb_ca_scatter_replace_bang (VALUE self, VALUE raddrs, VALUE rvals)
+rb_ca_scatter_replace_bang (volatile VALUE self, volatile VALUE raddrs, volatile VALUE rvals)
 {
   /* An object or fixlen array takes the assignment through the indexer,
      which reads and writes its cells by their own rules (a VALUE kept
@@ -619,13 +617,13 @@ rb_ca_scatter_replace_bang (VALUE self, VALUE raddrs, VALUE rvals)
      below is for the numeric and boolean cells. */
   {
     CArray *cs;
-    TypedData_Get_Struct(self, CArray, &carray_data_type, cs);
+    GetCArray(self, cs);
     if ( cs->data_type == CA_OBJECT || cs->data_type == CA_FIXLEN ) {
       rb_ca_modify(self);
       if ( RB_TYPE_P(raddrs, T_ARRAY) ) {     /* a list of addresses */
         raddrs = rb_ca_wrap_readonly(raddrs, INT2NUM(CA_SIZE));
       }
-      rb_funcall(rb_ca_flatten(self), rb_intern("[]="), 2, raddrs, rvals);
+      rb_ca_store(rb_ca_flatten(self), raddrs, rvals);
       return self;
     }
   }
@@ -634,10 +632,10 @@ rb_ca_scatter_replace_bang (VALUE self, VALUE raddrs, VALUE rvals)
      `self[addrs] = vals` establishes self.mask lazily the same way). */
   if ( rb_obj_is_carray(rvals) ) {
     CArray *cv_pre;
-    TypedData_Get_Struct(rvals, CArray, &carray_data_type, cv_pre);
+    GetCArray(rvals, cv_pre);
     if ( ca_has_mask(cv_pre) ) {
       CArray *ca_pre;
-      TypedData_Get_Struct(self, CArray, &carray_data_type, ca_pre);
+      GetCArray(self, ca_pre);
       if ( ! ca_has_mask(ca_pre) ) {
         ca_create_mask(ca_pre);
       }

@@ -8,8 +8,6 @@
 # storage int64, vectorized, mask-propagating.  Integer path = fixed bucket on
 # fixed storage + Y/M bucket on Y/M storage; the civil path (Y/M bucket on
 # sub-day storage) uses civil-date algebra.
-#
-# See devel/PROPOSAL_CADATETIME_REBUILD.md.
 
 require "test/unit"
 require "carray"
@@ -728,7 +726,7 @@ class TestDatetimeStepSystem < Test::Unit::TestCase
     assert_raise(ArgumentError) { CATime.from_timesteps(0, unit: g, origin: "2024-03-10") }
   end
 
-  # -- crown jewel: obs / forecast integer matching ------------------------
+  # -- obs / forecast integer matching -------------------------------------
 
   def test_dense_positional_addressing
     obs_vt  = CArray.time_series("2024-01-01T02:00:00Z", count: 4, unit: :h)   # 02..05Z

@@ -122,7 +122,7 @@ class TestIteratorAccumulateSurface < Test::Unit::TestCase
     assert_equal [[false, false]] * 3, r.is_masked.to_a
   end
 
-  # The members that take the core's boundary knobs (block / window; the slab
+  # The members that take the core's boundary options (block / window; the slab
   # member's reductions take no arguments) pass them straight through.
   def test_min_count_and_fill_value_ride_the_core
     a = src.copy

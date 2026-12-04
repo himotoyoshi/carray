@@ -51,7 +51,7 @@ class CArray
   #
   #   @param along [Integer] axis whose index enumerates the sub-arrays.
   #   @return [Integer] the number of distinct sub-arrays.
-  def nunique (axis: nil, keep_axis: false, along: nil)
+  def nunique(axis: nil, keep_axis: false, along: nil)
     reject_axis_with_along(axis, along, "nunique")
     return fibers_as_cells(along, "nunique").nunique if along
     # Per-fiber single-pass seen-set hash (C __nunique__), one lane per data type

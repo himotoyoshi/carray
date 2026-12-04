@@ -16,8 +16,6 @@
 # (mask state O(1) cache) was rejected as infeasible (mask is dynamic +
 # view chain can introduce mask mid-chain).  Scan stays O(n) but becomes
 # word-level + early-exit.
-#
-# See devel/PROPOSAL_MASK_SUBSTRATE_BULK_SIMD.md §5 #5, §0 rev2 changelog.
 
 require 'test/unit'
 require 'carray'

@@ -132,7 +132,7 @@ to_a_fast_recurse (CArray *ca, int32_t level, const char *base,
   slab_bytes = slab_elements * bytes;
 
   for (i = 0; i < n; i++) {
-    volatile VALUE child = rb_ary_new2(ca->dim[level + 1]);
+    volatile VALUE child = rb_ary_new_capa(ca->dim[level + 1]);
     rb_ary_store(dst, i, child);
     to_a_fast_recurse(ca, level + 1,
                       base + i * slab_bytes,
@@ -145,13 +145,13 @@ to_a_fast_recurse (CArray *ca, int32_t level, const char *base,
    through the leaf switch is not safe.  Walks every cell through
    rb_ca_fetch_index; masked cells return CA_UNDEF via the fetcher. */
 static void
-rb_ca_to_a_loop_universal (VALUE self, int32_t level, ca_size_t *idx, VALUE ary)
+rb_ca_to_a_loop_universal (volatile VALUE self, int32_t level, ca_size_t *idx, VALUE ary)
 {
   volatile VALUE obj;
   CArray *ca;
   ca_size_t i;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( level == ca->ndim - 1 ) {
     for (i=0; i<ca->dim[level]; i++) {
@@ -162,7 +162,7 @@ rb_ca_to_a_loop_universal (VALUE self, int32_t level, ca_size_t *idx, VALUE ary)
   else {
     for (i=0; i<ca->dim[level]; i++) {
       idx[level] = i;
-      obj = rb_ary_new2(ca->dim[level+1]);
+      obj = rb_ary_new_capa(ca->dim[level+1]);
       rb_ca_to_a_loop_universal(self, level+1, idx, obj);
       rb_ary_store(ary, i, obj);
     }
@@ -179,7 +179,8 @@ rb_ca_to_a_loop_universal (VALUE self, int32_t level, ca_size_t *idx, VALUE ary)
  * to the universal fetch_index walk. */
 /* The universal walk reads each cell through the fetch path, which
    decodes -- an object cell, a Face's element -- and can raise, so it runs
-   inside an attach window.  The fast path only copies numbers out. */
+   while the arrays are attached, through ca_attach_window.  The fast path
+   only copies numbers out. */
 typedef struct {
   VALUE self;
   VALUE ary;
@@ -202,7 +203,7 @@ ca_to_a_empty_nesting (CArray *ca, int32_t level)
   volatile VALUE ary;
   ca_size_t i;
 
-  ary = rb_ary_new2(ca->dim[level]);
+  ary = rb_ary_new_capa(ca->dim[level]);
   if ( level < ca->ndim - 1 ) {
     for (i=0; i<ca->dim[level]; i++) {
       rb_ary_store(ary, i, ca_to_a_empty_nesting(ca, level + 1));
@@ -212,17 +213,17 @@ ca_to_a_empty_nesting (CArray *ca, int32_t level)
 }
 
 VALUE
-rb_ca_to_a (VALUE self)
+rb_ca_to_a (volatile VALUE self)
 {
   volatile VALUE ary;
   CArray *ca;
   int data_type, fast_eligible;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( ca->elements == 0 && ca->ndim > 0 ) {
     return ca_to_a_empty_nesting(ca, 0);
   }
-  ary = rb_ca_is_empty(self) ? rb_ary_new() : rb_ary_new2(ca->dim[0]);
+  ary = rb_ca_is_empty(self) ? rb_ary_new() : rb_ary_new_capa(ca->dim[0]);
 
   /* Once attached, ca->ptr is a contig row-major buffer (alias for
      contig views, materialised otherwise) and ca->mask matches, so the
@@ -249,7 +250,7 @@ rb_ca_to_a (VALUE self)
   if ( fast_eligible ) {
     int has_mask;
     const boolean8_t *mask_base;
-    ca_attach(ca);   /* window: nothing raises inside */
+    ca_attach(ca);   /* attach: nothing raises before the detach */
     has_mask  = (ca->mask != NULL);
     mask_base = has_mask ? (const boolean8_t *) ca->mask->ptr : NULL;
     to_a_fast_recurse(ca, 0, ca->ptr, mask_base, ary,
@@ -270,7 +271,7 @@ rb_ca_to_a (VALUE self)
 #undef TO_A_DISPATCH_LEAF
 #undef TO_A_DISPATCH_LEAF_MASKED
 
-/* convert yields inside the window over self and the output, so the loop
+/* convert yields while self and the output are attached, so the loop
    runs through ca_attach_window.  An output mask made part way (the first
    UNDEF from the block) is attached inside the loop, and closed by an
    ensure of its own. */
@@ -322,7 +323,7 @@ ca_convert_loop (VALUE arg)
       if ( ret == CA_UNDEF ) {
         if ( ! co->mask ) {
           ca_create_mask(co);
-          ca_attach(co->mask);   /* window: closed by the ensure in ca_convert_body */
+          ca_attach(co->mask);   /* attach: closed by the ensure in ca_convert_body */
           c->co_mask_attached = 1;
           dst_mask = (boolean8_t *) co->mask->ptr;
           memset(dst_mask, 0, (size_t) n);
@@ -363,12 +364,13 @@ ca_convert_body (VALUE arg)
  * and the template result are attached symmetrically (R3-compliant) so
  * an overridden #template returning a view stays on the in-ptr path. */
 static VALUE
-rb_ca_convert (int argc, VALUE *argv, VALUE self)
+rb_ca_convert (int argc, VALUE *argv, volatile VALUE self)
 {
   volatile VALUE obj;
   ca_convert_ctx_t c;
   CArray *list[2];
 
+  /* args: looks at the type only; template reads them all */
   rb_need_block();
   if ( argc >= 1 && RTEST(rb_obj_is_data_class(argv[0])) ) {
     rb_raise(rb_eArgError,
@@ -377,24 +379,26 @@ rb_ca_convert (int argc, VALUE *argv, VALUE self)
              "makes records", argv[0], argv[0]);
   }
 
-  obj = rb_apply(self, rb_intern("template"), rb_ary_new4(argc, argv));
+  /* template is called as a method, so a Face that overrides it is used */
+  obj = rb_funcallv_kw(self, rb_intern("template"), argc, argv,
+                       RB_PASS_CALLED_KEYWORDS);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, c.ca);
-  TypedData_Get_Struct(obj, CArray, &carray_data_type, c.co);
+  GetCArray(self, c.ca);
+  GetCArray(obj, c.co);
   c.self             = self;
   c.obj              = obj;
   c.has_mask         = ca_has_mask(c.ca);
   c.co_mask_attached = 0;
 
   /* Attaching an array attaches its mask, so the output's mask is made
-     before the window opens when the source already has one. */
+     before anything is attached when the source already has one. */
   if ( c.has_mask && ! c.co->mask ) {
     ca_create_mask(c.co);
   }
 
   list[0] = c.ca;
   list[1] = c.co;
-  ca_attach_window_yielding(rb_assoc_new(self, obj), 2, list, "rw",
+  ca_attach_window_yielding(rb_ary_new_from_args(2, self, obj), 2, list, "rw",
                             ca_convert_body, (VALUE) &c);
 
   return obj;
@@ -412,6 +416,7 @@ static VALUE
 ca_dump_into_string_body (VALUE arg)
 {
   ca_dump_into_string_t *d = (ca_dump_into_string_t *) arg;
+  /* gc: d lives in the caller's frame, and the caller holds io */
   ca_copy_data(d->ca, RSTRING_PTR(d->io));
   return Qnil;
 }
@@ -431,26 +436,20 @@ ca_dump_into_string_unlock (VALUE io)
  * other object must respond to #write.  Rejects CA_OBJECT (data is
  * VALUE, not portable). */
 static VALUE
-rb_ca_dump_binary (int argc, VALUE *argv, VALUE self)
+rb_ca_dump_binary (int argc, VALUE *argv, volatile VALUE self)
 {
   volatile VALUE io;
   CArray *ca;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  rb_reject_options(rb_pop_options(&argc, &argv));
+  rb_check_arity(argc, 0, 1);
+  GetCArray(self, ca);
 
   if ( ca_is_object_type(ca) ) {
     rb_raise(rb_eCADataTypeError, "don't dump object array");
   }
 
-  if ( argc == 0 ) {
-    io = rb_str_new(NULL, 0);
-  }
-  else if ( argc == 1 ) {
-    io = argv[0];
-  }
-  else {
-    rb_raise(rb_eArgError, "invalid # of arguments (%i for 1)", argc);
-  }
+  io = ( argc == 0 ) ? rb_str_new(NULL, 0) : argv[0];
 
   switch ( TYPE(io) ) {
   case T_STRING:
@@ -528,12 +527,12 @@ rb_ca_to_s (VALUE self)
  * targets buffer the full read and recurse via T_STRING because
  * ca_sync_data scatters in one pass. */
 static VALUE
-rb_ca_load_binary (VALUE self, VALUE io)
+rb_ca_load_binary (volatile VALUE self, volatile VALUE io)
 {
   CArray *ca;
 
   rb_ca_modify(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ca_is_object_type(ca) ) {
     rb_raise(rb_eCADataTypeError, "don't load object array");
@@ -554,7 +553,6 @@ rb_ca_load_binary (VALUE self, VALUE io)
       ca_boolean_normalize_bytes(RSTRING_PTR(io), ca->elements);
     }
     ca_sync_data(ca, RSTRING_PTR(io));
-    RB_GC_GUARD(io);
     return self;
     break;
   default:
@@ -566,10 +564,10 @@ rb_ca_load_binary (VALUE self, VALUE io)
         const ca_size_t CHUNK = 65536;
         volatile VALUE scratch = rb_str_buf_new(CHUNK < total ? CHUNK : total);
         ca_size_t off = 0;
-        ca_allocate(ca);   /* window: an entity, whose allocate holds nothing */
+        ca_allocate(ca);   /* attach: an entity, whose allocate holds nothing */
         while ( off < total ) {
           ca_size_t want = (total - off < CHUNK) ? (total - off) : CHUNK;
-          VALUE r = rb_funcall(io, id_read, 2, SIZE2NUM(want), scratch);
+          volatile VALUE r = rb_funcall(io, id_read, 2, SIZE2NUM(want), scratch);
           if ( NIL_P(r) || RSTRING_LEN(r) != want ) {
             ca_detach(ca);
             rb_raise(rb_eArgError,
@@ -650,7 +648,7 @@ ca_double_of_shortest_decimal_of_float32 (float x)
    double its shortest decimal reads as, for to_csv to write that decimal.
    The mask is kept. */
 static VALUE
-rb_ca_widen_keeping_shortest_decimal (VALUE self)
+rb_ca_widen_keeping_shortest_decimal (volatile VALUE self)
 {
   volatile VALUE out, holder = 0;
   CArray *ca, *co;

@@ -1,4 +1,4 @@
-# Y.3 (PROPOSAL_XFER_ADDRS_PER_REGION_GAPS.md §4): CAFake xfer_addrs
+# CAFake xfer_addrs
 # sequential-run direct-cast fast path.  Skips intermediate scratch +
 # scratch memcpy when addrs are sequential and parent is identity-
 # resolvable to attached root.  Legacy 2-pass preserved for arbitrary

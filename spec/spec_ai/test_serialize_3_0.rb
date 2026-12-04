@@ -1,4 +1,4 @@
-# _CARRAY3 portable binary format (PROPOSAL_SERIALIZE_3_0.md).
+# _CARRAY3 portable binary format.
 #
 # Coverage: header layout at fixed offsets, numeric + mask round-trip,
 # fixed data offset for cross-language readers, attribute trailer
@@ -160,7 +160,7 @@ class TestSerialize30 < Test::Unit::TestCase
 
   def test_hostile_trailer_tag_is_refused_on_load
     # A trailer carrying a !ruby/object: tag must not deserialise into
-    # a live Ruby object (Psych.safe_load guardrail).
+    # a live Ruby object (Psych.safe_load restriction).
     a = CArray.float64(2).seq
     a.set_attr(:units, "m/s")
     s = CArray.dump(a).dup
@@ -171,7 +171,23 @@ class TestSerialize30 < Test::Unit::TestCase
     if poisoned.bytesize <= len
       s[off, poisoned.bytesize] = poisoned
       s[off + poisoned.bytesize, len - poisoned.bytesize] = " " * (len - poisoned.bytesize)
-      assert_raises(Psych::DisallowedClass) { CArray.load(s) }
+      e = assert_raises(ArgumentError) { CArray.load(s) }
+      assert_match(/trailer cannot be read/, e.message)
+    end
+  end
+
+  def test_unreadable_trailer_raises_argument_error
+    # An alias, text that is not YAML and a tagged scalar are refused the
+    # same way as a tagged object: ArgumentError, not an exception of Psych.
+    a = CArray.float64(2).seq
+    a.set_attr(:note, "x" * 40)
+    blob = CArray.dump(a)
+    at = blob.index("x" * 40)
+    ["&a 1, m: *a", "{ [ : ", "!ruby/sym foo"].each do |text|
+      s = blob.dup
+      s[at, 40] = text.ljust(40)
+      e = assert_raises(ArgumentError, text) { CArray.load(s) }
+      assert_match(/trailer cannot be read/, e.message, text)
     end
   end
 

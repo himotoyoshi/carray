@@ -31,8 +31,8 @@ ca_field_setup (CAStride *ca, CArray *parent,
   ca_size_t strides[CA_RANK_MAX];
   int8_t i;
 
-  CA_CHECK_DATA_TYPE_GIVEN(data_type);
-  CA_CHECK_BYTES_GIVEN(data_type, bytes);
+  CA_CHECK_DATA_TYPE(data_type);
+  CA_CHECK_BYTES(data_type, bytes);
 
   if ( offset < 0 ) {
     rb_raise(rb_eArgError, "negative offset");
@@ -97,14 +97,15 @@ ca_field_new (CArray *parent, ca_size_t offset, int8_t data_type, ca_size_t byte
 
 /* ------------------------------------------------------------------- */
 
+/* recursion: re-enters once, for a byte field */
 VALUE
-rb_ca_field_new (VALUE cary, ca_size_t offset, int8_t data_type, ca_size_t bytes)
+rb_ca_field_new (volatile VALUE cary, ca_size_t offset, int8_t data_type, ca_size_t bytes)
 {
   volatile VALUE obj;
   CArray *parent;
   CAStride *ca;
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
   /* A record's boolean member is a byte of a fixlen array that other
      fields (a uint8 one, a String store of the record) can write as any
      byte.  It is read through a cast to boolean, which refuses a byte
@@ -127,9 +128,12 @@ rb_ca_field_new (VALUE cary, ca_size_t offset, int8_t data_type, ca_size_t bytes
    CAField is wrapped in a CARecord so encode/decode dispatch is
    carried.  One-arg form delegates to rb_ca_face_field. */
 VALUE
-rb_ca_field (int argc, VALUE *argv, VALUE self)
+rb_ca_field (int argc, VALUE *argv, volatile VALUE self)
 {
-  volatile VALUE obj, voffset, rtype, ropt, rbytes = Qnil;
+  volatile VALUE obj;
+  VALUE voffset;
+  VALUE rtype_arg, ropt, rbytes = Qnil;
+  volatile VALUE rtype;
   CArray *ca;
   int8_t  data_type;
   ca_size_t offset, bytes;
@@ -138,14 +142,15 @@ rb_ca_field (int argc, VALUE *argv, VALUE self)
     return rb_ca_face_field(self, argv[0]);
   }
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   /* CArray#field(offset, data_type[, :bytes=>bytes]) */
   /* CArray#field(offset, data_class) */
   /* CArray#field(offset, template) */
 
-  rb_scan_args(argc, argv, "21", (VALUE *) &voffset, (VALUE *) &rtype, (VALUE *) &ropt);
+  rb_scan_args(argc, argv, "21", &voffset, &rtype_arg, &ropt);
   rb_scan_options(ropt, "bytes", &rbytes);
+  rtype = rtype_arg;
 
   offset = ca_integer_arg(voffset, "offset", NULL);
 
@@ -154,7 +159,7 @@ rb_ca_field (int argc, VALUE *argv, VALUE self)
     ca_size_t dim[CA_RANK_MAX];
     int8_t ndim;
     int8_t i, j;
-    TypedData_Get_Struct(rtype, CArray, &carray_data_type, ct);
+    GetCArray(rtype, ct);
     data_type = CA_FIXLEN;
     bytes     = ct->bytes * ct->elements;
     ca_check_rank_fits((long) ca->ndim + ct->ndim, "field");
@@ -188,7 +193,7 @@ rb_ca_field (int argc, VALUE *argv, VALUE self)
    already correct for CAField too. */
 
 static VALUE
-rb_ca_field_initialize_copy (VALUE self, VALUE other)
+rb_ca_field_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAStride *ca, *cs;
 

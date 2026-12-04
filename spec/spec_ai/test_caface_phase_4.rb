@@ -1,4 +1,4 @@
-# PROPOSAL_CAFACE_PHASE_2 F.4.x — CATime pandas-style field accessors
+# CATime pandas-style field accessors
 
 require 'test/unit'
 require 'carray'

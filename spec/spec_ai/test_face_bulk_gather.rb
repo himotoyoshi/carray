@@ -28,8 +28,7 @@
 # Scope: covers both the reporter's exact scenario (= first-field,
 # byte_offset == 0) AND the residual sub-element offset case
 # (= second-or-later field, byte_offset > 0 over a CABlock chain)
-# fixed by PROPOSAL_CASTRIDE_COMPOSE_SUB_ELEMENT.md (2026-06-10
-# follow-up to d967f95).  Sub-element offset is now captured in
+# (fixed separately).  Sub-element offset is now captured in
 # ca_stride_compose_through and folded into out_base.
 
 require "test/unit"
@@ -89,8 +88,7 @@ class TestFaceBulkGather < Test::Unit::TestCase
     assert_equal expected, f.dump_binary.unpack("D*")
   end
 
-  # Residual sub-element offset case fixed by
-  # PROPOSAL_CASTRIDE_COMPOSE_SUB_ELEMENT.md.  Bulk gather on lng
+  # Residual sub-element offset case.  Bulk gather on lng
   # (= byte_offset 8 within a 16-byte record) over a CABlock'd
   # CARecord chain previously returned [0.0, 11.0, 0.0] due to
   # ca_stride_compose_through rejecting `leaf.base_offset % parent.bytes != 0`.

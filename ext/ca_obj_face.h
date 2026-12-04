@@ -93,7 +93,7 @@ VALUE   rb_ca_strip_face_value (VALUE v);
    rb_ca_fetch_addr), if a Face-derived subclass defines a
    `storage_to_element(raw_value)` Ruby callback, invoke it.  This is a
    decode (copy the storage value out and construct a new value object),
-   not a wrap (a zero-copy lens over live memory).  Its write-direction
+   not a wrap (a zero-copy view of live memory).  Its write-direction
    counterpart is `element_to_storage` (below).
 
    Use cases:

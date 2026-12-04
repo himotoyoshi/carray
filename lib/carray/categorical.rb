@@ -226,7 +226,7 @@ class CACategorical < CAObject
   # row's category is the tuple of its component codes, labelled by the
   # tuple of the component labels.  One masked component leaves the row in
   # no category, as a masked single key does.
-  private_class_method def self.from_keys (cols)
+  private_class_method def self.from_keys(cols)
     return cols.first.categorize if cols.size == 1
     nrow  = cols.first.elements
     cats  = cols.map(&:categorize)
@@ -342,7 +342,7 @@ class CACategorical < CAObject
   # Face hook: a value written into a cell (a fill_value of shift and
   # window) is a label, and the cell holds its code.
   # @raise [ArgumentError] if the value is not one of the labels.
-  private def element_to_storage (value)
+  private def element_to_storage(value)
     code_for_fill(value)
   end
 
@@ -358,7 +358,7 @@ class CACategorical < CAObject
   #   The new cells are excluded (UNDEF) unless `fill_value` names one of
   #   the labels, since a zero code would read as the first label.
   #   @raise [ArgumentError] when `fill_value` is not a label.
-  def resize (*newdim, fill_value: UNDEF)
+  def resize(*newdim, fill_value: UNDEF)
     CACategorical.from_codes(codes.resize(*newdim, fill_value: code_for_fill(fill_value)),
                              labels)
   end
@@ -369,7 +369,7 @@ class CACategorical < CAObject
   #   unless the block returns one of the labels.
   #   @raise [ArgumentError] when the block returns something that is not
   #     a label.
-  def insert_block (offset, bsize, &block)
+  def insert_block(offset, bsize, &block)
     fill = block ? code_for_fill(block.call) : UNDEF
     CACategorical.from_codes(codes.insert_block(offset, bsize) { fill }, labels)
   end
@@ -465,7 +465,7 @@ class CACategorical < CAObject
   #   with no cells is not included (use {#labels} for the vocabulary).
   #   @param sort [Boolean] when true, sort the labels ascending.
   #   @return [CArray] object CArray of labels.
-  def unique (sort: false)
+  def unique(sort: false)
     sort = sort_flag(sort, "unique")
     u = labels_for(codes.unique)
     sort ? u.sort : u
@@ -476,7 +476,7 @@ class CACategorical < CAObject
   #   is the aligned-to-{#labels} counterpart, which keeps the empty ones.
   #   @param sort [false, :count, :value] pair ordering.
   #   @return [Array(CArray, CArray)]
-  def value_counts (sort: false)
+  def value_counts(sort: false)
     unless [false, :count, :value].include?(sort)
       raise ArgumentError, "value_counts: sort must be false, :count, or :value"
     end
@@ -495,7 +495,7 @@ class CACategorical < CAObject
   #   modal values come back sorted ascending, which for labels is not the
   #   code order.
   #   @return [CArray, Array<CArray>]
-  def mode (axis: nil)
+  def mode(axis: nil)
     label_values.mode(axis: axis)
   end
 
@@ -504,7 +504,7 @@ class CACategorical < CAObject
   #   An unknown label matches nothing.  Masked cells stay masked.
   #   @param values [Array, CArray, CACategorical] labels to test against.
   #   @return [CArray]
-  def is_in (values)
+  def is_in(values)
     refuse_range_set(values, "is_in")
     wanted = label_list(values).filter_map do |l|
       # nan-order: looks a label up and orders nothing; == does not find a NaN.
@@ -515,21 +515,21 @@ class CACategorical < CAObject
 
   # @overload intersection(other, sort: false)
   #   @return [CArray] object CArray of the labels present in both.
-  def intersection (other, sort: false)
+  def intersection(other, sort: false)
     refuse_range_set(other, "intersection")
     unique.intersection(label_array(other), sort: sort)
   end
 
   # @overload difference(other, sort: false)
   #   @return [CArray] object CArray of the labels only `self` has.
-  def difference (other, sort: false)
+  def difference(other, sort: false)
     refuse_range_set(other, "difference")
     unique.difference(label_array(other), sort: sort)
   end
 
   # @overload union(other, sort: false)
   #   @return [CArray] object CArray of the labels of either side.
-  def union (other, sort: false)
+  def union(other, sort: false)
     refuse_range_set(other, "union")
     unique.union(label_array(other), sort: sort)
   end
@@ -537,7 +537,7 @@ class CACategorical < CAObject
   # @overload locate_addr(ref)
   #   @return [CArray] for each cell, its label's address in `ref` (UNDEF when
   #     the label does not occur there).
-  def locate_addr (ref)
+  def locate_addr(ref)
     label_values.locate_addr(label_array(ref))
   end
 
@@ -555,7 +555,7 @@ class CACategorical < CAObject
   # cell by cell, a masked cell staying masked; a categorical goes through its
   # own codes, so the two vocabularies need not agree. Anything else is one
   # label, as CArray#eq takes it.
-  def codes_of (other)
+  def codes_of(other)
     return @labels.index(other) || @labels.size unless other.is_a?(CArray)
     if other.is_a?(CACategorical)
       table = other.labels.map { |l| @labels.index(l) || @labels.size }
@@ -569,20 +569,20 @@ class CACategorical < CAObject
   end
 
   # The code a fill value stands for: UNDEF stays UNDEF, a label is its code.
-  def code_for_fill (value)
+  def code_for_fill(value)
     return UNDEF if UNDEF.equal?(value)
     code = label_position(value)
     raise ArgumentError, "#{value.inspect} is not one of the labels #{labels.inspect}" unless code
     code
   end
 
-  def label_at (code)
+  def label_at(code)
     (code < 0 || code >= @labels.size) ? nil : @labels[code]
   end
 
   # Labels for a code array. The discovery kernels skip masked cells, so what
   # reaches here is real codes — but it is decoded like any other code.
-  def labels_for (code_array)
+  def labels_for(code_array)
     CA_OBJECT(code_array.to_a.map { |c| label_at(c) })
   end
 
@@ -593,11 +593,11 @@ class CACategorical < CAObject
 
   # An operand's labels as a plain Array (a masked cell comes through as UNDEF,
   # which matches no label and so drops out of the set).
-  def label_list (other)
+  def label_list(other)
     other.respond_to?(:to_a) ? other.to_a : Array(other)
   end
 
-  def label_array (other)
+  def label_array(other)
     CA_OBJECT(label_list(other))
   end
 
@@ -608,7 +608,7 @@ class CACategorical < CAObject
   # The scatter path (axis_group) handles the monoid reductions (sum / mean /
   # min / max / variance) in one pass. Order statistics (median / percentile)
   # cannot be scattered: they need every value of a group held together. These
-  # two accessors are the building blocks for that other engine — lay the data
+  # two accessors are the parts that other engine uses — lay the data
   # out as category-contiguous blocks, then select per block.
   #
   # The grouping plan — group_addr (the counting sort, the dominant cost) plus
@@ -686,7 +686,7 @@ class CACategorical < CAObject
   #   category of `self` with no cells does not carry over; a masked cell
   #   is excluded.
   #   @return [CACategorical]
-  def categorize (labels: nil, sort_labels: false)
+  def categorize(labels: nil, sort_labels: false)
     sort_labels = CArray.send(:bool_arg, sort_labels, "sort_labels", "categorize")
     if labels || sort_labels
       return label_values.categorize(labels: labels, sort_labels: sort_labels)
@@ -698,7 +698,7 @@ class CACategorical < CAObject
 
   # The position of +label+ among the labels, found by ==, a NaN label by a
   # NaN, as join and at match NaN keys; nil when it is not one of them.
-  private def label_position (label)
+  private def label_position(label)
     return @labels.index(label) unless label.is_a?(Float) && label.nan?
     @labels.index { |l| l.is_a?(Float) && l.nan? }
   end
@@ -728,7 +728,7 @@ class CACategorical < CAObject
   #     not a label, when `base:` and `full: true` are both given, when
   #     there are no labels to leave one out of, or when the categorical is
   #     not one-dimensional.
-  def contrast (scheme = :dummy, base: nil, full: false)
+  def contrast(scheme = :dummy, base: nil, full: false)
     full = CArray.send(:bool_arg, full, "full", "contrast")
     unless scheme == :dummy
       raise ArgumentError, "contrast: unknown scheme #{scheme.inspect} (only :dummy is defined)"
@@ -897,7 +897,7 @@ end
 # carried here, around all of them.
 [CArray, CACategorical, CAConstString].each do |klass|
   klass.prepend(Module.new do
-    def categorize (labels: nil, sort_labels: false)
+    def categorize(labels: nil, sort_labels: false)
       sort_labels = CArray.send(:bool_arg, sort_labels, "sort_labels", "categorize")
       carry_attrs(super)
     end

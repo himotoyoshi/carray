@@ -3,8 +3,7 @@
 #
 # Renamed 2026-06-08 from test_cafake_on_cabincmp_subtract.rb to reflect
 # the broader structural scope.  Tracks the lazy-view-consume bug pinned
-# by the INTEROP_AUDIT phase (= devel/PROPOSAL_LAZY_ELEMENTWISE_VIEW_INTEROP_
-# AUDIT.md rev4).
+# by the lazy view interop audit.
 #
 # Root cause (H9, CONFIRMED 2026-06-08):
 #   ca_xfer_stride_dispatch (ext/carray_core.c:1349) の self-memcpy fast

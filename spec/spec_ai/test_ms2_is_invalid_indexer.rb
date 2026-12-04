@@ -1,6 +1,6 @@
 # MS.2: ca[:is_invalid] indexer key dispatch.
 #
-# Per PROPOSAL_MASK_SET_FAMILY.md §2.6, the :is_invalid indexer key
+# The :is_invalid indexer key
 # emerges automatically from the generic CA_REG_METHOD_CALL dispatch
 # (ext/carray_access.c) once is_invalid (MS.1) exists.  No new code is
 # needed for MS.2; this test pins the behavior so future refactors of

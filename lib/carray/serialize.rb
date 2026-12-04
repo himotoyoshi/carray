@@ -81,7 +81,7 @@ class CArray
     # MemoryView producer flip does not silently change the on-disk spec.
     # Non-primitive member types (:fixlen / :object / nested class /
     # CArray template / :bitfield) are absent, so SYMBOL_TO_PEP[type] is
-    # nil for them, which enforces the flat-primitive-only rule for free
+    # nil for them, which enforces the flat-primitive-only rule with no extra check
     # (a non-expressible member raises on save).
     PEP_TO_SYMBOL = {
       "?"  => :boolean,
@@ -100,7 +100,10 @@ class CArray
     #   Allocates a Serializer around `io`. A String is wrapped in a
     #   `StringIO`; anything else is used directly.
     #   @param io [IO, String] destination or source.
-    def initialize (io)
+    # `verb` names the call in a refusal: CArray.save, CArray.dump, or
+    # Marshal.dump, whose payload is this format.
+    def initialize(io, verb = "CArray.save")
+      @verb = verb
       case io
       when String
         @io = StringIO.new(io)
@@ -124,7 +127,7 @@ class CArray
     #   @raise [TypeError] when `ca` is a Face other than a record (save
     #     its storage through the Face's own accessor, such as `#ticks` or
     #     `#codes`, or its values with `Marshal.dump(ca.to_type(:object))`).
-    def save (ca, endian: nil)
+    def save(ca, endian: nil)
       write_plan(save_plan(ca, endian: endian))
       return ca
     end
@@ -133,10 +136,15 @@ class CArray
 
     # Checks `ca` and the options and builds everything save writes, without
     # touching the IO, so a refusal leaves an existing file as it was.
-    def save_plan (ca, endian: nil)
+    def save_plan(ca, endian: nil)
+      unless ca.is_a?(CArray)
+        raise TypeError,
+              "#{@verb}: #{ca.class} is not a CArray" +
+              (ca.is_a?(CAFrame) ? "; keep a CAFrame with Marshal.dump(frame) or #write_csv" : "")
+      end
       if ca.data_type == :object
         raise ArgumentError,
-              "CArray.save cannot serialise a CA_OBJECT array " \
+              "#{@verb} cannot serialise a CA_OBJECT array " \
               "(arbitrary Ruby objects have no portable representation); " \
               "use Marshal.dump(ca) for a Ruby-only round-trip"
       end
@@ -146,7 +154,7 @@ class CArray
       if ca.face? && !ca.is_a?(CARecord)
         storage = ca.__send__(:face_storage_method)
         raise TypeError,
-              "CArray.save cannot carry a #{ca.class} yet (its Face would be " \
+              "#{@verb} cannot carry a #{ca.class} yet (its Face would be " \
               "lost); " +
               (storage ? "save its storage, which ##{storage} gives, or " : "") +
               "keep its values with Marshal.dump(ca.to_type(:object))"
@@ -205,7 +213,7 @@ class CArray
       return [self.class.pack_header(header, file_endian), data_ca, mask_ca, trailer_str]
     end
 
-    def write_plan (plan)
+    def write_plan(plan)
       header_str, data_ca, mask_ca, trailer_str = plan
       @io.write(header_str)
       data_ca.dump_binary(@io)
@@ -224,7 +232,7 @@ class CArray
     #   @return [CArray]
     #   @raise [ArgumentError] on a bad magic string, corrupt header, or
     #     unsupported version.
-    def load (data_type: nil)
+    def load(data_type: nil)
       fixlen_type = data_type
       buf = @io.read(HEADER_BYTES)
       unless buf && buf.bytesize == HEADER_BYTES
@@ -313,7 +321,7 @@ class CArray
     # `ca` in the other byte order.  A member declared with `endian:` holds its
     # bytes in that order on every machine and in every file, so it is left as
     # it is; only the members in machine order are swapped.
-    def to_other_byte_order (ca)
+    def to_other_byte_order(ca)
       swapped = ca.swap_bytes
       declared = ca.respond_to?(:data_class) && ca.data_class &&
                  ca.data_class.fields.select(&:endian)
@@ -327,7 +335,7 @@ class CArray
     # source whose size is known has to hold what the header declares --
     # checked before the array is allocated, so a short file cannot make
     # the reader allocate what it declares.
-    def check_header (h)
+    def check_header(h)
       ndim = h[:ndim]
       unless ndim >= 1 && ndim <= CArray::RANK_MAX
         raise ArgumentError, "corrupt CArray binary data (ndim #{ndim} out of 1..#{CArray::RANK_MAX})"
@@ -360,7 +368,7 @@ class CArray
     # Build the trailer mapping (String-keyed) from the array's
     # attributes and data_class.  Returns {} when there is nothing to
     # serialise.
-    def build_trailer (ca)
+    def build_trailer(ca)
       trailer = {}
       attrs = ca.attrs                 # frozen, merged along parent chain
       trailer["attrs"] = attrs unless attrs.empty?
@@ -375,23 +383,23 @@ class CArray
     # classes) is deferred past v1.0 — anonymous classes round-trip via
     # Layer 1 synthesis on load (duck-typed, identity not preserved),
     # matching the "data_class identity out of scope for 3.0" pin.
-    def build_data_class_schema (klass)
+    def build_data_class_schema(klass)
       members = klass.fields.map do |f|
         if f.bitfield?
           raise ArgumentError,
-                "CArray.save cannot serialise data_class #{klass.inspect}: " \
-                "member #{f.name.inspect} is a bitfield (the v1.0 Layer 1 " \
-                "schema is flat-primitive only); Marshal.dump(ca) carries it " \
-                "when the struct is named (assigned to a constant)"
+                "#{@verb} cannot serialise data_class #{klass.inspect}: " \
+                "member #{f.name.inspect} is a bitfield, which the portable " \
+                "format does not describe; Marshal.dump(ca) carries it when " \
+                "the struct is named (assigned to a constant)"
         end
         pep = SYMBOL_TO_PEP[f.type]
         unless pep
           raise ArgumentError,
-                "CArray.save cannot serialise data_class #{klass.inspect}: " \
-                "member #{f.name.inspect} has non-primitive type #{f.type.inspect} " \
-                "(nested struct / template / fixlen are not expressible in the " \
-                "v1.0 Layer 1 schema); Marshal.dump(ca) carries it " \
-                "when the struct is named (assigned to a constant)"
+                "#{@verb} cannot serialise data_class #{klass.inspect}: " \
+                "member #{f.name.inspect} has type #{f.type.inspect} " \
+                "(a nested struct, a template or a fixlen member), which the " \
+                "portable format does not describe; Marshal.dump(ca) carries " \
+                "it when the struct is named (assigned to a constant)"
         end
         m = { "name" => f.name, "type" => pep, "offset" => f.offset, "bytes" => f.bytes }
         m["endian"] = f.endian.to_s if f.endian
@@ -410,7 +418,7 @@ class CArray
 
     # Reconstruct attribute Hash + data_class wrapping from a parsed
     # trailer.  Returns the (possibly re-wrapped) array.
-    def apply_trailer (ca, trailer)
+    def apply_trailer(ca, trailer)
       if trailer.key?("data_class")
         ca = wrap_data_class(ca, trailer["data_class"])
       end
@@ -426,7 +434,7 @@ class CArray
     # Load fall-through: prefer the named Ruby class (const_get), else
     # synthesise an anonymous struct from the Layer 1 members[], else
     # leave the raw CA_FIXLEN array untouched.
-    def wrap_data_class (ca, schema)
+    def wrap_data_class(ca, schema)
       members = schema.is_a?(Hash) ? schema["members"] : nil
       unless schema.is_a?(Hash) &&
              (members.nil? || members.is_a?(Array) && members.all?(Hash))
@@ -457,7 +465,7 @@ class CArray
     # Build a runtime-defined CArray.struct / .union that reproduces the
     # exact byte layout described by the Layer 1 schema (explicit offsets
     # + total size so trailing padding is preserved).
-    def synthesize_data_class (schema)
+    def synthesize_data_class(schema)
       members      = schema["members"]
       record_bytes = schema["record_bytes"]
       builder      = (schema["kind"] == "union") ? CArray.method(:union) : CArray.method(:struct)
@@ -490,7 +498,7 @@ class CArray
 
     # YAML flow-style emission.  Reads like a JSON one-liner but with
     # native non-finite Float literals (.inf / .nan).
-    def encode_trailer (trailer)
+    def encode_trailer(trailer)
       visitor = Psych::Visitors::YAMLTree.create
       visitor << trailer
       ast = visitor.tree
@@ -501,18 +509,23 @@ class CArray
       ast.yaml(nil, :line_width => -1).sub(/\A---\s*/, "").strip.b
     end
 
-    # safe_load is the symmetric guardrail: it restores the
+    # safe_load is the matching check on the read side: it restores the
     # JSON-compatible value set + non-finite Floats and refuses any
     # `!ruby/object:` tag, so a hostile trailer cannot execute code.
-    def decode_trailer (raw)
+    def decode_trailer(raw)
       Psych.safe_load(raw, :permitted_classes => [], :aliases => false) || {}
+    rescue Psych::Exception => e
+      # A tag, an alias or text that is not YAML: the file is not one
+      # this format writes, which is what a caller rescues ArgumentError for.
+      raise ArgumentError,
+            "corrupt CArray binary data (trailer cannot be read: #{e.message})"
     end
 
     class << self
 
       # Pack a header field Hash into a HEADER_BYTES buffer, integers in
       # `file_endian` byte order.
-      def pack_header (h, file_endian)
+      def pack_header(h, file_endian)
         e     = (file_endian == :little) ? "<" : ">"
         shape = h[:shape]
         body = [
@@ -544,7 +557,7 @@ class CArray
 
       # Parse a HEADER_BYTES buffer (integers in `file_endian`) into a
       # field Hash.  Byte-slice unpack mirrors the C struct offsets.
-      def unpack_header (buf, file_endian)
+      def unpack_header(buf, file_endian)
         e = (file_endian == :little) ? "<" : ">"
         {
           endian_marker:  buf[8, 4].unpack1("L#{e}"),
@@ -582,7 +595,7 @@ class CArray
 
   # The Marshal payload of `ca` ({#marshal_dump}, and the _dump of a view,
   # a wrap, a source, a scalar and a mask).
-  def self.marshal_payload (ca)
+  def self.marshal_payload(ca)
     target = (ca.class != CArray and ca.class != CScalar) ? ca.copy : ca
     if target.data_type == :object
       return ["object",
@@ -591,13 +604,15 @@ class CArray
               (target.has_mask? ? target.mask.to_a : nil),
               target.attrs.to_h]
     else
-      return ["portable", CArray.dump(target)]
+      io = StringIO.new("".b)
+      Serializer.new(io, "Marshal.dump").save(target)
+      return ["portable", io.string]
     end
   end
   private_class_method :marshal_payload
 
   # The array a {#marshal_dump} payload describes.
-  def self.array_from_marshal_payload (data)
+  def self.array_from_marshal_payload(data)
     tag, *rest = data
     case tag
     when "object"
@@ -632,7 +647,7 @@ class CArray
   # Whether `cells`, nested as #to_a nests them, has the extent of every axis
   # of `shape`.  A cell may itself hold an Array, so only shape.size levels
   # are counted.
-  def self.marshal_cells_fill_shape? (cells, shape)
+  def self.marshal_cells_fill_shape?(cells, shape)
     return false unless shape.is_a?(Array) && !shape.empty? &&
                         shape.all? { |extent| extent.is_a?(Integer) && extent >= 0 }
     level = [cells]
@@ -671,7 +686,7 @@ end
     # storage without what makes it the Face (a unit, labels), and load
     # could not put that back.
     # @return [String]
-    private def _dump (_level)
+    private def _dump(_level)
       if face?
         storage = face_storage_method
         raise TypeError,
@@ -695,7 +710,7 @@ end
   # Defined with def, not define_singleton_method: a block's method keeps
   # the block's self and cannot be called from another Ractor.
   klass.singleton_class.class_eval do
-    private def _load (str)
+    private def _load(str)
       CArray.send(:array_from_marshal_payload, Marshal.load(str))
     end
   end
@@ -705,14 +720,14 @@ class CAWrap
   # A wrap borrows its memory, which Marshal cannot carry to another
   # process: {#_dump} above writes its values, and the load gives a plain
   # array that owns a copy of them, as it does for a view of the wrap.
-  private_class_method def self._load (str)
+  private_class_method def self._load(str)
     CArray.send(:array_from_marshal_payload, Marshal.load(str))
   end
 end
 
 class CScalar
   # @return [CScalar] the scalar a {#_dump} string describes.
-  private_class_method def self._load (str)
+  private_class_method def self._load(str)
     a = CArray.send(:array_from_marshal_payload, Marshal.load(str))
     s = CScalar.new(a.data_type, bytes: a.bytes)
     s[0] = a[0]
@@ -730,7 +745,7 @@ class CArray
   #   @param output [String, IO] destination path or IO.
   #   @param opt [Hash] serializer options (`:endian`).
   #   @return [CArray] `ca`.
-  def self.save (ca, output, **opt)
+  def self.save(ca, output, **opt)
     case output
     when String
       # Refuse before opening: opening for writing empties an existing file.
@@ -751,7 +766,7 @@ class CArray
   #   @param input [String, IO] source path, in-memory payload, or IO.
   #   @param opt [Hash] loader options (`:data_type`).
   #   @return [CArray]
-  def self.load (input, **opt)
+  def self.load(input, **opt)
     case input
     when String
       if input.bytesize >= Serializer::HEADER_BYTES and
@@ -773,9 +788,9 @@ class CArray
   #   @param ca [CArray] array to serialize.
   #   @param opt [Hash] serializer options (`:endian`).
   #   @return [String]
-  def self.dump (ca, **opt)
+  def self.dump(ca, **opt)
     io = StringIO.new("".b)
-    Serializer.new(io).save(ca, **opt)
+    Serializer.new(io, "CArray.dump").save(ca, **opt)
     return io.string
   end
 
@@ -793,7 +808,7 @@ class CArray
   #   arrays are copied first so the payload always describes an
   #   owning array.
   #   @return [Array]
-  private def marshal_dump ()
+  private def marshal_dump()
     return CArray.send(:marshal_payload, self)
   end
 
@@ -802,7 +817,7 @@ class CArray
   #   {#marshal_dump}.
   #   @param data [Array] Marshal payload.
   #   @return [void]
-  private def marshal_load (data)
+  private def marshal_load(data)
     source = CArray.send(:array_from_marshal_payload, data)
     initialize_copy(source)
     attrs = source.attrs

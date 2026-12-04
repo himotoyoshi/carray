@@ -1,6 +1,6 @@
-# PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 2 (P.2.4) — general broadcast.
+# Lazy binop general broadcast.
 #
-# Scope (= prep doc rev3 P.2.4, Q8 (a) verdict):
+# Scope:
 #   - same-shape (regression)
 #   - same-ndim size-1 broadcast on either side (via ca_broadcast_pair)
 #   - both sides size-1 on different axes (= row × col → matrix)

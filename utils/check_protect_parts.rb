@@ -7,7 +7,7 @@
 #   ca_fill_or_free    frees a new array
 #   ca_fill_or_xfree   frees a buffer that belongs to nothing yet
 #   ca_fill_or_detach  detaches the arrays attached for the step
-#   ca_attach_window   opens and closes attach windows (carray_core.c)
+#   ca_attach_window   attaches arrays and detaches them (carray_core.c)
 #   ca_iter_ensure     closes kernel iterator walks
 #
 # This check finds a hand-written rb_protect outside the files that

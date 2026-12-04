@@ -84,13 +84,13 @@ ca_trans_new (CArray *parent, ca_size_t *imap)
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_trans_new (VALUE cary, ca_size_t *imap)
+rb_ca_trans_new (volatile VALUE cary, ca_size_t *imap)
 {
   volatile VALUE obj;
   CArray *parent;
   CAStride *ca;
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
   ca = ca_trans_new(parent, imap);
   obj = ca_wrap_struct(ca);
   rb_ca_set_parent(obj, cary);
@@ -101,14 +101,14 @@ rb_ca_trans_new (VALUE cary, ca_size_t *imap)
    args, reverses the dimension order (= same as `.T`).  With argc
    == ndim, uses imap as the per-axis permutation. */
 static VALUE
-rb_ca_trans (int argc, VALUE *argv, VALUE self)
+rb_ca_trans (int argc, VALUE *argv, volatile VALUE self)
 {
   volatile VALUE obj, ropt;
   CArray *ca;
   ca_size_t imap[CA_RANK_MAX];
   int8_t i;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   /* The axis order is positional only.  Reject a trailing Hash here so a
      keyword argument does not read as an argument-count mismatch. */
@@ -121,7 +121,7 @@ rb_ca_trans (int argc, VALUE *argv, VALUE self)
   else if (argc == ca->ndim) {
     /* Each axis read as every axis argument is: negative from the end. */
     for (i = 0; i < ca->ndim; i++) {
-      imap[i] = ca_normalize_axis_arg(argv[i], ca->ndim, NULL);
+      imap[i] = rb_ca_normalize_axis_arg(argv[i], ca->ndim, NULL);
     }
   }
   else {
@@ -135,7 +135,7 @@ rb_ca_trans (int argc, VALUE *argv, VALUE self)
 }
 
 static VALUE
-rb_ca_trans_initialize_copy (VALUE self, VALUE other)
+rb_ca_trans_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAStride *ca, *cs;
   TypedData_Get_Struct(self,  CAStride, &castride_data_type, ca);

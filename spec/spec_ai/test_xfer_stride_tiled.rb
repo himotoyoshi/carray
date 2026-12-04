@@ -106,7 +106,7 @@ class TestXferStrideTiled < Test::Unit::TestCase
     end
   end
 
-  # ---- ndim >= 3 innermost-2-axis transpose-like (SPEC_XFER_STRIDE_NDIM_TILE)
+  # ---- ndim >= 3 innermost-2-axis transpose-like
   # These cases exercise the dispatcher's generalised tile branch (and
   # CAStride family's mirrored branch when reached through transform chains).
   # ndim == 2 cases above remain byte-equivalent via outer_n == 0 degenerate.

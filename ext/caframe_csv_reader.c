@@ -105,7 +105,7 @@ ca_csv_utf8_coderange (const unsigned char *s, long n)
    String as Ruby would cache it, so the Ruby reader's later String#count on
    the same chunk does not scan it again. */
 static int
-ca_csv_text_coderange (VALUE text, rb_encoding *enc)
+ca_csv_text_coderange (volatile VALUE text, rb_encoding *enc)
 {
   int cr = ENC_CODERANGE(text);
   if ( cr != ENC_CODERANGE_UNKNOWN || enc != rb_utf8_encoding() ) {
@@ -412,6 +412,7 @@ ca_csv_read_body_walk_and_build (VALUE varg)
                                   &c->w.ncol) ) {
     return Qnil;
   }
+  /* gc: c lives in the frame of ca_csv_read_body, which pins its fields */
   if ( ! ca_csv_walk_records(RSTRING_PTR(c->text), RSTRING_LEN(c->text),
                              RSTRING_PTR(c->vsep), RSTRING_LEN(c->vsep),
                              RSTRING_PTR(c->vquote), RSTRING_LEN(c->vquote), &c->w) ) {
@@ -441,14 +442,12 @@ ca_csv_read_body (VALUE text, VALUE vsep, VALUE vquote, VALUE vncol, VALUE keep,
     text, vsep, vquote, vncol,
     { { NULL, 0, 0 }, { NULL, 0, 0 }, Qnil, keep, NULL, 0, 0, 0 }, build
   };
-  VALUE out = rb_ensure(ca_csv_read_body_walk_and_build, (VALUE) &c,
-                        ca_csv_read_body_free_cell_ranges, (VALUE) &c);
-  RB_GC_GUARD(c.w.tail);
-  return out;
+  return rb_ensure(ca_csv_read_body_walk_and_build, (VALUE) &c,
+                   ca_csv_read_body_free_cell_ranges, (VALUE) &c);
 }
 
 static VALUE
-ca_csv_build_string_cells (VALUE text, ca_csv_walk_t *w)
+ca_csv_build_string_cells (volatile VALUE text, ca_csv_walk_t *w)
 {
   volatile VALUE out;
   rb_encoding *enc = rb_enc_get(text);
@@ -466,15 +465,16 @@ ca_csv_build_string_cells (VALUE text, ca_csv_walk_t *w)
       cell = rb_enc_str_new(s + a, b - a, enc);
     }
     else {
+      /* gc: w lives in the frame of ca_csv_read_body, which pins w->tail */
       cell = rb_enc_str_new(RSTRING_PTR(w->tail) + (a - n), b - a, enc);
     }
     rb_ary_push(out, cell);
   }
-  return rb_ary_new3(3, LONG2NUM(w->ncol), out, LONG2NUM(w->records));
+  return rb_ary_new_from_args(3, LONG2NUM(w->ncol), out, LONG2NUM(w->records));
 }
 
 static VALUE
-ca_csv_build_const_string_columns (VALUE text, ca_csv_walk_t *w)
+ca_csv_build_const_string_columns (volatile VALUE text, ca_csv_walk_t *w)
 {
   volatile VALUE buffer, cols;
   ca_size_t dim[1];
@@ -486,6 +486,7 @@ ca_csv_build_const_string_columns (VALUE text, ca_csv_walk_t *w)
   else {
     buffer = rb_str_buf_new(RSTRING_LEN(text) + RSTRING_LEN(w->tail));
     rb_str_cat(buffer, RSTRING_PTR(text), RSTRING_LEN(text));
+    /* gc: w lives in the frame of ca_csv_read_body, which pins w->tail */
     rb_str_cat(buffer, RSTRING_PTR(w->tail), RSTRING_LEN(w->tail));
     rb_enc_copy(buffer, text);
   }
@@ -499,7 +500,7 @@ ca_csv_build_const_string_columns (VALUE text, ca_csv_walk_t *w)
     boolean8_t *m = NULL;
     volatile VALUE col = rb_carray_new(CA_FIXLEN, 1, dim, 2 * sizeof(int64_t), NULL);
     rb_ary_push(cols, col);
-    TypedData_Get_Struct(col, CArray, &carray_data_type, pe);
+    GetCArray(col, pe);
     range = (int64_t *) pe->ptr;
     for (i = 0; i < nrow; i++) {
       int64_t a = w->cells.v[2 * (i * w->width + j)];
@@ -516,7 +517,7 @@ ca_csv_build_const_string_columns (VALUE text, ca_csv_walk_t *w)
       range[2 * i + 1] = b;
     }
   }
-  return rb_ary_new3(4, LONG2NUM(w->ncol), buffer, cols, LONG2NUM(w->records));
+  return rb_ary_new_from_args(4, LONG2NUM(w->ncol), buffer, cols, LONG2NUM(w->records));
 }
 
 static VALUE

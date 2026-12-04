@@ -1,8 +1,7 @@
 # Lint: an array has at most CA_RANK_MAX axes, and a rank given or computed
 # is held to that by one part, ca_check_rank_fits (ext/carray_utils.c),
-# before a single dim[] is written.  Inside the library the constructors
-# use CA_CHECK_RANK_GIVEN (carray_internal.h), which calls it; the public
-# CA_CHECK_RANK stays for extensions.
+# before a single dim[] is written.  The constructors use CA_CHECK_RANK
+# (carray.h), which calls it.
 #
 # A rank compared with CA_RANK_MAX by hand is a second copy, and the copies
 # had drifted: one was a level off and wrote past a dim[] on the stack, and
@@ -20,8 +19,6 @@ ROOT = File.expand_path("..", __dir__)
 ALLOWED = %w[carray_utils.c carray_internal.h carray.h]
 
 RULES = [
-  [/\bCA_CHECK_RANK\s*\(/,
-   "CA_CHECK_RANK: use CA_CHECK_RANK_GIVEN, which names the method"],
   [/\bif\s*\(.*(?:[<>]=?\s*CA_RANK_MAX\b|\bCA_RANK_MAX\s*[<>]=?)/,
    "a rank compared with CA_RANK_MAX by hand: use ca_check_rank_fits (a count that is not a rank says so with rank-check:)"],
 ]

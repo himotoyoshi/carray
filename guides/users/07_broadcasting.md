@@ -80,7 +80,7 @@ CArray broadcasting only stretches size-1 axes. It never invents new axes to mak
 v = CA_INT32([100, 200, 300])    #  shape [3] — one axis
 
 a + v
-#  => ArgumentError: shape mismatch between operands ([2, 3] and [3]):
+#  => ArgumentError: +: shape mismatch between operands ([2, 3] and [3]):
 #     the operands have different numbers of axes, and axes are not added
 #     implicitly -- add size-1 axes with :_ so both have the same number
 #     (x[:_, nil] makes a 1-D x a row, x[nil, :_] a column)
@@ -95,7 +95,7 @@ a3 = CArray.int32(2, 3, 4).seq!    #  shape [2, 3, 4]
 b2 = CArray.int32(3, 4).seq!       #  shape [3, 4]
 
 a3 + b2
-#  => ArgumentError: shape mismatch between operands ([2, 3, 4] and [3, 4])
+#  => ArgumentError: +: shape mismatch between operands ([2, 3, 4] and [3, 4])
 ```
 
 ## Adding an axis when you mean to

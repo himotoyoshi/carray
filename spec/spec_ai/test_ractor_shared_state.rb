@@ -198,7 +198,7 @@ class TestRactorSharedState < Test::Unit::TestCase
   # load it.
   def test_an_autoload_stub_names_its_library
     omit "Ractor not available" unless defined?(Ractor)
-    omit "Ruby 4.0 and later load from any Ractor" unless CArray::AutoloadMethodExtension::LOAD_IN_MAIN_RACTOR_ONLY
+    omit "Ruby 4.0 and later load from any Ractor" unless CArray.const_get(:AutoloadMethodExtension)::LOAD_IN_MAIN_RACTOR_ONLY
     src = <<~'RUBY'
       require "carray"
       Warning[:experimental] = false
@@ -214,7 +214,7 @@ class TestRactorSharedState < Test::Unit::TestCase
   # once load them and get the main Ractor's answers.
   def test_ractors_load_autoloaded_methods_at_once
     omit "Ractor not available" unless defined?(Ractor)
-    omit "Ruby 3.x loads only in the main Ractor" if CArray::AutoloadMethodExtension::LOAD_IN_MAIN_RACTOR_ONLY
+    omit "Ruby 3.x loads only in the main Ractor" if CArray.const_get(:AutoloadMethodExtension)::LOAD_IN_MAIN_RACTOR_ONLY
     src = <<~'RUBY'
       require "carray"
       Warning[:experimental] = false
@@ -233,9 +233,10 @@ class TestRactorSharedState < Test::Unit::TestCase
     assert_equal 0, st.exitstatus, "child ended with #{st.inspect}"
   end
 
-  # Methods that yield to a block in a window (map!, convert, the slab
-  # iterators) run in Ractors at once.  Ruby 3.4 corrupts its finalizer
-  # table when Ractors define and undefine finalizers together.
+  # Methods that yield to a block while an array is attached (map!,
+  # convert, the slab iterators) run in Ractors at once.  Ruby 3.4 corrupts
+  # its finalizer table when Ractors define and undefine finalizers
+  # together.
   def test_block_methods_in_parallel_ractors
     assert_ractors_agree <<~'BODY'
       bad = 0

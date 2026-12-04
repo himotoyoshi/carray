@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 #
-# SO.6+ — `sort_copy(axis:)` and `partition_copy(kth, axis:)` eager
-# counterparts (PROPOSAL_SORT_AXIS rev9).
+# `sort_copy(axis:)` and `partition_copy(kth, axis:)` eager
+# counterparts.
 #
 # Pins:
 #   - sort_copy returns fresh entity CArray (= not CARemap view)
@@ -129,8 +129,7 @@ class TestSortCopy < Test::Unit::TestCase
   # ---- in-place idiom ---------------------------------------------------
 
   def test_in_place_via_assignment
-    # `a[] = a.sort_copy(axis: k)` recovers in-place sort (= view-counter-
-    # part bang policy, CLAUDE.md「設計の前提: bang 兄弟廃止」).
+    # `a[] = a.sort_copy(axis: k)` sorts in place; there is no bang form.
     data = [[3, 1, 4], [9, 2, 6]]
     a = CArray.int32(2, 3) { |i, j| data[i][j] }
     a[] = a.sort_copy(axis: 1)

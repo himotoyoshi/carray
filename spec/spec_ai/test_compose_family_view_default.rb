@@ -1,5 +1,4 @@
-# Compose family view-default tests (S.2 / PROPOSAL_CASTACK.md)
-# AC2.1 - AC2.8 acceptance criteria
+# Compose family view-default tests
 
 require 'test/unit'
 require 'carray'

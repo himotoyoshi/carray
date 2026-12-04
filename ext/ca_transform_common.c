@@ -5,8 +5,6 @@
   flight" fast path used by xfer_stride (and indirectly by xfer_all via
   thin-wrapper delegation).
 
-  Design and rationale: devel/PROPOSAL_TRANSFORM_FUSED_XFER.md.
-
 ---------------------------------------------------------------------------- */
 
 #include "carray.h"
@@ -37,8 +35,7 @@ extern ca_operation_function_t ca_stride_func;
      - compose_to_root yields a root with live ptr (= entity / attached)
 
    Mask: not consulted.  Post-xfer-reform data paths are mask-blind by
-   design; mask is propagated on a separate channel.  See
-   PROPOSAL_TRANSFORM_FUSED_XFER.md for the audit.
+   design; mask is propagated on a separate channel.
 
    row scratch sizing: stack 16 KB first, ALLOCV (alloca-like) for larger.
 
@@ -164,15 +161,13 @@ ca_xfer_stride_transform_fused (CArray   *view,
      write root->ptr+soff directly, saving the row_buf allocation and one
      of the two memory passes per outer row.  Transposed access through
      CATranspose-of-CAFake has inner_stride != parent_bytes and falls
-     through to the scratch+gather path.  See
-     PROPOSAL_XFER_STRIDE_PER_REGION_GAPS.md. */
+     through to the scratch+gather path. */
   int inner_contig = (inner_stride == parent_bytes);
 
   /* A 2D tile-cache + bulk-cast variant of this loop was explored and
      reverted: the existing per-row walker already streams source through
      L2/L3, and the tile path loses to per-call cast dispatch overhead
-     and an extra untranspose pass.  See
-     PROPOSAL_TRANSFORM_FUSED_XFER.md for the rejected-direction record.
+     and an extra untranspose pass.
      A typed (src,dst)-specialised inner loop is the next candidate. */
 
   /* ---- Row scratch (parent data_type, inner_count cells) ----

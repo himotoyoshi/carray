@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 #
-# SO.1 — sort_index_ki tests (PROPOSAL_SORT_AXIS.md SO.1).
+# sort_index_ki tests.
 #
 # Pins:
 #   - fiber-local σ semantics (= NumPy argsort axis= compatibility):

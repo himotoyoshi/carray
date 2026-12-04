@@ -2,7 +2,7 @@ require "pp"  # CArray#source_code uses Array#pretty_inspect
 
 class CArray::Inspector  # :nodoc:
 
-  def initialize (carray)
+  def initialize(carray)
     @carray = carray
   end
 
@@ -12,7 +12,7 @@ class CArray::Inspector  # :nodoc:
   #  It is the one difference between #inspect and #inspect_full: the
   #  header and the layout are the same, so there is one renderer rather
   #  than two that could drift apart.
-  def inspect_string (abbrev: true)
+  def inspect_string(abbrev: true)
     if @carray.ndim == 0
       raise "can't inspect CArray of ndim == 0"
     end
@@ -53,11 +53,11 @@ class CArray::Inspector  # :nodoc:
   # Face by its name (face_label), any other array by its data type name.
   # Every message and listing that names a type goes through here, so a
   # Face is never named by its storage (:fixlen for a time).
-  def self.type_label (ca)
+  def self.type_label(ca)
     ca.face? ? face_label(ca) : CArray.data_type_name(ca.data_type).to_s
   end
 
-  def self.face_label (ca)
+  def self.face_label(ca)
     return ca.send(:inspect_label) if ca.respond_to?(:inspect_label, true)
     klass = ca.class
     klass = klass.superclass while klass.name.nil?
@@ -192,7 +192,7 @@ class CArray::Inspector  # :nodoc:
     end
   end
 
-  def get_data_spec (level, idx, formatter, abbrev = true)
+  def get_data_spec(level, idx, formatter, abbrev = true)
     io = +"[ "  # mutable buffer; `<<` below appends into it
     ndim = @carray.ndim
     dim  = @carray.shape

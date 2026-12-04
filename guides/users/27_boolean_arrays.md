@@ -101,7 +101,7 @@ b ^ c       #  => [ 0, 1, 1, 0, 0 ]
 b.not       #  => [ 0, 1, 0, 0, 1 ]   (same result, spelled as a method)
 ```
 
-The other operand is `true` / `false`, a boolean array, or the integer `1` / `0`, which these operators read as `true` / `false`, as a store into a boolean array does. Any other number, and an array of numbers, has no truth value for them, so the operator raises `CArray::DataTypeError`. To combine with a number array, say which meaning you want: compare it for its truth, or cast the boolean array for integer bits.
+The other operand is `true` / `false`, a boolean array, or the integer `1` / `0`, which these operators read as `true` / `false`, as a store into a boolean array does. The cells of an object array are read by the same rule, and the result is a boolean array; an object array with any other value in it raises `CArray::DataTypeError`. Any other number, and an array of numbers, has no truth value for them, so the operator raises `CArray::DataTypeError`. To combine with a number array, say which meaning you want: compare it for its truth, or cast the boolean array for integer bits.
 
 ```ruby
 b | 1                     #  => [ 1, 1, 1, 1, 1 ]   1 is true

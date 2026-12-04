@@ -1,6 +1,6 @@
-# PROPOSAL_PORTABLE_TEXTBOOK_SORT P9 -- partition_copy inline rewire.
+# partition_copy inline rewire.
 #
-# After P9 the value-level partition_copy stops going through
+# The value-level partition_copy stops going through
 # ca_quickselect_bytes + ca_qsort_cmp comparator-pointer indirection
 # and dispatches per-dtype to ca_partition_quick_<dtype> (inline cmp).
 # This mirrors the P.1-P.3 rewire that sort_copy got.

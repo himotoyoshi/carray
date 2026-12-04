@@ -16,7 +16,7 @@
  *  per-cell callback invocation as its last argument.  Use when the
  *  callback needs to share state with the caller (accumulators,
  *  configuration flags, library plan handles, ...) without resorting to
- *  file-static / global plumbing.
+ *  file-static / global variables.
  *
  *  Attach-safe: INPUT-only operands (= fsync[k] == '0') never call
  *  ca_attach on the operand or its mask (= alias check + xmalloc +
@@ -121,7 +121,7 @@ ca_call_cfunc_1_walk (VALUE arg)
 
 VALUE
 ca_call_cfunc_1 (void (*func)(void *p0), const char *fsync,
-                            VALUE rcx0)
+                            volatile VALUE rcx0)
 {
   CArray   *cx[1];
   char     *base[1];
@@ -131,7 +131,7 @@ ca_call_cfunc_1 (void (*func)(void *p0), const char *fsync,
   ca_sweep_state_t state;
   ca_call_cfunc_1_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
+  GetCArray(rcx0, cx[0]);
 
   /* sweep engine: per-operand acquire (alias / xmalloc + ca_xfer_all),
      operand pairing, mask OR across INPUTs, mask propagate to OUTPUTs.
@@ -191,7 +191,7 @@ ca_call_cfunc_2_walk (VALUE arg)
 
 VALUE
 ca_call_cfunc_2 (void (*func)(void *p0, void *p1), const char *fsync,
-                            VALUE rcx0, VALUE rcx1)
+                            volatile VALUE rcx0, volatile VALUE rcx1)
 {
   CArray   *cx[2];
   char     *base[2];
@@ -201,8 +201,8 @@ ca_call_cfunc_2 (void (*func)(void *p0, void *p1), const char *fsync,
   ca_sweep_state_t state;
   ca_call_cfunc_2_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
 
   /* sweep engine: per-operand acquire (alias / xmalloc + ca_xfer_all),
      operand pairing, mask OR across INPUTs, mask propagate to OUTPUTs.
@@ -222,8 +222,6 @@ ca_call_cfunc_2 (void (*func)(void *p0, void *p1), const char *fsync,
   ctx.func     = func;
   ctx.userdata = NULL;
   ca_sweep_run(&state, ca_call_cfunc_2_walk, (VALUE) &ctx);
-
-  RB_GC_GUARD(rcx1);
 
   return rcx0;
 }
@@ -264,7 +262,7 @@ ca_call_cfunc_3_walk (VALUE arg)
 
 VALUE
 ca_call_cfunc_3 (void (*func)(void *p0, void *p1, void *p2), const char *fsync,
-                            VALUE rcx0, VALUE rcx1, VALUE rcx2)
+                            volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2)
 {
   CArray   *cx[3];
   char     *base[3];
@@ -274,9 +272,9 @@ ca_call_cfunc_3 (void (*func)(void *p0, void *p1, void *p2), const char *fsync,
   ca_sweep_state_t state;
   ca_call_cfunc_3_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
 
   /* sweep engine: per-operand acquire (alias / xmalloc + ca_xfer_all),
      operand pairing, mask OR across INPUTs, mask propagate to OUTPUTs.
@@ -296,9 +294,6 @@ ca_call_cfunc_3 (void (*func)(void *p0, void *p1, void *p2), const char *fsync,
   ctx.func     = func;
   ctx.userdata = NULL;
   ca_sweep_run(&state, ca_call_cfunc_3_walk, (VALUE) &ctx);
-
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
 
   return rcx0;
 }
@@ -339,7 +334,7 @@ ca_call_cfunc_4_walk (VALUE arg)
 
 VALUE
 ca_call_cfunc_4 (void (*func)(void *p0, void *p1, void *p2, void *p3), const char *fsync,
-                            VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3)
+                            volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3)
 {
   CArray   *cx[4];
   char     *base[4];
@@ -349,10 +344,10 @@ ca_call_cfunc_4 (void (*func)(void *p0, void *p1, void *p2, void *p3), const cha
   ca_sweep_state_t state;
   ca_call_cfunc_4_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
-  TypedData_Get_Struct(rcx3, CArray, &carray_data_type, cx[3]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
+  GetCArray(rcx3, cx[3]);
 
   /* sweep engine: per-operand acquire (alias / xmalloc + ca_xfer_all),
      operand pairing, mask OR across INPUTs, mask propagate to OUTPUTs.
@@ -372,10 +367,6 @@ ca_call_cfunc_4 (void (*func)(void *p0, void *p1, void *p2, void *p3), const cha
   ctx.func     = func;
   ctx.userdata = NULL;
   ca_sweep_run(&state, ca_call_cfunc_4_walk, (VALUE) &ctx);
-
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-  RB_GC_GUARD(rcx3);
 
   return rcx0;
 }
@@ -416,7 +407,7 @@ ca_call_cfunc_5_walk (VALUE arg)
 
 VALUE
 ca_call_cfunc_5 (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4), const char *fsync,
-                            VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4)
+                            volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4)
 {
   CArray   *cx[5];
   char     *base[5];
@@ -426,11 +417,11 @@ ca_call_cfunc_5 (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4),
   ca_sweep_state_t state;
   ca_call_cfunc_5_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
-  TypedData_Get_Struct(rcx3, CArray, &carray_data_type, cx[3]);
-  TypedData_Get_Struct(rcx4, CArray, &carray_data_type, cx[4]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
+  GetCArray(rcx3, cx[3]);
+  GetCArray(rcx4, cx[4]);
 
   /* sweep engine: per-operand acquire (alias / xmalloc + ca_xfer_all),
      operand pairing, mask OR across INPUTs, mask propagate to OUTPUTs.
@@ -450,11 +441,6 @@ ca_call_cfunc_5 (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4),
   ctx.func     = func;
   ctx.userdata = NULL;
   ca_sweep_run(&state, ca_call_cfunc_5_walk, (VALUE) &ctx);
-
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-  RB_GC_GUARD(rcx3);
-  RB_GC_GUARD(rcx4);
 
   return rcx0;
 }
@@ -495,7 +481,7 @@ ca_call_cfunc_6_walk (VALUE arg)
 
 VALUE
 ca_call_cfunc_6 (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4, void *p5), const char *fsync,
-                            VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4, VALUE rcx5)
+                            volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4, volatile VALUE rcx5)
 {
   CArray   *cx[6];
   char     *base[6];
@@ -505,12 +491,12 @@ ca_call_cfunc_6 (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4, 
   ca_sweep_state_t state;
   ca_call_cfunc_6_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
-  TypedData_Get_Struct(rcx3, CArray, &carray_data_type, cx[3]);
-  TypedData_Get_Struct(rcx4, CArray, &carray_data_type, cx[4]);
-  TypedData_Get_Struct(rcx5, CArray, &carray_data_type, cx[5]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
+  GetCArray(rcx3, cx[3]);
+  GetCArray(rcx4, cx[4]);
+  GetCArray(rcx5, cx[5]);
 
   /* sweep engine: per-operand acquire (alias / xmalloc + ca_xfer_all),
      operand pairing, mask OR across INPUTs, mask propagate to OUTPUTs.
@@ -530,12 +516,6 @@ ca_call_cfunc_6 (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4, 
   ctx.func     = func;
   ctx.userdata = NULL;
   ca_sweep_run(&state, ca_call_cfunc_6_walk, (VALUE) &ctx);
-
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-  RB_GC_GUARD(rcx3);
-  RB_GC_GUARD(rcx4);
-  RB_GC_GUARD(rcx5);
 
   return rcx0;
 }
@@ -576,7 +556,7 @@ ca_call_cfunc_7_walk (VALUE arg)
 
 VALUE
 ca_call_cfunc_7 (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4, void *p5, void *p6), const char *fsync,
-                            VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4, VALUE rcx5, VALUE rcx6)
+                            volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4, volatile VALUE rcx5, volatile VALUE rcx6)
 {
   CArray   *cx[7];
   char     *base[7];
@@ -586,13 +566,13 @@ ca_call_cfunc_7 (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4, 
   ca_sweep_state_t state;
   ca_call_cfunc_7_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
-  TypedData_Get_Struct(rcx3, CArray, &carray_data_type, cx[3]);
-  TypedData_Get_Struct(rcx4, CArray, &carray_data_type, cx[4]);
-  TypedData_Get_Struct(rcx5, CArray, &carray_data_type, cx[5]);
-  TypedData_Get_Struct(rcx6, CArray, &carray_data_type, cx[6]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
+  GetCArray(rcx3, cx[3]);
+  GetCArray(rcx4, cx[4]);
+  GetCArray(rcx5, cx[5]);
+  GetCArray(rcx6, cx[6]);
 
   /* sweep engine: per-operand acquire (alias / xmalloc + ca_xfer_all),
      operand pairing, mask OR across INPUTs, mask propagate to OUTPUTs.
@@ -612,13 +592,6 @@ ca_call_cfunc_7 (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4, 
   ctx.func     = func;
   ctx.userdata = NULL;
   ca_sweep_run(&state, ca_call_cfunc_7_walk, (VALUE) &ctx);
-
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-  RB_GC_GUARD(rcx3);
-  RB_GC_GUARD(rcx4);
-  RB_GC_GUARD(rcx5);
-  RB_GC_GUARD(rcx6);
 
   return rcx0;
 }
@@ -795,7 +768,7 @@ ca_call_cfunc_2_1 (int8_t dty1, int8_t dty2, int8_t dtx1, void (*mathfunc)(void*
   if ( rb_ca_is_scalar(ry2) ) {
     ry2 = rb_ca_fetch_addr(ry2, 0);
   }
-  return rb_ary_new3(2, ry1, ry2);
+  return rb_ary_new_from_args(2, ry1, ry2);
 }
 
 VALUE
@@ -825,7 +798,7 @@ ca_call_cfunc_2_2 (int8_t dty1, int8_t dty2, int8_t dtx1, int8_t dtx2, void (*ma
   if ( rb_ca_is_scalar(ry2) ) {
     ry2 = rb_ca_fetch_addr(ry2, 0);
   }
-  return rb_ary_new3(2, ry1, ry2);
+  return rb_ary_new_from_args(2, ry1, ry2);
 }
 
 VALUE
@@ -856,7 +829,7 @@ ca_call_cfunc_2_3 (int8_t dty1, int8_t dty2, int8_t dtx1, int8_t dtx2, int8_t dt
   if ( rb_ca_is_scalar(ry2) ) {
     ry2 = rb_ca_fetch_addr(ry2, 0);
   }
-  return rb_ary_new3(2, ry1, ry2);
+  return rb_ary_new_from_args(2, ry1, ry2);
 }
 
 VALUE
@@ -888,7 +861,7 @@ ca_call_cfunc_2_4 (int8_t dty1, int8_t dty2, int8_t dtx1, int8_t dtx2, int8_t dt
   if ( rb_ca_is_scalar(ry2) ) {
     ry2 = rb_ca_fetch_addr(ry2, 0);
   }
-  return rb_ary_new3(2, ry1, ry2);
+  return rb_ary_new_from_args(2, ry1, ry2);
 }
 
 VALUE
@@ -925,7 +898,7 @@ ca_call_cfunc_3_1 (int8_t dty1, int8_t dty2, int8_t dty3, int8_t dtx1, void (*ma
   if ( rb_ca_is_scalar(ry3) ) {
     ry3 = rb_ca_fetch_addr(ry3, 0);
   }
-  return rb_ary_new3(3, ry1, ry2, ry3);
+  return rb_ary_new_from_args(3, ry1, ry2, ry3);
 }
 
 VALUE
@@ -963,7 +936,7 @@ ca_call_cfunc_3_2 (int8_t dty1, int8_t dty2, int8_t dty3, int8_t dtx1, int8_t dt
   if ( rb_ca_is_scalar(ry3) ) {
     ry3 = rb_ca_fetch_addr(ry3, 0);
   }
-  return rb_ary_new3(3, ry1, ry2, ry3);
+  return rb_ary_new_from_args(3, ry1, ry2, ry3);
 }
 
 VALUE
@@ -1002,7 +975,7 @@ ca_call_cfunc_3_3 (int8_t dty1, int8_t dty2, int8_t dty3, int8_t dtx1, int8_t dt
   if ( rb_ca_is_scalar(ry3) ) {
     ry3 = rb_ca_fetch_addr(ry3, 0);
   }
-  return rb_ary_new3(3, ry1, ry2, ry3);
+  return rb_ary_new_from_args(3, ry1, ry2, ry3);
 }
 
 /* -------------------------------------------------------------------- */
@@ -1048,7 +1021,7 @@ ca_call_cfunc_1_r_walk (VALUE arg)
 
 VALUE
 ca_call_cfunc_1_r (void (*func)(void *p0, void *userdata), const char *fsync,
-                              VALUE rcx0,
+                              volatile VALUE rcx0,
                               void *userdata)
 {
   CArray   *cx[1];
@@ -1059,7 +1032,7 @@ ca_call_cfunc_1_r (void (*func)(void *p0, void *userdata), const char *fsync,
   ca_sweep_state_t state;
   ca_call_cfunc_1_r_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
+  GetCArray(rcx0, cx[0]);
 
   /* sweep engine: per-operand acquire (alias / xmalloc + ca_xfer_all),
      operand pairing, mask OR across INPUTs, mask propagate to OUTPUTs.
@@ -1119,7 +1092,7 @@ ca_call_cfunc_2_r_walk (VALUE arg)
 
 VALUE
 ca_call_cfunc_2_r (void (*func)(void *p0, void *p1, void *userdata), const char *fsync,
-                              VALUE rcx0, VALUE rcx1,
+                              volatile VALUE rcx0, volatile VALUE rcx1,
                               void *userdata)
 {
   CArray   *cx[2];
@@ -1130,8 +1103,8 @@ ca_call_cfunc_2_r (void (*func)(void *p0, void *p1, void *userdata), const char 
   ca_sweep_state_t state;
   ca_call_cfunc_2_r_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
 
   /* sweep engine: per-operand acquire (alias / xmalloc + ca_xfer_all),
      operand pairing, mask OR across INPUTs, mask propagate to OUTPUTs.
@@ -1151,8 +1124,6 @@ ca_call_cfunc_2_r (void (*func)(void *p0, void *p1, void *userdata), const char 
   ctx.func     = func;
   ctx.userdata = userdata;
   ca_sweep_run(&state, ca_call_cfunc_2_r_walk, (VALUE) &ctx);
-
-  RB_GC_GUARD(rcx1);
 
   return rcx0;
 }
@@ -1193,7 +1164,7 @@ ca_call_cfunc_3_r_walk (VALUE arg)
 
 VALUE
 ca_call_cfunc_3_r (void (*func)(void *p0, void *p1, void *p2, void *userdata), const char *fsync,
-                              VALUE rcx0, VALUE rcx1, VALUE rcx2,
+                              volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2,
                               void *userdata)
 {
   CArray   *cx[3];
@@ -1204,9 +1175,9 @@ ca_call_cfunc_3_r (void (*func)(void *p0, void *p1, void *p2, void *userdata), c
   ca_sweep_state_t state;
   ca_call_cfunc_3_r_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
 
   /* sweep engine: per-operand acquire (alias / xmalloc + ca_xfer_all),
      operand pairing, mask OR across INPUTs, mask propagate to OUTPUTs.
@@ -1226,9 +1197,6 @@ ca_call_cfunc_3_r (void (*func)(void *p0, void *p1, void *p2, void *userdata), c
   ctx.func     = func;
   ctx.userdata = userdata;
   ca_sweep_run(&state, ca_call_cfunc_3_r_walk, (VALUE) &ctx);
-
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
 
   return rcx0;
 }
@@ -1269,7 +1237,7 @@ ca_call_cfunc_4_r_walk (VALUE arg)
 
 VALUE
 ca_call_cfunc_4_r (void (*func)(void *p0, void *p1, void *p2, void *p3, void *userdata), const char *fsync,
-                              VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3,
+                              volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3,
                               void *userdata)
 {
   CArray   *cx[4];
@@ -1280,10 +1248,10 @@ ca_call_cfunc_4_r (void (*func)(void *p0, void *p1, void *p2, void *p3, void *us
   ca_sweep_state_t state;
   ca_call_cfunc_4_r_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
-  TypedData_Get_Struct(rcx3, CArray, &carray_data_type, cx[3]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
+  GetCArray(rcx3, cx[3]);
 
   /* sweep engine: per-operand acquire (alias / xmalloc + ca_xfer_all),
      operand pairing, mask OR across INPUTs, mask propagate to OUTPUTs.
@@ -1303,10 +1271,6 @@ ca_call_cfunc_4_r (void (*func)(void *p0, void *p1, void *p2, void *p3, void *us
   ctx.func     = func;
   ctx.userdata = userdata;
   ca_sweep_run(&state, ca_call_cfunc_4_r_walk, (VALUE) &ctx);
-
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-  RB_GC_GUARD(rcx3);
 
   return rcx0;
 }
@@ -1347,7 +1311,7 @@ ca_call_cfunc_5_r_walk (VALUE arg)
 
 VALUE
 ca_call_cfunc_5_r (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4, void *userdata), const char *fsync,
-                              VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4,
+                              volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4,
                               void *userdata)
 {
   CArray   *cx[5];
@@ -1358,11 +1322,11 @@ ca_call_cfunc_5_r (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4
   ca_sweep_state_t state;
   ca_call_cfunc_5_r_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
-  TypedData_Get_Struct(rcx3, CArray, &carray_data_type, cx[3]);
-  TypedData_Get_Struct(rcx4, CArray, &carray_data_type, cx[4]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
+  GetCArray(rcx3, cx[3]);
+  GetCArray(rcx4, cx[4]);
 
   /* sweep engine: per-operand acquire (alias / xmalloc + ca_xfer_all),
      operand pairing, mask OR across INPUTs, mask propagate to OUTPUTs.
@@ -1382,11 +1346,6 @@ ca_call_cfunc_5_r (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4
   ctx.func     = func;
   ctx.userdata = userdata;
   ca_sweep_run(&state, ca_call_cfunc_5_r_walk, (VALUE) &ctx);
-
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-  RB_GC_GUARD(rcx3);
-  RB_GC_GUARD(rcx4);
 
   return rcx0;
 }
@@ -1427,7 +1386,7 @@ ca_call_cfunc_6_r_walk (VALUE arg)
 
 VALUE
 ca_call_cfunc_6_r (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4, void *p5, void *userdata), const char *fsync,
-                              VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4, VALUE rcx5,
+                              volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4, volatile VALUE rcx5,
                               void *userdata)
 {
   CArray   *cx[6];
@@ -1438,12 +1397,12 @@ ca_call_cfunc_6_r (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4
   ca_sweep_state_t state;
   ca_call_cfunc_6_r_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
-  TypedData_Get_Struct(rcx3, CArray, &carray_data_type, cx[3]);
-  TypedData_Get_Struct(rcx4, CArray, &carray_data_type, cx[4]);
-  TypedData_Get_Struct(rcx5, CArray, &carray_data_type, cx[5]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
+  GetCArray(rcx3, cx[3]);
+  GetCArray(rcx4, cx[4]);
+  GetCArray(rcx5, cx[5]);
 
   /* sweep engine: per-operand acquire (alias / xmalloc + ca_xfer_all),
      operand pairing, mask OR across INPUTs, mask propagate to OUTPUTs.
@@ -1463,12 +1422,6 @@ ca_call_cfunc_6_r (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4
   ctx.func     = func;
   ctx.userdata = userdata;
   ca_sweep_run(&state, ca_call_cfunc_6_r_walk, (VALUE) &ctx);
-
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-  RB_GC_GUARD(rcx3);
-  RB_GC_GUARD(rcx4);
-  RB_GC_GUARD(rcx5);
 
   return rcx0;
 }
@@ -1509,7 +1462,7 @@ ca_call_cfunc_7_r_walk (VALUE arg)
 
 VALUE
 ca_call_cfunc_7_r (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4, void *p5, void *p6, void *userdata), const char *fsync,
-                              VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4, VALUE rcx5, VALUE rcx6,
+                              volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4, volatile VALUE rcx5, volatile VALUE rcx6,
                               void *userdata)
 {
   CArray   *cx[7];
@@ -1520,13 +1473,13 @@ ca_call_cfunc_7_r (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4
   ca_sweep_state_t state;
   ca_call_cfunc_7_r_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
-  TypedData_Get_Struct(rcx3, CArray, &carray_data_type, cx[3]);
-  TypedData_Get_Struct(rcx4, CArray, &carray_data_type, cx[4]);
-  TypedData_Get_Struct(rcx5, CArray, &carray_data_type, cx[5]);
-  TypedData_Get_Struct(rcx6, CArray, &carray_data_type, cx[6]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
+  GetCArray(rcx3, cx[3]);
+  GetCArray(rcx4, cx[4]);
+  GetCArray(rcx5, cx[5]);
+  GetCArray(rcx6, cx[6]);
 
   /* sweep engine: per-operand acquire (alias / xmalloc + ca_xfer_all),
      operand pairing, mask OR across INPUTs, mask propagate to OUTPUTs.
@@ -1546,13 +1499,6 @@ ca_call_cfunc_7_r (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4
   ctx.func     = func;
   ctx.userdata = userdata;
   ca_sweep_run(&state, ca_call_cfunc_7_r_walk, (VALUE) &ctx);
-
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-  RB_GC_GUARD(rcx3);
-  RB_GC_GUARD(rcx4);
-  RB_GC_GUARD(rcx5);
-  RB_GC_GUARD(rcx6);
 
   return rcx0;
 }
@@ -1724,7 +1670,7 @@ ca_call_cfunc_2_1_r (int8_t dty1, int8_t dty2, int8_t dtx1, void (*mathfunc)(voi
   if ( rb_ca_is_scalar(ry2) ) {
     ry2 = rb_ca_fetch_addr(ry2, 0);
   }
-  return rb_ary_new3(2, ry1, ry2);
+  return rb_ary_new_from_args(2, ry1, ry2);
 }
 
 VALUE
@@ -1754,7 +1700,7 @@ ca_call_cfunc_2_2_r (int8_t dty1, int8_t dty2, int8_t dtx1, int8_t dtx2, void (*
   if ( rb_ca_is_scalar(ry2) ) {
     ry2 = rb_ca_fetch_addr(ry2, 0);
   }
-  return rb_ary_new3(2, ry1, ry2);
+  return rb_ary_new_from_args(2, ry1, ry2);
 }
 
 VALUE
@@ -1785,7 +1731,7 @@ ca_call_cfunc_2_3_r (int8_t dty1, int8_t dty2, int8_t dtx1, int8_t dtx2, int8_t 
   if ( rb_ca_is_scalar(ry2) ) {
     ry2 = rb_ca_fetch_addr(ry2, 0);
   }
-  return rb_ary_new3(2, ry1, ry2);
+  return rb_ary_new_from_args(2, ry1, ry2);
 }
 
 VALUE
@@ -1817,7 +1763,7 @@ ca_call_cfunc_2_4_r (int8_t dty1, int8_t dty2, int8_t dtx1, int8_t dtx2, int8_t 
   if ( rb_ca_is_scalar(ry2) ) {
     ry2 = rb_ca_fetch_addr(ry2, 0);
   }
-  return rb_ary_new3(2, ry1, ry2);
+  return rb_ary_new_from_args(2, ry1, ry2);
 }
 
 VALUE
@@ -1854,7 +1800,7 @@ ca_call_cfunc_3_1_r (int8_t dty1, int8_t dty2, int8_t dty3, int8_t dtx1, void (*
   if ( rb_ca_is_scalar(ry3) ) {
     ry3 = rb_ca_fetch_addr(ry3, 0);
   }
-  return rb_ary_new3(3, ry1, ry2, ry3);
+  return rb_ary_new_from_args(3, ry1, ry2, ry3);
 }
 
 VALUE
@@ -1892,7 +1838,7 @@ ca_call_cfunc_3_2_r (int8_t dty1, int8_t dty2, int8_t dty3, int8_t dtx1, int8_t 
   if ( rb_ca_is_scalar(ry3) ) {
     ry3 = rb_ca_fetch_addr(ry3, 0);
   }
-  return rb_ary_new3(3, ry1, ry2, ry3);
+  return rb_ary_new_from_args(3, ry1, ry2, ry3);
 }
 
 VALUE
@@ -1931,7 +1877,7 @@ ca_call_cfunc_3_3_r (int8_t dty1, int8_t dty2, int8_t dty3, int8_t dtx1, int8_t 
   if ( rb_ca_is_scalar(ry3) ) {
     ry3 = rb_ca_fetch_addr(ry3, 0);
   }
-  return rb_ary_new3(3, ry1, ry2, ry3);
+  return rb_ary_new_from_args(3, ry1, ry2, ry3);
 }
 
 /* -------------------------------------------------------------------- */
@@ -1944,7 +1890,7 @@ ca_call_cfunc_3_3_r (int8_t dty1, int8_t dty2, int8_t dty3, int8_t dtx1, int8_t 
 
 VALUE
 ca_call_cslab_1 (ca_cslab_t func, const char *fsync,
-                             VALUE rcx0)
+                             volatile VALUE rcx0)
 {
   CArray   *cx[1];
   char     *base[1];
@@ -1955,7 +1901,7 @@ ca_call_cslab_1 (ca_cslab_t func, const char *fsync,
   ca_sweep_state_t state;
   ca_cslab_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
+  GetCArray(rcx0, cx[0]);
 
   /* sweep engine, chunked path: per-operand acquire (attach for OUTPUT
      and alias INPUT, arena chunk scratch for non-alias INPUT), broadcast
@@ -1986,7 +1932,7 @@ ca_call_cslab_1 (ca_cslab_t func, const char *fsync,
 
 VALUE
 ca_call_cslab_2 (ca_cslab_t func, const char *fsync,
-                             VALUE rcx0, VALUE rcx1)
+                             volatile VALUE rcx0, volatile VALUE rcx1)
 {
   CArray   *cx[2];
   char     *base[2];
@@ -1997,8 +1943,8 @@ ca_call_cslab_2 (ca_cslab_t func, const char *fsync,
   ca_sweep_state_t state;
   ca_cslab_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
 
   /* sweep engine, chunked path: per-operand acquire (attach for OUTPUT
      and alias INPUT, arena chunk scratch for non-alias INPUT), broadcast
@@ -2024,14 +1970,12 @@ ca_call_cslab_2 (ca_cslab_t func, const char *fsync,
   ctx.userdata = NULL;
   ca_sweep_run_chunked(&state, ca_cslab_walk, (VALUE) &ctx);
 
-  RB_GC_GUARD(rcx1);
-
   return rcx0;
 }
 
 VALUE
 ca_call_cslab_3 (ca_cslab_t func, const char *fsync,
-                             VALUE rcx0, VALUE rcx1, VALUE rcx2)
+                             volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2)
 {
   CArray   *cx[3];
   char     *base[3];
@@ -2042,9 +1986,9 @@ ca_call_cslab_3 (ca_cslab_t func, const char *fsync,
   ca_sweep_state_t state;
   ca_cslab_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
 
   /* sweep engine, chunked path: per-operand acquire (attach for OUTPUT
      and alias INPUT, arena chunk scratch for non-alias INPUT), broadcast
@@ -2070,15 +2014,12 @@ ca_call_cslab_3 (ca_cslab_t func, const char *fsync,
   ctx.userdata = NULL;
   ca_sweep_run_chunked(&state, ca_cslab_walk, (VALUE) &ctx);
 
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-
   return rcx0;
 }
 
 VALUE
 ca_call_cslab_4 (ca_cslab_t func, const char *fsync,
-                             VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3)
+                             volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3)
 {
   CArray   *cx[4];
   char     *base[4];
@@ -2089,10 +2030,10 @@ ca_call_cslab_4 (ca_cslab_t func, const char *fsync,
   ca_sweep_state_t state;
   ca_cslab_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
-  TypedData_Get_Struct(rcx3, CArray, &carray_data_type, cx[3]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
+  GetCArray(rcx3, cx[3]);
 
   /* sweep engine, chunked path: per-operand acquire (attach for OUTPUT
      and alias INPUT, arena chunk scratch for non-alias INPUT), broadcast
@@ -2118,16 +2059,12 @@ ca_call_cslab_4 (ca_cslab_t func, const char *fsync,
   ctx.userdata = NULL;
   ca_sweep_run_chunked(&state, ca_cslab_walk, (VALUE) &ctx);
 
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-  RB_GC_GUARD(rcx3);
-
   return rcx0;
 }
 
 VALUE
 ca_call_cslab_5 (ca_cslab_t func, const char *fsync,
-                             VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4)
+                             volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4)
 {
   CArray   *cx[5];
   char     *base[5];
@@ -2138,11 +2075,11 @@ ca_call_cslab_5 (ca_cslab_t func, const char *fsync,
   ca_sweep_state_t state;
   ca_cslab_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
-  TypedData_Get_Struct(rcx3, CArray, &carray_data_type, cx[3]);
-  TypedData_Get_Struct(rcx4, CArray, &carray_data_type, cx[4]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
+  GetCArray(rcx3, cx[3]);
+  GetCArray(rcx4, cx[4]);
 
   /* sweep engine, chunked path: per-operand acquire (attach for OUTPUT
      and alias INPUT, arena chunk scratch for non-alias INPUT), broadcast
@@ -2168,17 +2105,12 @@ ca_call_cslab_5 (ca_cslab_t func, const char *fsync,
   ctx.userdata = NULL;
   ca_sweep_run_chunked(&state, ca_cslab_walk, (VALUE) &ctx);
 
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-  RB_GC_GUARD(rcx3);
-  RB_GC_GUARD(rcx4);
-
   return rcx0;
 }
 
 VALUE
 ca_call_cslab_6 (ca_cslab_t func, const char *fsync,
-                             VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4, VALUE rcx5)
+                             volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4, volatile VALUE rcx5)
 {
   CArray   *cx[6];
   char     *base[6];
@@ -2189,12 +2121,12 @@ ca_call_cslab_6 (ca_cslab_t func, const char *fsync,
   ca_sweep_state_t state;
   ca_cslab_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
-  TypedData_Get_Struct(rcx3, CArray, &carray_data_type, cx[3]);
-  TypedData_Get_Struct(rcx4, CArray, &carray_data_type, cx[4]);
-  TypedData_Get_Struct(rcx5, CArray, &carray_data_type, cx[5]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
+  GetCArray(rcx3, cx[3]);
+  GetCArray(rcx4, cx[4]);
+  GetCArray(rcx5, cx[5]);
 
   /* sweep engine, chunked path: per-operand acquire (attach for OUTPUT
      and alias INPUT, arena chunk scratch for non-alias INPUT), broadcast
@@ -2220,18 +2152,12 @@ ca_call_cslab_6 (ca_cslab_t func, const char *fsync,
   ctx.userdata = NULL;
   ca_sweep_run_chunked(&state, ca_cslab_walk, (VALUE) &ctx);
 
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-  RB_GC_GUARD(rcx3);
-  RB_GC_GUARD(rcx4);
-  RB_GC_GUARD(rcx5);
-
   return rcx0;
 }
 
 VALUE
 ca_call_cslab_7 (ca_cslab_t func, const char *fsync,
-                             VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4, VALUE rcx5, VALUE rcx6)
+                             volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4, volatile VALUE rcx5, volatile VALUE rcx6)
 {
   CArray   *cx[7];
   char     *base[7];
@@ -2242,13 +2168,13 @@ ca_call_cslab_7 (ca_cslab_t func, const char *fsync,
   ca_sweep_state_t state;
   ca_cslab_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
-  TypedData_Get_Struct(rcx3, CArray, &carray_data_type, cx[3]);
-  TypedData_Get_Struct(rcx4, CArray, &carray_data_type, cx[4]);
-  TypedData_Get_Struct(rcx5, CArray, &carray_data_type, cx[5]);
-  TypedData_Get_Struct(rcx6, CArray, &carray_data_type, cx[6]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
+  GetCArray(rcx3, cx[3]);
+  GetCArray(rcx4, cx[4]);
+  GetCArray(rcx5, cx[5]);
+  GetCArray(rcx6, cx[6]);
 
   /* sweep engine, chunked path: per-operand acquire (attach for OUTPUT
      and alias INPUT, arena chunk scratch for non-alias INPUT), broadcast
@@ -2274,19 +2200,12 @@ ca_call_cslab_7 (ca_cslab_t func, const char *fsync,
   ctx.userdata = NULL;
   ca_sweep_run_chunked(&state, ca_cslab_walk, (VALUE) &ctx);
 
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-  RB_GC_GUARD(rcx3);
-  RB_GC_GUARD(rcx4);
-  RB_GC_GUARD(rcx5);
-  RB_GC_GUARD(rcx6);
-
   return rcx0;
 }
 
 VALUE
 ca_call_cslab_1_r (ca_cslab_r_t func, const char *fsync,
-                               VALUE rcx0,
+                               volatile VALUE rcx0,
                                void *userdata)
 {
   CArray   *cx[1];
@@ -2298,7 +2217,7 @@ ca_call_cslab_1_r (ca_cslab_r_t func, const char *fsync,
   ca_sweep_state_t state;
   ca_cslab_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
+  GetCArray(rcx0, cx[0]);
 
   /* sweep engine, chunked path: per-operand acquire (attach for OUTPUT
      and alias INPUT, arena chunk scratch for non-alias INPUT), broadcast
@@ -2329,7 +2248,7 @@ ca_call_cslab_1_r (ca_cslab_r_t func, const char *fsync,
 
 VALUE
 ca_call_cslab_2_r (ca_cslab_r_t func, const char *fsync,
-                               VALUE rcx0, VALUE rcx1,
+                               volatile VALUE rcx0, volatile VALUE rcx1,
                                void *userdata)
 {
   CArray   *cx[2];
@@ -2341,8 +2260,8 @@ ca_call_cslab_2_r (ca_cslab_r_t func, const char *fsync,
   ca_sweep_state_t state;
   ca_cslab_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
 
   /* sweep engine, chunked path: per-operand acquire (attach for OUTPUT
      and alias INPUT, arena chunk scratch for non-alias INPUT), broadcast
@@ -2368,14 +2287,12 @@ ca_call_cslab_2_r (ca_cslab_r_t func, const char *fsync,
   ctx.userdata = userdata;
   ca_sweep_run_chunked(&state, ca_cslab_r_walk, (VALUE) &ctx);
 
-  RB_GC_GUARD(rcx1);
-
   return rcx0;
 }
 
 VALUE
 ca_call_cslab_3_r (ca_cslab_r_t func, const char *fsync,
-                               VALUE rcx0, VALUE rcx1, VALUE rcx2,
+                               volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2,
                                void *userdata)
 {
   CArray   *cx[3];
@@ -2387,9 +2304,9 @@ ca_call_cslab_3_r (ca_cslab_r_t func, const char *fsync,
   ca_sweep_state_t state;
   ca_cslab_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
 
   /* sweep engine, chunked path: per-operand acquire (attach for OUTPUT
      and alias INPUT, arena chunk scratch for non-alias INPUT), broadcast
@@ -2415,15 +2332,12 @@ ca_call_cslab_3_r (ca_cslab_r_t func, const char *fsync,
   ctx.userdata = userdata;
   ca_sweep_run_chunked(&state, ca_cslab_r_walk, (VALUE) &ctx);
 
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-
   return rcx0;
 }
 
 VALUE
 ca_call_cslab_4_r (ca_cslab_r_t func, const char *fsync,
-                               VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3,
+                               volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3,
                                void *userdata)
 {
   CArray   *cx[4];
@@ -2435,10 +2349,10 @@ ca_call_cslab_4_r (ca_cslab_r_t func, const char *fsync,
   ca_sweep_state_t state;
   ca_cslab_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
-  TypedData_Get_Struct(rcx3, CArray, &carray_data_type, cx[3]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
+  GetCArray(rcx3, cx[3]);
 
   /* sweep engine, chunked path: per-operand acquire (attach for OUTPUT
      and alias INPUT, arena chunk scratch for non-alias INPUT), broadcast
@@ -2464,16 +2378,12 @@ ca_call_cslab_4_r (ca_cslab_r_t func, const char *fsync,
   ctx.userdata = userdata;
   ca_sweep_run_chunked(&state, ca_cslab_r_walk, (VALUE) &ctx);
 
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-  RB_GC_GUARD(rcx3);
-
   return rcx0;
 }
 
 VALUE
 ca_call_cslab_5_r (ca_cslab_r_t func, const char *fsync,
-                               VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4,
+                               volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4,
                                void *userdata)
 {
   CArray   *cx[5];
@@ -2485,11 +2395,11 @@ ca_call_cslab_5_r (ca_cslab_r_t func, const char *fsync,
   ca_sweep_state_t state;
   ca_cslab_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
-  TypedData_Get_Struct(rcx3, CArray, &carray_data_type, cx[3]);
-  TypedData_Get_Struct(rcx4, CArray, &carray_data_type, cx[4]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
+  GetCArray(rcx3, cx[3]);
+  GetCArray(rcx4, cx[4]);
 
   /* sweep engine, chunked path: per-operand acquire (attach for OUTPUT
      and alias INPUT, arena chunk scratch for non-alias INPUT), broadcast
@@ -2515,17 +2425,12 @@ ca_call_cslab_5_r (ca_cslab_r_t func, const char *fsync,
   ctx.userdata = userdata;
   ca_sweep_run_chunked(&state, ca_cslab_r_walk, (VALUE) &ctx);
 
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-  RB_GC_GUARD(rcx3);
-  RB_GC_GUARD(rcx4);
-
   return rcx0;
 }
 
 VALUE
 ca_call_cslab_6_r (ca_cslab_r_t func, const char *fsync,
-                               VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4, VALUE rcx5,
+                               volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4, volatile VALUE rcx5,
                                void *userdata)
 {
   CArray   *cx[6];
@@ -2537,12 +2442,12 @@ ca_call_cslab_6_r (ca_cslab_r_t func, const char *fsync,
   ca_sweep_state_t state;
   ca_cslab_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
-  TypedData_Get_Struct(rcx3, CArray, &carray_data_type, cx[3]);
-  TypedData_Get_Struct(rcx4, CArray, &carray_data_type, cx[4]);
-  TypedData_Get_Struct(rcx5, CArray, &carray_data_type, cx[5]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
+  GetCArray(rcx3, cx[3]);
+  GetCArray(rcx4, cx[4]);
+  GetCArray(rcx5, cx[5]);
 
   /* sweep engine, chunked path: per-operand acquire (attach for OUTPUT
      and alias INPUT, arena chunk scratch for non-alias INPUT), broadcast
@@ -2568,18 +2473,12 @@ ca_call_cslab_6_r (ca_cslab_r_t func, const char *fsync,
   ctx.userdata = userdata;
   ca_sweep_run_chunked(&state, ca_cslab_r_walk, (VALUE) &ctx);
 
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-  RB_GC_GUARD(rcx3);
-  RB_GC_GUARD(rcx4);
-  RB_GC_GUARD(rcx5);
-
   return rcx0;
 }
 
 VALUE
 ca_call_cslab_7_r (ca_cslab_r_t func, const char *fsync,
-                               VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4, VALUE rcx5, VALUE rcx6,
+                               volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4, volatile VALUE rcx5, volatile VALUE rcx6,
                                void *userdata)
 {
   CArray   *cx[7];
@@ -2591,13 +2490,13 @@ ca_call_cslab_7_r (ca_cslab_r_t func, const char *fsync,
   ca_sweep_state_t state;
   ca_cslab_ctx_t ctx;
 
-  TypedData_Get_Struct(rcx0, CArray, &carray_data_type, cx[0]);
-  TypedData_Get_Struct(rcx1, CArray, &carray_data_type, cx[1]);
-  TypedData_Get_Struct(rcx2, CArray, &carray_data_type, cx[2]);
-  TypedData_Get_Struct(rcx3, CArray, &carray_data_type, cx[3]);
-  TypedData_Get_Struct(rcx4, CArray, &carray_data_type, cx[4]);
-  TypedData_Get_Struct(rcx5, CArray, &carray_data_type, cx[5]);
-  TypedData_Get_Struct(rcx6, CArray, &carray_data_type, cx[6]);
+  GetCArray(rcx0, cx[0]);
+  GetCArray(rcx1, cx[1]);
+  GetCArray(rcx2, cx[2]);
+  GetCArray(rcx3, cx[3]);
+  GetCArray(rcx4, cx[4]);
+  GetCArray(rcx5, cx[5]);
+  GetCArray(rcx6, cx[6]);
 
   /* sweep engine, chunked path: per-operand acquire (attach for OUTPUT
      and alias INPUT, arena chunk scratch for non-alias INPUT), broadcast
@@ -2622,13 +2521,6 @@ ca_call_cslab_7_r (ca_cslab_r_t func, const char *fsync,
   ctx.func_r   = func;
   ctx.userdata = userdata;
   ca_sweep_run_chunked(&state, ca_cslab_r_walk, (VALUE) &ctx);
-
-  RB_GC_GUARD(rcx1);
-  RB_GC_GUARD(rcx2);
-  RB_GC_GUARD(rcx3);
-  RB_GC_GUARD(rcx4);
-  RB_GC_GUARD(rcx5);
-  RB_GC_GUARD(rcx6);
 
   return rcx0;
 }
@@ -2800,7 +2692,7 @@ ca_call_cslab_2_1 (int8_t dty1, int8_t dty2, int8_t dtx1, ca_cslab_t slabfunc, v
   if ( rb_ca_is_scalar(ry2) ) {
     ry2 = rb_ca_fetch_addr(ry2, 0);
   }
-  return rb_ary_new3(2, ry1, ry2);
+  return rb_ary_new_from_args(2, ry1, ry2);
 }
 
 VALUE
@@ -2830,7 +2722,7 @@ ca_call_cslab_2_2 (int8_t dty1, int8_t dty2, int8_t dtx1, int8_t dtx2, ca_cslab_
   if ( rb_ca_is_scalar(ry2) ) {
     ry2 = rb_ca_fetch_addr(ry2, 0);
   }
-  return rb_ary_new3(2, ry1, ry2);
+  return rb_ary_new_from_args(2, ry1, ry2);
 }
 
 VALUE
@@ -2861,7 +2753,7 @@ ca_call_cslab_2_3 (int8_t dty1, int8_t dty2, int8_t dtx1, int8_t dtx2, int8_t dt
   if ( rb_ca_is_scalar(ry2) ) {
     ry2 = rb_ca_fetch_addr(ry2, 0);
   }
-  return rb_ary_new3(2, ry1, ry2);
+  return rb_ary_new_from_args(2, ry1, ry2);
 }
 
 VALUE
@@ -2893,7 +2785,7 @@ ca_call_cslab_2_4 (int8_t dty1, int8_t dty2, int8_t dtx1, int8_t dtx2, int8_t dt
   if ( rb_ca_is_scalar(ry2) ) {
     ry2 = rb_ca_fetch_addr(ry2, 0);
   }
-  return rb_ary_new3(2, ry1, ry2);
+  return rb_ary_new_from_args(2, ry1, ry2);
 }
 
 VALUE
@@ -2930,7 +2822,7 @@ ca_call_cslab_3_1 (int8_t dty1, int8_t dty2, int8_t dty3, int8_t dtx1, ca_cslab_
   if ( rb_ca_is_scalar(ry3) ) {
     ry3 = rb_ca_fetch_addr(ry3, 0);
   }
-  return rb_ary_new3(3, ry1, ry2, ry3);
+  return rb_ary_new_from_args(3, ry1, ry2, ry3);
 }
 
 VALUE
@@ -2968,7 +2860,7 @@ ca_call_cslab_3_2 (int8_t dty1, int8_t dty2, int8_t dty3, int8_t dtx1, int8_t dt
   if ( rb_ca_is_scalar(ry3) ) {
     ry3 = rb_ca_fetch_addr(ry3, 0);
   }
-  return rb_ary_new3(3, ry1, ry2, ry3);
+  return rb_ary_new_from_args(3, ry1, ry2, ry3);
 }
 
 VALUE
@@ -3007,7 +2899,7 @@ ca_call_cslab_3_3 (int8_t dty1, int8_t dty2, int8_t dty3, int8_t dtx1, int8_t dt
   if ( rb_ca_is_scalar(ry3) ) {
     ry3 = rb_ca_fetch_addr(ry3, 0);
   }
-  return rb_ary_new3(3, ry1, ry2, ry3);
+  return rb_ary_new_from_args(3, ry1, ry2, ry3);
 }
 
 VALUE
@@ -3177,7 +3069,7 @@ ca_call_cslab_2_1_r (int8_t dty1, int8_t dty2, int8_t dtx1, ca_cslab_r_t slabfun
   if ( rb_ca_is_scalar(ry2) ) {
     ry2 = rb_ca_fetch_addr(ry2, 0);
   }
-  return rb_ary_new3(2, ry1, ry2);
+  return rb_ary_new_from_args(2, ry1, ry2);
 }
 
 VALUE
@@ -3207,7 +3099,7 @@ ca_call_cslab_2_2_r (int8_t dty1, int8_t dty2, int8_t dtx1, int8_t dtx2, ca_csla
   if ( rb_ca_is_scalar(ry2) ) {
     ry2 = rb_ca_fetch_addr(ry2, 0);
   }
-  return rb_ary_new3(2, ry1, ry2);
+  return rb_ary_new_from_args(2, ry1, ry2);
 }
 
 VALUE
@@ -3238,7 +3130,7 @@ ca_call_cslab_2_3_r (int8_t dty1, int8_t dty2, int8_t dtx1, int8_t dtx2, int8_t 
   if ( rb_ca_is_scalar(ry2) ) {
     ry2 = rb_ca_fetch_addr(ry2, 0);
   }
-  return rb_ary_new3(2, ry1, ry2);
+  return rb_ary_new_from_args(2, ry1, ry2);
 }
 
 VALUE
@@ -3270,7 +3162,7 @@ ca_call_cslab_2_4_r (int8_t dty1, int8_t dty2, int8_t dtx1, int8_t dtx2, int8_t 
   if ( rb_ca_is_scalar(ry2) ) {
     ry2 = rb_ca_fetch_addr(ry2, 0);
   }
-  return rb_ary_new3(2, ry1, ry2);
+  return rb_ary_new_from_args(2, ry1, ry2);
 }
 
 VALUE
@@ -3307,7 +3199,7 @@ ca_call_cslab_3_1_r (int8_t dty1, int8_t dty2, int8_t dty3, int8_t dtx1, ca_csla
   if ( rb_ca_is_scalar(ry3) ) {
     ry3 = rb_ca_fetch_addr(ry3, 0);
   }
-  return rb_ary_new3(3, ry1, ry2, ry3);
+  return rb_ary_new_from_args(3, ry1, ry2, ry3);
 }
 
 VALUE
@@ -3345,7 +3237,7 @@ ca_call_cslab_3_2_r (int8_t dty1, int8_t dty2, int8_t dty3, int8_t dtx1, int8_t 
   if ( rb_ca_is_scalar(ry3) ) {
     ry3 = rb_ca_fetch_addr(ry3, 0);
   }
-  return rb_ary_new3(3, ry1, ry2, ry3);
+  return rb_ary_new_from_args(3, ry1, ry2, ry3);
 }
 
 VALUE
@@ -3384,6 +3276,6 @@ ca_call_cslab_3_3_r (int8_t dty1, int8_t dty2, int8_t dty3, int8_t dtx1, int8_t 
   if ( rb_ca_is_scalar(ry3) ) {
     ry3 = rb_ca_fetch_addr(ry3, 0);
   }
-  return rb_ary_new3(3, ry1, ry2, ry3);
+  return rb_ary_new_from_args(3, ry1, ry2, ry3);
 }
 

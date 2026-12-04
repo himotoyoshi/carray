@@ -7,7 +7,7 @@
 # promotion then lifts the float CArray to cmplx128.
 #
 # Int * Complex, cmplx * Complex were unaffected and are covered here as
-# guardrails.
+# regression checks.
 
 require 'test/unit'
 require 'carray'
@@ -76,7 +76,7 @@ class TestFloatComplexBinop < Test::Unit::TestCase
     end
   end
 
-  #  ---- guardrails: previously working paths unchanged ----
+  #  ---- regression checks: previously working paths unchanged ----
 
   def test_int_times_complex_still_works
     a = CArray.int32(3).seq

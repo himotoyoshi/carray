@@ -137,8 +137,8 @@ verify_box (VALUE box_starts, VALUE box_counts, int index, CArray *ca)
   Check_Type(counts, T_ARRAY);
   if ( RARRAY_LEN(starts) != ca->ndim || RARRAY_LEN(counts) != ca->ndim ) {
     rb_raise(rb_eArgError,
-             "a region is described by one start and one count per axis; "
-             "this array has %d", (int) ca->ndim);
+             "%s: a region is described by one start and one count per axis; "
+             "this array has %d", ca_calling_method_name(), (int) ca->ndim);
   }
   for ( k = 0; k < ca->ndim; k++ ) {
     ca_size_t start = ca_integer_arg(rb_ary_entry(starts, k), "a region start",
@@ -147,7 +147,8 @@ verify_box (VALUE box_starts, VALUE box_counts, int index, CArray *ca)
                                      "CArray::AddressBasis.open");
     if ( outside_axis(start, count, ca->dim[k]) ) {
       rb_raise(rb_eArgError,
-               "the requested region falls outside the array on axis %d", (int) k);
+               "%s: the requested region falls outside the array on axis %d",
+               ca_calling_method_name(), (int) k);
     }
   }
 }
@@ -170,7 +171,8 @@ read_box (open_state *state, int index, CArray *ca,
     }
     if ( outside_axis(starts[k], counts[k], ca->dim[k]) ) {
       rb_raise(rb_eArgError,
-               "the requested region falls outside the array on axis %d", (int) k);
+               "%s: the requested region falls outside the array on axis %d",
+               ca_calling_method_name(), (int) k);
     }
   }
 }
@@ -341,7 +343,7 @@ acquire_basis (open_state *state, int index, ca_size_t *strides)
   switch ( state->tier[index] ) {
   case TIER_ENTITY: {
     CArray *root = ca;
-    ca_attach(root);   /* window: released by open_ensure */
+    ca_attach(root);   /* attach: released by open_ensure */
     state->roots[index] = root;
     state->attached_root[index] = 1;
     row_major_strides(ca, strides);
@@ -352,7 +354,7 @@ acquire_basis (open_state *state, int index, ca_size_t *strides)
   case TIER_STRIDE: {
     CArray *root;
     ca_stride_compose_to_root((CAStride *) ca, &root, strides, &base);
-    ca_attach(root);   /* window: released by open_ensure */
+    ca_attach(root);   /* attach: released by open_ensure */
     state->roots[index] = root;
     state->attached_root[index] = 1;
     pointer = root->ptr + base;
@@ -619,7 +621,7 @@ packed_body (VALUE argument)
   int             count   = state->count;
   int             i;
   long            stride_slots = 0, mask_stride_slots = 0;
-  VALUE           pointers, strides, mask_pointers, mask_strides;
+  volatile VALUE pointers, strides, mask_pointers, mask_strides;
   uint64_t       *pointer_slot, *mask_pointer_slot;
   int64_t        *stride_slot, *mask_stride_slot;
 
@@ -662,10 +664,6 @@ packed_body (VALUE argument)
   }
   /* The slots point into the four Strings, and acquire_basis allocates:
      a String the stack holds is pinned, so compaction leaves it be. */
-  RB_GC_GUARD(pointers);
-  RB_GC_GUARD(strides);
-  RB_GC_GUARD(mask_pointers);
-  RB_GC_GUARD(mask_strides);
 
   {
     VALUE result;
@@ -775,25 +773,28 @@ address_basis_open (int argc, VALUE *argv, VALUE module)
   Check_Type(arrays, T_ARRAY);
   Check_Type(writable_flags, T_ARRAY);
   if ( NIL_P(box_start) != NIL_P(box_count) ) {
-    rb_raise(rb_eArgError, "a region needs both starts and counts");
+    rb_raise(rb_eArgError, "%s: a region needs both starts and counts",
+                           ca_calling_method_name());
   }
   if ( ! NIL_P(box_start) ) {
     Check_Type(box_start, T_ARRAY);
     Check_Type(box_count, T_ARRAY);
     if ( RARRAY_LEN(box_start) != RARRAY_LEN(arrays) ||
          RARRAY_LEN(box_count) != RARRAY_LEN(arrays) ) {
-      rb_raise(rb_eArgError, "one region per array is required");
+      rb_raise(rb_eArgError, "%s: one region per array is required",
+                             ca_calling_method_name());
     }
   }
   if ( RARRAY_LEN(arrays) != RARRAY_LEN(writable_flags) ) {
-    rb_raise(rb_eArgError, "one writable flag per array is required");
+    rb_raise(rb_eArgError, "%s: one writable flag per array is required",
+                           ca_calling_method_name());
   }
   n = (int) RARRAY_LEN(arrays);
 
   /* Every argument is checked before the state is allocated: a refusal
      raises, and it must find nothing to free. */
   for ( i = 0; i < n; i++ ) {
-    VALUE   object = rb_ary_entry(arrays, i);
+    volatile VALUE object = rb_ary_entry(arrays, i);
     CArray *ca;
     GetCArray(object, ca);
     verify_array(rb_obj_class(object), ca, RTEST(rb_ary_entry(writable_flags, i)));
@@ -804,7 +805,7 @@ address_basis_open (int argc, VALUE *argv, VALUE module)
     /* The boxes and flags in C form, on the stack: they are copied into
        the state, and nothing below raises before that. */
     /* Laid out widest first, so every part is aligned. */
-    VALUE      vholder = 0;
+    volatile VALUE vholder = 0;
     CArray   **carrays = (CArray **) ALLOCV(vholder, (size_t) n * (sizeof(CArray *)
                            + 2 * sizeof(ca_size_t *)
                            + 2 * CA_RANK_MAX * sizeof(ca_size_t)
@@ -840,17 +841,15 @@ address_basis_open (int argc, VALUE *argv, VALUE module)
   state.arrays = rb_ary_dup(arrays);
   state.bases  = rb_ary_new_capa(n);
 
-  {
-    VALUE result = RTEST(packed)
-      ? rb_ensure(packed_body, (VALUE) &state, open_ensure, (VALUE) &state)
-      : rb_ensure(open_body, (VALUE) &state, open_ensure, (VALUE) &state);
-    RB_GC_GUARD(state.arrays);
-    return result;
-  }
+  /* state lives in this frame while the body runs, which pins its fields */
+  return RTEST(packed)
+    ? rb_ensure(packed_body, (VALUE) &state, open_ensure, (VALUE) &state)
+    : rb_ensure(open_body, (VALUE) &state, open_ensure, (VALUE) &state);
 }
 
 /* The body of ca_with_address_bases: lends each array's basis, then runs
    the caller's body on them. */
+/* recursion: calls the c_body field of the state, not itself */
 static VALUE
 c_body (VALUE argument)
 {
@@ -889,7 +888,8 @@ ca_with_address_bases (int32_t n, CArray **arrays, const int *writable,
     rb_raise(rb_eArgError, "ca_with_address_bases: no arrays or no body");
   }
   if ( (box_start == NULL) != (box_count == NULL) ) {
-    rb_raise(rb_eArgError, "a region needs both starts and counts");
+    rb_raise(rb_eArgError,
+             "ca_with_address_bases: a region needs both starts and counts");
   }
   /* Every argument is checked before the state is allocated. */
   for ( i = 0; i < n; i++ ) {
@@ -903,13 +903,15 @@ ca_with_address_bases (int32_t n, CArray **arrays, const int *writable,
                                : ca_class[ca->obj_type];
     verify_array(klass, ca, writable ? writable[i] : 0);
     if ( box_start && ((box_start[i] == NULL) != (box_count[i] == NULL)) ) {
-      rb_raise(rb_eArgError, "a region needs both starts and counts");
+      rb_raise(rb_eArgError,
+               "ca_with_address_bases: a region needs both starts and counts");
     }
     if ( box_start && box_start[i] ) {
       for ( k = 0; k < ca->ndim; k++ ) {
         if ( outside_axis(box_start[i][k], box_count[i][k], ca->dim[k]) ) {
           rb_raise(rb_eArgError,
-                   "the requested region falls outside the array on axis %d",
+                   "ca_with_address_bases: the requested region falls outside "
+                   "the array on axis %d",
                    (int) k);
         }
       }
@@ -926,7 +928,7 @@ ca_with_address_bases (int32_t n, CArray **arrays, const int *writable,
 
 /* Reports how an array would be opened, without opening it. */
 static VALUE
-address_basis_classify (VALUE module, VALUE object)
+address_basis_classify (VALUE module, volatile VALUE object)
 {
   CArray *ca;
   VALUE   result;
@@ -957,7 +959,7 @@ address_basis_classify (VALUE module, VALUE object)
 /* The tier alone, for a caller that only wants to know which of the three
    an array would be opened at: classify builds a Hash to say it. */
 static VALUE
-address_basis_tier (VALUE module, VALUE object)
+address_basis_tier (VALUE module, volatile VALUE object)
 {
   CArray *ca;
   GetCArray(object, ca);
@@ -1062,13 +1064,14 @@ address_basis_sweep (int argc, VALUE *argv, VALUE module)
   volatile VALUE rfunction, rfsync, rarrays;
   ca_cslab_r_t function;
   char fsync[8];
-  VALUE vholder = 0;
+  volatile VALUE vholder = 0;
   void **table;
   volatile VALUE arrays[7];
   volatile VALUE *parts;
   address_basis_sweep_call_t call;
   int i, n, nparts;
 
+  rb_reject_options(rb_pop_options(&argc, &argv));
   rb_check_arity(argc, 3, UNLIMITED_ARGUMENTS);
   rfunction = argv[0];
   rfsync    = argv[1];
@@ -1129,7 +1132,7 @@ address_basis_sweep (int argc, VALUE *argv, VALUE module)
   }
 
   for ( i = 0; i < nparts; i++ ) {
-    VALUE part = parts[i];
+    volatile VALUE part = parts[i];
     StringValue(part);
     parts[i] = part;
     if ( ! OBJ_FROZEN(part) ) {
@@ -1161,13 +1164,6 @@ address_basis_sweep (int argc, VALUE *argv, VALUE module)
             address_basis_sweep_unlock, (VALUE) &call);
 
   ALLOCV_END(vholder);
-  for ( i = 0; i < nparts; i++ ) {
-    RB_GC_GUARD(parts[i]);
-  }
-  for ( i = 0; i < n; i++ ) {
-    RB_GC_GUARD(arrays[i]);
-  }
-  RB_GC_GUARD(rarrays);
   return Qnil;
 }
 

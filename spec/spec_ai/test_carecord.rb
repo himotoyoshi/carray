@@ -1,9 +1,6 @@
-# PROPOSAL_CARECORD.md R.9 — comprehensive test matrix
+# CARecord comprehensive test matrix
 #
-# Covers AC1-AC9, AC12, AC13 from §5 Acceptance criteria.
-# AC10 (perf bench) is R.10 scope; AC11 (regression sweep) is run via `rake spec_ai`.
-#
-# Known gap (not formally pinned here, surfaced during R.9 authoring):
+# Known gap (not formally pinned here, surfaced while writing these tests):
 #   - Field projection on derived CARecord views (e.g. `arr[0..1]["lat"]`,
 #     `arr.transpose["lat"]`) raises `[BUG] instance variable member doesn't
 #     defined for data_class array` because `@member` ivar is only initialised

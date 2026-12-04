@@ -914,7 +914,7 @@ class TestPhaseDKernelMacros < Test::Unit::TestCase
   end
 
   def test_bool_sum_accepts_as_count
-    # PROPOSAL_BOOLEAN_REDUCE_ACCEPT (2026-06-15): boolean sum reinstated
+    # Boolean sum reinstated
     # as count-of-true (matches NumPy + 2.x idiom).  Was 3.0-breaking
     # reject from the family-wide complex support phase; revert restores
     # the natural numeric coercion path that already works for

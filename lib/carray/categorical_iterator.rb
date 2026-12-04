@@ -86,7 +86,7 @@ class CACategoricalIterator < CASegmentIterator
   # through perm is the only per-column work. Excluded cells (masked or
   # out-of-vocabulary code) are absent from perm, so they never join a group;
   # the value mask rides the gather into the grouped copy.
-  def initialize (value, cat)
+  def initialize(value, cat)
     @cat       = cat
     @labels    = cat.labels
     @k         = cat.labels.size
@@ -339,7 +339,7 @@ class CACategoricalIterator < CASegmentIterator
     super
   end
 
-  def kernel_reads? (data_type = (@as_built || grouped).data_type)
+  def kernel_reads?(data_type = (@as_built || grouped).data_type)
     super(data_type)
   end
 
@@ -364,7 +364,7 @@ class CACategoricalIterator < CASegmentIterator
   # sums. Any other payload -- complex, boolean, object, a Face -- the kernel
   # refuses, for an answer that never depended on the payload, so it is
   # counted from the codes and the value's mask, one group at a time.
-  def axis_counts (axis, op)
+  def axis_counts(axis, op)
     h = @source
     return axis_moments(axis, op)[:count] if kernel_reads?(h.data_type)
     axis = checked_axis(axis, op)
@@ -399,7 +399,7 @@ class CACategoricalIterator < CASegmentIterator
   # data can produce.  The axis: path materialises nothing else, so holding
   # this one thing was the odd choice; a caller who wants a fused kernel's
   # four answers shares them by keeping the result.
-  def axis_moments (axis, op)
+  def axis_moments(axis, op)
     return axis_moments_by_core(axis, op) unless kernel_reads?(@source.data_type)
     h = @source
     axis = checked_axis(axis, op)
@@ -418,7 +418,7 @@ class CACategoricalIterator < CASegmentIterator
 
   # The classifier is band-only, as resolve_axis_codes decides it (case A
   # wins when both shapes fit).
-  def band_only? (codes, h_shape, axis)
+  def band_only?(codes, h_shape, axis)
     band = h_shape.dup; band.delete_at(axis)
     !band.empty? && codes.shape == band && codes.shape != [h_shape[axis]]
   end
@@ -436,7 +436,7 @@ class CACategoricalIterator < CASegmentIterator
   Ractor.make_shareable(BAND_ONLY_KEYS)
   private_constant :BAND_ONLY_KEYS
 
-  def band_only_moments (h, axis, band, op)
+  def band_only_moments(h, axis, band, op)
     nb      = band.inject(1, :*)
     shape   = [@k] + band
     codes   = @cat.codes
@@ -466,7 +466,7 @@ class CACategoricalIterator < CASegmentIterator
   # group cell carries identity 0.0).  An integer value's sum is read back in
   # the core's integer type where that is exact, and folded by the core
   # otherwise (integer_total).
-  def axis_sum (axis)
+  def axis_sum(axis)
     sums = axis_moments(axis, :sum)[:sum]
     return sums unless integer_payload?
     mm = axis_moments(axis, :minmax)
@@ -478,7 +478,7 @@ class CACategoricalIterator < CASegmentIterator
 
   # Axis-aware mean: sums / counts (float64); empty group cells (count=0) MASKED.
   # Matches flat #mean per fiber.
-  def axis_mean (axis)
+  def axis_mean(axis)
     return axis_by_core(axis, :mean) unless kernel_reads?(@source.data_type)
     m   = axis_moments(axis, :mean)
     cnt = m[:count]
@@ -499,7 +499,7 @@ class CACategoricalIterator < CASegmentIterator
   # Cost: K axis-reductions over an h-shaped local (most cells masked away for
   # each c) — bounded by K, typically small.  A fused per-fiber variance
   # kernel is a natural follow-on if bench demands it.
-  def axis_by_masked_copy (axis, op, out_data_type = core_reduce_type(op))
+  def axis_by_masked_copy(axis, op, out_data_type = core_reduce_type(op))
     return axis_by_core(axis, op) if @source.face?
     h = @source
     axis = checked_axis(axis, op)
@@ -534,7 +534,7 @@ class CACategoricalIterator < CASegmentIterator
   # their own) cannot be put together, so they are collected as the surface
   # values they are, as the flat form does.  Over a 1-D value each group
   # reduces to one cell, kept as a 1-element array so the answers stack.
-  def axis_by_core (axis, op, *args)
+  def axis_by_core(axis, op, *args)
     h    = @source
     axis = checked_axis(axis, op)
     flat = (h.ndim == 1)
@@ -546,17 +546,19 @@ class CACategoricalIterator < CASegmentIterator
     if answers.first.face? && !answers.first.__send__(:holds_new_values?)
       answers = answers.map { |a| CArray.object(*a.shape) { a.to_a } }
     end
-    out = flat ? CArray.concatenate(answers) : CArray.stack(answers, axis: 0).copy
+    joined = CArray.send(:integer_total_join_type, answers)
+    out = flat ? CArray.concatenate(answers, data_type: joined)
+               : CArray.stack(answers, axis: 0, data_type: joined).copy
     @k.zero? ? out[0...0, *([nil] * (out.ndim - 1))].copy : out
   end
 
-  def axis_moments_by_core (axis, op)
+  def axis_moments_by_core(axis, op)
     BAND_ONLY_KEYS.fetch(op, [:count]).to_h do |key|
       [key, axis_by_core(axis, key == :count ? :count_not_masked : key)]
     end
   end
 
-  def group_cells (h, axis, c, none)
+  def group_cells(h, axis, c, none)
     codes = @cat.codes
     # Classified along the axis, a group is taken by index; the general way,
     # masking the rest of a copy, gives the same cells.
@@ -582,7 +584,7 @@ class CACategoricalIterator < CASegmentIterator
   # form's is; the kernel runs when it answers in the core's data type, and
   # otherwise each group's positions are scanned by the core along the axis.
   # Read when called, as the other axis: members are.
-  def axis_scan (op, axis)
+  def axis_scan(op, axis)
     h    = @source
     axis = checked_axis(axis, op)
     classified_along!(op, axis)
@@ -603,7 +605,7 @@ class CACategoricalIterator < CASegmentIterator
 
   # #lag along an axis (case A): each group's positions along the axis, every
   # other axis kept, lagged along it, so a lag never reaches another group.
-  def axis_lag (n, axis)
+  def axis_lag(n, axis)
     axis = checked_axis(axis, :lag)
     classified_along!(:lag, axis)
     each_group_along(axis, ->(shape) { blank_like(@source, shape) }) do |g|
@@ -613,7 +615,7 @@ class CACategoricalIterator < CASegmentIterator
 
   # #strip_mask(method:) along an axis (case A): each group's positions along
   # the axis filled along it, fiber by fiber.
-  def axis_hold (method, axis)
+  def axis_hold(method, axis)
     axis = checked_axis(axis, :strip_mask)
     classified_along!(:strip_mask, axis)
     each_group_along(axis, ->(shape) { blank_like(@source, shape) }) do |g|
@@ -623,7 +625,7 @@ class CACategoricalIterator < CASegmentIterator
 
   # #rank_index along an axis (case A): each group's positions along the axis
   # ranked along it, fiber by fiber.
-  def axis_rank_index (axis, **kw)
+  def axis_rank_index(axis, **kw)
     axis = checked_axis(axis, :rank_index)
     classified_along!(:rank_index, axis)
     each_group_along(axis, ->(shape) { CArray.int64(*shape) }) do |g|
@@ -633,7 +635,7 @@ class CACategoricalIterator < CASegmentIterator
 
   # #map along an axis (case A): the block receives each group's positions
   # along the axis, every other axis kept, and its answer goes back to them.
-  def axis_map (axis, data_type, &block)
+  def axis_map(axis, data_type, &block)
     axis = checked_axis(axis, :map)
     classified_along!(:map, axis)
     each_group_along(axis, ->(shape) { blank_output(shape, data_type) }, &block)
@@ -641,7 +643,7 @@ class CACategoricalIterator < CASegmentIterator
 
   # Yields each group's positions along +axis+ as a view of the value and
   # writes the block's answer back to them; a position in no group is UNDEF.
-  def each_group_along (axis, blank)
+  def each_group_along(axis, blank)
     h   = @source
     out = blank.call(h.shape)
     out[] = UNDEF
@@ -660,7 +662,7 @@ class CACategoricalIterator < CASegmentIterator
 
   # A running value or a transform along an axis follows the positions along
   # it, so the categorical has to classify those positions.
-  def classified_along! (op, axis)
+  def classified_along!(op, axis)
     n = @source.shape[axis]
     return if @cat.codes.shape == [n]
     raise ArgumentError,
@@ -674,7 +676,7 @@ class CACategoricalIterator < CASegmentIterator
   # [wsum_ca, wmean_ca].  Weights must match source shape exactly (explicit
   # broadcast on the call site for 1-D or band-shape weights).  A cell
   # contributes iff its value AND its weight are present.
-  def axis_wsum_wmean (weights, axis, op)
+  def axis_wsum_wmean(weights, axis, op)
     h = @source
     axis = checked_axis(axis, op)
     unless weights.is_a?(CArray) && weights.shape == h.shape
@@ -702,14 +704,14 @@ class CACategoricalIterator < CASegmentIterator
 
   # wsum and wmean of each group by the core: the group's cells of the value
   # and of the weights, each other cell masked, reduced along the axis.
-  def weighted_by_core (weights, axis)
+  def weighted_by_core(weights, axis)
     h = @source
     %i[wsum wmean].map do |op|
       answers = (0...[@k, 1].max).map do |c|
         group_cells(h, axis, c, @k.zero?)
           .public_send(op, group_cells(weights, axis, c, @k.zero?), axis: axis)
       end
-      out = CArray.stack(answers, axis: 0).copy
+      out = CArray.stack(answers, axis: 0, data_type: CArray.send(:integer_total_join_type, answers)).copy
       @k.zero? ? out[0...0, *([nil] * (out.ndim - 1))].copy : out
     end
   end
@@ -717,7 +719,7 @@ class CACategoricalIterator < CASegmentIterator
 
   # Axis-aware prod: dedicated kernel (identity 1.0, separate from moments to
   # avoid conflating with sum's zero-identity memset).
-  def axis_prod (axis)
+  def axis_prod(axis)
     return axis_by_core(axis, :prod) unless kernel_reads?(@source.data_type)
     h = @source
     axis = checked_axis(axis, :prod)
@@ -729,16 +731,16 @@ class CACategoricalIterator < CASegmentIterator
     integer_total(:prod, out) { axis_by_core(axis, :prod) }
   end
 
-  # Broadcast `codes` to `h_shape` per PROPOSAL §2.2 3-case positional rule.
+  # Broadcast `codes` to `h_shape` by the 3-case positional rule.
   # Returns a broadcast view of codes at h_shape (or codes itself for case B).
   # Raises ArgumentError with a message that enumerates all 3 accepted shapes.
   # The axis of an axis: reduction, normalised against the source: a
   # negative axis counts from the end, as everywhere else.
-  def checked_axis (axis, op)
+  def checked_axis(axis, op)
     @source.normalize_axis(axis, op.to_s)
   end
 
-  def resolve_axis_codes (codes, h_shape, axis)
+  def resolve_axis_codes(codes, h_shape, axis)
     ndim = h_shape.size
     band = h_shape.dup; band.delete_at(axis)
     # Chosen by shape, not by rank. For a 2-D source the case A shape and the
@@ -762,7 +764,7 @@ class CACategoricalIterator < CASegmentIterator
     end
   end
 
-  def axis_shape_mismatch! (cat_shape, h_shape, axis, band)
+  def axis_shape_mismatch!(cat_shape, h_shape, axis, band)
     # No method name: the one place that resolves this serves sum, mean, min,
     # max, count and the rest alike, and naming one of them would be wrong for
     # the others. The backtrace says which was called.
@@ -776,7 +778,7 @@ class CACategoricalIterator < CASegmentIterator
 
   # median / percentile along an axis: the core's own order statistic of each
   # group's cells, stacked -- the axis_by_core path, one core call per group.
-  def axis_order_stat (axis, op, *args)
+  def axis_order_stat(axis, op, *args)
     axis_by_core(axis, op, *args)
   end
 end
@@ -790,7 +792,7 @@ class CArray
   #   @return [CACategoricalIterator]
   #   @raise [TypeError] when `cat` is not a CACategorical.
   #   @raise [ArgumentError] when element counts differ.
-  def group_by_category (cat)
+  def group_by_category(cat)
     unless cat.is_a?(CACategorical)
       raise TypeError,
             "group_by_category: expects a CACategorical (got #{cat.class}); " \

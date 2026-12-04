@@ -1,39 +1,52 @@
-# Lint: a VALUE whose CArray * is taken stays alive while the pointer is used.
+# Lint: a VALUE whose memory is in use is held by a volatile variable.
 #
-# GetCArray (or TypedData_Get_Struct) gives a pointer into an object the GC
-# owns.  When the VALUE is not used again, the compiler need not keep it, and
-# a collection run by a later allocation or Ruby call can free the array
-# while the pointer is still read.  This check finds, in each function, a
-# VALUE that is assigned there and read with GetCArray, whose pointer is used
-# after the VALUE's last appearance with a call in between that can allocate
-# or run Ruby.  Such a VALUE is declared `volatile VALUE`, or guarded with
-# RB_GC_GUARD after the pointer's last use, or carries a note, in a comment
-# on the GetCArray line or the line above, of the form
+# GetCArray, RSTRING_PTR and their kin give a pointer into an object the GC
+# owns.  When the VALUE is not read again, the compiler need not keep it,
+# and a collection run by a later allocation, Ruby call or raise can free
+# the object while the pointer is still used.  carray keeps such a VALUE in
+# a `volatile` variable.  This check reports:
 #
-#   /* gc: <what holds the array> */
+#   1. a pointer taken from a VALUE that is not a variable declared
+#      `volatile VALUE` in the function (a local, a parameter or self);
+#   2. a `volatile` variable passed by address to rb_scan_args,
+#      rb_scan_options or rb_get_kwargs, and a `(VALUE *)` cast of an
+#      address: those functions write through a plain VALUE *, and a
+#      volatile object must not be written through one;
+#   3. RB_GC_GUARD, which carray and its companion gems do not use (an
+#      extension outside that family may: --allow-rb-gc-guard).
 #
-# e.g. "gc: held by the caller's frame" or "gc: in the cols Array".  The
-# receiver and the arguments of a method Ruby calls are on the VM stack and
-# are not checked; a parameter of any other C function is, since its caller
-# may have passed a VALUE it made and holds nowhere.
+# A pointer taken from a VALUE that something else holds (a field of a
+# struct that its owner marks, an element of an Array held by a volatile
+# variable) carries a note, in a comment on the line or the line above:
 #
-# The generated carray_kernels_*.c are not read.
+#   /* gc: <what holds the object> */
+#
+# A pointer taken from the result of a call (RSTRING_PTR(rb_...(...))) is
+# the business of name_pointer_check and is not read here.
+#
+# A macro is not read as a function: the functions that a macro defines,
+# or that expand one taking a pointer, are checked by hand.  The sources
+# are the files git tracks; the generated ones (the kernels and the casts)
+# are read as ext/mkkernel.rb and ext/carray_cast_func.rb write them now
+# (into a temporary directory), not as the last build left them.
 #
 # Run via `rake gc_hold_check`, or `ruby utils/check_gc_holds.rb`.  Given
-# paths (files, or directories searched for *.c), it checks those instead --
-# a C extension built on carray can run it on its own sources.
-
-require "set"
+# paths (files, or directories searched for *.c and *.h), it checks those
+# instead -- a C extension built on carray can run it on its own sources.
 
 ROOT = File.expand_path("..", __dir__)
 
-GET  = /\b(?:GetCArray|TypedData_Get_Struct|Data_Get_Struct)\s*\(\s*(\w+)\s*,\s*(?:\w+\s*,\s*[^,]+,\s*)?(\w+)(?:\s*\[[^\]]*\])?\s*\)/
-# A method Ruby calls has its arguments on the VM stack; a plain C function
-# can be handed a VALUE that nothing else holds.
-DEFINE = /\brb_define_(?:\w+_)?(?:method|function)\w*\s*\([^;]*?,\s*"[^"]*"\s*,\s*(?:RUBY_METHOD_FUNC\s*\()?\s*(\w+)/
-CALL = /\b(?:rb_\w+|ca_\w+|xmalloc\w*|xcalloc|xrealloc\w*|ALLOC\w*|ruby_xmalloc\w*)\s*\(/
-NOGC = /\b(?:rb_raise|rb_bug|ca_is_\w+|ca_test_flag|ca_has_\w+|ca_length|RB_GC_GUARD)\b/
-NOTE = /gc:\s*\S/
+TAKE = %w[GetCArray TypedData_Get_Struct Data_Get_Struct RSTRING_PTR RSTRING_END
+          RARRAY_CONST_PTR RARRAY_PTR DATA_PTR RTYPEDDATA_DATA
+          StringValuePtr StringValueCStr]
+TAKE_RE  = /\b(#{TAKE.join('|')})\s*\(/
+ALLOCV_RE = /\bALLOCV_N\s*\(\s*[^,]+,\s*|\bALLOCV\s*\(\s*/
+SCAN_RE  = /\b(?:rb_scan_args|rb_scan_options|rb_get_kwargs)\s*\(/
+GUARD_RE = /\bRB_GC_GUARD\s*\(/
+CAST_RE  = /\(\s*VALUE\s*\*\s*\)\s*&/
+NOTE     = /gc:\s*\S/
+
+allow_guard = ARGV.delete("--allow-rb-gc-guard")
 
 def blank (text)
   text.gsub(/[^\n]/, " ")
@@ -46,7 +59,7 @@ def code_of (src)
      .gsub(/"(?:\\.|[^"\\])*"/) { |c| '"' + " " * (c.size - 2) + '"' }
 end
 
-# [name, start, finish] of each top-level brace block that follows a
+# [name, params, start, finish] of each top-level brace block that follows a
 # parameter list.
 def functions (code)
   out = []
@@ -59,8 +72,10 @@ def functions (code)
     elsif ch == "}"
       depth -= 1
       if depth == 0 && start
-        name = code[[0, start - 300].max...start][/(\w+)\s*\([^;{}]*\)\s*\z/m, 1]
-        out << [name, start, i] if name
+        head = code[[0, start - 400].max...start]
+        if (m = head.match(/(\w+)\s*\(([^;{}]*)\)\s*\z/m)) && !%w[if while for switch do].include?(m[1])
+          out << [m[1], m[2], start, i]
+        end
         start = nil
       end
     end
@@ -68,72 +83,149 @@ def functions (code)
   out
 end
 
-# Whether text declares v volatile, alone or in a list such as
-# `volatile VALUE a, v = x, b;`.
-def volatile_decl? (text, v)
-  text.scan(/\bvolatile\s+VALUE\s+([^;{}]*)/m).any? do |(list)|
+# The argument that starts at `at` in `code` (up to the comma or the closing
+# parenthesis at depth 0).
+def argument_at (code, at)
+  depth = 0
+  i = at
+  while i < code.size
+    ch = code[i]
+    depth += 1 if ch == "(" || ch == "["
+    if ch == ")" || ch == "]"
+      break if depth == 0
+      depth -= 1
+    end
+    break if ch == "," && depth == 0
+    i += 1
+  end
+  code[at...i].strip
+end
+
+# The names declared `volatile VALUE` in the statements of text, alone or in
+# a list such as `volatile VALUE a, v = x, b;`.
+def volatile_names (text)
+  names = []
+  text.scan(/\bvolatile\s+VALUE\s+([^;{}]*)/m) do |(list)|
     depth = 0
     parts = [+""]
     list.each_char do |ch|
-      depth += 1 if ch == "("
-      depth -= 1 if ch == ")"
+      depth += 1 if ch == "(" || ch == "["
+      depth -= 1 if ch == ")" || ch == "]"
       break if depth < 0
       if ch == "," && depth == 0 then parts << +"" else parts[-1] << ch end
     end
-    parts.any? { |d| d =~ /\A\s*(?:volatile\s+)?(?:VALUE\s+)?\**#{v}\b/ }
+    parts.each { |d| n = d[/\A\s*\**(\w+)\s*(?:=|\[|\z)/, 1]; names << n if n }
   end
+  names.compact
 end
 
-def sites (path, methods)
+# A note on the line, in the lines just above it up to a blank line (one
+# note for a run of statements that take pointers from the same holder), or
+# anywhere in the statement that holds the site (a call spread over several
+# lines).
+def noted? (src, code, off, lines, line)
+  i = line - 1
+  while i >= 0 && i >= line - 9
+    return true if lines[i] =~ NOTE
+    break if i < line - 1 && lines[i] =~ /\A\s*\z/
+    i -= 1
+  end
+  from = code.rindex(/[;{}]/, off - 1) || 0
+  src[from...off] =~ NOTE
+end
+
+def sites (path, allow_guard)
   src   = File.read(path, encoding: "UTF-8").scrub
   code  = code_of(src)
   lines = src.lines
   found = []
-  functions(code).each do |name, s, e|
-    body   = code[s..e]
-    params = code[[0, s - 300].max...s][/\b#{name}\s*\((.*)\)\s*\z/m, 1].to_s
-    body.scan(GET) do |v, p|
-      at = $~.begin(0)
-      next if v == "self" && params =~ /\bVALUE\s+self\b/
-      next if methods.include?(name) && params =~ /\bVALUE\s+\**#{v}\b/
-      next unless body =~ /\b#{v}\s*=(?!=)/ || params =~ /\bVALUE\s+\**#{v}\b/
-      next if volatile_decl?(body, v) || volatile_decl?(params, v) || body =~ /RB_GC_GUARD\s*\(\s*#{v}\s*\)/
-      last_v = body.enum_for(:scan, /\b#{v}\b/).map { $~.begin(0) }.max
-      last_p = body.enum_for(:scan, /\b#{p}\b/).map { $~.begin(0) }.max
-      # A pointer stored into a struct is used through it until the end.
-      last_p = body.size - 1 if body =~ /[\w\]](?:\.|->)\w+\s*=\s*&?#{p}\b/
-      next unless last_p && last_p > last_v
-      next unless body[last_v...last_p].gsub(NOGC, "") =~ CALL
-      line = src[0, s + at].count("\n") + 1
-      next if lines[line - 1] =~ NOTE || (line > 1 && lines[line - 2] =~ NOTE)
-      found << [line, "#{name}: #{v} -> #{p}"]
+  line_of = ->(off) { src[0, off].count("\n") + 1 }
+
+  functions(code).each do |name, params, s, e|
+    body = code[s..e]
+    vol  = params.split(",").filter_map { |d| d[/\bvolatile\s+VALUE\s+\**(\w+)/, 1] } +
+           volatile_names(body)
+
+    body.scan(TAKE_RE) do
+      macro = $1
+      at = $~.end(0)
+      off = s + $~.begin(0)
+      arg = argument_at(body, at)
+      line = line_of.(s + $~.begin(0))
+      next if arg =~ /\A\w+\s*\(/ || arg =~ /\A\(\s*\w+\s*\(/   # a call: name_pointer_check
+      next if arg =~ /\A\**\w+\z/ && vol.include?(arg.delete("*"))
+      next if arg =~ /\A(\w+)\s*\[[^\]]*\]\z/ && vol.include?($1)   # an element of a volatile array
+      next if noted?(src, code, off, lines, line)
+      found << [line, "#{name}: #{macro}(#{arg}) -- the VALUE is not a volatile variable"]
+    end
+
+    body.scan(ALLOCV_RE) do
+      at = $~.end(0)
+      off = s + $~.begin(0)
+      arg = argument_at(body, at)
+      line = line_of.(s + $~.begin(0))
+      next if arg =~ /\A\w+(?:\[[^\]]*\])?\z/ && vol.include?(arg[/\A\w+/])
+      next if noted?(src, code, off, lines, line)
+      found << [line, "#{name}: the holder #{arg} of ALLOCV is not a volatile variable"]
+    end
+
+    body.scan(SCAN_RE) do
+      at = $~.end(0)
+      args = body[at..][/\A[^;]*/]
+      line = line_of.(s + $~.begin(0))
+      args.scan(/&\s*(\w+)/) do |(v)|
+        found << [line, "#{name}: #{v} is volatile but is filled through a plain VALUE *"] if vol.include?(v)
+      end
+    end
+
+    body.scan(CAST_RE) do
+      found << [line_of.(s + $~.begin(0)), "#{name}: (VALUE *) cast of an address"]
+    end
+
+  end
+
+  # Also in a macro, which is not read as a function.
+  unless allow_guard
+    code.scan(GUARD_RE) do
+      off = $~.begin(0)
+      next if code[code.rindex("\n", off).to_i...off] =~ /#\s*define\s+\w+\s*\z/
+      found << [line_of.(off), "RB_GC_GUARD: declare the variable volatile"]
     end
   end
   found.uniq
 end
 
-paths =
-  if ARGV.empty?
-    Dir.chdir(ROOT) { Dir["ext/*.c"].sort.reject { |p| p =~ %r{/carray_kernels_} } }
-       .map { |p| File.join(ROOT, p) }
-  else
-    ARGV.flat_map { |arg| File.directory?(arg) ? Dir[File.join(arg, "**", "*.c")].sort : [arg] }
-  end
+require "tmpdir"
 
-methods = Dir[File.join(ROOT, "ext", "*.c")].flat_map { |f|
-  File.read(f, encoding: "UTF-8").scrub.scan(DEFINE).flatten
-}.to_set
-offenders = paths.flat_map { |path| sites(path, methods).map { |site| [path.sub("#{ROOT}/", ""), *site] } }
+offenders = []
+if ARGV.empty?
+  paths = IO.popen(["git", "-C", ROOT, "ls-files", "ext/*.c", "ext/*.h"], &:read).split
+             .map { |p| File.join(ROOT, p) }
+  offenders += paths.flat_map { |path| sites(path, allow_guard).map { |site| [path.sub("#{ROOT}/", ""), *site] } }
+  Dir.mktmpdir("gc_hold_check") do |dir|
+    system(RbConfig.ruby, File.join(ROOT, "ext", "mkkernel.rb"), dir) or abort "gc_hold_check: ext/mkkernel.rb failed"
+    cast = File.join(dir, "carray_cast_func.c")
+    system(RbConfig.ruby, "carray_cast_func.rb", out: cast, chdir: File.join(ROOT, "ext")) or abort "gc_hold_check: ext/carray_cast_func.rb failed"
+    generated = Dir[File.join(dir, "carray_kernels_*.c")].sort.map { |p| [p, "ext/mkkernel.rb"] } +
+                [[cast, "ext/carray_cast_func.rb"]]
+    generated.each do |path, generator|
+      offenders += sites(path, allow_guard).map { |site| ["#{generator} -> #{File.basename(path)}", *site] }
+    end
+  end
+else
+  paths = ARGV.flat_map { |arg| File.directory?(arg) ? Dir[File.join(arg, "**", "*.{c,h}")].sort : [arg] }
+  offenders += paths.flat_map { |path| sites(path, allow_guard).map { |site| [path.sub("#{ROOT}/", ""), *site] } }
+end
 
 if offenders.empty?
-  puts "gc_hold_check: every VALUE read into a CArray * is held while the pointer is used"
+  puts "gc_hold_check: every VALUE whose memory is in use is held by a volatile variable"
   exit 0
 end
 
 offenders.each { |path, line, text| puts "#{path}:#{line}: #{text}" }
 puts
-puts "gc_hold_check: #{offenders.size} VALUE(s) may be collected while their CArray * is still used."
-puts "Declare the VALUE volatile, put RB_GC_GUARD(v) after the pointer's last use,"
-puts "or say what holds the array:"
-puts "  /* gc: held by the caller's frame */"
+puts "gc_hold_check: #{offenders.size} site(s)."
+puts "Declare the VALUE volatile (a local, a parameter or self), pass plain VALUEs"
+puts "to rb_scan_args / rb_scan_options / rb_get_kwargs, or say what holds the object:"
+puts "  /* gc: held by the cols Array */"
 exit 1

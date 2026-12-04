@@ -23,7 +23,7 @@ class CArray
 
     # +width+ as a Numeric (number key) or a CATimedelta::Element (time or
     # duration key); +nil+ passes through.
-    def self.read (width, key, label)
+    def self.read(width, key, label)
       return nil if width.nil?
       if key.is_a?(CATime) || key.is_a?(CATimedelta)
         duration(width, label)
@@ -32,7 +32,7 @@ class CArray
       end
     end
 
-    def self.number (width, key, label)
+    def self.number(width, key, label)
       if width.is_a?(String) || width.is_a?(CATimedelta::Element)
         raise ArgumentError,
               "#{label} #{width.inspect} is a duration, but the key is " \
@@ -44,7 +44,7 @@ class CArray
       width
     end
 
-    def self.duration (width, label)
+    def self.duration(width, label)
       element =
         case width
         when CATimedelta::Element
@@ -73,5 +73,7 @@ class CArray
       end
       element
     end
+
+    private_constant :ZERO_DURATION
   end
 end

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 #
-# CA_FIXLEN search-family dialect (PROPOSAL_SEARCH_SEMANTICS_UNIFY S2).
+# CA_FIXLEN search-family dialect.
 #
 # Pins the per-axis search family on fixlen (packed fixed-length byte
 # blobs), compared by memcmp lexicographic order -- the same total order

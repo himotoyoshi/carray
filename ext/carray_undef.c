@@ -27,12 +27,12 @@ VALUE CA_UNDEF;
 
 static VALUE rb_ud_inspect (VALUE self)
 {
-  return rb_str_new2("UNDEF");
+  return rb_str_new_cstr("UNDEF");
 }
 
 static VALUE rb_ud_to_s (VALUE self)
 {
-  return rb_str_new2("UNDEF");
+  return rb_str_new_cstr("UNDEF");
 }
 
 static VALUE rb_ud_to_f (VALUE self)
@@ -68,7 +68,7 @@ static VALUE rb_ud_clone (int argc, VALUE *argv, VALUE self)
 
 static VALUE rb_ud_dump (VALUE self, VALUE level)
 {
-  return rb_str_new2("");
+  return rb_str_new_cstr("");
 }
 
 static VALUE rb_ud_s_load (VALUE klass, VALUE str)

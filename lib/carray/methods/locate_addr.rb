@@ -171,7 +171,7 @@ class CArray
   #   @return [CArray] `:int64` flat addresses into `ref`, same shape as
   #     `self`; unmatched cells are masked.
   #   @raise [CArray::DataTypeError] when `self` and `ref` have no common data type.
-  def locate_addr (ref)
+  def locate_addr(ref)
     # A time key (any Face that reconciles operands) against values that do
     # not -- Time, Date or String objects, a string column -- reads them as
     # values of its kind, whichever side they are on.
@@ -260,7 +260,7 @@ class CArray
   #     symbols, `tol` is not a duration for a time key, or `:round` /
   #     `tol` is asked of an object key whose values have no `-` (a
   #     String is ordered but has no distance).
-  def locate_nearest_addr (ref, direction: :round, tol: nil)
+  def locate_nearest_addr(ref, direction: :round, tol: nil)
     if ref.is_a?(Array)
       CArray.send(:refuse_ruby_array, "locate_nearest_addr", "an array to search")
     end
@@ -270,6 +270,15 @@ class CArray
             ":ceil (got #{direction.inspect})"
     end
     [self, ref].each { |key| nearest_refuse_bytes(key) }
+    # The reference is sorted below, which would name sort_addr in the
+    # refusal of an unordered key.
+    [self, ref].each do |key|
+      next unless key.is_a?(CArray) && key.complex?
+      raise CArray::DataTypeError,
+            "locate_nearest_addr: a #{CArray::Inspector.type_label(key)} key " \
+            "has no order (complex numbers are not ordered); search by its " \
+            "real part, imaginary part or abs"
+    end
     limit = tol && DistanceLimit.read(tol, self, "tol:")
     return CArray.int64(*shape) if elements == 0
     # A masked reference value matches nothing, as in locate_addr: sorting

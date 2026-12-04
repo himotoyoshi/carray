@@ -51,7 +51,7 @@ class TestBsearchKi < Test::Unit::TestCase
     # Search val=12 per row: only row 1 has it at col 2
     r = b.send(:bsearch_ki, 12.0, 1)
     assert_equal [3],          r.shape
-    # S1 (PROPOSAL_SEARCH_SEMANTICS_UNIFY): per-fiber no-match -> UNDEF
+    # Per-fiber no-match -> UNDEF
     assert_equal [UNDEF, 2, UNDEF], r.to_a
     assert_equal [true, false, true],         r.is_masked.to_a
   end

@@ -2,7 +2,7 @@ require "test/unit"
 require "carray"
 require "stringio"
 
-# CAFrame group_by / join (MEMO_DATAFRAME_ON_CARRAY.md §5, §11.6, §11.7, §13.3).
+# CAFrame group_by / join.
 #
 # group_by routes through categorize -> group_by_category (single / composite
 # / external keys, masked rows excluded). aggregate (Symbol + Proc), table

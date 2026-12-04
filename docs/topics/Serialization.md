@@ -63,6 +63,10 @@ container:
   record class comes back as itself; an anonymous one is reconstructed
   field-for-field from the schema stored in the trailer.
 
+The class of the array is not kept: a `CScalar` is written as an array
+of shape `[1]` and loads as a `CArray` (`Marshal` gives a `CScalar`
+back).
+
 ```ruby
 a = CArray.int32(4).seq
 a[2] = UNDEF
@@ -114,8 +118,10 @@ These fall outside the format and raise from `save` / `dump`:
 - a **Face other than a record** (`CATime`, `CATimedelta`, a string
   array, a categorical, ...) — `TypeError`.  The file would carry its
   storage without what makes it the Face (a unit, the string buffer, the
-  labels).  Save `.parent` to keep the storage; `Marshal` refuses the
-  same arrays.
+  labels).  Save the storage instead, which `#ticks` gives for a time
+  array and `#codes` for a categorical, or keep the values with
+  `Marshal.dump(ca.to_type(:object))`.  `Marshal.dump` of the Face
+  itself is refused in the same way.
 
 The first two raise `ArgumentError`.
 
@@ -124,7 +130,8 @@ version, or a header whose fields disagree: the endian marker, `ndim`
 outside 1..16, a `shape` whose product is not `elements`, `data_bytes`
 or `mask_bytes` that do not match `elements`, an `element_bytes` that is
 not the size of a fixed-width data type, or a file (or String) shorter
-than the header declares.  A trailer that is cut short or is not a
+than the header declares.  A trailer that is cut short, that cannot be
+read as YAML of plain values (a tag or an alias in it), or that is not a
 mapping, and a `data_class` schema whose members fall outside the record
 or overlap its end, are refused as corrupt as well.
 
@@ -287,8 +294,8 @@ type keeps its slot rather than shifting its neighbours.
 | 9    | uint64     | 8             | `Q`      |
 | 10   | float32    | 4             | `f`      |
 | 11   | float64    | 8             | `d`      |
-| 13   | complex64  | 8             | `Zf`     |
-| 14   | complex128 | 16            | `Zd`     |
+| 13   | cmplx64    | 8             | `Zf`     |
+| 14   | cmplx128   | 16            | `Zd`     |
 | 16   | object     | —             | —        |
 
 Codes 12 and 15 are retired slots (a former 128-bit float and 256-bit

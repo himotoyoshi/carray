@@ -21,7 +21,7 @@ class CASlabIterator < CAIterator
   # Built from C via `CASlabIterator.new(source, slab_axes)`: `source`
   # is the sliced base view (with `:>` axes as full range), `slab_axes` are
   # the positions marked with `:>`.
-  def initialize (source, slab_axes)
+  def initialize(source, slab_axes)
     @source = source
     @slab_axes = slab_axes
     rdim = source.shape
@@ -38,7 +38,7 @@ class CASlabIterator < CAIterator
   #   an `Enumerator`.
   #   @yieldparam slab [CArray]
   #   @return [Enumerator, self]
-  def each (&block)
+  def each(&block)
     return to_enum(:each) unless block
     @source.each_slab(axis: @slab_axes, &block)
     self
@@ -50,7 +50,7 @@ class CASlabIterator < CAIterator
   #   @yieldparam slab [CArray]
   #   @yieldreturn [Object] per-slab result.
   #   @return [CArray]
-  def map (&block)
+  def map(&block)
     @source.map_slab(axis: @slab_axes, &block)
   end
 
@@ -67,7 +67,7 @@ class CASlabIterator < CAIterator
   #   a slab with none present answers `init`.
   #   @param init [Object] initial accumulator.
   #   @return [CArray]
-  def reduce (*args, data_type: nil, &block)
+  def reduce(*args, data_type: nil, &block)
     if args.size > 1
       raise ArgumentError, "reduce: wrong number of arguments (given #{args.size}, expected 0..1)"
     end
@@ -154,7 +154,7 @@ class CASlabIterator < CAIterator
    :variancep, :stddevp, :minmax, :min_index, :max_index,
    :min_addr, :max_addr].each do |op|
     class_eval <<~RUBY, __FILE__, __LINE__ + 1
-      def #{op} (min_count: nil, fill_value: nil)
+      def #{op}(min_count: nil, fill_value: nil)
         @source.#{op}(axis: @slab_axes, **reduce_options(min_count, fill_value))
       end
     RUBY
@@ -162,7 +162,7 @@ class CASlabIterator < CAIterator
 
   [:all, :any].each do |op|
     class_eval <<~RUBY, __FILE__, __LINE__ + 1
-      def #{op} (**kw)
+      def #{op}(**kw)
         @source.#{op}(axis: @slab_axes, **CAIterator.send(:reduce_keywords, :#{op}, kw))
       end
     RUBY
@@ -183,7 +183,7 @@ class CASlabIterator < CAIterator
   # These take no `min_count:` or `fill_value:`, as the core ones do not.
   [:first, :last, :nunique].each do |op|
     class_eval <<~RUBY, __FILE__, __LINE__ + 1
-      def #{op} (**kw)
+      def #{op}(**kw)
         @source.#{op}(axis: @slab_axes, **CAIterator.send(:reduce_keywords, :#{op}, kw))
       end
     RUBY
@@ -194,7 +194,7 @@ class CASlabIterator < CAIterator
   #   No argument counts present (non-masked) cells; `count(UNDEF)` counts
   #   masked cells; `count(v)` counts cells equal to `v`.
   #   @return [CArray] one count per slab
-  def count (*args, **kw)
+  def count(*args, **kw)
     return count_not_masked(**kw) if args.empty?
     # CABlock / CAWindow shadow #count with a geometry accessor, and @source
     # may be such a view, so dispatch CArray#count explicitly for count(v).
@@ -205,7 +205,7 @@ class CASlabIterator < CAIterator
   # @overload count_not_masked
   #   Per-slab count of present (non-masked) cells.
   #   @return [CArray]
-  def count_not_masked (**kw)
+  def count_not_masked(**kw)
     @source.count_not_masked(axis: @slab_axes,
                                 **CAIterator.send(:reduce_keywords, :count_not_masked, kw))
   end
@@ -213,7 +213,7 @@ class CASlabIterator < CAIterator
   # @overload count_masked
   #   Per-slab count of masked cells.
   #   @return [CArray]
-  def count_masked (**kw)
+  def count_masked(**kw)
     @source.count_masked(axis: @slab_axes,
                             **CAIterator.send(:reduce_keywords, :count_masked, kw))
   end
@@ -242,7 +242,7 @@ class CASlabIterator < CAIterator
   # @overload median(min_count: nil, fill_value: nil)
   #   Per-slab median.
   #   @return [CArray]
-  def median (min_count: nil, fill_value: nil)
+  def median(min_count: nil, fill_value: nil)
     opts = reduce_options(min_count, fill_value)
     if @slab_axes.size == 1
       @source.median(axis: @slab_axes[0], **opts)
@@ -256,7 +256,7 @@ class CASlabIterator < CAIterator
   #   gives one CArray, an Array of p an Array of CArrays, and several p
   #   (or a CArray of p) one CArray with the p axes in front.
   #   @return [CArray, Array<CArray>]
-  def percentile (*pers, min_count: nil, fill_value: nil)
+  def percentile(*pers, min_count: nil, fill_value: nil)
     opts = reduce_options(min_count, fill_value)
     if @slab_axes.size == 1
       @source.percentile(*pers, axis: @slab_axes[0], **opts)
@@ -271,7 +271,7 @@ class CASlabIterator < CAIterator
   #   Per-slab five-number summary `[min, Q1, median, Q3, max]` (five CArrays),
   #   as `CArray#quantile`.
   #   @return [Array<CArray>]
-  def quantile (*args, min_count: nil, fill_value: nil)
+  def quantile(*args, min_count: nil, fill_value: nil)
     CAIterator.send(:refuse_quantile_arguments, args)
     opts = reduce_options(min_count, fill_value)
     if @slab_axes.size == 1
@@ -297,7 +297,7 @@ class CASlabIterator < CAIterator
   #   ascending, the masked cells last (or first with `:first`).
   #   @param masked_position [Symbol] `:last` (default) or `:first`.
   #   @return [CArray] source-shaped int64
-  def sort_addr (masked_position: :last)
+  def sort_addr(masked_position: :last)
     @source.sort_addr(axis: single_sort_axis(:sort_addr), masked_position: masked_position)
   end
 
@@ -319,14 +319,14 @@ class CASlabIterator < CAIterator
   # @overload wsum(weights, min_count: nil, fill_value: nil)
   #   Per-slab weighted sum, `weights` shaped like the source.
   #   @return [CArray]
-  def wsum (weights, min_count: nil, fill_value: nil)
+  def wsum(weights, min_count: nil, fill_value: nil)
     @source.wsum(weights, axis: @slab_axes, **reduce_options(min_count, fill_value))
   end
 
   # @overload wmean(weights, min_count: nil, fill_value: nil)
   #   Per-slab weighted mean, `weights` shaped like the source.
   #   @return [CArray]
-  def wmean (weights, min_count: nil, fill_value: nil)
+  def wmean(weights, min_count: nil, fill_value: nil)
     @source.wmean(weights, axis: @slab_axes, **reduce_options(min_count, fill_value))
   end
 
@@ -371,7 +371,7 @@ class CASlabIterator < CAIterator
   #   source. A multi-axis slab has no single direction to step in, so it
   #   raises, as the scans do.
   #   @return [CArray] source-shaped
-  def lag (n = 1)
+  def lag(n = 1)
     @source.lag(n, axis: single_scan_axis(:lag))
   end
 
@@ -380,7 +380,7 @@ class CASlabIterator < CAIterator
   #   `source.strip_mask(method:, axis: slab_axis)`: `:forward`
   #   or `:backward`. A multi-axis slab raises, as the scans do.
   #   @return [CArray] source-shaped
-  def strip_mask (method:)
+  def strip_mask(method:)
     CAIterator.send(:hold_backward?, method)
     @source.strip_mask(method: method, axis: single_scan_axis(:strip_mask))
   end
@@ -390,7 +390,7 @@ class CASlabIterator < CAIterator
   #   `source.rank_index(axis: slab_axis, ...)`. A multi-axis slab has no
   #   single sort axis, so it raises, as sort_addr does.
   #   @return [CArray] source-shaped
-  def rank_index (**kw)
+  def rank_index(**kw)
     @source.rank_index(axis: single_sort_axis(:rank_index), **CAIterator.send(:reduce_keywords, :rank_index, kw))
   end
 
@@ -399,14 +399,14 @@ class CASlabIterator < CAIterator
   # The single slab axis for the order surface (core sort takes one integer
   # axis). A multi-axis slab has no single sort axis, so raise.
   # The reduction keywords that were given, for the core call.
-  def reduce_options (min_count, fill_value)
+  def reduce_options(min_count, fill_value)
     opts = {}
     opts[:min_count]  = min_count  unless min_count.nil?
     opts[:fill_value] = fill_value unless fill_value.nil?
     opts
   end
 
-  def single_sort_axis (op)
+  def single_sort_axis(op)
     return @slab_axes[0] if @slab_axes.size == 1
     raise ArgumentError,
           "#{op}: a multi-axis slab (axes #{@slab_axes.inspect}) has no single " \
@@ -415,7 +415,7 @@ class CASlabIterator < CAIterator
 
   # The single slab axis for a segment scan (core scan takes one integer axis).
   # A multi-axis slab has no single scan axis, so raise.
-  def single_scan_axis (op)
+  def single_scan_axis(op)
     return @slab_axes[0] if @slab_axes.size == 1
     raise ArgumentError,
           "#{op}: a multi-axis slab (axes #{@slab_axes.inspect}) has no single " \

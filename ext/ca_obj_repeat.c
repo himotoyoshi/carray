@@ -108,13 +108,13 @@ ca_repeat_new (CArray *parent, int8_t ndim, ca_size_t *count)
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_repeat_new (VALUE cary, int8_t ndim, ca_size_t *count)
+rb_ca_repeat_new (volatile VALUE cary, int8_t ndim, ca_size_t *count)
 {
   volatile VALUE obj;
   CArray *parent;
   CAStride *ca;
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
   ca = ca_repeat_new(parent, ndim, count);
   obj = ca_wrap_struct(ca);
   rb_ca_set_parent(obj, cary);
@@ -137,8 +137,9 @@ rb_ca_repeat_new (VALUE cary, int8_t ndim, ca_size_t *count)
 
    Called by carray_access.c indexer dispatch when the index includes
    the :% symbol (e.g. `a[:%, nil, :%, 3]`). */
+/* recursion: re-enters once, with the arguments rewritten */
 VALUE
-rb_ca_repeat (int argc, VALUE *argv, VALUE self)
+rb_ca_repeat (int argc, VALUE *argv, volatile VALUE self)
 {
   volatile VALUE obj;
   CArray *ca;
@@ -146,7 +147,7 @@ rb_ca_repeat (int argc, VALUE *argv, VALUE self)
   ca_size_t repeat;
   ca_size_t i;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( argc == 2 &&
        (
@@ -158,10 +159,12 @@ rb_ca_repeat (int argc, VALUE *argv, VALUE self)
     ca_size_t ndim, dim[CA_RANK_MAX];
     int k;
     if ( argv[0] == ID2SYM(rb_intern("%") ) ) {
-      TypedData_Get_Struct(argv[1], CArray, &carray_data_type, ct);
+      /* gc: argv holds it for the call */
+      GetCArray(argv[1], ct);
     }
     else {
-      TypedData_Get_Struct(argv[0], CArray, &carray_data_type, ct);
+      /* gc: argv holds it for the call */
+      GetCArray(argv[0], ct);
     }
     if ( ct->ndim < ca->ndim ) {
       rb_raise(rb_eArgError,
@@ -218,7 +221,6 @@ rb_ca_repeat (int argc, VALUE *argv, VALUE self)
       }
     }
     self = rb_ca_repeat((int)RARRAY_LEN(args), (VALUE *)RARRAY_CONST_PTR(args), self);
-    RB_GC_GUARD(args);   /* the repeat reads its arguments out of args */
     return self;
   }
 
@@ -282,7 +284,7 @@ rb_ca_repeat (int argc, VALUE *argv, VALUE self)
 }
 
 static VALUE
-rb_ca_repeat_initialize_copy (VALUE self, VALUE other)
+rb_ca_repeat_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAStride *ca, *cs;
   TypedData_Get_Struct(self,  CAStride, &castride_data_type, ca);

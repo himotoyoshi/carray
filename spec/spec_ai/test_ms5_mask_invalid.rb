@@ -1,6 +1,6 @@
 # MS.5: mask_invalid -- return-form sugar for masking NaN/Inf cells.
 #
-# PROPOSAL_MASK_SET_FAMILY.md §2.2: zero-arity sugar (predicate fixed),
+# Zero-arity sugar (predicate fixed),
 # equivalent to ca.dup.tap { |c| c[:is_invalid] = UNDEF }.  For integer
 # / boolean data_types the result is a plain copy with no mask (because no
 # cell can be NaN/Inf).

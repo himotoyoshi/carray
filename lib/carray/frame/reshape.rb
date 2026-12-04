@@ -214,7 +214,7 @@ class CAFrame
   # once read in it, so they are refused; the verb reads every other integer
   # exactly. +type+ is the float the columns meet at, or anything else, which
   # rounds nothing.
-  def self.refuse_rounded_integers (cols, type, verb, what)
+  def self.refuse_rounded_integers(cols, type, verb, what)
     digits = SIGNIFICAND_BITS[CArray.data_type_name(type)]
     return if digits.nil?
     cols.each do |col|
@@ -232,7 +232,7 @@ class CAFrame
   # numbers and booleans: a boolean in any number, an integer in a wide
   # enough integer (a signed one never in an unsigned) or in a float whose
   # significand holds it, a float in a wider float or complex.
-  def self.holds_every_value (from, to)
+  def self.holds_every_value(from, to)
     f = CArray.data_type_name(from)
     t = CArray.data_type_name(to)
     return true if f == t || f == "boolean"
@@ -262,7 +262,7 @@ class CAFrame
   # type, else the narrowest that does; nil when no type does. Decided by
   # the types alone, so a value written to a column later is one the common
   # type holds too.
-  def self.melt_common_type (pieces)
+  def self.melt_common_type(pieces)
     types = pieces.map(&:data_type)
     holds = ->(to) { types.all? { |t| holds_every_value(t, to) } }
     first = CArray.result_type(*pieces)

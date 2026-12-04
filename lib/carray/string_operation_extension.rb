@@ -32,7 +32,7 @@ class CArray
     CArray.send(:define_named_methods, self, [:eq, :ne],
                 :refuse_array_operand, super_block: true)
 
-    private def refuse_array_operand (op, args, kw)
+    private def refuse_array_operand(op, args, kw)
       if args[0].is_a?(Array)
         raise TypeError,
               "#{op}: a Ruby Array is not an operand of a string array; " \
@@ -44,7 +44,7 @@ class CArray
     # Per-cell map through the Face's scalar fetch.  A nil `data_type` returns a
     # CAString (string results); an explicit one returns a plain typed array
     # (integer / boolean results).  Shape and mask are carried.
-    def string_map (data_type = nil) # :nodoc:
+    def string_map(data_type = nil) # :nodoc:
       out = data_type ? template(data_type) : CArray.object(*shape)
       # A typed result has no nil: a cell the String method answers nil for
       # (index finds nothing) is UNDEF.
@@ -62,7 +62,7 @@ class CArray
     # An ordering (pmax and its kin, clip) with a value that is not a String
     # is refused as String#< refuses it.  nil (no bound, for clip), UNDEF,
     # an Array and a CArray are left to the operation.
-    def refuse_unordered_operands (verb, *operands)
+    def refuse_unordered_operands(verb, *operands)
       operands.each do |v|
         next if v.nil? || v.is_a?(String) || v.is_a?(Array) || v.is_a?(CArray) || UNDEF.equal?(v)
         name = v.is_a?(Symbol) ? v.inspect : v.class
@@ -73,7 +73,7 @@ class CArray
 
     # Clips the strings in byte order (see {CArray#clip}); a bound that is
     # not a String is refused.
-    def clip (min, max = nil, **kw)
+    def clip(min, max = nil, **kw)
       refuse_unordered_operands("clip", min, max)
       super
     end
@@ -82,55 +82,55 @@ class CArray
 
     # Per-cell `String#upcase`.
     # @return [CAString] shape and mask of `self` preserved.
-    def upcase ()      ; string_map { |s| s.upcase } ; end
+    def upcase()      ; string_map { |s| s.upcase } ; end
     # Per-cell `String#downcase`.
     # @return [CAString] shape and mask of `self` preserved.
-    def downcase ()    ; string_map { |s| s.downcase } ; end
+    def downcase()    ; string_map { |s| s.downcase } ; end
     # Per-cell `String#capitalize`.
     # @return [CAString] shape and mask of `self` preserved.
-    def capitalize ()  ; string_map { |s| s.capitalize } ; end
+    def capitalize()  ; string_map { |s| s.capitalize } ; end
     # Per-cell `String#swapcase`.
     # @return [CAString] shape and mask of `self` preserved.
-    def swapcase ()    ; string_map { |s| s.swapcase } ; end
+    def swapcase()    ; string_map { |s| s.swapcase } ; end
     # Per-cell `String#strip`.
     # @return [CAString] shape and mask of `self` preserved.
-    def strip ()       ; string_map { |s| s.strip } ; end
+    def strip()       ; string_map { |s| s.strip } ; end
     # Per-cell `String#lstrip`.
     # @return [CAString] shape and mask of `self` preserved.
-    def lstrip ()      ; string_map { |s| s.lstrip } ; end
+    def lstrip()      ; string_map { |s| s.lstrip } ; end
     # Per-cell `String#rstrip`.
     # @return [CAString] shape and mask of `self` preserved.
-    def rstrip ()      ; string_map { |s| s.rstrip } ; end
+    def rstrip()      ; string_map { |s| s.rstrip } ; end
     # Per-cell `String#chomp`.
     # @return [CAString] shape and mask of `self` preserved.
-    def chomp (*a)     ; string_map { |s| s.chomp(*a) } ; end
+    def chomp(*a)     ; string_map { |s| s.chomp(*a) } ; end
     # Per-cell `String#gsub`.
     # @return [CAString] shape and mask of `self` preserved.
-    def gsub (*a, &b)  ; string_map { |s| s.gsub(*a, &b) } ; end
+    def gsub(*a, &b)  ; string_map { |s| s.gsub(*a, &b) } ; end
     # Per-cell `String#delete_prefix`.
     # @return [CAString] shape and mask of `self` preserved.
-    def delete_prefix (p) ; string_map { |s| s.delete_prefix(p) } ; end
+    def delete_prefix(p) ; string_map { |s| s.delete_prefix(p) } ; end
     # Per-cell `String#delete_suffix`.
     # @return [CAString] shape and mask of `self` preserved.
-    def delete_suffix (p) ; string_map { |s| s.delete_suffix(p) } ; end
+    def delete_suffix(p) ; string_map { |s| s.delete_suffix(p) } ; end
     # Per-cell `String#center`.
     # @return [CAString] shape and mask of `self` preserved.
-    def center (*a)    ; string_map { |s| s.center(*a) } ; end
+    def center(*a)    ; string_map { |s| s.center(*a) } ; end
     # Per-cell `String#ljust`.
     # @return [CAString] shape and mask of `self` preserved.
-    def ljust (*a)     ; string_map { |s| s.ljust(*a) } ; end
+    def ljust(*a)     ; string_map { |s| s.ljust(*a) } ; end
     # Per-cell `String#rjust`.
     # @return [CAString] shape and mask of `self` preserved.
-    def rjust (*a)     ; string_map { |s| s.rjust(*a) } ; end
+    def rjust(*a)     ; string_map { |s| s.rjust(*a) } ; end
     # Per-cell `String#encode`.
     # @return [CAString] shape and mask of `self` preserved.
-    def encode (*a)    ; string_map { |s| s.encode(*a) } ; end
+    def encode(*a)    ; string_map { |s| s.encode(*a) } ; end
     # Per-cell `String#force_encoding`.
     # @return [CAString] shape and mask of `self` preserved.
-    def force_encoding (e) ; string_map { |s| s.dup.force_encoding(e) } ; end
+    def force_encoding(e) ; string_map { |s| s.dup.force_encoding(e) } ; end
     # Per-cell `String#scrub`.
     # @return [CAString] shape and mask of `self` preserved.
-    def scrub ()       ; string_map { |s| s.scrub } ; end
+    def scrub()       ; string_map { |s| s.scrub } ; end
 
     # ---- predicates (Boolean result -> :boolean) -------------------------
     # start_with? / end_with? / include? are byte-level and free of collisions
@@ -138,16 +138,16 @@ class CArray
 
     # Per-cell `String#start_with?`.
     # @return [CArray] boolean, shape and mask of `self` preserved.
-    def start_with? (*a) ; string_map(:boolean) { |s| s.start_with?(*a) } ; end
+    def start_with?(*a) ; string_map(:boolean) { |s| s.start_with?(*a) } ; end
     # Per-cell `String#end_with?`.
     # @return [CArray] boolean, shape and mask of `self` preserved.
-    def end_with? (*a)   ; string_map(:boolean) { |s| s.end_with?(*a) } ; end
+    def end_with?(*a)   ; string_map(:boolean) { |s| s.end_with?(*a) } ; end
     # Per-cell `String#include?`.
     # @return [CArray] boolean, shape and mask of `self` preserved.
-    def include? (sub)   ; string_map(:boolean) { |s| s.include?(sub) } ; end
+    def include?(sub)   ; string_map(:boolean) { |s| s.include?(sub) } ; end
     # Per-cell `String#match?`.
     # @return [CArray] boolean, shape and mask of `self` preserved.
-    def match? (re)      ; string_map(:boolean) { |s| s.match?(re) } ; end
+    def match?(re)      ; string_map(:boolean) { |s| s.match?(re) } ; end
 
     # ---- length / position (Integer result -> :int32) ----------------------
     # `str_len` keeps the prefix because bare #length / #size mean element
@@ -156,27 +156,27 @@ class CArray
 
     # Per-cell `String#length`.
     # @return [CArray] `:int32`, shape and mask of `self` preserved.
-    def str_len ()     ; string_map(:int32) { |s| s.length } ; end
+    def str_len()     ; string_map(:int32) { |s| s.length } ; end
     # Per-cell `String#bytesize`.
     # @return [CArray] `:int32`, shape and mask of `self` preserved.
-    def bytesize ()    ; string_map(:int32) { |s| s.bytesize } ; end
+    def bytesize()    ; string_map(:int32) { |s| s.bytesize } ; end
     # Per-cell `String#index`.
     # @return [CArray] `:int32`, shape and mask of `self` preserved; UNDEF
     #   where the cell does not hold the substring.
-    def str_index (*a) ; string_map(:int32) { |s| s.index(*a) } ; end
+    def str_index(*a) ; string_map(:int32) { |s| s.index(*a) } ; end
     # Per-cell `String#rindex`.
     # @return [CArray] `:int32`, shape and mask of `self` preserved; UNDEF
     #   where the cell does not hold the substring.
-    def rindex (*a)    ; string_map(:int32) { |s| s.rindex(*a) } ; end
+    def rindex(*a)    ; string_map(:int32) { |s| s.rindex(*a) } ; end
 
     # ---- numeric parse (Integer / Float result) --------------------------
 
     # Per-cell `String#to_i`.
     # @return [CArray] `:int32`, shape and mask of `self` preserved.
-    def to_i ()        ; string_map(:int32)     { |s| s.to_i } ; end
+    def to_i()        ; string_map(:int32)     { |s| s.to_i } ; end
     # Per-cell `String#to_f`.
     # @return [CArray] `float64`, shape and mask of `self` preserved.
-    def to_f ()        ; string_map(:float64) { |s| s.to_f } ; end
+    def to_f()        ; string_map(:float64) { |s| s.to_f } ; end
 
     # ---- membership ------------------------------------------------------
 
@@ -189,7 +189,7 @@ class CArray
     #   @param strings [Array<String>]
     #   @return [CArray]
     #   @raise [TypeError] for an argument that is not a String.
-    def in? (*strings)
+    def in?(*strings)
       strings.each do |x|
         next if x.is_a?(String)
         raise TypeError,
@@ -207,7 +207,7 @@ class CArray
     #   @param regexp [Regexp]
     #   @param replace [String]
     #   @return [CAString]
-    def extract (regexp, replace = '\0')
+    def extract(regexp, replace = '\0')
       string_map { |s| regexp.match(s) { |m| m[0].sub(regexp, replace) } || UNDEF }
     end
 
@@ -235,7 +235,7 @@ class CArray
     # @param bytes [Integer, nil] slot width; defaults to the max bytesize.
     # @param truncate [Symbol] :error or :silent (see {CArray.fixlen_string}).
     # @return [CAFixlenString]
-    def to_fixlen_string (bytes: nil, truncate: :error)
+    def to_fixlen_string(bytes: nil, truncate: :error)
       unless [:error, :silent].include?(truncate)
         raise ArgumentError, "truncate: must be :error or :silent (got #{truncate.inspect})"
       end
@@ -273,7 +273,7 @@ class CArray
     # @param encoding [Encoding] column encoding; defaults to the encoding
     #   the array carries, and to UTF-8 for one that carries none.
     # @return [CAConstString]
-    def to_const_string (encoding: respond_to?(:encoding) ? self.encoding : Encoding::UTF_8)
+    def to_const_string(encoding: respond_to?(:encoding) ? self.encoding : Encoding::UTF_8)
       if is_a?(CAConstString) && encoding == self.encoding
         return self
       end
@@ -295,31 +295,31 @@ class CArray
     module Mutable
       # Writes per-cell `String#upcase` back into `self`.
       # @return [CAString] the computed values that were written.
-      def upcase! ()     ; self[] = upcase ; end
+      def upcase!()     ; self[] = upcase ; end
       # Writes per-cell `String#downcase` back into `self`.
       # @return [CAString] the computed values that were written.
-      def downcase! ()   ; self[] = downcase ; end
+      def downcase!()   ; self[] = downcase ; end
       # Writes per-cell `String#capitalize` back into `self`.
       # @return [CAString] the computed values that were written.
-      def capitalize! () ; self[] = capitalize ; end
+      def capitalize!() ; self[] = capitalize ; end
       # Writes per-cell `String#swapcase` back into `self`.
       # @return [CAString] the computed values that were written.
-      def swapcase! ()   ; self[] = swapcase ; end
+      def swapcase!()   ; self[] = swapcase ; end
       # Writes per-cell `String#strip` back into `self`.
       # @return [CAString] the computed values that were written.
-      def strip! ()      ; self[] = strip ; end
+      def strip!()      ; self[] = strip ; end
       # Writes per-cell `String#lstrip` back into `self`.
       # @return [CAString] the computed values that were written.
-      def lstrip! ()     ; self[] = lstrip ; end
+      def lstrip!()     ; self[] = lstrip ; end
       # Writes per-cell `String#rstrip` back into `self`.
       # @return [CAString] the computed values that were written.
-      def rstrip! ()     ; self[] = rstrip ; end
+      def rstrip!()     ; self[] = rstrip ; end
       # Writes per-cell `String#chomp` back into `self`.
       # @return [CAString] the computed values that were written.
-      def chomp! (*a)    ; self[] = chomp(*a) ; end
+      def chomp!(*a)    ; self[] = chomp(*a) ; end
       # Writes per-cell `String#gsub` back into `self`.
       # @return [CAString] the computed values that were written.
-      def gsub! (*a, &b) ; self[] = gsub(*a, &b) ; end
+      def gsub!(*a, &b) ; self[] = gsub(*a, &b) ; end
     end
 
   end
@@ -331,7 +331,7 @@ class CArray
   # boolean array has no string reading and is rejected -- stringify explicitly
   # with #format / CArray.format.  (This mirrors the numeric gate that rejects
   # numeric reductions on a String Face.)
-  def self.string_face_of (ca, verb = "CArray.string")
+  def self.string_face_of(ca, verb = "CArray.string")
     return ca if ca.is_a?(CArray::StringOperationMixin)
     # Another Face's storage is not its text: a CATime's fixlen surface
     # holds ticks, a categorical's codes.

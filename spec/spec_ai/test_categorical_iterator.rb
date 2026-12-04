@@ -1,6 +1,5 @@
 # Test for CArray#group_by_category / CACategoricalIterator (per-category
 # reduction dispatcher, Phase 1.5 Ruby productionization).
-# See devel/PROPOSAL_CACATEGORICAL_ITERATOR.md.
 #
 # Contract: each group is delegated to the same-named CArray reduction over the
 # group's members, so a group result equals CArray#<reduction> for those
@@ -351,8 +350,8 @@ class TestCategoricalIterator < Test::Unit::TestCase
   # independently of core, so two independent implementations of one contract now
   # exist. Assert they agree with core CArray reductions applied to the same group
   # members (masked values and an empty category included), so a future drift in
-  # either contract fails here. See CLAUDE.md "reduction / order 統計は寄与ゼロで
-  # raise しない".
+  # either contract fails here. The contract: a reduction over no cells
+  # answers its identity or UNDEF and does not raise.
   def test_reduceat_agrees_with_core_per_segment
     keys = CArray.int32(2000) { |i| (i * 7) % 40 }
     val  = CArray.float64(2000) { |i| ((i * 131 + 7) % 997).to_f }

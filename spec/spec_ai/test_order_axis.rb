@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 #
-# SO.5 — order(axis:) per-fiber rank tests
-# (PROPOSAL_SORT_AXIS rev7+).
+# order(axis:) per-fiber rank tests.
 #
 # Pins:
 #   - order(axis: 0) on a 1-D input matches the legacy flat order

@@ -70,13 +70,13 @@ ca_farray_new (CArray *parent)
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_farray_new (VALUE cary)
+rb_ca_farray_new (volatile VALUE cary)
 {
   volatile VALUE obj;
   CArray *parent;
   CAStride *ca;
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
   ca  = ca_farray_new(parent);
   obj = ca_wrap_struct(ca);
   rb_ca_set_parent(obj, cary);
@@ -85,18 +85,18 @@ rb_ca_farray_new (VALUE cary)
 
 /* CArray#farray -- column-major view (dimension order reversed). */
 VALUE
-rb_ca_farray (VALUE self)
+rb_ca_farray (volatile VALUE self)
 {
   volatile VALUE obj = rb_ca_farray_new(self);
   CArray *ca;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   CA_WRAPPER_LIFT(obj, self, ca);
   return obj;
 }
 
 static VALUE
-rb_ca_farray_initialize_copy (VALUE self, VALUE other)
+rb_ca_farray_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAStride *ca, *cs;
   TypedData_Get_Struct(self,  CAStride, &castride_data_type, ca);

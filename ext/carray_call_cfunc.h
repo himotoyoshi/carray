@@ -38,31 +38,31 @@ typedef void (*ca_cslab_r_t) (char **base, ca_size_t *stride, ca_size_t n,
 
 VALUE
 ca_call_cfunc_1 (void (*func)(void *p0), const char *fsync,
-                            VALUE rcx0);
+                            volatile VALUE rcx0);
 
 VALUE
 ca_call_cfunc_2 (void (*func)(void *p0, void *p1), const char *fsync,
-                            VALUE rcx0, VALUE rcx1);
+                            volatile VALUE rcx0, volatile VALUE rcx1);
 
 VALUE
 ca_call_cfunc_3 (void (*func)(void *p0, void *p1, void *p2), const char *fsync,
-                            VALUE rcx0, VALUE rcx1, VALUE rcx2);
+                            volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2);
 
 VALUE
 ca_call_cfunc_4 (void (*func)(void *p0, void *p1, void *p2, void *p3), const char *fsync,
-                            VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3);
+                            volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3);
 
 VALUE
 ca_call_cfunc_5 (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4), const char *fsync,
-                            VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4);
+                            volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4);
 
 VALUE
 ca_call_cfunc_6 (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4, void *p5), const char *fsync,
-                            VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4, VALUE rcx5);
+                            volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4, volatile VALUE rcx5);
 
 VALUE
 ca_call_cfunc_7 (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4, void *p5, void *p6), const char *fsync,
-                            VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4, VALUE rcx5, VALUE rcx6);
+                            volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4, volatile VALUE rcx5, volatile VALUE rcx6);
 
 VALUE
 ca_call_cfunc_1_1 (int8_t dty, int8_t dtx1, void (*mathfunc)(void*, void*), volatile VALUE rx1);
@@ -105,37 +105,37 @@ ca_call_cfunc_3_3 (int8_t dty1, int8_t dty2, int8_t dty3, int8_t dtx1, int8_t dt
 
 VALUE
 ca_call_cfunc_1_r (void (*func)(void *p0, void *userdata), const char *fsync,
-                              VALUE rcx0,
+                              volatile VALUE rcx0,
                               void *userdata);
 
 VALUE
 ca_call_cfunc_2_r (void (*func)(void *p0, void *p1, void *userdata), const char *fsync,
-                              VALUE rcx0, VALUE rcx1,
+                              volatile VALUE rcx0, volatile VALUE rcx1,
                               void *userdata);
 
 VALUE
 ca_call_cfunc_3_r (void (*func)(void *p0, void *p1, void *p2, void *userdata), const char *fsync,
-                              VALUE rcx0, VALUE rcx1, VALUE rcx2,
+                              volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2,
                               void *userdata);
 
 VALUE
 ca_call_cfunc_4_r (void (*func)(void *p0, void *p1, void *p2, void *p3, void *userdata), const char *fsync,
-                              VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3,
+                              volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3,
                               void *userdata);
 
 VALUE
 ca_call_cfunc_5_r (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4, void *userdata), const char *fsync,
-                              VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4,
+                              volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4,
                               void *userdata);
 
 VALUE
 ca_call_cfunc_6_r (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4, void *p5, void *userdata), const char *fsync,
-                              VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4, VALUE rcx5,
+                              volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4, volatile VALUE rcx5,
                               void *userdata);
 
 VALUE
 ca_call_cfunc_7_r (void (*func)(void *p0, void *p1, void *p2, void *p3, void *p4, void *p5, void *p6, void *userdata), const char *fsync,
-                              VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4, VALUE rcx5, VALUE rcx6,
+                              volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4, volatile VALUE rcx5, volatile VALUE rcx6,
                               void *userdata);
 
 VALUE
@@ -179,65 +179,65 @@ ca_call_cfunc_3_3_r (int8_t dty1, int8_t dty2, int8_t dty3, int8_t dtx1, int8_t 
 
 VALUE
 ca_call_cslab_1 (ca_cslab_t func, const char *fsync,
-                             VALUE rcx0);
+                             volatile VALUE rcx0);
 
 VALUE
 ca_call_cslab_2 (ca_cslab_t func, const char *fsync,
-                             VALUE rcx0, VALUE rcx1);
+                             volatile VALUE rcx0, volatile VALUE rcx1);
 
 VALUE
 ca_call_cslab_3 (ca_cslab_t func, const char *fsync,
-                             VALUE rcx0, VALUE rcx1, VALUE rcx2);
+                             volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2);
 
 VALUE
 ca_call_cslab_4 (ca_cslab_t func, const char *fsync,
-                             VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3);
+                             volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3);
 
 VALUE
 ca_call_cslab_5 (ca_cslab_t func, const char *fsync,
-                             VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4);
+                             volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4);
 
 VALUE
 ca_call_cslab_6 (ca_cslab_t func, const char *fsync,
-                             VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4, VALUE rcx5);
+                             volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4, volatile VALUE rcx5);
 
 VALUE
 ca_call_cslab_7 (ca_cslab_t func, const char *fsync,
-                             VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4, VALUE rcx5, VALUE rcx6);
+                             volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4, volatile VALUE rcx5, volatile VALUE rcx6);
 
 VALUE
 ca_call_cslab_1_r (ca_cslab_r_t func, const char *fsync,
-                               VALUE rcx0,
+                               volatile VALUE rcx0,
                                void *userdata);
 
 VALUE
 ca_call_cslab_2_r (ca_cslab_r_t func, const char *fsync,
-                               VALUE rcx0, VALUE rcx1,
+                               volatile VALUE rcx0, volatile VALUE rcx1,
                                void *userdata);
 
 VALUE
 ca_call_cslab_3_r (ca_cslab_r_t func, const char *fsync,
-                               VALUE rcx0, VALUE rcx1, VALUE rcx2,
+                               volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2,
                                void *userdata);
 
 VALUE
 ca_call_cslab_4_r (ca_cslab_r_t func, const char *fsync,
-                               VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3,
+                               volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3,
                                void *userdata);
 
 VALUE
 ca_call_cslab_5_r (ca_cslab_r_t func, const char *fsync,
-                               VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4,
+                               volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4,
                                void *userdata);
 
 VALUE
 ca_call_cslab_6_r (ca_cslab_r_t func, const char *fsync,
-                               VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4, VALUE rcx5,
+                               volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4, volatile VALUE rcx5,
                                void *userdata);
 
 VALUE
 ca_call_cslab_7_r (ca_cslab_r_t func, const char *fsync,
-                               VALUE rcx0, VALUE rcx1, VALUE rcx2, VALUE rcx3, VALUE rcx4, VALUE rcx5, VALUE rcx6,
+                               volatile VALUE rcx0, volatile VALUE rcx1, volatile VALUE rcx2, volatile VALUE rcx3, volatile VALUE rcx4, volatile VALUE rcx5, volatile VALUE rcx6,
                                void *userdata);
 
 VALUE

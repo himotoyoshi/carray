@@ -26,19 +26,17 @@
 
 #include "carray.h"
 
-static ID id_lengths, id_offsets;
-
 /* Read `v` (any integer or boolean CArray, or an Array of Integers) as
    int64 into a fresh Ruby-owned array of `pad_front + v.elements`
-   elements, starting after `pad_front` cells.  Refuses a non-integer
-   data type and masked cells, since neither names a count or a
-   position. */
+   elements, starting after `pad_front` cells, and set *out_k to
+   v.elements.  Refuses a non-integer data type and masked cells, since
+   neither names a count or a position. */
 static VALUE
 segment_read_int64 (volatile VALUE v, const char *name, int is_lengths,
-                    ca_size_t pad_front, CArray **out_ca, ca_size_t *out_k)
+                    ca_size_t pad_front, ca_size_t *out_k)
 {
   CArray *src, *dst;
-  VALUE rsrc, rdst;
+  volatile VALUE rsrc, rdst;
   ca_size_t k;
   const char *role = is_lengths ? "lengths" : "offsets";
 
@@ -80,9 +78,7 @@ segment_read_int64 (volatile VALUE v, const char *name, int is_lengths,
   if ( k > 0 ) {
     ca_copy_data(src, dst->ptr + pad_front * sizeof(int64_t));
   }
-  RB_GC_GUARD(rsrc);
-  *out_ca = dst;
-  *out_k  = k;
+  *out_k = k;
   return rdst;
 }
 
@@ -112,27 +108,26 @@ static VALUE
 segment_role (int argc, VALUE *argv, const char *name, int allow_offsets,
               int *is_lengths)
 {
-  VALUE opts, vals[2];
-  ID ids[2];
-  int nids;
+  VALUE opts, vlengths = Qundef, voffsets = Qundef;
 
   rb_scan_args(argc, argv, ":", &opts);
-  ids[0] = id_lengths;
-  ids[1] = id_offsets;
-  nids = allow_offsets ? 2 : 1;
-  vals[0] = vals[1] = Qundef;
-  rb_get_kwargs(opts, ids, 0, nids, vals);
+  if ( allow_offsets ) {
+    rb_scan_options(opts, "lengths,offsets", &vlengths, &voffsets);
+  }
+  else {
+    rb_scan_options(opts, "lengths", &vlengths);
+  }
 
-  if ( vals[0] != Qundef && nids == 2 && vals[1] != Qundef ) {
+  if ( vlengths != Qundef && voffsets != Qundef ) {
     rb_raise(rb_eArgError, "%s: give lengths: or offsets:, not both", name);
   }
-  if ( vals[0] != Qundef ) {
+  if ( vlengths != Qundef ) {
     *is_lengths = 1;
-    return vals[0];
+    return vlengths;
   }
-  if ( nids == 2 && vals[1] != Qundef ) {
+  if ( voffsets != Qundef ) {
     *is_lengths = 0;
-    return vals[1];
+    return voffsets;
   }
   rb_raise(rb_eArgError, allow_offsets ? "%s: lengths: or offsets: is required"
                                        : "%s: lengths: is required", name);
@@ -145,25 +140,27 @@ rb_ca_s_segment_offsets (int argc, VALUE *argv, VALUE klass)
 {
   const char *name = "segment_offsets";
   int is_lengths;
-  VALUE v, ro;
+  VALUE v;
+  volatile VALUE ro;
   CArray *co;
   ca_size_t k;
 
   v  = segment_role(argc, argv, name, 0, &is_lengths);
-  ro = segment_read_int64(v, name, 1, 1, &co, &k);
+  ro = segment_read_int64(v, name, 1, 1, &k);
+  GetCArray(ro, co);
   segment_prefix_sum((int64_t *) co->ptr, k, name);
   return ro;
 }
 
 /* The boundaries named by the one role keyword, as a validated int64 array
-   of k+1 elements that Ruby owns: lengths are summed, offsets are checked
-   to be non-empty and non-decreasing. */
+   of k+1 elements that Ruby owns, with *out_k set to k: lengths are summed,
+   offsets are checked to be non-empty and non-decreasing. */
 static VALUE
-segment_bounds (int argc, VALUE *argv, const char *name, CArray **out_co,
-                ca_size_t *out_k)
+segment_bounds (int argc, VALUE *argv, const char *name, ca_size_t *out_k)
 {
   int is_lengths;
-  VALUE v, ro;
+  VALUE v;
+  volatile VALUE ro;
   CArray *co;
   ca_size_t k, c;
   int64_t *o;
@@ -171,11 +168,13 @@ segment_bounds (int argc, VALUE *argv, const char *name, CArray **out_co,
   v = segment_role(argc, argv, name, 1, &is_lengths);
 
   if ( is_lengths ) {
-    ro = segment_read_int64(v, name, 1, 1, &co, &k);
+    ro = segment_read_int64(v, name, 1, 1, &k);
+    GetCArray(ro, co);
     segment_prefix_sum((int64_t *) co->ptr, k, name);
   }
   else {
-    ro = segment_read_int64(v, name, 0, 0, &co, &k);
+    ro = segment_read_int64(v, name, 0, 0, &k);
+    GetCArray(ro, co);
     if ( k == 0 ) {
       rb_raise(rb_eArgError,
                "%s: offsets need at least one element (the start of the first segment)",
@@ -191,8 +190,7 @@ segment_bounds (int argc, VALUE *argv, const char *name, CArray **out_co,
     }
     k -= 1;                              /* k+1 boundaries -> k segments */
   }
-  *out_co = co;
-  *out_k  = k;
+  *out_k = k;
   return ro;
 }
 
@@ -201,12 +199,13 @@ segment_bounds (int argc, VALUE *argv, const char *name, CArray **out_co,
 static VALUE
 rb_ca_s_segment_index (int argc, VALUE *argv, VALUE klass)
 {
-  VALUE ro, rout;
+  volatile VALUE ro, rout;
   CArray *co, *cout;
   ca_size_t k, c;
   int64_t *o, *q, base, total;
 
-  ro = segment_bounds(argc, argv, "segment_index", &co, &k);
+  ro = segment_bounds(argc, argv, "segment_index", &k);
+  GetCArray(ro, co);
   o  = (int64_t *) co->ptr;
 
   base  = o[0];
@@ -224,7 +223,6 @@ rb_ca_s_segment_index (int argc, VALUE *argv, VALUE klass)
       q[p] = (int64_t) c;
     }
   }
-  RB_GC_GUARD(ro);
   return rout;
 }
 
@@ -235,22 +233,20 @@ rb_ca_s_segment_index (int argc, VALUE *argv, VALUE klass)
 static VALUE
 rb_ca_s_segment_bounds (int argc, VALUE *argv, VALUE klass)
 {
-  CArray *co;
   ca_size_t k;
-  VALUE rname;
-  if ( argc < 1 ) {
-    rb_raise(rb_eArgError, "__segment_boundaries_from_lengths_or_offsets__: the caller's name is required");
-  }
+  volatile VALUE rname, bounds;
+  /* the lengths: / offsets: keywords are read by segment_bounds */
+  rb_check_arity(argc, 1, UNLIMITED_ARGUMENTS);   /* (caller's name, ...) */
   rname = argv[0];
   StringValue(rname);
-  return segment_bounds(argc - 1, argv + 1, RSTRING_PTR(rname), &co, &k);
+  /* the name is read by segment_bounds: keep rname past the call */
+  bounds = segment_bounds(argc - 1, argv + 1, RSTRING_PTR(rname), &k);
+  return bounds;
 }
 
 void
 Init_carray_segment (void)
 {
-  id_lengths = rb_intern("lengths");
-  id_offsets = rb_intern("offsets");
   rb_define_singleton_method(rb_cCArray, "segment_offsets", rb_ca_s_segment_offsets, -1);
   rb_define_singleton_method(rb_cCArray, "segment_index",   rb_ca_s_segment_index,   -1);
   rb_define_singleton_method(rb_cCArray, "__segment_boundaries_from_lengths_or_offsets__", rb_ca_s_segment_bounds, -1);

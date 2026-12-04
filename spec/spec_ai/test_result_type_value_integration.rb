@@ -2,7 +2,7 @@
 #
 # spec_ai/test_result_type_value_integration.rb
 #
-# Acceptance pin for PROPOSAL_RESULT_TYPE_VALUE_INTEGRATION (rev2):
+# Acceptance pin for value arguments to result_type:
 #   - CArray.result_type accepts Ruby *values* (Integer/Float/Complex/
 #     true/false/nil) alongside data_type representations (Symbol/Class/
 #     String/CArray), inferring the value's data_type via the same

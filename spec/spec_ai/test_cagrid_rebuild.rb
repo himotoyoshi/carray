@@ -2,7 +2,7 @@
 #
 # spec_ai/test_cagrid_rebuild.rb
 #
-# Tier 3 / C1 (PROPOSAL_CAGRID_REBUILD) regression tests.
+# CAGrid rebuild regression tests.
 #
 # CAGrid's internal model was rebuilt from `CArray **grid + int8_t
 # *contig` (always-allocate identity arrays for nil axes, lose Range

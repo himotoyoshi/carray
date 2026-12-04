@@ -65,7 +65,7 @@ Only the pivot guarantee holds — positions `[0..k-1]` ≤ `v.project(idx)[k]` 
 
 ### `rank_index` — the rank of each cell
 
-`rank_index` gives the rank of each cell within its slab — `0` for the smallest, `1` for the next, and so on. It is the natural building block for percentile / quantile work.
+`rank_index` gives the rank of each cell within its slab — `0` for the smallest, `1` for the next, and so on. It is useful for percentile / quantile work.
 
 ```ruby
 v = CA_INT32([3, 1, 4, 1, 5])

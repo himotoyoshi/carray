@@ -25,7 +25,7 @@ static void
 require_float64 (VALUE r_ca)
 {
   CArray *ca;
-  TypedData_Get_Struct(r_ca, CArray, &carray_data_type, ca);
+  GetCArray(r_ca, ca);
   if (ca->data_type != CA_FLOAT64) {
     rb_raise(rb_eTypeError, "requires float64");
   }

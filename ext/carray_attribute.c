@@ -17,63 +17,63 @@
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_obj_type (VALUE self)
+rb_ca_obj_type (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return INT2NUM(ca->obj_type);
 }
 
 VALUE
-rb_ca_data_type (VALUE self)
+rb_ca_data_type (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   /* Return a Symbol via the pre-computed ID cache; the C internal
      int8_t representation is unchanged. */
   return ID2SYM(ca_data_type_sym[ca->data_type]);
 }
 
 VALUE
-rb_ca_ndim (VALUE self)
+rb_ca_ndim (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return INT2NUM(ca->ndim);
 }
 
 VALUE
-rb_ca_bytes (VALUE self)
+rb_ca_bytes (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return SIZE2NUM(ca->bytes);
 }
 
 VALUE
-rb_ca_flags (VALUE self)
+rb_ca_flags (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return INT2NUM(ca->flags);
 }
 
 VALUE
-rb_ca_elements (VALUE self)
+rb_ca_elements (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return SIZE2NUM(ca->elements);
 }
 
 VALUE
-rb_ca_dim (VALUE self)
+rb_ca_dim (volatile VALUE self)
 {
   volatile VALUE dim;
   CArray *ca;
   int i;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
-  dim = rb_ary_new2(ca->ndim);
+  GetCArray(self, ca);
+  dim = rb_ary_new_capa(ca->ndim);
   for (i=0; i<ca->ndim; i++) {
     rb_ary_store(dim, i, SIZE2NUM(ca->dim[i]));
   }
@@ -81,43 +81,11 @@ rb_ca_dim (VALUE self)
 }
 
 VALUE
-rb_ca_dim0 (VALUE self)
+rb_ca_data_type_name (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
-  return SIZE2NUM(ca->dim[0]);
-}
-
-VALUE
-rb_ca_dim1 (VALUE self)
-{
-  CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
-  return ( ca->ndim >= 2 ) ? SIZE2NUM(ca->dim[1]) : Qnil;
-}
-
-VALUE
-rb_ca_dim2 (VALUE self)
-{
-  CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
-  return ( ca->ndim >= 3 ) ? SIZE2NUM(ca->dim[2]) : Qnil;
-}
-
-VALUE
-rb_ca_dim3 (VALUE self)
-{
-  CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
-  return ( ca->ndim >= 4 ) ? SIZE2NUM(ca->dim[3]) : Qnil;
-}
-
-VALUE
-rb_ca_data_type_name (VALUE self)
-{
-  CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
-  return rb_str_new2(ca_type_name[ca->data_type]);
+  GetCArray(self, ca);
+  return rb_str_new_cstr(ca_type_name[ca->data_type]);
 }
 
 /* ------------------------------------------------------------------- */
@@ -130,19 +98,19 @@ ca_is_scalar (void *ap)
 }
 
 VALUE
-rb_ca_is_scalar (VALUE self)
+rb_ca_is_scalar (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ( ca_is_scalar(ca) ) ? Qtrue : Qfalse;
 }
 
 VALUE
-rb_obj_is_cscalar (VALUE obj)
+rb_obj_is_cscalar (volatile VALUE obj)
 {
   CArray *ca;
   if ( rb_obj_is_carray(obj) ) {
-    TypedData_Get_Struct(obj, CArray, &carray_data_type, ca);
+    GetCArray(obj, ca);
     return ( ca_is_scalar(ca) ) ? Qtrue : Qfalse;
   }
   return Qfalse;
@@ -158,38 +126,38 @@ ca_is_view (void *ap)
 }
 
 VALUE
-rb_ca_is_entity (VALUE self)
+rb_ca_is_entity (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ( ca_is_view(ca) ) ? Qfalse : Qtrue;
 }
 
 VALUE
-rb_ca_is_virtual (VALUE self)
+rb_ca_is_virtual (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ( ca_is_view(ca) ) ? Qtrue : Qfalse;
 }
 
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_is_attached (VALUE self)
+rb_ca_is_attached (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ( ca_is_attached(ca) ) ? Qtrue : Qfalse;
 }
 
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_is_empty (VALUE self)
+rb_ca_is_empty (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ( ca->elements == 0 ) ? Qtrue : Qfalse;
 }
 
@@ -199,6 +167,11 @@ int
 ca_is_readonly (void *ap)
 {
   CArray *ca = (CArray *) ap;
+  /* Asked once per cell written; an entity answers without recursing, so
+     only a view checks the stack. */
+  if ( ! ca_is_entity(ca) ) {
+    ca_check_stack_room();
+  }
   if ( ca_test_flag(ca, CA_FLAG_READ_ONLY) ) {           /* test -> true */
     return 1;
   }
@@ -235,10 +208,10 @@ ca_is_readonly (void *ap)
 }
 
 VALUE
-rb_ca_is_read_only (VALUE self)
+rb_ca_is_read_only (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ( ca_is_readonly(ca) ) ? Qtrue : Qfalse;
 }
 
@@ -248,6 +221,7 @@ int
 ca_is_mask_array (void *ap)
 {
   CArray *ca = (CArray *) ap;
+  ca_check_stack_room();
   if ( ca_test_flag(ca, CA_FLAG_MASK_ARRAY) ) {           /* test -> true */
     return 1;
   }
@@ -268,10 +242,10 @@ ca_is_mask_array (void *ap)
 }
 
 VALUE
-rb_ca_is_mask_array (VALUE self)
+rb_ca_is_mask_array (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ( ca_is_mask_array(ca) ) ? Qtrue : Qfalse;
 }
 
@@ -281,6 +255,7 @@ int
 ca_is_value_array (void *ap)
 {
   CArray *ca = (CArray *) ap;
+  ca_check_stack_room();
   if ( ca_test_flag(ca, CA_FLAG_VALUE_ARRAY) ) {           /* test -> true */
     return 1;
   }
@@ -301,20 +276,20 @@ ca_is_value_array (void *ap)
 }
 
 VALUE
-rb_ca_is_value_array (VALUE self)
+rb_ca_is_value_array (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ( ca_is_value_array(ca) ) ? Qtrue : Qfalse;
 }
 
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_is_face (VALUE self)
+rb_ca_is_face (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ( ca_is_face(ca) ) ? Qtrue : Qfalse;
 }
 
@@ -328,10 +303,10 @@ ca_is_fixlen_type (void *ap)
 }
 
 VALUE
-rb_ca_is_fixlen_type (VALUE self)
+rb_ca_is_fixlen_type (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ca_is_fixlen_type(ca) ? Qtrue : Qfalse;
 }
 
@@ -345,10 +320,10 @@ ca_is_boolean_type (void *ap)
 }
 
 VALUE
-rb_ca_is_boolean_type (VALUE self)
+rb_ca_is_boolean_type (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ca_is_boolean_type(ca) ? Qtrue : Qfalse;
 }
 
@@ -363,10 +338,10 @@ ca_is_numeric_type (void *ap)
 }
 
 VALUE
-rb_ca_is_numeric_type (VALUE self)
+rb_ca_is_numeric_type (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ca_is_numeric_type(ca) ? Qtrue : Qfalse;
 }
 
@@ -381,10 +356,10 @@ ca_is_integer_type (void *ap)
 }
 
 VALUE
-rb_ca_is_integer_type (VALUE self)
+rb_ca_is_integer_type (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ca_is_integer_type(ca) ? Qtrue : Qfalse;
 }
 
@@ -399,10 +374,10 @@ ca_is_float_type (void *ap)
 }
 
 VALUE
-rb_ca_is_float_type (VALUE self)
+rb_ca_is_float_type (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ca_is_float_type(ca) ? Qtrue : Qfalse;
 }
 
@@ -417,10 +392,10 @@ ca_is_complex_type (void *ap)
 }
 
 VALUE
-rb_ca_is_complex_type (VALUE self)
+rb_ca_is_complex_type (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ca_is_complex_type(ca) ? Qtrue : Qfalse;
 }
 
@@ -434,10 +409,10 @@ ca_is_object_type (void *ap)
 }
 
 VALUE
-rb_ca_is_object_type (VALUE self)
+rb_ca_is_object_type (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ca_is_object_type(ca) ? Qtrue : Qfalse;
 }
 
@@ -536,17 +511,20 @@ ca_note_view_of_lent (CArray *p)
 }
 
 VALUE
-rb_ca_set_parent (VALUE self, VALUE obj)
+rb_ca_set_parent (volatile VALUE self, volatile VALUE obj)
 {
   rb_ivar_set(self, id_parent, obj);
   /* A view of an array lent to a CAObject hook outlives the hook: tell the
      array, so that it keeps its cells when the hook returns.  A view of
      several arrays names one here and holds the rest in parents[]. */
   if ( rb_obj_is_carray(obj) ) {
-    ca_note_view_of_lent((CArray *) DATA_PTR(obj));
+    CArray *cp;
+    GetCArray(obj, cp);
+    ca_note_view_of_lent(cp);
   }
   if ( rb_obj_is_carray(self) ) {
-    CArray *ca = (CArray *) DATA_PTR(self);
+    CArray *ca;
+    GetCArray(self, ca);
     if ( ca_test_flag(ca, CA_FLAG_MULTI_PARENTS) ) {
       CAMultiParent *mp = (CAMultiParent *) ca;
       int32_t k;
@@ -561,10 +539,10 @@ rb_ca_set_parent (VALUE self, VALUE obj)
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_data_class (VALUE self)
+rb_ca_data_class (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   /* Only a Face carries data_class; a non-Face CArray is always
      Qnil.  CARecord stores it in its tail (reached directly via
      obj_type, no Ruby roundtrip); numeric Faces such as
@@ -606,6 +584,7 @@ CArray *
 ca_root_array (void *ap)
 {
   CArray *ca = (CArray *)ap;
+  ca_check_stack_room();
   if ( ca_is_entity(ca) ) {
     return ca;
   }
@@ -637,6 +616,7 @@ ca_shares_root (void *ap, void *aq)
 {
   CArray *ra = ca_root_array(ap);
   CArray *rb = ca_root_array(aq);
+  ca_check_stack_room();
   if ( ra == rb ) {
     return 1;
   }
@@ -664,21 +644,22 @@ ca_shares_root (void *ap, void *aq)
 /* Whether self and other may share memory (ca_shares_root), for the plan
    reader that keeps an evaluator off a store reading what it writes. */
 static VALUE
-rb_ca_storage_overlaps (VALUE self, VALUE other)
+rb_ca_storage_overlaps (volatile VALUE self, volatile VALUE other)
 {
   CArray *ca, *cb;
   rb_check_carray_object(other);
-  TypedData_Get_Struct(self,  CArray, &carray_data_type, ca);
-  TypedData_Get_Struct(other, CArray, &carray_data_type, cb);
+  GetCArray(self, ca);
+  GetCArray(other, cb);
   return ca_shares_root(ca, cb) ? Qtrue : Qfalse;
 }
 
 static VALUE
-rb_ca_root_array (VALUE self)
+rb_ca_root_array (volatile VALUE self)
 {
   volatile VALUE refary;
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  ca_check_stack_room();
+  GetCArray(self, ca);
   if ( ca_is_entity(ca) ) {
     return self;
   }
@@ -699,11 +680,12 @@ rb_ca_root_array (VALUE self)
 /* ------------------------------------------------------------------- */
 
 static VALUE
-rb_ca_ancestors_loop (VALUE self, VALUE list)
+rb_ca_ancestors_loop (volatile VALUE self, VALUE list)
 {
   volatile VALUE refary;
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  ca_check_stack_room();
+  GetCArray(self, ca);
   rb_ary_unshift(list, self);
   if ( ca_is_entity(ca) ) {
     return list;
@@ -747,10 +729,6 @@ Init_carray_attribute (void)
   rb_define_method(rb_cCArray, "ndim", rb_ca_ndim, 0);
   rb_define_method(rb_cCArray, "shape", rb_ca_dim, 0);
   rb_define_method(rb_cCArray, "dim", rb_ca_dim, 0);
-  rb_define_method(rb_cCArray, "dim0", rb_ca_dim0, 0);
-  rb_define_method(rb_cCArray, "dim1", rb_ca_dim1, 0);
-  rb_define_method(rb_cCArray, "dim2", rb_ca_dim2, 0);
-  rb_define_method(rb_cCArray, "dim3", rb_ca_dim3, 0);
   rb_define_method(rb_cCArray, "elements", rb_ca_elements, 0);
   rb_define_method(rb_cCArray, "length", rb_ca_elements, 0); 
   rb_define_method(rb_cCArray, "size", rb_ca_elements, 0); 

@@ -6,8 +6,7 @@
 #   pmax / pmin        NaN-skip      (CArray legacy, via C99 fmax/fmin)
 #
 # Integer / non-NaN: all four produce identical results.  The split only
-# matters when an operand is NaN.  See devel/MEMO_GALAPAGOS_ESCAPE.md
-# §3 entry for the 3-name design rationale.
+# matters when an operand is NaN.
 
 require "test/unit"
 require "carray"

@@ -1,4 +1,4 @@
-# PROPOSAL_CAFACE_PHASE_2 F.2.11 — comprehensive test matrix
+# CAFace comprehensive test matrix
 
 require 'test/unit'
 require 'carray'

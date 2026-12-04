@@ -36,9 +36,11 @@ TRACKED_CLASSES = %w[
 # via rb_define_global_function). Stubs against these are phantom-checked
 # like everything else, but their live surface is dominated by Ruby
 # builtins that carray neither owns nor stubs, so they are omitted from
-# the coverage table.
+# the coverage table.  The time classes are documented at the source in
+# lib/carray/time.rb, with stubs only for their C-defined readers.
 PHANTOM_ONLY_CLASSES = %w[
   Kernel
+  CATime CATime::Element CATimedelta CATimedelta::Element
 ]
 
 # --- 1. Parse stubs ---------------------------------------------------------

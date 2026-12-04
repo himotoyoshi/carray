@@ -608,13 +608,13 @@ ca_roll_func_create_mask (void *ap)
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_roll_new (VALUE cary, ca_size_t *shift)
+rb_ca_roll_new (volatile VALUE cary, ca_size_t *shift)
 {
   volatile VALUE obj;
   CArray *parent;
   CARoll *ca;
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
   ca  = ca_roll_new(parent, shift);
   obj = ca_wrap_struct(ca);
   rb_ca_set_parent(obj, cary);
@@ -624,14 +624,14 @@ rb_ca_roll_new (VALUE cary, ca_size_t *shift)
 /* CArray#roll(*shifts) — cyclic shift along each axis, one shift per
    axis (ndim of them); any other number is an ArgumentError. */
 static VALUE
-rb_ca_roll (int argc, VALUE *argv, VALUE self)
+rb_ca_roll (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *ca;
   volatile VALUE ropt;
   ca_size_t shift[CA_RANK_MAX];
   int8_t i;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   /* Shifts are positional only.  A trailing Hash is a keyword argument
      that would otherwise reach NUM2SIZE and surface as a TypeError. */
@@ -664,7 +664,7 @@ rb_ca_roll_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_roll_initialize_copy (VALUE self, VALUE other)
+rb_ca_roll_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CARoll *ca, *cs;
   TypedData_Get_Struct(self,  CARoll, &caroll_data_type, ca);
@@ -679,12 +679,13 @@ rb_ca_roll_initialize_copy (VALUE self, VALUE other)
 /* Debug-only accessor returning the roll descriptor as a Hash
    (`shifts`, `n_regions`, `ndim`).  Not part of the public surface. */
 static VALUE
-rb_ca_roll_descriptor (VALUE self)
+rb_ca_roll_descriptor (volatile VALUE self)
 {
-  CARoll *ca = (CARoll *) DATA_PTR(self);
+  CARoll *ca;
   VALUE hash, shifts_ary;
   int8_t k;
   int n_shifted = 0;
+  TypedData_Get_Struct(self, CARoll, &caroll_data_type, ca);
 
   shifts_ary = rb_ary_new_capa(ca->ndim);
   for ( k = 0; k < ca->ndim; k++ ) {

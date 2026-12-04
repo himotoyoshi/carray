@@ -1,5 +1,5 @@
 # CAStack axis:0 reduce via ALIAS_STACK + tile cache
-# PROPOSAL_CASTACK_LOOP_INTERCHANGE rev4 (= tile cache + threshold 撤廃).
+# The tile cache engages with no size threshold.
 #
 # ALIAS_STACK 経路は CAStack identity + no-mask + axis:0 only + READ で
 # 無条件 engage、内部で TILE fibers (~32 KiB L1d 圏内) を K contig parent

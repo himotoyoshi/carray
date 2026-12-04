@@ -9,7 +9,7 @@
 # branch and produced silent-wrong results (and, in one hand-written
 # path, SEGV via face-lifted NULL-ptr template output).
 #
-# The gate has two axes (PROPOSAL_FACE_ORDERING_GATE §Future work):
+# The gate has two axes:
 #
 #   ORDERABLE_STORAGE (commit 1): storage native order == surface order.
 #     Faces that declare it (CATime / CATimedelta) may descend to
@@ -21,8 +21,6 @@
 #     compared against storage.  Governs the search family.
 #
 # Faces that declare neither still raise (silent-wrong is worse than raise).
-#
-# See devel/PROPOSAL_FACE_ORDERING_GATE.md for the design.
 
 require "test/unit"
 require "carray"
@@ -295,7 +293,7 @@ class TestFaceOrderingGate < Test::Unit::TestCase
   # ----- Face query against plain self rejects -----------------------
 
   def test_bsearch_rejects_face_query_when_self_is_plain
-    # Reference-side reconcile (PROPOSAL_TO_COMPARABLE_RECEIVER_FLIP): only a
+    # Reference-side reconcile: only a
     # Face *reference* drives reconciliation.  Here r is plain int64 (not a
     # Face), so there is no reference to bring the Face query into its space;
     # the query is coerced to the reference's data_type, and a Face has no

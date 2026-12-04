@@ -44,7 +44,7 @@ class CArray
   #   @param along [Integer] axis whose index enumerates the sub-arrays.
   #   @return [CArray] shape-preserving copy of `self` with duplicated
   #     sub-arrays masked.
-  def mask_duplicates (axis: nil, along: nil)
+  def mask_duplicates(axis: nil, along: nil)
     reject_axis_with_along(axis, along, "mask_duplicates")
     if along
       keys = fibers_as_cells(along, "mask_duplicates")

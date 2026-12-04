@@ -238,6 +238,6 @@ form.
 - `axis:` chooses the **direction** "earlier-seen" runs: `nil` = the whole
   array as one fiber, `k` = each fiber along axis `k` independently.
 - Shape preservation is the payoff: novelty flags, per-fiber distinct
-  counts, and alignment with parallel arrays all come for free. Recover
+  counts, and alignment with parallel arrays all come without extra work. Recover
   the old 1-D compressed form (pre-3.0 `uniq`) with
   `mask_duplicates[:is_not_masked].copy`.

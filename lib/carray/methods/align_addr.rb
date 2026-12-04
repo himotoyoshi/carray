@@ -3,7 +3,7 @@ class CArray
   # An array to align: a CArray as it is, a Ruby Array refused (it has no
   # data type, and to_ca would make it an object array, where 2 and 2.0 are
   # two values), anything else through its to_ca.
-  def self.align_operand (a, name)
+  def self.align_operand(a, name)
     return a if a.is_a?(CArray)
     refuse_ruby_array(name, "an array to align") if a.is_a?(Array)
     a.to_ca
@@ -54,7 +54,7 @@ class CArray
   #   @raise [ArgumentError] when no array is given or `join` is not one of the
   #     accepted symbols.
   #   @raise [TypeError] when an array is a Ruby Array.
-  def self.align_addr (*arrays, join: :outer)
+  def self.align_addr(*arrays, join: :outer)
     raise ArgumentError, "align_addr: need at least one array" if arrays.empty?
     arrays = arrays.map { |a| align_operand(a, "align_addr") }
     # Seed the fold with the first array's distinct values so N == 1 and the
@@ -115,7 +115,7 @@ class CArray
   #   @raise [ArgumentError] when no array is given (or `direction` is invalid,
   #     raised by {#locate_nearest_addr}).
   #   @raise [TypeError] when an array or `grid` is a Ruby Array.
-  def self.align_nearest_addr (*arrays, grid: nil, direction: :round, tol: nil)
+  def self.align_nearest_addr(*arrays, grid: nil, direction: :round, tol: nil)
     raise ArgumentError, "align_nearest_addr: need at least one array" if arrays.empty?
     arrays = arrays.map { |a| align_operand(a, "align_nearest_addr") }
     common = if grid.nil?

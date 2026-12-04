@@ -17,7 +17,7 @@ operations) using the kernel_iterator surface introduced in CArray 3.0.*
 
 0. [Macro catalog — author surface contract](#0-macro-catalog--author-surface-contract)
 1. [Why kernel_iterator](#1-why-kernel_iterator)
-2. [The four building blocks](#2-the-four-building-blocks)
+2. [The four parts of a kernel](#2-the-four-parts-of-a-kernel)
 3. [A minimal sum kernel](#3-a-minimal-sum-kernel)
 4. [Multi-axis reduction with CA_SLAB_AXES](#4-multi-axis-reduction-with-ca_slab_axes)
 5. [Map kernels — element-wise transforms](#5-map-kernels--element-wise-transforms)
@@ -255,15 +255,15 @@ buffers to K-D slabs with mask + view chain transparency.
   axes your kernel iterates over per call), and the iterator walks
   the remaining axes for you.
 
-## 2. The four building blocks
+## 2. The four parts of a kernel
 
 Every kernel written on top of kernel_iterator has the same four
-blocks. Here's the skeleton — replace `<KERNEL_LOGIC>` with the
+parts. Here is the basic form — replace `<KERNEL_LOGIC>` with the
 domain-specific work:
 
 ```c
 static VALUE
-rb_my_kernel (int argc, VALUE *argv, VALUE self)
+rb_my_kernel (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *ca, *co;
   int8_t  slab_axes[CA_RANK_MAX];
@@ -275,7 +275,7 @@ rb_my_kernel (int argc, VALUE *argv, VALUE self)
 
   /* === Block 2: output — allocate result array ==================== */
   /* fill slab_axes[] from argv, then: */
-  VALUE vout = rb_ca_new_reduced(self, slab_axes, naxes, OUT_DTYPE, 0);
+  volatile VALUE vout = rb_ca_new_reduced(self, slab_axes, naxes, OUT_DTYPE, 0);
   GetCArray(vout, co);
 
   /* === Block 3: iter init — open the slab walk ==================== */
@@ -327,7 +327,7 @@ four-block shape underlies the generated code.)
 #include "ca_kernel_iterator.h"
 
 static VALUE
-rb_ca_sum_one_axis (VALUE self, VALUE vaxis)
+rb_ca_sum_one_axis (volatile VALUE self, VALUE vaxis)
 {
   CArray *ca, *co;
   int8_t  slab_axes[1];
@@ -340,7 +340,7 @@ rb_ca_sum_one_axis (VALUE self, VALUE vaxis)
   slab_axes[0] = (int8_t) NUM2INT(vaxis);
 
   /* Block 2: output */
-  VALUE vout = rb_ca_new_reduced(self, slab_axes, 1, CA_FLOAT64, 0);
+  volatile VALUE vout = rb_ca_new_reduced(self, slab_axes, 1, CA_FLOAT64, 0);
   GetCArray(vout, co);
 
   /* Block 3: iter init */
@@ -530,15 +530,15 @@ rb_ca_sqrt_along (int argc, VALUE *argv, VALUE self)
   int8_t  naxes;
 
   /* Block 1: input + axis: kwarg parsing */
-  VALUE vsrc = rb_ca_wrap_readonly(self, INT2NUM(CA_FLOAT64));
+  volatile VALUE vsrc = rb_ca_wrap_readonly(self, INT2NUM(CA_FLOAT64));
   GetCArray(vsrc, ca);
-  volatile VALUE ropt = rb_pop_options(&argc, &argv);
-  volatile VALUE raxis = Qnil;
+  VALUE ropt = rb_pop_options(&argc, &argv);
+  VALUE raxis = Qnil;
   rb_scan_options(ropt, "axis", &raxis);
   naxes = rb_ca_parse_reduce_axes_kw(raxis, ca, slab_axes);
 
   /* Block 2: output — same shape as input for map */
-  VALUE vout = rb_carray_new(CA_FLOAT64, ca->ndim, ca->dim,
+  volatile VALUE vout = rb_carray_new(CA_FLOAT64, ca->ndim, ca->dim,
                              sizeof(double), NULL);
   GetCArray(vout, co);
 
@@ -609,7 +609,7 @@ use one iter and compute the output ptr manually?
 **One-iter pattern (= simpler when output is a fresh entity)**:
 
 ```c
-VALUE vout = rb_carray_new(CA_FLOAT64, ca->ndim, ca->dim,
+volatile VALUE vout = rb_carray_new(CA_FLOAT64, ca->ndim, ca->dim,
                            sizeof(double), NULL);
 GetCArray(vout, co);
 double *op_base = (double *) co->ptr;
@@ -682,7 +682,7 @@ already marks them as UNDEF in the output).
 
 CArray 3.0 ships block macros that wrap the init / next / sync / finish
 lifecycle for the common kernel patterns, so you write the kernel body in
-a single block scope without manual plumbing. Three families of delivery
+a single block scope without writing the lifecycle calls. Three families of delivery
 macros — the slab forms (`CA_FOR_EACH_SLAB` / `_INOUT`, §6.1–6.2), the
 contig-fiber forms (`CA_FOR_EACH_FIBER` family, §6.3) and the whole-array
 pair (`CA_FOR_EACH_WHOLE`, end of §6.3) — plus the
@@ -1276,7 +1276,7 @@ cell.
 
 ```c
 static VALUE
-rb_ca_laplacian (VALUE self)
+rb_ca_laplacian (volatile VALUE self)
 {
   CArray *ca;
   GetCArray(self, ca);
@@ -1291,12 +1291,12 @@ rb_ca_laplacian (VALUE self)
   VALUE vrows = rb_range_new(INT2NUM(-1), SIZE2NUM(ca->dim[0]), 0);
   VALUE vcols = rb_range_new(INT2NUM(-1), SIZE2NUM(ca->dim[1]), 0);
   VALUE vpad  = rb_funcall(self, rb_intern("window"), 2, vrows, vcols);
-  VALUE vwin  = rb_funcall(vpad, rb_intern("sliding_windows"), 2,
+  volatile VALUE vwin  = rb_funcall(vpad, rb_intern("sliding_windows"), 2,
                            INT2NUM(3), INT2NUM(3));
   CArray *win;
   GetCArray(vwin, win);
 
-  VALUE vout = rb_ca_template_with_type(self, INT2NUM(CA_FLOAT64), Qnil);
+  volatile VALUE vout = rb_ca_template_with_type(self, INT2NUM(CA_FLOAT64), Qnil);
   CArray *co;
   GetCArray(vout, co);
 
@@ -1353,7 +1353,7 @@ cmp_double (const void *a, const void *b)
 }
 
 static VALUE
-rb_ca_sort_rows (VALUE self)
+rb_ca_sort_rows (volatile VALUE self)
 {
   CArray *ca;
   GetCArray(self, ca);
@@ -1418,7 +1418,7 @@ cmp_double (const void *a, const void *b)
 }
 
 static VALUE
-rb_ca_sort_along (VALUE self, VALUE vaxis)
+rb_ca_sort_along (volatile VALUE self, VALUE vaxis)
 {
   CArray *src;
   GetCArray(self, src);
@@ -1426,7 +1426,7 @@ rb_ca_sort_along (VALUE self, VALUE vaxis)
     rb_raise(rb_eRuntimeError, "sort_along: float64 only");
   }
   int axis = NUM2INT(vaxis);
-  VALUE vout = rb_ca_template(self);   /* same shape, freshly allocated */
+  volatile VALUE vout = rb_ca_template(self);   /* same shape, freshly allocated */
   CArray *out;
   GetCArray(vout, out);
 
@@ -1453,13 +1453,13 @@ What you do **not** write:
 - Stride arithmetic (`p[k * stride]`) — author writes `p[k]`.
 - An `axes[]` array (single `int axis` is the macro argument).
 - A `slab_strides[0] == bytes` fast-path branch (engine picks alias
-  vs gather under the hood).
+  vs gather internally).
 
 #### 7.5.2 Mask-aware per-fiber reduction via `_MASKED` form
 
 ```c
 static VALUE
-rb_ca_unmasked_sum_along (VALUE self, VALUE vaxis)
+rb_ca_unmasked_sum_along (volatile VALUE self, VALUE vaxis)
 {
   CArray *src;
   GetCArray(self, src);
@@ -1613,7 +1613,7 @@ input boilerplate in kernel authoring:
 ### 10.1 `rb_ca_wrap_readonly` — data_type adaptation
 
 ```c
-VALUE vsrc = rb_ca_wrap_readonly(self, INT2NUM(CA_FLOAT64));
+volatile VALUE vsrc = rb_ca_wrap_readonly(self, INT2NUM(CA_FLOAT64));
 GetCArray(vsrc, ca);
 ```
 
@@ -1634,8 +1634,8 @@ as if the source were a row-major entity (§4 pattern).
 ### 10.2 `rb_ca_parse_reduce_axes_kw` — kwarg axis parser
 
 ```c
-volatile VALUE ropt = rb_pop_options(&argc, &argv);
-volatile VALUE raxis = Qnil;
+VALUE ropt = rb_pop_options(&argc, &argv);
+VALUE raxis = Qnil;
 rb_scan_options(ropt, "axis", &raxis);
 int8_t slab_axes[CA_RANK_MAX];
 int8_t naxes = rb_ca_parse_reduce_axes_kw(raxis, ca, slab_axes);
@@ -1677,7 +1677,7 @@ For map kernels where the output has the same shape as the input but
 possibly a different data_type:
 
 ```c
-VALUE vout = rb_ca_template_with_type(self, INT2NUM(CA_FLOAT64), Qnil);
+volatile VALUE vout = rb_ca_template_with_type(self, INT2NUM(CA_FLOAT64), Qnil);
 GetCArray(vout, co);
 ```
 
@@ -1688,17 +1688,17 @@ for the cfunc vectorize bridge — the same helper that powers
 
 ### 10.5 The four together
 
-The four-block kernel skeleton (§2) becomes:
+The four-part kernel form (§2) becomes:
 
 ```c
-VALUE vsrc = rb_ca_wrap_readonly(self, INT2NUM(CA_FLOAT64));
+volatile VALUE vsrc = rb_ca_wrap_readonly(self, INT2NUM(CA_FLOAT64));
 GetCArray(vsrc, ca);
-volatile VALUE ropt = rb_pop_options(&argc, &argv);
-volatile VALUE raxis = Qnil;
+VALUE ropt = rb_pop_options(&argc, &argv);
+VALUE raxis = Qnil;
 rb_scan_options(ropt, "axis", &raxis);
 int8_t slab_axes[CA_RANK_MAX];
 int8_t naxes = rb_ca_parse_reduce_axes_kw(raxis, ca, slab_axes);
-VALUE vout = rb_ca_new_reduced(vsrc, slab_axes, naxes, CA_FLOAT64, 0);
+volatile VALUE vout = rb_ca_new_reduced(vsrc, slab_axes, naxes, CA_FLOAT64, 0);
 GetCArray(vout, co);
 /* ... init_l2 + per-slab kernel ... */
 ```
@@ -1724,7 +1724,7 @@ Compared to writing the same kernel with the first-generation
 | `ca_detach` / `xfree` cleanup | `ca_iter_state_finish` |
 | compose-fold for N-deep CAStride chains | iterator's `route_source` walks chain to root |
 | Per-slab materialise for INDEX/SHIFT slab axes | iterator routes through HOIST or FALLBACK gather path |
-| `init` / `next` / `sync` / `finish` lifecycle plumbing (when error reporting isn't critical) | `CA_FOR_EACH_SLAB` / `_INOUT` block macros (§6) |
+| `init` / `next` / `sync` / `finish` lifecycle calls (when error reporting isn't critical) | `CA_FOR_EACH_SLAB` / `_INOUT` block macros (§6) |
 
 What remains is the **essential per-slab kernel logic** — the
 domain-specific work that no framework can write for you (= the
@@ -1768,8 +1768,7 @@ Don't write logic assuming the user's input order.
 ## 13. Status and what's next
 
 The kernel author surface for CArray 3.0 is **landed and complete** for
-its core scope. The full progression (Phases A–E of
-`ROADMAP_KERNEL_AUTHOR_SURFACE.md`) shipped:
+its core scope. What shipped:
 
 - **The iterator engine** delivers any source view × any slab
   configuration to a kernel with universal byte parity — entity,
@@ -1870,7 +1869,8 @@ the same commit so the freeze stays honest.
   first-generation C extension guide (`ca_attach` / `ca_sync` etc)
 - [`docs/CAObject.md`](../topics/CAObject.md) — building custom CArray subclasses
   in Ruby (orthogonal: subclass authoring vs kernel authoring)
-- [`ext/carray_kernels.c`](../../ext/carray_kernels.c) — the generated
-  kernel implementations (from `ext/mkkernel.rb`)
+- `ext/carray_kernels_*.c` — the generated kernel implementations (from
+  `ext/mkkernel.rb`); they are made when the extension is built and are
+  not in the repository
 - [`ext/ca_kernel_iterator.h`](../../ext/ca_kernel_iterator.h) — full
   state struct + macro suite + API declarations with inline documentation

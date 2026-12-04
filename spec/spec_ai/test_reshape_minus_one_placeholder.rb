@@ -1,4 +1,4 @@
-# MEMO_GALAPAGOS_ESCAPE.md 2026-05-23: reshape auto-infer placeholder
+# Reshape auto-infer placeholder
 # changed from `false` (galapagos) to `-1` (NumPy-compatible) in 3.0.
 # `false` is **completely removed** (fail-fast, no deprecation alias) —
 # in-repo usage was zero, so a clean break in 3.0 lets users migrate

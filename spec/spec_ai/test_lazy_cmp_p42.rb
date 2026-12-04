@@ -1,10 +1,10 @@
 require "test/unit"
 require "carray"
 
-# PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 4 (P.4.2) — full op coverage
+# Lazy comparison full op coverage
 # parity sweep.
 #
-# Scope (rev2 §1):
+# Scope:
 #   - 7 bincmp (lt/gt/le/ge/eq/ne/feq) + operator aliases (</>/<=/>=)
 #   - 3 moncmp (is_nan/is_inf/is_finite)
 #   - cast-before route: int × f64 promote to f64, sweep all data_type pairs

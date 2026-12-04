@@ -123,7 +123,7 @@ class CAFrame
   # @return [CAFrame]
   # @raise [ArgumentError] without a block, or when the block gives a single
   #   value or a column of another length.
-  def transform (*names)
+  def transform(*names)
     raise ArgumentError, "transform needs a block that computes each column" unless block_given?
     keys = names.empty? ? @columns.keys : names_selected(names, "transform")
     keys.each { |key| refuse_missing_column(key) unless @columns.key?(key) }
@@ -844,7 +844,7 @@ class CAFrame
   FillMethod = Data.define(:name)
   private_constant :FillMethod
 
-  private def unmask_column (name, how)
+  private def unmask_column(name, how)
     refuse_if_frozen
     key = column_key(name, "unmask")
     refuse_missing_column(key) unless @columns.key?(key)
@@ -865,7 +865,7 @@ class CAFrame
 
   # A constant fill, in place, naming the column when the value does not go
   # into it, as strip_mask names it.
-  private def fill_constant (key, col, value)
+  private def fill_constant(key, col, value)
     if col.read_only?
       raise "unmask: column #{key.inspect} (#{CArray::Inspector.type_label(col)}) can not modify read-only array"
     end
@@ -910,7 +910,7 @@ class CAFrame
   # @raise [KeyError] for a name that is no column.
   # @raise [ArgumentError] for neither or both of a value and method:, or an
   #   unknown method.
-  def strip_mask (fill = STRIP_MASK_UNSET, method: nil, **named)
+  def strip_mask(fill = STRIP_MASK_UNSET, method: nil, **named)
     # df.strip_mask("x" => 0.0) arrives as keywords: the String keys are
     # column names, never an option.
     unless named.empty?
@@ -957,14 +957,14 @@ class CAFrame
   STRIP_MASK_METHODS = %i[forward backward linear].freeze
   private_constant :STRIP_MASK_METHODS
 
-  private def strip_mask_by_value (key, col, value)
+  private def strip_mask_by_value(key, col, value)
     return col.strip_mask(value)
   rescue ArgumentError, TypeError, RangeError, FloatDomainError => e
     raise e.exception("strip_mask: column #{key.inspect} (#{CArray::Inspector.type_label(col)}) " \
                       "cannot take #{value.inspect}: #{e.message}")
   end
 
-  private def strip_mask_by_method (key, col, method)
+  private def strip_mask_by_method(key, col, method)
     if method == :linear && @index
       out = col.copy
       fill_linear_column(key, out, "strip_mask")
@@ -977,7 +977,7 @@ class CAFrame
     end
   end
 
-  private def linear_call (verb, key)
+  private def linear_call(verb, key)
     return "unmask(#{key.inspect}, method: :linear)" if verb == "unmask"
     return "strip_mask(method: :linear) of column #{key.inspect}"
   end
@@ -994,7 +994,7 @@ class CAFrame
   # +key_names+ left out; nil when there is none). A method is held as a
   # FillMethod, and any other +how+ is a value. +named+ is a Hash of values
   # given as keywords (unmask("temp" => 0.0)).
-  private def fill_arguments (args, named, method, key_names = [])
+  private def fill_arguments(args, named, method, key_names = [])
     unless named.empty?
       if !args.empty? || method
         raise ArgumentError, "unmask: give a Hash of values alone, without other columns or method:"
@@ -1032,12 +1032,12 @@ class CAFrame
     return names_selected(names, "unmask").to_h { |key| [key, how] }
   end
 
-  private def refuse_unknown_fill_method (how, verb)
+  private def refuse_unknown_fill_method(how, verb)
     return if FILL_METHOD_NAMES.include?(how)
     raise ArgumentError, "#{verb}: unknown method #{how.inspect} (:forward | :backward | :linear)"
   end
 
-  private def fill_by_map (map, verb)
+  private def fill_by_map(map, verb)
     raise ArgumentError, "#{verb}: the Hash names no column" if map.empty?
     refuse_if_frozen
     keys = column_keys(map.keys, verb)

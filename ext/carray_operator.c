@@ -201,7 +201,7 @@ ca_chunked_run_acquire (ca_chunked_run_t *run, int k)
 {
   CArray *ca = run->ca[k];
   if ( ca_attach_is_alias(ca) ) {
-    ca_attach(ca);   /* window: released by ca_chunked_run on the way out */
+    ca_attach(ca);   /* attach: released by ca_chunked_run on the way out */
     run->attached[k] = 1;
     run->src[k] = (char *) ca->ptr;
   }
@@ -729,12 +729,12 @@ ca_mask_overlay_attached (CArray *out, int n,
    is the output (a new entity, attach legit).  fast = ca_attach_is_alias(ca1)
    → 1-shot; slow = ALLOCV + ca_xfer_all without ca_func[X].attach. */
 VALUE
-rb_ca_call_monop (VALUE self, ca_monop_func_t func[])
+rb_ca_call_monop (volatile VALUE self, ca_monop_func_t func[])
 {
   volatile VALUE out;
   CArray *ca1, *ca2;   /* ca2 = ca1.op */
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca1);
+  GetCArray(self, ca1);
 
   /* Boolean-as-numeric promotion: an arithmetic monop (-@ etc.) has no
      boolean kernel (func[CA_BOOLEAN] == ca_monop_not_implement), so coerce
@@ -742,7 +742,7 @@ rb_ca_call_monop (VALUE self, ca_monop_func_t func[])
      storage.  Monops that DO define a boolean kernel are left as bool. */
   if ( ca1->data_type == CA_BOOLEAN && func[CA_BOOLEAN] == ca_monop_not_implement ) {
     self = rb_ca_wrap_readonly(self, INT2NUM(CA_INT64));
-    TypedData_Get_Struct(self, CArray, &carray_data_type, ca1);
+    GetCArray(self, ca1);
   }
   if ( func[ca1->data_type] == ca_monop_not_implement ) {
     ca_op_refuse_unimplemented(self, ca1->data_type, rb_eCADataTypeError);
@@ -763,7 +763,7 @@ rb_ca_call_monop (VALUE self, ca_monop_func_t func[])
     k.n  = ca1->elements;
     k.m  = ( ca2->mask ) ? (boolean8_t *)ca2->mask->ptr : NULL;
     k.p2 = ca2->ptr; k.i2 = 1;
-    ca_attach(ca1);   /* window: the kernel runs through ca_op_guarded when it can raise */
+    ca_attach(ca1);   /* attach: the kernel runs through ca_op_guarded when it can raise */
     k.p1 = ca1->ptr; k.i1 = 1;
     if ( ca_monop_may_raise(func, ca1->data_type) ) {
       ca_op_guarded(ca_monop_call, &k, 1, &ca1, "r", NULL);
@@ -883,23 +883,22 @@ rb_ca_call_monop (VALUE self, ca_monop_func_t func[])
   }
 
   /* the INT64 view of a boolean operand is reached only through ca1 */
-  RB_GC_GUARD(self);
   return out;
 }
 
 VALUE
-rb_ca_call_monop_bang (VALUE self, ca_monop_func_t func[])
+rb_ca_call_monop_bang (volatile VALUE self, ca_monop_func_t func[])
 {
   CArray *ca1;         /* ca1.op! */
 
   rb_ca_modify(self);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca1);
+  GetCArray(self, ca1);
   if ( func[ca1->data_type] == ca_monop_not_implement ) {
     ca_op_refuse_unimplemented(self, ca1->data_type, rb_eCADataTypeError);
   }
 
-  ca_attach(ca1);   /* window: the kernel runs through ca_op_guarded when it can raise */
+  ca_attach(ca1);   /* attach: the kernel runs through ca_op_guarded when it can raise */
   {
     ca_monop_call_t k;
     k.f  = func[ca1->data_type];
@@ -925,22 +924,24 @@ rb_ca_call_monop_bang (VALUE self, ca_monop_func_t func[])
    the output array has different cell size from input.  No bang form
    (= data_type change in-place is ill-defined; bang must preserve data_type). */
 VALUE
-rb_ca_call_monop_typed (VALUE self, ca_monop_func_t func[],
+rb_ca_call_monop_typed (volatile VALUE self, ca_monop_func_t func[],
                                     int8_t out_data_types[])
 {
   volatile VALUE out;
   CArray *ca1, *ca2;
   int8_t out_dt;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca1);
+  GetCArray(self, ca1);
 
   out_dt = out_data_types[ca1->data_type];
   if ( out_dt < 0 ) {
     ca_op_refuse_unimplemented(self, ca1->data_type, rb_eCADataTypeError);
   }
 
-  /* Allocate output with the per-op output data_type.  Same shape as input. */
-  ca2 = carray_new(out_dt, ca1->ndim, ca1->dim, 0, NULL);
+  /* Allocate output with the per-op output data_type.  Same shape as input,
+     and a scalar for a scalar, as rb_ca_call_monop's template gives. */
+  ca2 = ca_is_scalar(ca1) ? (CArray *) cscalar_new(out_dt, 0, NULL)
+                          : carray_new(out_dt, ca1->ndim, ca1->dim, 0, NULL);
   out = ca_wrap_struct(ca2);
 
   /* Same fast/slow pattern as rb_ca_call_monop.  ca1 input-only, ca2 output. */
@@ -956,7 +957,7 @@ rb_ca_call_monop_typed (VALUE self, ca_monop_func_t func[],
     k.n  = ca1->elements;
     k.m  = ( ca2->mask ) ? (boolean8_t *)ca2->mask->ptr : NULL;
     k.p2 = ca2->ptr; k.i2 = 1;
-    ca_attach(ca1);   /* window: the kernel runs through ca_op_guarded when it can raise */
+    ca_attach(ca1);   /* attach: the kernel runs through ca_op_guarded when it can raise */
     k.p1 = ca1->ptr; k.i1 = 1;
     if ( ca_monop_may_raise(func, ca1->data_type) ) {
       ca_op_guarded(ca_monop_call, &k, 1, &ca1, "r", NULL);
@@ -1092,6 +1093,10 @@ rb_ca_binop_pass_to_other (VALUE self, VALUE other, ID method)
 {
   volatile VALUE pair;
   pair = rb_funcall(other, rb_intern("coerce"), 1, self);
+  if ( ! RB_TYPE_P(pair, T_ARRAY) || RARRAY_LEN(pair) != 2 ) {
+    rb_raise(rb_eTypeError, "%s: coerce must return [x, y]",
+             ca_calling_method_name());
+  }
   self  = rb_ary_entry(pair, 0);
   other = rb_ary_entry(pair, 1);
   return rb_funcall(self, method, 1, other);
@@ -1137,14 +1142,14 @@ kleene_gather_bool (CArray *ca, boolean8_t *vbuf, boolean8_t *mbuf, ca_size_t n)
    untouched, integer bitwise stays blind).  `out` is a fresh entity, so
    out->ptr / out->mask->ptr are writable without attach. */
 VALUE
-ca_kleene_bool_fixup (VALUE vout, VALUE vself, VALUE vother, int is_or)
+ca_kleene_bool_fixup (volatile VALUE vout, VALUE vself, VALUE vother, int is_or)
 {
   CArray *out, *a, *b;
   volatile VALUE va, vb, holder;
   boolean8_t *ov, *om, *av, *am, *bv, *bm;
   ca_size_t n, i;
 
-  TypedData_Get_Struct(vout, CArray, &carray_data_type, out);
+  GetCArray(vout, out);
   if ( out->data_type != CA_BOOLEAN ) {
     return vout;                       /* integer bitwise: blind, unchanged */
   }
@@ -1158,8 +1163,8 @@ ca_kleene_bool_fixup (VALUE vout, VALUE vself, VALUE vother, int is_or)
   va = vself; vb = vother;
   ca_binop_read_boolean_as_truth(1, &va, &vb);
   rb_ca_cast_self_or_other(&va, &vb);
-  TypedData_Get_Struct(va, CArray, &carray_data_type, a);
-  TypedData_Get_Struct(vb, CArray, &carray_data_type, b);
+  GetCArray(va, a);
+  GetCArray(vb, b);
 
   /* One temporary of Ruby's for all four: reading an operand can raise. */
   n  = out->elements;
@@ -1227,33 +1232,46 @@ ca_binop_chunk_kernel (ca_chunked_run_t *run, ca_size_t off, ca_size_t n,
 /* A boolean array as an object array of true / false.  The ordinary cast
    gives 1 / 0, which a logical operator on an object array reads as two
    true values (0 is true in Ruby).  Masked cells stay masked. */
+/* The cells of an object array beside a boolean array, read as a boolean
+   array by the rule a scalar operand follows: true / false, and the
+   integers 1 / 0 as true / false.  A masked cell stays masked.  Any other
+   value has no truth value for the operator, which refuses it. */
 static VALUE
-ca_boolean_as_truth_objects (VALUE vb)
+ca_object_as_boolean_operand (volatile VALUE vo)
 {
-  CArray *cb;
+  CArray *co;
   ca_size_t i;
-  VALUE out;
-  TypedData_Get_Struct(vb, CArray, &carray_data_type, cb);
-  out = rb_carray_new(CA_OBJECT, cb->ndim, cb->dim, 0, NULL);
-  for ( i = 0; i < cb->elements; i++ ) {
-    rb_ca_store_addr(out, i, rb_ca_fetch_addr(vb, i));
+  VALUE out, x;
+  GetCArray(vo, co);
+  out = rb_carray_new(CA_BOOLEAN, co->ndim, co->dim, 0, NULL);
+  for ( i = 0; i < co->elements; i++ ) {
+    x = rb_ca_fetch_addr(vo, i);
+    if ( x == INT2FIX(0) ) {
+      x = Qfalse;
+    }
+    else if ( x == INT2FIX(1) ) {
+      x = Qtrue;
+    }
+    else if ( x != Qtrue && x != Qfalse && x != CA_UNDEF ) {
+      rb_raise(rb_eCADataTypeError,
+               "%s: a boolean array takes true / false / 1 / 0 as the other "
+               "operand, got %" PRIsVALUE " in an object array",
+               ca_calling_method_name(), rb_inspect(x));
+    }
+    rb_ca_store_addr(out, i, x);
   }
   return out;
 }
 
 static int
-ca_value_is_type (VALUE v, int8_t data_type)
+ca_value_is_type (volatile VALUE v, int8_t data_type)
 {
   CArray *ca;
   if ( ! rb_obj_is_carray(v) ) return 0;
-  TypedData_Get_Struct(v, CArray, &carray_data_type, ca);
+  GetCArray(v, ca);
   return ca->data_type == data_type;
 }
 
-/* A logical operator (`logical`: one with a boolean kernel) between a
-   boolean array and an object array reads the boolean cells as true /
-   false.  The eager binop and the lazy builder both call this before
-   anything else decides the operands' types, so both read them alike. */
 /* The other operand of a logical operator beside a boolean array.  A
    boolean array takes true / false, and the integers 1 / 0 as true /
    false, as it does in a store; a scalar Integer or an integer CScalar
@@ -1261,7 +1279,7 @@ ca_value_is_type (VALUE v, int8_t data_type)
    array of numbers, has no truth value for the operator, which refuses
    it.  Any other value is left to the operator. */
 static VALUE
-ca_boolean_logical_operand (VALUE v)
+ca_boolean_logical_operand (volatile VALUE v)
 {
   CArray *ca;
   VALUE x;
@@ -1272,7 +1290,7 @@ ca_boolean_logical_operand (VALUE v)
   }
   else if ( rb_obj_is_carray(v) ) {
     GetCArray(v, ca);
-    if ( ca->data_type == CA_BOOLEAN || ca->data_type == CA_OBJECT ) {
+    if ( ca->data_type == CA_BOOLEAN ) {
       return v;
     }
     if ( ! RTEST(rb_obj_is_cscalar(v)) || ca_is_face(ca) ||
@@ -1308,8 +1326,9 @@ ca_boolean_logical_operand (VALUE v)
 }
 
 /* A logical operator (`logical`: one with a boolean kernel) beside a
-   boolean array reads the other operand by its truth: the cells of an
-   object array as true / false, and 1 / 0 as true / false.  The eager
+   boolean array reads the other operand by its truth: true / false, and
+   1 / 0 as true / false, for a scalar and for each cell of an object
+   array alike.  The eager
    binop and the lazy builder both call this before anything else decides
    the operands' types, so both read them alike. */
 void
@@ -1320,10 +1339,10 @@ ca_binop_read_boolean_as_truth (int logical, volatile VALUE *pa,
     return;
   }
   if ( ca_value_is_type(*pa, CA_BOOLEAN) && ca_value_is_type(*pb, CA_OBJECT) ) {
-    *pa = ca_boolean_as_truth_objects(*pa);
+    *pb = ca_object_as_boolean_operand(*pb);
   }
   else if ( ca_value_is_type(*pb, CA_BOOLEAN) && ca_value_is_type(*pa, CA_OBJECT) ) {
-    *pb = ca_boolean_as_truth_objects(*pb);
+    *pa = ca_object_as_boolean_operand(*pa);
   }
   else if ( ca_value_is_type(*pa, CA_BOOLEAN) ) {
     *pb = ca_boolean_logical_operand(*pb);
@@ -1337,7 +1356,7 @@ ca_binop_read_boolean_as_truth (int logical, volatile VALUE *pa,
    scalar operand is looked at: an Integer beside it keeps the array's
    type, so the range of the Integer is not what stops the operation. */
 static void
-ca_binop_refuse_unimplemented_integer (VALUE array, VALUE scalar,
+ca_binop_refuse_unimplemented_integer (volatile VALUE array, VALUE scalar,
                                        ca_binop_func_t func[])
 {
   CArray *ca;
@@ -1399,15 +1418,15 @@ rb_ca_call_binop (volatile VALUE self, volatile VALUE other,
   /* do implicit casting */
   rb_ca_cast_self_or_other(&self, &other);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca1);
-  TypedData_Get_Struct(other, CArray, &carray_data_type, ca2);
+  GetCArray(self, ca1);
+  GetCArray(other, ca2);
 
   /* A Face whose cells are not Ruby values does not go down to an object
      array to meet a single Ruby object: an operator it does not define for
      an array of its own stays undefined. */
   if ( ca1->data_type == CA_OBJECT && rb_obj_is_carray(receiver) ) {
     CArray *ca0;
-    TypedData_Get_Struct(receiver, CArray, &carray_data_type, ca0);
+    GetCArray(receiver, ca0);
     if ( ca_is_face(ca0) && ca0->data_type == CA_FIXLEN ) {
       ca_op_refuse_unimplemented(receiver, ca0->data_type,
                                  rb_eCADataTypeError);
@@ -1424,8 +1443,8 @@ rb_ca_call_binop (volatile VALUE self, volatile VALUE other,
   if ( ca1->data_type == CA_BOOLEAN && func[CA_BOOLEAN] == ca_binop_not_implement ) {
     self  = rb_ca_wrap_readonly(self,  INT2NUM(CA_INT64));
     other = rb_ca_wrap_readonly(other, INT2NUM(CA_INT64));
-    TypedData_Get_Struct(self,  CArray, &carray_data_type, ca1);
-    TypedData_Get_Struct(other, CArray, &carray_data_type, ca2);
+    GetCArray(self, ca1);
+    GetCArray(other, ca2);
   }
   if ( func[ca1->data_type] == ca_binop_not_implement ) {
     ca_op_refuse_unimplemented(ca_is_face(ca1) ? self : other, ca1->data_type,
@@ -1488,7 +1507,7 @@ rb_ca_call_binop (volatile VALUE self, volatile VALUE other,
     k.n  = n_kernel;
     k.m  = ( ca3->mask ) ? (boolean8_t *) ca3->mask->ptr : NULL;
     k.p3 = ca3->ptr; k.i3 = i3;
-    ca_attach_n(2, ca1, ca2);   /* window: the kernel runs through ca_op_guarded when it can raise */
+    ca_attach_n(2, ca1, ca2);   /* attach: the kernel runs through ca_op_guarded when it can raise */
     k.p1 = ca1->ptr; k.i1 = i1;
     k.p2 = ca2->ptr; k.i2 = i2;
     if ( ca_binop_may_raise(func, ca1->data_type) ) {
@@ -1705,10 +1724,10 @@ rb_ca_call_binop (volatile VALUE self, volatile VALUE other,
         ca_xfer_all(ca2, p2, CA_XFER_GET);
       }
       if ( ca_attach_is_alias(ca1) ) {
-        ca_attach(ca1);  p1 = (char *) ca1->ptr;  a1 = 1;   /* window: an alias attach, cannot raise */
+        ca_attach(ca1);  p1 = (char *) ca1->ptr;  a1 = 1;   /* attach: an alias attach, cannot raise */
       }
       if ( ca_attach_is_alias(ca2) ) {
-        ca_attach(ca2);  p2 = (char *) ca2->ptr;  a2 = 1;   /* window: as above */
+        ca_attach(ca2);  p2 = (char *) ca2->ptr;  a2 = 1;   /* attach: as above */
       }
 
       {
@@ -1784,7 +1803,7 @@ ca_bang_input_may_overlap (CArray *target, CArray *input)
    `other` only.
    self always goes through ca_attach + ca_sync (= write-back to root). */
 VALUE
-rb_ca_call_binop_bang (VALUE self, VALUE other, ca_binop_func_t func[])
+rb_ca_call_binop_bang (volatile VALUE self, volatile VALUE other, ca_binop_func_t func[])
 {
   CArray *ca1, *ca2;   /* ca1.op!(ca2) */
   int self_is_scalar, other_is_scalar;
@@ -1808,8 +1827,8 @@ rb_ca_call_binop_bang (VALUE self, VALUE other, ca_binop_func_t func[])
   /* do implicit casting */
   rb_ca_cast_other(&self, &other);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca1);
-  TypedData_Get_Struct(other, CArray, &carray_data_type, ca2);
+  GetCArray(self, ca1);
+  GetCArray(other, ca2);
   if ( func[ca1->data_type] == ca_binop_not_implement ) {
     ca_op_refuse_unimplemented(self, ca1->data_type, rb_eCADataTypeError);
   }
@@ -1822,7 +1841,7 @@ rb_ca_call_binop_bang (VALUE self, VALUE other, ca_binop_func_t func[])
      the symmetric one a binary operation is held to. */
   if ( !other_is_scalar ) {
     ca_broadcast_to_destination(self, &other);
-    TypedData_Get_Struct(other, CArray, &carray_data_type, ca2);
+    GetCArray(other, ca2);
     other_is_scalar = RTEST(rb_obj_is_cscalar(other));
   }
 
@@ -1851,12 +1870,12 @@ rb_ca_call_binop_bang (VALUE self, VALUE other, ca_binop_func_t func[])
       ca_xfer_all(ca2, p2, CA_XFER_GET);
     }
 
-    ca_attach(ca1);   /* window: the overlay detaches it if it raises; the
+    ca_attach(ca1);   /* attach: the overlay detaches it if it raises; the
                          kernel runs through ca_op_guarded when it can */
     ca_mask_overlay_attached(ca1, 2, ca1, ca2, NULL);
 
     if ( in_place2 ) {
-      ca_attach(ca2);   /* window: an alias attach, which cannot raise */
+      ca_attach(ca2);   /* attach: an alias attach, which cannot raise */
       p2 = ca2->ptr;
       a2 = 1;
     }
@@ -1882,7 +1901,6 @@ rb_ca_call_binop_bang (VALUE self, VALUE other, ca_binop_func_t func[])
   ca_sync_detach(ca1);
 
   /* a cast or broadcast view of other is reached only through ca2 */
-  RB_GC_GUARD(other);
   return self;
 }
 
@@ -1934,7 +1952,7 @@ rb_ca_triop_select_template (VALUE self, VALUE other2, VALUE other3,
 
 #define EAGER_ATTACH_INPUT(ca_, p_, attached_) do {                   \
     if ( ca_attach_is_alias(ca_) ) {                                  \
-      ca_attach(ca_);   /* window: an alias attach, cannot raise */   \
+      ca_attach(ca_);   /* attach: an alias attach, cannot raise */   \
       (p_) = (char *)(ca_)->ptr;                                      \
       (attached_) = 1;                                                \
     }                                                                 \
@@ -1989,7 +2007,7 @@ ca_triop_chunk_kernel (ca_chunked_run_t *run, ca_size_t off, ca_size_t n,
    CScalar, or an array of ca's type.  A Float or an array of another type
    decides another type of answer. */
 static int
-ca_triop_operand_keeps_type (VALUE v, CArray *ca)
+ca_triop_operand_keeps_type (volatile VALUE v, CArray *ca)
 {
   CArray *cv;
   if ( RB_INTEGER_TYPE_P(v) ) {
@@ -1998,7 +2016,7 @@ ca_triop_operand_keeps_type (VALUE v, CArray *ca)
   if ( ! rb_obj_is_carray(v) ) {
     return 0;
   }
-  TypedData_Get_Struct(v, CArray, &carray_data_type, cv);
+  GetCArray(v, cv);
   if ( ca_is_face(cv) ) {
     return 0;
   }
@@ -2046,7 +2064,7 @@ ca_triop_scalar_operands (volatile VALUE *self, volatile VALUE *other2,
 }
 
 VALUE
-rb_ca_call_triop (VALUE self, VALUE other2, VALUE other3,
+rb_ca_call_triop (volatile VALUE self, volatile VALUE other2, volatile VALUE other3,
                   ca_triop_func_t func[])
 {
   volatile VALUE out;
@@ -2058,9 +2076,9 @@ rb_ca_call_triop (VALUE self, VALUE other2, VALUE other3,
   /* After this, all three CArrays share the same data_type. */
   rb_ca_cast_three(&self, &other2, &other3);
 
-  TypedData_Get_Struct(self,   CArray, &carray_data_type, ca1);
-  TypedData_Get_Struct(other2, CArray, &carray_data_type, ca2);
-  TypedData_Get_Struct(other3, CArray, &carray_data_type, ca3);
+  GetCArray(self, ca1);
+  GetCArray(other2, ca2);
+  GetCArray(other3, ca3);
 
   /* Boolean-as-numeric promotion (same rule as rb_ca_call_binop): an
      arithmetic triop (fma / fms) has no boolean kernel, so its
@@ -2074,9 +2092,9 @@ rb_ca_call_triop (VALUE self, VALUE other2, VALUE other3,
     self   = rb_ca_wrap_readonly(self,   INT2NUM(CA_INT64));
     other2 = rb_ca_wrap_readonly(other2, INT2NUM(CA_INT64));
     other3 = rb_ca_wrap_readonly(other3, INT2NUM(CA_INT64));
-    TypedData_Get_Struct(self,   CArray, &carray_data_type, ca1);
-    TypedData_Get_Struct(other2, CArray, &carray_data_type, ca2);
-    TypedData_Get_Struct(other3, CArray, &carray_data_type, ca3);
+    GetCArray(self, ca1);
+    GetCArray(other2, ca2);
+    GetCArray(other3, ca3);
   }
   if ( func[ca1->data_type] == ca_triop_not_implement ) {
     ca_op_refuse_unimplemented(ca_is_face(ca1) ? self
@@ -2105,7 +2123,7 @@ rb_ca_call_triop (VALUE self, VALUE other2, VALUE other3,
   }
 
   out = rb_ca_triop_select_template(self, other2, other3, ca1, ca2, ca3);
-  TypedData_Get_Struct(out, CArray, &carray_data_type, cao);
+  GetCArray(out, cao);
 
   ca_mask_overlay_safe(cao, 3, ca1, ca2, ca3);
 
@@ -2205,9 +2223,6 @@ rb_ca_call_triop (VALUE self, VALUE other2, VALUE other3,
   }
 
   /* the INT64 views of a boolean triop are reached only through ca1..ca3 */
-  RB_GC_GUARD(self);
-  RB_GC_GUARD(other2);
-  RB_GC_GUARD(other3);
   return out;
 }
 
@@ -2222,7 +2237,7 @@ ca_triop_bang_chunked (VALUE arg)
 }
 
 VALUE
-rb_ca_call_triop_bang (VALUE self, VALUE other2, VALUE other3,
+rb_ca_call_triop_bang (volatile VALUE self, volatile VALUE other2, volatile VALUE other3,
                        ca_triop_func_t func[])
 {
   CArray *ca1, *ca2, *ca3;
@@ -2235,9 +2250,9 @@ rb_ca_call_triop_bang (VALUE self, VALUE other2, VALUE other3,
   rb_ca_cast_other(&self, &other2);
   rb_ca_cast_other(&self, &other3);
 
-  TypedData_Get_Struct(self,   CArray, &carray_data_type, ca1);
-  TypedData_Get_Struct(other2, CArray, &carray_data_type, ca2);
-  TypedData_Get_Struct(other3, CArray, &carray_data_type, ca3);
+  GetCArray(self, ca1);
+  GetCArray(other2, ca2);
+  GetCArray(other3, ca3);
   if ( func[ca1->data_type] == ca_triop_not_implement ) {
     ca_op_refuse_unimplemented(self, ca1->data_type, rb_eCADataTypeError);
   }
@@ -2246,11 +2261,11 @@ rb_ca_call_triop_bang (VALUE self, VALUE other2, VALUE other3,
      input operand in turn (the same one assignment uses). */
   if ( ! rb_obj_is_cscalar(other2) ) {
     ca_broadcast_to_destination(self, &other2);
-    TypedData_Get_Struct(other2, CArray, &carray_data_type, ca2);
+    GetCArray(other2, ca2);
   }
   if ( ! rb_obj_is_cscalar(other3) ) {
     ca_broadcast_to_destination(self, &other3);
-    TypedData_Get_Struct(other3, CArray, &carray_data_type, ca3);
+    GetCArray(other3, ca3);
   }
 
   {
@@ -2294,18 +2309,18 @@ rb_ca_call_triop_bang (VALUE self, VALUE other2, VALUE other3,
 
       /* self IS the output (= write target; attach legit per refined
          invariant) */
-      ca_attach(ca1);   /* window: the overlay detaches it if it raises; the
+      ca_attach(ca1);   /* attach: the overlay detaches it if it raises; the
                            kernel runs through ca_op_guarded */
       ca_mask_overlay_attached(ca1, 3, ca1, ca2, ca3);
 
       attached2 = attached3 = 0;
       if ( in_place2 ) {
-        ca_attach(ca2);   /* window: an alias attach, cannot raise */
+        ca_attach(ca2);   /* attach: an alias attach, cannot raise */
         p2 = (char *) ca2->ptr;
         attached2 = 1;
       }
       if ( in_place3 ) {
-        ca_attach(ca3);   /* window: as above */
+        ca_attach(ca3);   /* attach: as above */
         p3 = (char *) ca3->ptr;
         attached3 = 1;
       }
@@ -2337,7 +2352,7 @@ rb_ca_call_triop_bang (VALUE self, VALUE other2, VALUE other3,
          ca1->ptr + off*bytes in chunks; sync at end.  The run gathers
          per chunk, and any gather can raise, so the run is guarded
          whatever the kernel. */
-      ca_attach(ca1);   /* window: the overlay detaches it if it raises; the
+      ca_attach(ca1);   /* attach: the overlay detaches it if it raises; the
                            kernel runs through ca_op_guarded */
       ca_mask_overlay_attached(ca1, 3, ca1, ca2, ca3);
       {
@@ -2376,20 +2391,18 @@ rb_ca_call_triop_bang (VALUE self, VALUE other2, VALUE other3,
 
   /* cast or broadcast views of the operands are reached only through
      ca2 and ca3 */
-  RB_GC_GUARD(other2);
-  RB_GC_GUARD(other3);
   return self;
 }
 
 /* moncmp driver.  ca1 input-only (EAGER_ACQUIRE/RELEASE fast/slow), ca2 =
    new boolean entity output (attach legit). */
 VALUE
-rb_ca_call_moncmp (VALUE self, ca_moncmp_func_t func[])
+rb_ca_call_moncmp (volatile VALUE self, ca_moncmp_func_t func[])
 {
   volatile VALUE out;
   CArray *ca1, *ca2;    /* ca2 = ca1.op */
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca1);
+  GetCArray(self, ca1);
   if ( func[ca1->data_type] == ca_moncmp_not_implement ) {
     ca_op_refuse_unimplemented(self, ca1->data_type, rb_eCADataTypeError);
   }
@@ -2401,7 +2414,7 @@ rb_ca_call_moncmp (VALUE self, ca_moncmp_func_t func[])
     out = rb_carray_new(CA_BOOLEAN, ca1->ndim, ca1->dim, 0, NULL);
   }
 
-  TypedData_Get_Struct(out, CArray, &carray_data_type, ca2);
+  GetCArray(out, ca2);
 
   ca_mask_overlay_safe(ca2, 1, ca1);
 
@@ -2513,11 +2526,11 @@ ca_bincmp_answer_when_negative (int op_id, int signed_side)
 }
 
 static int
-ca_bincmp_plain_integer_array (VALUE v, int8_t *dt)
+ca_bincmp_plain_integer_array (volatile VALUE v, int8_t *dt)
 {
   CArray *ca;
   if ( ! rb_obj_is_carray(v) ) return 0;
-  TypedData_Get_Struct(v, CArray, &carray_data_type, ca);
+  GetCArray(v, ca);
   if ( ca_is_face(ca) ) return 0;
   *dt = ca->data_type;
   return ca_is_unsigned_integer_dt(*dt) || ca_is_signed_integer_dt(*dt);
@@ -2527,12 +2540,12 @@ ca_bincmp_plain_integer_array (VALUE v, int8_t *dt)
    its own type, and a boolean array as its 0 / 1 int64 numbers, so an
    Integer beyond int64 answers as it does beside an int64 array. */
 static int
-ca_bincmp_integer_scalar_reference (VALUE v, int8_t *dt)
+ca_bincmp_integer_scalar_reference (volatile VALUE v, int8_t *dt)
 {
   CArray *ca;
   if ( ca_bincmp_plain_integer_array(v, dt) ) return 1;
   if ( ! rb_obj_is_carray(v) ) return 0;
-  TypedData_Get_Struct(v, CArray, &carray_data_type, ca);
+  GetCArray(v, ca);
   if ( ca_is_face(ca) || ca->data_type != CA_BOOLEAN ) return 0;
   *dt = CA_INT64;
   return 1;
@@ -2664,21 +2677,20 @@ ca_bincmp_mixed_sign (VALUE self, VALUE other, ca_bincmp_func_t func[],
   ca_size_t i, step;
   int answer = ca_bincmp_answer_when_negative(op_id, signed_side);
 
-  l = rb_funcall(self,  rb_intern("to_type"), 1,
-                 rb_ca_data_type_to_sym(( signed_side == 1 ) ? CA_INT64 : CA_UINT64));
-  r = rb_funcall(other, rb_intern("to_type"), 1,
-                 rb_ca_data_type_to_sym(( signed_side == 2 ) ? CA_INT64 : CA_UINT64));
+  l = rb_ca_wrap_readonly(self,
+                          INT2NUM(( signed_side == 1 ) ? CA_INT64 : CA_UINT64));
+  r = rb_ca_wrap_readonly(other,
+                          INT2NUM(( signed_side == 2 ) ? CA_INT64 : CA_UINT64));
   ca_broadcast_pair(&l, &r);
 
   /* A fresh uint64 entity holding the signed operand modulo 2**64; read
      as int64 it still says which cells are negative. */
-  su = rb_funcall(( signed_side == 1 ) ? l : r, rb_intern("to_type"), 1,
-                  ID2SYM(ca_data_type_sym[CA_UINT64]));
+  su = rb_ca_to_type(( signed_side == 1 ) ? l : r, INT2NUM(CA_UINT64), Qnil);
   out = ( signed_side == 1 ) ? rb_ca_call_bincmp(su, r, func, 0.0)
                              : rb_ca_call_bincmp(l, su, func, 0.0);
 
-  TypedData_Get_Struct(su,  CArray, &carray_data_type, cs);
-  TypedData_Get_Struct(out, CArray, &carray_data_type, co);
+  GetCArray(su, cs);
+  GetCArray(out, co);
   sp   = (int64_t *) cs->ptr;
   op   = (boolean8_t *) co->ptr;
   m    = co->mask ? (boolean8_t *) co->mask->ptr : NULL;
@@ -2688,15 +2700,13 @@ ca_bincmp_mixed_sign (VALUE self, VALUE other, ca_bincmp_func_t func[],
       op[i] = (boolean8_t) answer;
     }
   }
-  RB_GC_GUARD(l);
-  RB_GC_GUARD(r);
   return out;
 }
 
 /* The answer of eq (ne = 0) or ne (ne = 1) when no cell can match: false
    (true for ne) in every cell, masked where `self` is masked. */
 VALUE
-ca_bincmp_no_match (VALUE self, int ne)
+ca_bincmp_no_match (volatile VALUE self, int ne)
 {
   volatile VALUE out;
   CArray *ca, *co;
@@ -2704,12 +2714,13 @@ ca_bincmp_no_match (VALUE self, int ne)
   out = RTEST(rb_obj_is_cscalar(self))
       ? rb_cscalar_new(CA_BOOLEAN, 0, NULL)
       : rb_carray_new(CA_BOOLEAN, ca->ndim, ca->dim, 0, NULL);
-  TypedData_Get_Struct(out, CArray, &carray_data_type, co);
+  GetCArray(out, co);
   ca_mask_overlay_safe(co, 1, ca);
   memset(co->ptr, ne ? 1 : 0, co->elements * co->bytes);
   return out;
 }
 
+/* recursion: re-enters once, for self against self */
 VALUE
 rb_ca_call_bincmp (volatile VALUE self, volatile VALUE other,
                                     ca_bincmp_func_t func[],
@@ -2727,7 +2738,8 @@ rb_ca_call_bincmp (volatile VALUE self, volatile VALUE other,
       return rb_ca_is_not_masked(self);
     }
     else {
-      rb_raise(rb_eArgError, "array can not be compared with UNDEF");
+      rb_raise(rb_eArgError, "%s: UNDEF is compared only with eq and ne",
+               ca_calling_method_name());
     }
   }
 
@@ -2735,7 +2747,7 @@ rb_ca_call_bincmp (volatile VALUE self, volatile VALUE other,
      matches. */
   if ( (ca_bincmp_func_t) func == (ca_bincmp_func_t) ca_bincmp_eq
        || (ca_bincmp_func_t) func == (ca_bincmp_func_t) ca_bincmp_ne ) {
-    TypedData_Get_Struct(self, CArray, &carray_data_type, ca1);
+    GetCArray(self, ca1);
     if ( ca_query_matches_nothing(self, ca1, other) ) {
       return ca_bincmp_no_match(self,
                (ca_bincmp_func_t) func == (ca_bincmp_func_t) ca_bincmp_ne);
@@ -2746,7 +2758,7 @@ rb_ca_call_bincmp (volatile VALUE self, volatile VALUE other,
      refuses it.  An array that has no ordering at all (complex) keeps its
      own refusal below. */
   if ( ! rb_obj_is_carray(other) && ca_bincmp_op_id_of(func) <= CA_BINCMP_GE ) {
-    TypedData_Get_Struct(self, CArray, &carray_data_type, ca1);
+    GetCArray(self, ca1);
     if ( func[ca1->data_type] != ca_bincmp_not_implement ) {
       ca_refuse_foreign_order(other, self);
     }
@@ -2762,12 +2774,10 @@ rb_ca_call_bincmp (volatile VALUE self, volatile VALUE other,
     switch ( ca_bincmp_tolerance_integer_prepare(self, other) ) {
     case 1:
       if ( rb_obj_is_carray(self) ) {
-        self = rb_funcall(self, rb_intern("to_type"), 1,
-                          ID2SYM(ca_data_type_sym[CA_INT64]));
+        self = rb_ca_wrap_readonly(self, INT2NUM(CA_INT64));
       }
       if ( rb_obj_is_carray(other) ) {
-        other = rb_funcall(other, rb_intern("to_type"), 1,
-                           ID2SYM(ca_data_type_sym[CA_INT64]));
+        other = rb_ca_wrap_readonly(other, INT2NUM(CA_INT64));
       }
       break;
     case 2:
@@ -2789,8 +2799,8 @@ rb_ca_call_bincmp (volatile VALUE self, volatile VALUE other,
   /* do implicit casting */
   rb_ca_cast_self_or_other(&self, &other);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca1);
-  TypedData_Get_Struct(other, CArray, &carray_data_type, ca2);
+  GetCArray(self, ca1);
+  GetCArray(other, ca2);
   if ( func[ca1->data_type] == ca_bincmp_not_implement ) {
     ca_op_refuse_unimplemented(ca_is_face(ca1) ? self : other, ca1->data_type,
                                rb_eTypeError);
@@ -2824,7 +2834,7 @@ rb_ca_call_bincmp (volatile VALUE self, volatile VALUE other,
       out = rb_carray_new(CA_BOOLEAN, ca1->ndim, ca1->dim, 0, NULL);
       n_kernel = ca1->elements; i1 = 1; i2 = 1; i3 = 1;
     }
-    TypedData_Get_Struct(out, CArray, &carray_data_type, ca3);
+    GetCArray(out, ca3);
 
     ca_mask_overlay_safe(ca3, 2, ca1, ca2);
 
@@ -2992,34 +3002,36 @@ ca_bincmp_not_implement (ca_size_t n, boolean8_t *m,
   rb_raise(rb_eTypeError, "invalid data_type for bincmp (not implemented)");
 }
 
+/* CAMath.<f>(x): x.<f> for an array.  A number is wrapped in a CScalar, so it
+   gets the answer an array of it gets, and the one cell comes back as a
+   Ruby value: an Integer in the int64 range as int64, a Float as float64, a
+   Complex as cmplx128, any other number (a larger Integer, a Rational) as
+   an object cell.  Anything else is refused, as an operator refuses it. */
 VALUE
 ca_math_call (VALUE mod, VALUE arg, ID id)
 {
+  volatile VALUE obj, out;
+  (void) mod;
   if ( rb_obj_is_carray(arg) ) {
     return rb_funcall(arg, id, 0);
   }
-#ifdef HAVE_COMPLEX_H
-  else if ( RB_TYPE_P(arg, T_COMPLEX) ) {
-    if ( rb_respond_to(arg, id) ) {
-      return rb_funcall(arg, id, 0);
-    }
-    else if ( rb_respond_to(rb_mMath, id) ) {
-      return rb_funcall(rb_mMath, id, 1, arg);
-    }
-    else {
-      rb_raise(rb_eTypeError, "unknown method for Math");
-    }
+  ca_refuse_ruby_array(arg, "an operand");
+  if ( ! rb_obj_is_kind_of(arg, rb_cNumeric) ) {
+    rb_raise(rb_eTypeError, "%s: %"PRIsVALUE" is not a number or a CArray",
+             ca_calling_method_name(), rb_obj_class(arg));
   }
-#endif
+  if ( RB_FIXNUM_P(arg) || RB_FLOAT_TYPE_P(arg) || RB_TYPE_P(arg, T_COMPLEX) ||
+       ( RB_TYPE_P(arg, T_BIGNUM) && rb_absint_numwords(arg, 1, NULL) <= 63 ) ) {
+    obj = rb_ca_cast(arg);
+  }
   else {
-    /* rb_funcall calls even for Math's private method -> infinite loop */
-    if ( rb_respond_to(rb_mMath, id) ) {
-      return rb_funcall(rb_mMath, id, 1, arg);
-    }
-    else {
-      rb_raise(rb_eTypeError, "unknown method for Math");
-    }
+    obj = rb_cscalar_new_with_value(CA_OBJECT, 0, arg);
   }
+  out = rb_funcall(obj, id, 0);
+  if ( rb_obj_is_cscalar(out) ) {
+    return rb_ca_fetch_addr(out, 0);
+  }
+  return out;
 }
 
 /* @overload coerce (other)
@@ -3027,14 +3039,22 @@ ca_math_call (VALUE mod, VALUE arg, ID id)
 [TBD]
 */
 
+/* recursion: re-enters once, with other converted */
 static VALUE
-rb_ca_coerce (VALUE self, VALUE other)
+rb_ca_coerce (volatile VALUE self, VALUE other)
 {
   if ( rb_obj_is_carray(other) ) {
     return Qnil;
   }
   else if ( rb_respond_to(other, rb_intern("to_ca")) ) {
-    return rb_ca_coerce(self, rb_funcall(other,rb_intern("to_ca"),0));
+    VALUE converted = rb_funcall(other, rb_intern("to_ca"), 0);
+    if ( ! rb_obj_is_carray(converted) ) {
+      rb_raise(rb_eTypeError,
+               "%s: %"PRIsVALUE"#to_ca returned %"PRIsVALUE", not a CArray",
+               ca_calling_method_name(), rb_obj_class(other),
+               rb_obj_class(converted));
+    }
+    return rb_ca_coerce(self, converted);
   }
   else {
     /* A boolean array beside an Integer on its left keeps its type, so the
@@ -3052,13 +3072,13 @@ rb_ca_coerce (VALUE self, VALUE other)
         else {
           other = rb_ca_wrap_readonly(other, INT2NUM(CA_INT64));
         }
-        return rb_assoc_new(other, self);
+        return rb_ary_new_from_args(2, other, self);
       }
     }
     /* do implicit casting; an Integer the array's type can not hold
        raises, and the coerce in lib/carray/lazy.rb takes it from there */
     rb_ca_cast_self_or_other(&self, &other);
-    return rb_assoc_new(other, self);
+    return rb_ary_new_from_args(2, other, self);
   }
 }
 

@@ -51,13 +51,6 @@ has differed between macOS and Linux in this library before — SEGVs, NaN
 results and warnings that appear on one and not the other — so "works on
 my machine" is not evidence about yours.
 
-From 3.1 on, a release keeps compatibility with the releases before it
-of the same major version: a 3.1.x release fixes bugs, and 3.2 and later
-add to the library without breaking what 3.1 offers. A change recorded
-in [CHANGELOG.md](CHANGELOG.md) is a change, not a bug. If a change
-breaks something for you, that is still worth an issue — say what it
-broke.
-
 For a feature request, describe the problem rather than the API you have
 in mind. What you were trying to compute, and what made it awkward, is
 the part that carries; the shape it should take is the part most likely

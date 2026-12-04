@@ -48,8 +48,12 @@ def void_p_list_r(n)
   void_p_list(n) + ", void *userdata"
 end
 
+# The operands are read through cx[] once their structs are taken, and a
+# caller may pass a view it made for the call and holds nowhere else
+# (rb_ca_wrap_readonly(x, ...) as an argument): each is a volatile
+# parameter, which keeps it until the walk is done.
 def value_param_list(n, prefix: "rcx")
-  (0...n).map { |k| "VALUE #{prefix}#{k}" }.join(", ")
+  (0...n).map { |k| "volatile VALUE #{prefix}#{k}" }.join(", ")
 end
 
 def args_p(n)
@@ -125,17 +129,6 @@ def indent(s, prefix = "  ")
   s.each_line.map { |l| l.strip.empty? ? l : prefix + l }.join
 end
 
-# The operands are read through cx[] only once their structs are taken, and
-# a caller may pass a view it made for the call and holds nowhere else
-# (rb_ca_wrap_readonly(x, ...) as an argument): keep each one reachable until
-# the walk is done.  rcx0 is the return value and needs no guard.
-def emit_operand_guards(n)
-  (1...n).each do |k|
-    $src.puts "  RB_GC_GUARD(rcx#{k});"
-  end
-  $src.puts "" if n > 1
-end
-
 # --- raw ca_call_cfunc_N ----------------------------------------------------
 #
 # The per-cell loop runs in a walker function of its own, handed to
@@ -149,7 +142,7 @@ end
 # takes a thunk so the callback no longer depends on file-static / global
 # state.  Use when the callback needs to share state with the caller (e.g.
 # accumulators, configuration flags, library plan handles) without
-# resorting to file-static plumbing.
+# resorting to file-static variables.
 def emit_raw_common(n, r:)
   name   = r ? "ca_call_cfunc_#{n}_r" : "ca_call_cfunc_#{n}"
   fsig   = r ? void_p_list_r(n) : void_p_list(n)
@@ -204,7 +197,7 @@ def emit_raw_common(n, r:)
 
   END_C
   (0...n).each do |k|
-    $src.puts "  TypedData_Get_Struct(rcx#{k}, CArray, &carray_data_type, cx[#{k}]);"
+    $src.puts "  GetCArray(rcx#{k}, cx[#{k}]);"
   end
   $src.puts ""
   $src.puts indent(<<~END_C)
@@ -228,7 +221,6 @@ def emit_raw_common(n, r:)
       ca_sweep_run(&state, #{name}_walk, (VALUE) &ctx);
 
   END_C
-  emit_operand_guards(n)
   $src.puts <<~END_C
       return rcx0;
     }
@@ -297,7 +289,7 @@ def emit_typed_body(m, n)
     $src.puts "  return #{ry.(0)};"
   else
     list = (0...m).map { |k| ry.(k) }.join(", ")
-    $src.puts "  return rb_ary_new3(#{m}, #{list});"
+    $src.puts "  return rb_ary_new_from_args(#{m}, #{list});"
   end
   $src.puts "}"
   $src.puts ""
@@ -405,7 +397,7 @@ def emit_slab_body(n, name, walker, userdata)
 
   END_C
   (0...n).each do |k|
-    $src.puts "  TypedData_Get_Struct(rcx#{k}, CArray, &carray_data_type, cx[#{k}]);"
+    $src.puts "  GetCArray(rcx#{k}, cx[#{k}]);"
   end
   $src.puts ""
   $src.puts indent(<<~END_C)
@@ -434,7 +426,6 @@ def emit_slab_body(n, name, walker, userdata)
       ca_sweep_run_chunked(&state, #{walker}, (VALUE) &ctx);
 
   END_C
-  emit_operand_guards(n)
   $src.puts <<~END_C
       return rcx0;
     }
@@ -495,7 +486,7 @@ $src.puts <<~END_C
    *  per-cell callback invocation as its last argument.  Use when the
    *  callback needs to share state with the caller (accumulators,
    *  configuration flags, library plan handles, ...) without resorting to
-   *  file-static / global plumbing.
+   *  file-static / global variables.
    *
    *  Attach-safe: INPUT-only operands (= fsync[k] == '0') never call
    *  ca_attach on the operand or its mask (= alias check + xmalloc +

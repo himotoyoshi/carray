@@ -13,8 +13,8 @@
 
   Internals:
     - ca_slab_iter_state_t (see carray_slab.h) is the per-call state struct.
-    - Each entry point heap-allocates a zeroed state under a window guard
-      (slab_state_new), populates it via
+    - Each entry point heap-allocates a zeroed state under a guard from
+      ca_window_guard_arm (slab_state_new), populates it via
       slab_state_init (= nofail; only validation + scalar field fills),
       then rb_ensure-runs slab_state_run_body (= acquires T1 substrate +
       scratch + output, runs per-form loop) and slab_state_finish (= frees
@@ -73,7 +73,7 @@ ca_slab_parse_axes (ca_slab_iter_state_t *st, VALUE axis_arg, int8_t src_ndim)
     arr = axis_arg;
   }
   else {
-    arr = rb_ary_new3(1, axis_arg);
+    arr = rb_ary_new_from_args(1, axis_arg);
   }
 
   n = (int) RARRAY_LEN(arr);
@@ -84,7 +84,7 @@ ca_slab_parse_axes (ca_slab_iter_state_t *st, VALUE axis_arg, int8_t src_ndim)
   }
 
   for ( i = 0; i < n; i++ ) {
-    int k = ca_normalize_axis_arg(rb_ary_entry(arr, i), src_ndim, NULL);
+    int k = rb_ca_normalize_axis_arg(rb_ary_entry(arr, i), src_ndim, NULL);
     for ( j = 0; j < i; j++ ) {
       if ( st->slab_axes[j] == (int8_t) k ) {
         rb_raise(rb_eArgError,
@@ -133,7 +133,7 @@ slab_state_init (ca_slab_iter_state_t *st, volatile VALUE source, int8_t form,
   st->init_val         = Qnil;
 
   rb_check_carray_object(source);
-  TypedData_Get_Struct(source, CArray, &carray_data_type, src);
+  GetCArray(source, src);
 
   st->form = form;
   st->self = source;
@@ -268,14 +268,14 @@ ca_slab_scatter_k_d (char *dst_base, char *src,
    T1's contig delivery.  attach = 1 forces user-side ca_attach into
    the increment-only path. */
 static VALUE
-ca_slab_build_slab_view (VALUE parent_value, int8_t data_type,
+ca_slab_build_slab_view (volatile VALUE parent_value, int8_t data_type,
                          ca_size_t bytes, int8_t ndim,
                          ca_size_t *dim, ca_size_t *strides)
 {
   CArray *parent;
   CAStride *cs;
   VALUE obj;
-  TypedData_Get_Struct(parent_value, CArray, &carray_data_type, parent);
+  GetCArray(parent_value, parent);
   cs = ca_stride_new(CA_OBJ_STRIDE, parent, data_type, bytes,
                      ndim, dim, strides, 0);
   cs->attach = 1;
@@ -357,14 +357,14 @@ ca_slab_prepare_backing (ca_slab_iter_state_t *st)
 {
   CArray *cw, *backing;
   volatile VALUE bv;
-  TypedData_Get_Struct(st->carrier, CArray, &carray_data_type, cw);
+  /* gc: the guard marks the slab state (slab_state_mark) */
+  GetCArray(st->carrier, cw);
   bv = rb_carray_new(cw->data_type, cw->ndim, cw->dim, cw->bytes, NULL);
-  TypedData_Get_Struct(bv, CArray, &carray_data_type, backing);
+  GetCArray(bv, backing);
   if ( cw->mask ) {
     ca_create_mask(backing);
   }
   rb_ivar_set(st->carrier, rb_intern("__slab_backing__"), bv);
-  RB_GC_GUARD(bv);
 }
 
 /* Common setup of the input slab view for all 4 forms.  Decides ALIAS
@@ -500,7 +500,8 @@ ca_slab_setup_input_slab_view (ca_slab_iter_state_t *st, CArray *src,
      to `ca[] = ...` or a C kernel with CA_KERNEL_WRITE. */
   {
     CArray *slab;
-    TypedData_Get_Struct(st->slab_view, CArray, &carray_data_type, slab);
+    /* gc: the guard marks the slab state (slab_state_mark) */
+    GetCArray(st->slab_view, slab);
     ca_set_flag(slab, CA_FLAG_READ_ONLY);
   }
 
@@ -642,7 +643,6 @@ ca_slab_fill_scalar (VALUE source, char *out_ptr, ca_size_t slab_elements,
   for ( i = 0; i < slab_elements; i++ ) {
     memcpy(out_ptr + i * out_bytes, anchor_ca->ptr, out_bytes);
   }
-  RB_GC_GUARD(cs_anchor);
 }
 
 /* map_slab's cast-on-scatter: each cell of the block's result converted
@@ -689,7 +689,8 @@ static VALUE
 ca_slab_piece (ca_slab_iter_state_t *st)
 {
   CArray *src;
-  TypedData_Get_Struct(st->self, CArray, &carray_data_type, src);
+  /* gc: the guard marks the slab state (slab_state_mark) */
+  GetCArray(st->self, src);
   if ( ! ca_is_face(src) ) {
     return st->slab_view;
   }
@@ -708,7 +709,8 @@ ca_slab_run_map (ca_slab_iter_state_t *st)
   int rc;
   int is_multi = (st->slab_ndim > 1);
 
-  TypedData_Get_Struct(st->self, CArray, &carray_data_type, src);
+  /* gc: the guard marks the slab state (slab_state_mark) */
+  GetCArray(st->self, src);
 
   /* The input slab carries the source's mask; a CArray the block
      returns carries its mask into the output (ca_map_slab_carry_mask). */
@@ -716,7 +718,8 @@ ca_slab_run_map (ca_slab_iter_state_t *st)
   /* Step 1: allocate output entity (same shape as src, data_type from opts). */
   st->output = rb_carray_new(st->out_data_type, src->ndim, src->dim,
                              st->out_bytes, NULL);
-  TypedData_Get_Struct(st->output, CArray, &carray_data_type, out);
+  /* gc: the guard marks the slab state (slab_state_mark) */
+  GetCArray(st->output, out);
 
   /* Step 2: T1 init on both sides.  FIBER_CONTIG is naxes==1 only;
      multi-axis omits it.  Output side gets CA_KERNEL_WRITE.            */
@@ -744,7 +747,7 @@ ca_slab_run_map (ca_slab_iter_state_t *st)
 
   slab_elements = st->t1->slab_elements;
 
-  /* Step 3: input slab view + carrier + mask plumbing (= centralises
+  /* Step 3: input slab view + carrier + mask setup (= centralises
      ALIAS / SCRATCH dispatch + mask carry + multi-axis contig +
      non-contig paths via own_data_scratch).                           */
   ca_slab_setup_input_slab_view(st, src, st->t1->slab_dims[0]);
@@ -777,12 +780,15 @@ ca_slab_run_map (ca_slab_iter_state_t *st)
     CAWrap   *carrier_cw = NULL;
     CAWrap   *out_slab_cw;
     int in_alias = (st->carrier == Qnil);
+    /* gc: the guard marks the slab state (slab_state_mark) */
     TypedData_Get_Struct(st->slab_view, CAStride,
                          &castride_data_type, slab_cs);
     if ( ! in_alias ) {
+      /* gc: the guard marks the slab state (slab_state_mark) */
       TypedData_Get_Struct(st->carrier, CAWrap,
                            &cawrap_data_type, carrier_cw);
     }
+    /* gc: the guard marks the slab state (slab_state_mark) */
     TypedData_Get_Struct(st->output_slab_view, CAWrap,
                          &cawrap_data_type, out_slab_cw);
 
@@ -810,7 +816,7 @@ ca_slab_run_map (ca_slab_iter_state_t *st)
         if ( rb_obj_is_kind_of(result, rb_cCArray) ) {
           CArray *res;
           int shape_ok = 0;
-          TypedData_Get_Struct(result, CArray, &carray_data_type, res);
+          GetCArray(result, res);
           if ( res->elements == slab_elements ) {
             if ( res->ndim == slab_cs->ndim ) {
               int8_t k;
@@ -838,7 +844,7 @@ ca_slab_run_map (ca_slab_iter_state_t *st)
           else {
             /* Cast-on-scatter via per-cell obj2ptr.  Writes to write_target
                (= either p_out direct or own_out_scratch).  The conversion
-               can raise, so the result is read in a window. */
+               can raise, so the result is read through ca_attach_window. */
             ca_map_slab_cast_ctx_t c;
             c.result        = result;
             c.res           = res;
@@ -908,7 +914,8 @@ ca_slab_reduce_setup (ca_slab_iter_state_t *st, CArray **out_src,
   uint32_t flags;
   int is_multi = (st->slab_ndim > 1);
 
-  TypedData_Get_Struct(st->self, CArray, &carray_data_type, src);
+  /* gc: the guard marks the slab state (slab_state_mark) */
+  GetCArray(st->self, src);
 
   /* Mask transparent carry: input mask is visible to the user's
      block via slab.mask / slab.has_mask?.  For REDUCE_FIBER form
@@ -1011,10 +1018,12 @@ ca_slab_run_reduce_slab (ca_slab_iter_state_t *st)
   volatile VALUE scratch_holder = 0;  /* 0, not Qnil: ALLOCV_END reads a non-zero holder */
 
   ca_slab_reduce_setup(st, &src, &fiber_len);
-  TypedData_Get_Struct(st->output, CArray, &carray_data_type, out);
+  /* gc: the guard marks the slab state (slab_state_mark) */
+  GetCArray(st->output, out);
   TypedData_Get_Struct(st->slab_view, CAStride, &castride_data_type, slab_cs);
   in_alias = (st->carrier == Qnil);
   if ( ! in_alias ) {
+    /* gc: the guard marks the slab state (slab_state_mark) */
     TypedData_Get_Struct(st->carrier, CAWrap, &cawrap_data_type, carrier_cw);
   }
 
@@ -1025,7 +1034,7 @@ ca_slab_run_reduce_slab (ca_slab_iter_state_t *st)
 
   piece = ca_slab_piece(st);
   while ( ca_iter_state_next_slab_axes(st->t1, &p_in, &m_in) ) {
-    VALUE result;
+    volatile VALUE result;
 
     ca_slab_advance_slab_view(st, slab_cs, carrier_cw,
                               src, p_in, m_in, in_alias);
@@ -1040,7 +1049,7 @@ ca_slab_run_reduce_slab (ca_slab_iter_state_t *st)
        coerced through obj2ptr.                                       */
     if ( rb_obj_is_kind_of(result, rb_cCArray) ) {
       CArray *res;
-      TypedData_Get_Struct(result, CArray, &carray_data_type, res);
+      GetCArray(result, res);
       rb_raise(rb_eArgError,
                "CArray#reduce_slab: per-slab block must return a scalar "
                "(got CArray with %lld element%s; use `slab[0]` or "
@@ -1078,10 +1087,12 @@ ca_slab_run_reduce_fiber (ca_slab_iter_state_t *st)
   volatile VALUE scratch_holder = 0;  /* 0, not Qnil: ALLOCV_END reads a non-zero holder */
 
   ca_slab_reduce_setup(st, &src, &fiber_len);
-  TypedData_Get_Struct(st->output, CArray, &carray_data_type, out);
+  /* gc: the guard marks the slab state (slab_state_mark) */
+  GetCArray(st->output, out);
   TypedData_Get_Struct(st->slab_view, CAStride, &castride_data_type, slab_cs);
   in_alias = (st->carrier == Qnil);
   if ( ! in_alias ) {
+    /* gc: the guard marks the slab state (slab_state_mark) */
     TypedData_Get_Struct(st->carrier, CAWrap, &cawrap_data_type, carrier_cw);
   }
 
@@ -1159,7 +1170,8 @@ ca_slab_run_each (ca_slab_iter_state_t *st)
   int in_alias;
   int rc;
 
-  TypedData_Get_Struct(st->self, CArray, &carray_data_type, src);
+  /* gc: the guard marks the slab state (slab_state_mark) */
+  GetCArray(st->self, src);
 
   /* Mask transparent carry: user's block sees slab.mask /
      slab.has_mask?; the block's return value is discarded by each_slab
@@ -1180,8 +1192,10 @@ ca_slab_run_each (ca_slab_iter_state_t *st)
 
   in_alias = ca_slab_setup_input_slab_view(st, src, st->t1->slab_dims[0]);
 
+  /* gc: the guard marks the slab state (slab_state_mark) */
   TypedData_Get_Struct(st->slab_view, CAStride, &castride_data_type, slab_cs);
   if ( ! in_alias ) {
+    /* gc: the guard marks the slab state (slab_state_mark) */
     TypedData_Get_Struct(st->carrier, CAWrap, &cawrap_data_type, carrier_cw);
   }
 
@@ -1229,12 +1243,14 @@ slab_state_release_views (ca_slab_iter_state_t *st)
 {
   if ( st->output_slab_view != Qnil ) {
     CArray *ov;
-    TypedData_Get_Struct(st->output_slab_view, CArray, &carray_data_type, ov);
+    /* gc: the guard marks the slab state (slab_state_mark) */
+    GetCArray(st->output_slab_view, ov);
     ov->ptr = NULL;
   }
   if ( st->carrier == Qnil && st->slab_view != Qnil ) {
     CArray *cs;
-    TypedData_Get_Struct(st->slab_view, CArray, &carray_data_type, cs);
+    /* gc: the guard marks the slab state (slab_state_mark) */
+    GetCArray(st->slab_view, cs);
     if ( cs->mask ) {
       cs->mask->ptr = NULL;
     }
@@ -1242,13 +1258,14 @@ slab_state_release_views (ca_slab_iter_state_t *st)
   if ( st->carrier != Qnil && st->slab_view != Qnil ) {
     CArray *cw, *cs, *backing;
     volatile VALUE bv;
-    TypedData_Get_Struct(st->carrier,   CArray, &carray_data_type, cw);
-    TypedData_Get_Struct(st->slab_view, CArray, &carray_data_type, cs);
+    /* gc: the guard marks the slab state (slab_state_mark) */
+    GetCArray(st->carrier, cw);
+    GetCArray(st->slab_view, cs);
     if ( cw->ptr == NULL ) {
       return;
     }
     bv = rb_ivar_get(st->carrier, rb_intern("__slab_backing__"));
-    TypedData_Get_Struct(bv, CArray, &carray_data_type, backing);
+    GetCArray(bv, backing);
     memcpy(backing->ptr, cw->ptr, (size_t) (cw->elements * cw->bytes));
     if ( cw->mask && cw->mask->ptr ) {
       memcpy(backing->mask->ptr, cw->mask->ptr, (size_t) cw->elements);
@@ -1263,7 +1280,6 @@ slab_state_release_views (ca_slab_iter_state_t *st)
     if ( cw->mask ) {
       cw->mask->ptr = backing->mask->ptr;
     }
-    RB_GC_GUARD(bv);
   }
 }
 
@@ -1303,10 +1319,11 @@ slab_state_finish (VALUE arg)
 /* Entry points: CArray#map_slab / #reduce_slab / #each_slab           */
 /* ------------------------------------------------------------------- */
 
-/* The walk yields to the block with its windows open.  The state lives on
-   the heap under a window guard, so that if the block's Fiber is abandoned
-   (an Enumerator stopped with #next and dropped) the guard's finalizer
-   still runs slab_state_finish and the source is let go. */
+/* The walk yields to the block while its arrays are attached.  The state
+   lives on the heap under a guard from ca_window_guard_arm, so that if the
+   block's Fiber is abandoned (an Enumerator stopped with #next and
+   dropped) the guard's finalizer still runs slab_state_finish and the
+   source is let go. */
 
 static void
 slab_state_mark (void *p)
@@ -1363,10 +1380,7 @@ slab_state_new (slab_run_t *r)
 static VALUE
 slab_run (slab_run_t *r)
 {
-  VALUE result = rb_ensure(slab_run_body, (VALUE) r, slab_run_close, (VALUE) r);
-  RB_GC_GUARD(r->guard);
-  RB_GC_GUARD(r->sentinel);
-  return result;
+  return rb_ensure(slab_run_body, (VALUE) r, slab_run_close, (VALUE) r);
 }
 
 /* Shared kwarg parse: returns axis (required) + data_type / init via
@@ -1414,7 +1428,7 @@ slab_extract_kwargs (int argc, VALUE *argv, const char *method_name)
 }
 
 static VALUE
-rb_ca_map_slab (int argc, VALUE *argv, VALUE self)
+rb_ca_map_slab (int argc, VALUE *argv, volatile VALUE self)
 {
   slab_run_t r;
   VALUE kw, axis, data_type, init_unused;
@@ -1432,12 +1446,11 @@ rb_ca_map_slab (int argc, VALUE *argv, VALUE self)
   slab_state_init(slab_state_new(&r), self, CA_SLAB_FORM_MAP, axis, data_type, Qundef);
 
   result = slab_run(&r);
-  RB_GC_GUARD(self);
   return result;
 }
 
 static VALUE
-rb_ca_reduce_slab (int argc, VALUE *argv, VALUE self)
+rb_ca_reduce_slab (int argc, VALUE *argv, volatile VALUE self)
 {
   slab_run_t r;
   VALUE kw, axis, data_type, init_val;
@@ -1460,12 +1473,11 @@ rb_ca_reduce_slab (int argc, VALUE *argv, VALUE self)
   slab_state_init(slab_state_new(&r), self, form, axis, data_type, init_val);
 
   result = slab_run(&r);
-  RB_GC_GUARD(self);
   return result;
 }
 
 static VALUE
-rb_ca_each_slab (int argc, VALUE *argv, VALUE self)
+rb_ca_each_slab (int argc, VALUE *argv, volatile VALUE self)
 {
   slab_run_t r;
   VALUE kw, axis, data_type_unused, init_unused;
@@ -1492,7 +1504,6 @@ rb_ca_each_slab (int argc, VALUE *argv, VALUE self)
   slab_state_init(slab_state_new(&r), self, CA_SLAB_FORM_EACH, axis, Qnil, Qundef);
 
   result = slab_run(&r);
-  RB_GC_GUARD(self);
   return result;
 }
 

@@ -86,8 +86,6 @@ $carray_build_flags = [RbConfig::CONFIG["optflags"].to_s.strip]
 # The fixtures under spec/spec_ai/ext_* deliberately do NOT set this -- they
 # stand in for external extensions and should exercise the same surface.
 #
-# See devel/PROPOSAL_PARTIAL_FILL_WHOLE_ROOT_WRITEBACK.md section 6.1
-#
 $CFLAGS += " -DCARRAY_BUILD"
 
 # --- dev-only build flag (CARRAY_DEV_BUILD)
@@ -99,8 +97,6 @@ $CFLAGS += " -DCARRAY_BUILD"
 #
 # Release builds (default) leave CARRAY_DEV_BUILD undefined → smoke fences
 # compile to nothing → user-facing binary has no smoke API exposed.
-#
-# See devel/PROPOSAL_SMOKE_DEV_BUILD_GATE.md
 #
 if enable_config("dev-build", false)
   $CFLAGS += " -DCARRAY_DEV_BUILD"
@@ -129,7 +125,7 @@ if try_compile("int main(void) { return 0; }", "-fno-math-errno")
   $carray_build_flags << "-fno-math-errno"
 end
 
-# --- probe for `-fopenmp-simd` (SL.1.0, PROPOSAL_REDUCTION_SIMD_LICENSE)
+# --- probe for `-fopenmp-simd`
 #
 # `-fopenmp-simd` enables `#pragma omp simd` (and its `reduction(+:acc)`
 # clause) without pulling in libomp.  Used by SL.1.1+ contig-branch

@@ -33,7 +33,7 @@ class CArray
   # @note The 2.x multi-separator form `a.join("\n", ",")` was removed
   #   in 3.0; use the axis form and chain, e.g.
   #   `a.join(",", axis: 1).join("\n")`.
-  def join (*argv, axis: nil, keep_axis: false)
+  def join(*argv, axis: nil, keep_axis: false)
     keep_axis = CArray.send(:bool_arg, keep_axis, "keep_axis", "join")
     if argv.size > 1
       raise ArgumentError,

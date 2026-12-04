@@ -1,5 +1,5 @@
-# Y.1.e (PROPOSAL_XFER_ADDRS_PER_REGION_GAPS.md §4): compose-to-root gate
-# extension for Y.1.a/b/c view slots.  Lifts parent->ptr gate through
+# Compose-to-root gate
+# extension for the CASelectAxis / CAGrid / CASelect xfer_addrs slots.  Lifts parent->ptr gate through
 # identity CAStride compose-fold, so virtual CARefer reshape over entity
 # (= a.flatten[idx].reshape(*idx.shape) chain pattern) hits the fast path.
 

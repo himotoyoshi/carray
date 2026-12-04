@@ -70,7 +70,7 @@ starts at index 0.
 When an axis length is not a multiple of the tile size, the leftover cells are
 **covered by a present-only edge tile** — the tile grid is the *ceil* of the
 division, and a partial edge tile simply folds the cells it has. There is no
-boundary-policy knob: full coverage is the sole behaviour, and the remainder is
+boundary-policy option: full coverage is the sole behaviour, and the remainder is
 absorbed into the mask.
 
 ```ruby
@@ -92,7 +92,7 @@ CArray.float64(7).seq.blocks(3).mean    # tiles [0,1,2], [3,4,5], [6]
   ```
 
 - **Valid pooling** — drop the remainder and keep only complete tiles (a *floor*
-  grid) — is an explicit pre-slice, not a knob:
+  grid) — is an explicit pre-slice, not an option:
 
   ```ruby
   a[0...6, 0...6].blocks(3, 3)             # a 7×7 source, complete 3×3 tiles only

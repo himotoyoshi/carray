@@ -1,7 +1,7 @@
 require_relative "../../lib/carray"
 require "test/unit"
 
-# PROPOSAL_VARIANCE_STABLE_KERNEL: regression pin for the centred two-pass
+# Regression pin for the centred two-pass
 # migration.  The pre-migration one-pass sum-of-squares form
 #   variance = (Σx² - (Σx)²/n) / n
 # loses precision catastrophically when the absolute values are large and
@@ -15,10 +15,6 @@ require "test/unit"
 # fail visibly (1e-3 = 0.1% relative error), while a working two-pass
 # passes with plenty of headroom (typical ε: 1e-14 to 1e-4 depending on
 # the size / mean ratio).
-#
-# References:
-#   devel/PROPOSAL_VARIANCE_STABLE_KERNEL.md
-#   devel/poc_welford_variance.c  (one-pass vs Welford vs two-pass table)
 class TestVariancePathological < Test::Unit::TestCase
   # Deterministic bounded variate with known variance:
   # values alternate as -1, +1, -1, +1, ... so mean=0, Var=1 exact.

@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# Tests for CArray#sliding_windows (PROPOSAL_VECTORIZE_PATTERNS Pattern A).
+# Tests for CArray#sliding_windows.
 # Parent shape [d0, d1, ...] becomes a CAStride view of shape
 # [(d0 - w0)/s0 + 1, ..., w0, w1, ...].  Memory is shared with parent.
 

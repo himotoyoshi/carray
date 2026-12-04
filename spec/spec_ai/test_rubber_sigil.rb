@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# PROPOSAL_RUBBER_SIGIL (RB.1-RB.3): :~ = unified auto-fill sigil.
+# :~ = unified auto-fill sigil.
 #   indexer : ellipsis (= false synonym, fill remaining axes)
 #   reshape : infer    (= -1 synonym, infer one dim's size)
 # false / -1 retained (non-breaking); :~ is the recommended spelling.

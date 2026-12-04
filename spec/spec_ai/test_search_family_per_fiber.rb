@@ -3,7 +3,6 @@ require 'carray'
 
 # ============================================================
 # MkKernel.search family per-fiber matched acceptance test
-# (PROPOSAL_LINEAR_INTERP_PER_FIBER_MATCHED rev4)
 #
 # acceptance set (= 5 forms):
 #   A1   scalar / 0-D                 -> axis k removed

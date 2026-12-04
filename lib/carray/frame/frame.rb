@@ -586,7 +586,7 @@ class CAFrame
   #   at, picked as +select+ picks them.
   # @return [CAFrame]
   # @raise [KeyError] for a name that is no column.
-  def drop_masked (*names)
+  def drop_masked(*names)
     keys = names.empty? ? @columns.keys : names_selected(names, "drop_masked")
     holes = CArray.boolean(@nrow).fill(false)
     keys.each do |key|
@@ -814,7 +814,7 @@ class CAFrame
   #
   # @param other [Object]
   # @return [Boolean]
-  def == (other)
+  def ==(other)
     return true if equal?(other)
     return false unless other.is_a?(CAFrame)
     return false unless column_names == other.column_names && @axis_name == other.axis_name
@@ -829,7 +829,7 @@ class CAFrame
 
   # A key value as an error message shows it: a String quoted, an element of
   # a Face (a time, say) as it reads.
-  def self.key_text (value)
+  def self.key_text(value)
     return value.inspect if value.is_a?(String) || value.is_a?(Numeric) || value.nil?
     return value.to_s if value.class.name.to_s.end_with?("::Element")
     return value.inspect

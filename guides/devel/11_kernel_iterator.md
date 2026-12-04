@@ -165,14 +165,14 @@ It wraps an L2 callback signature `(ptr, n, stride_bytes)` with a
 the element size, `body` runs against a `T *p` that the compiler can
 autovectorise; otherwise `p` is recomputed per iteration.
 
-## The four-block kernel skeleton
+## The four-part kernel form
 
 Every kernel — generated or hand-written — has the same shape. The single-
 axis float64 sum below is what the macros expand to:
 
 ```c
 static VALUE
-rb_ca_sum_one_axis (VALUE self, VALUE vaxis)
+rb_ca_sum_one_axis (volatile VALUE self, VALUE vaxis)
 {
   CArray *ca, *co;
   int8_t  slab_axes[1];
@@ -182,7 +182,7 @@ rb_ca_sum_one_axis (VALUE self, VALUE vaxis)
   slab_axes[0] = (int8_t) NUM2INT(vaxis);
 
   /* Block 2: output (dims derived from slab_axes) */
-  VALUE vout = rb_ca_new_reduced(self, slab_axes, 1, CA_FLOAT64, 0);
+  volatile VALUE vout = rb_ca_new_reduced(self, slab_axes, 1, CA_FLOAT64, 0);
   GetCArray(vout, co);
 
   /* Block 3: iter init */
@@ -683,9 +683,9 @@ the flatten (no-arg) form.
 
 ## CAObject and Faces need no special path
 
-The deliver principle says `ca_attach` is the last resort, and a kernel
-does not need it for a CAObject (a view whose cells come from a Ruby
-callback) either: the classifier sends it through `CA_ITER_SRC_ATTACH`
+A kernel uses `ca_attach` only where the kernel iterator cannot be used,
+and a CAObject (a view whose cells come from a Ruby callback) is not such
+a case: the classifier sends it through `CA_ITER_SRC_ATTACH`
 like the other views that compute their cells, and the iterator gathers
 the slab through the view's own transfer slots; a write walk is written
 back through the same slots, and one over a read-only CAObject is refused
@@ -733,7 +733,7 @@ CA_ITER_ALIAS_PER_FIBER_FUSED   /* per-fiber fused xfer dispatch */
 A kernel author never inspects these — they exist for the engine's own
 routing decisions, and an extension sees `alias_mode` only as part of the
 opaque `_carray_private` bytes of the state. If a kernel seems to need
-the route, the right knob is almost certainly a higher-level flag (set
+the route, the right setting is almost certainly a higher-level flag (set
 `CA_KERNEL_FIBER_CONTIG`, use `CA_L2_FOR_EACH`, …).
 
 ## Block-form macros (one-screen kernels)

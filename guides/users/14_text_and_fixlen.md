@@ -225,9 +225,9 @@ Fetch, assignment, boolean masking, sort, and comparison all work — but they a
 labels = CArray.new(CA_FIXLEN, [4], bytes: 5)
 labels[] = ["red", "blue", "red", "green"]
 
-labels.eq("red")           #  => [true, false, true, false]
-labels.eq("red\x00\x00")   #  => [true, false, true, false]   the same comparison
-labels.eq("re")            #  => [false, false, false, false]  "re\x00\x00\x00" is not "red\x00\x00"
+labels.eq("red")           #  => [ 1, 0, 1, 0 ]
+labels.eq("red\x00\x00")   #  => [ 1, 0, 1, 0 ]   the same comparison
+labels.eq("re")            #  => [ 0, 0, 0, 0 ]  "re\x00\x00\x00" is not "red\x00\x00"
 ```
 
 A cell whose bytes after `"red"` are not all zero does not match `"red"`.

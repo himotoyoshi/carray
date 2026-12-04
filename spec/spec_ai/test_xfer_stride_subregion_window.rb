@@ -1,4 +1,3 @@
-# X.1 (PROPOSAL_XFER_STRIDE_PER_REGION_GAPS.md §4.1):
 # CAWindow / CAShift xfer_stride embed-based path correctness pin.
 #
 # Tests:
@@ -137,16 +136,13 @@ class TestXferStrideSubregionWindow < Test::Unit::TestCase
     assert_equal all_bytes, stride_bytes
   end
 
-  # ---- X.1 virtual parent fallback pins ----
-  # PROPOSAL_XFER_STRIDE_PER_REGION_GAPS.md §3.0 rev3 + §4.1.3 scope:
+  # ---- virtual parent fallback pins ----
   # When CAWindow's parent is itself a virtual view without ptr (= CAFake /
-  # CAByteSwap / etc.), the X.1 fast path's `parent->ptr` gate falls
+  # CAByteSwap / etc.), the fast path's `parent->ptr` gate falls
   # through and the legacy per-row outer loop handles delivery.  These
   # tests pin that byte parity is preserved across that fallback path
   # (= correctness, not performance).  The structural residual perf gap
-  # against xfer_all is documented in
-  # devel/bench_x1_virtual_parent_residual_gap.rb (= not chased; would
-  # require §2.5 violation).
+  # against xfer_all is not chased.
 
   def test_get_window_over_fake_parent_byte_parity
     view = @parent.fake(:int32).window(2..@n-3, 2..@n-3, fill_value: -1)

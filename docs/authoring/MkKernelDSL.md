@@ -517,7 +517,7 @@ MkKernel.binop :pmax,
   expr:   {                              # #1 #2 inputs, #3 output
     int:    "(#3) = (#1) > (#2) ? (#1) : (#2);",
     float:  "(#3) = fmax(#1, #2);",
-    object: '(#3) = rb_funcall(rb_assoc_new((#1),(#2)), rb_intern("max"), 0);',
+    object: '(#3) = rb_funcall(rb_ary_new_from_args(2, (#1),(#2)), rb_intern("max"), 0);',
   }
 
 MkKernel.binop :add,        # op: gives the operator method name

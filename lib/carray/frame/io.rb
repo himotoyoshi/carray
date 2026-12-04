@@ -350,7 +350,7 @@ class CAFrame
   # Drive the reading-control DSL over one open IO and hand back
   # [names, rows, column_attrs]. Shared by the path and the IO source, so the
   # two cannot come to read a file differently.
-  def self.parse_csv_io (io, sep:, quote:, strip:, layout:, read_text_as_const_string: false, &block)
+  def self.parse_csv_io(io, sep:, quote:, strip:, layout:, read_text_as_const_string: false, &block)
     strip = CArray.send(:bool_arg, strip, "strip", "from_csv")
     read_text_as_const_string = CArray.send(:bool_arg, read_text_as_const_string, "read_text_as_const_string", "from_csv")
     reader = CSVReader.new(io, sep: sep, quote: quote, strip: strip,

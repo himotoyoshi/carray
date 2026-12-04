@@ -114,8 +114,8 @@ class TestReduceFamilyComplex < Test::Unit::TestCase
     assert_in_delta(3.0, a.mean, 1e-9)
   end
 
-  # ---- bool sum / mean accepted (PROPOSAL_BOOLEAN_REDUCE_ACCEPT 2026-06-15) ----
-  # E.6a's "reject boolean reduce" was reverted for sum/mean: those map to
+  # ---- bool sum / mean accepted ----
+  # The earlier "reject boolean reduce" was reverted for sum/mean: those map to
   # count / proportion-of-true which are well-defined and match NumPy.
   # min/max/variance still reject — use .all/.any/Bernoulli-variance
   # explicitly.
@@ -134,8 +134,7 @@ class TestReduceFamilyComplex < Test::Unit::TestCase
     assert_in_delta(0.6, a.mean, 1e-12)
   end
 
-  # ---- object sum: works via mkkernel :object dtype branch
-  # (PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH Phase 1) ----
+  # ---- object sum: works via mkkernel :object dtype branch ----
 
   def test_object_sum_works
     a = CArray.object(3)
@@ -144,8 +143,7 @@ class TestReduceFamilyComplex < Test::Unit::TestCase
   end
 
   def test_object_mean_works
-    # PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH Phase 3.5 (2026-06-22):
-    # CA_OBJECT.mean now routes through the mkkernel :object branch
+    # CA_OBJECT.mean routes through the mkkernel :object branch
     # (= rb_funcall :+ for the accumulator, rb_funcall :/ for the
     # divisor).  Floats divide naturally as Ruby Float.
     a = CArray.object(3)

@@ -1,5 +1,5 @@
 # Casting a Face: :object is the surface, everything else is the Face's own
-# #to_numeric (devel/PROPOSAL_FACE_OBJECT_SURFACE_CAST.md Phase 1).
+# #to_numeric.
 #
 # A Face exists so that reads do not descend to the storage, so an object cast
 # of one holds its element values: labels rather than codes, CATime::Element

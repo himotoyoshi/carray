@@ -96,7 +96,7 @@ class CAStruct
   class Field
     attr_reader :name, :offset, :type, :bytes, :bits, :bit_offset, :endian
 
-    def initialize (name:, offset:, type:, bytes: nil,
+    def initialize(name:, offset:, type:, bytes: nil,
                     bits: nil, bit_offset: nil, endian: nil)
       @name       = name
       @offset     = offset
@@ -130,7 +130,7 @@ class CAStruct
     # Field-wise comparison of the member's declaration (name, offset, type,
     # width, bit placement, endianness).  Aliased as `eql?`.
     # @return [Boolean]
-    def == (other)
+    def ==(other)
       other.is_a?(Field)        &&
         @name       == other.name &&
         @offset     == other.offset &&
@@ -170,7 +170,7 @@ class CAStruct
     #   @param values [Array<Object>]
     #   @return [CAStruct]
     #   @raise [ArgumentError] when too many values are given.
-    def [] (*argv)
+    def [](*argv)
       if argv.size > self::MEMBERS.size
         raise ArgumentError,
               format("too many arguments for %s.[] (<%i> for <%i>)",
@@ -204,7 +204,7 @@ class CAStruct
     #   in declaration order.
     #   @return [Array<CAStruct::Field>]
     def fields
-      return @__fields__ if defined?(@__fields__)
+      return @__fields__ if instance_variable_defined?(:@__fields__)
       list = build_fields
       # Only the main Ractor may set an instance variable on a class, and a
       # frozen class takes none; elsewhere the list is built each time.
@@ -240,7 +240,7 @@ class CAStruct
     #   member is unknown.
     #   @param name [Symbol, String]
     #   @return [CAStruct::Field, nil]
-    def field_info (name)
+    def field_info(name)
       key = name.to_s
       fields.find { |f| f.name == key }
     end
@@ -251,7 +251,7 @@ class CAStruct
     #   unknown.
     #   @param name [Symbol, String]
     #   @return [Integer, nil]
-    def offset_of (name)
+    def offset_of(name)
       f = field_info(name)
       return nil unless f
       f.bitfield? ? f.bit_offset : f.offset
@@ -262,7 +262,7 @@ class CAStruct
     #   (String or CArray).
     #   @param data [String, CArray]
     #   @return [CAStruct]
-    def decode (data)                        ### required element as data class
+    def decode(data)                        ### required element as data class
       return new.decode(data)
     end
 
@@ -286,7 +286,7 @@ class CAStruct
 
   # A copy owns its bytes (dup and clone of the struct object would
   # otherwise share the one-record array behind it).
-  def initialize_copy (other)
+  def initialize_copy(other)
     super
     @data = @data.copy
   end
@@ -383,7 +383,7 @@ class CAStruct
   #   Returns the values of the named members in the given order.
   #   @param names [Array<Symbol, String, Integer>]
   #   @return [Array<Object>]
-  def values_at (*names)
+  def values_at(*names)
     return names.map{|name| self[name] }
   end
 
@@ -403,7 +403,7 @@ class CAStruct
   # itself, 0.0 and -0.0 differ, and so do records whose padding bytes
   # differ.  A record array's `eq` compares records the same way.
   # @return [Boolean]
-  def == (other)
+  def ==(other)
     other.is_a?(self.class) && encode == other.encode
   end
 
@@ -412,7 +412,7 @@ class CAStruct
   # after every number.  nil when the other is not a record of this class,
   # or when the struct declares no order.
   # @return [Integer, nil]
-  def <=> (other)
+  def <=>(other)
     keys = self.class.order_by
     return nil unless keys && other.class.equal?(self.class)
     keys.each do |key|
@@ -423,11 +423,29 @@ class CAStruct
   end
 
   # @!method <(other)
+  #   Returns whether this record is ordered before `other`
+  #   by {#<=>}.
+  #   @return [Boolean]
   #   @raise [ArgumentError] when the struct declares no `order_by:`, or
   #     `other` is not a record of the same class.
   # @!method <=(other)
+  #   Returns whether this record is ordered before or with `other`
+  #   by {#<=>}.
+  #   @return [Boolean]
+  #   @raise [ArgumentError] when the struct declares no `order_by:`, or
+  #     `other` is not a record of the same class.
   # @!method >(other)
+  #   Returns whether this record is ordered after `other`
+  #   by {#<=>}.
+  #   @return [Boolean]
+  #   @raise [ArgumentError] when the struct declares no `order_by:`, or
+  #     `other` is not a record of the same class.
   # @!method >=(other)
+  #   Returns whether this record is ordered after or with `other`
+  #   by {#<=>}.
+  #   @return [Boolean]
+  #   @raise [ArgumentError] when the struct declares no `order_by:`, or
+  #     `other` is not a record of the same class.
   [:<, :<=, :>, :>=].each do |op|
     define_method(op, &Ractor.make_shareable(proc do |other|
       c = (self <=> other)
@@ -442,14 +460,14 @@ class CAStruct
 
   # One member of {#<=>}: the order a sort puts the member's values in
   # (NaN after every number).
-  private_class_method def self.compare_key (a, b)
+  private_class_method def self.compare_key(a, b)
     CArray.send(:object_order_cmp, a, b)
   end
 
   # Byte-level identity.  Two CAStruct instances are eql? iff they are
   # of exactly the same class and their binary representations match.
   # Lets struct records work as Hash keys / Set members.
-  def eql? (other)
+  def eql?(other)
     other.is_a?(self.class) && encode == other.encode
   end
 
@@ -466,7 +484,7 @@ class CAStruct
   #   @param data [String, CArray]
   #   @return [self]
   #   @raise [CAStruct::DecodeError] on an unsupported input.
-  def decode (data)
+  def decode(data)
     raise FrozenError.new("can't modify frozen #{self.class}", receiver: self) if frozen?
     case data
     when String
@@ -645,8 +663,8 @@ class CArray
   #   @return [Class] anonymous {CAStruct} subclass.
   #   @raise [CAStruct::DefinitionError] when `order_by:` names something
   #     that is not a member, or a nested record.
-  def self.struct (opt={}, &block)
-    return CAStruct::Builder.new(:struct, opt).define(&block)
+  def self.struct(opt={}, &block)
+    return CAStruct::Builder.new(:struct, opt).send(:define, &block)
   end
 
   # @overload union(opt = {}, &block)
@@ -656,8 +674,8 @@ class CArray
   #   @param opt [Hash]
   #   @yield DSL calls in {CAStruct::Builder}.
   #   @return [Class] anonymous {CAUnion} subclass.
-  def self.union (opt={}, &block)
-    return CAStruct::Builder.new(:union, opt).define(&block)
+  def self.union(opt={}, &block)
+    return CAStruct::Builder.new(:union, opt).send(:define, &block)
   end
 
 end

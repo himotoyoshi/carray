@@ -29,11 +29,7 @@
     CA_VIEW_ARRAY  — born cold (values must be produced on demand).
                      The struct takes the CAView prefix with parent
                      left NULL, and the engine's parent-walking paths
-                     must be taught to stop (see PROPOSAL_CASOURCE §7).
-
-  See devel/PROPOSAL_CASOURCE.md (§2.1 empty base, §2.2 subclass writes
-  every slot, §2.5 struct prefix vs class placement) and
-  devel/MEMO_CASOURCE.md §9 (parentless safety audit).
+                     must be taught to stop.
 
 ---------------------------------------------------------------------------- */
 

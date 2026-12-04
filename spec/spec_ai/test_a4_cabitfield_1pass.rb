@@ -1,4 +1,3 @@
-# A.4 (PROPOSAL_CABITARRAY_REDESIGN.md §4.A.4):
 # CABitfield xfer_addrs whole-view 1-pass RMW path.  Skip the 2-pass
 # scratch + ca_xfer_addrs(GET)+RMW+ca_xfer_addrs(PUT) by driving
 # bitfield_fetch/bitfield_store directly against parent.ptr.

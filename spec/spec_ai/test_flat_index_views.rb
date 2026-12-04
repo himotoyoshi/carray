@@ -11,7 +11,7 @@
 #   - duplicate INDEX last-write-wins (index-array scatter)
 #   - mid-chain transparency (index array -> CASelect, CASelect over
 #     non-contig parents)
-#   - MIGRATION_CASELECT_COPY: selector snapshot semantics
+#   - selector snapshot semantics
 #   - S1 (axis-merge) + S2 (prefix pre-classify) automatic inheritance
 #     by the new flat-index views (positive functional test, not bench)
 
@@ -118,7 +118,7 @@ class TestFlatIndexViews < Test::Unit::TestCase
   end
 
   # ---------------------------------------------------------------
-  # MIGRATION_CASELECT_COPY: selector snapshot semantics
+  # Selector snapshot semantics
   # ---------------------------------------------------------------
 
   def test_selector_mutation_after_construction_does_not_affect_view

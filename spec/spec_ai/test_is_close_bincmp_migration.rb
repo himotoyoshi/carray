@@ -1,4 +1,4 @@
-# PROPOSAL_IS_CLOSE_BINCMP_MIGRATION IC.5: migration test pin
+# is_close bincmp migration test pin
 #
 # Verifies:
 # - eager scalar v parity with legacy semantics

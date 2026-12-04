@@ -228,7 +228,7 @@ are the point):
 | `windows(…, bounds: :nearest).mean` | 8.1 ms | + ~10 % (pad copy) |
 | `windows(…).mean` (`:skip`, default) | 11.3 ms | + ~50 % (pad + masked reduction) |
 
-So `:skip` buys the "fold only what's in bounds" semantics at the price of the
+So `:skip` gives the "fold only what's in bounds" semantics at the cost of the
 masked reduction path; `:nearest` and `:truncate` run on the plain unmasked
 (SIMD) path.
 

@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 #
-# SO.4 — percentile / median axis: kwarg tests
-# (PROPOSAL_SORT_AXIS rev7).
+# percentile / median axis: kwarg tests.
 #
 # Pins:
 #   - median(axis: k) returns CArray of shape (self.shape minus axis),

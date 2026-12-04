@@ -67,7 +67,7 @@ class CArray
   #   @param along [Integer] axis whose index enumerates the sub-arrays.
   #   @return [CArray] the distinct sub-arrays, same shape as `self`
   #     except along `along`.
-  def unique (sort: false, along: nil)
+  def unique(sort: false, along: nil)
     sort = sort_flag(sort, "unique")
     if along
       if sort

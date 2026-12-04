@@ -18,7 +18,7 @@ class TestAutoloadMethodOrder < Test::Unit::TestCase
     require "prism"
     require "carray/autoload_method_extension"
     stubs = []
-    CArray::AutoloadMethodExtension.prepend(Module.new {
+    CArray.const_get(:AutoloadMethodExtension).prepend(Module.new {
       define_method(:autoload_method) { |method, library|
         stubs << [name, method.to_s, library.to_s]
         super(method, library)

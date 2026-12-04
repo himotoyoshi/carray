@@ -298,6 +298,10 @@ ca_has_mask (void *ap)
 {
   CArray *ca = (CArray *) ap;
 
+  if ( ! ca->mask && ! ca_is_entity(ca) ) {   /* an entity asks no parent */
+    ca_check_stack_room();
+  }
+
   if ( ca->mask ) {                /* mask array already created */
     return 1;
   }
@@ -370,7 +374,7 @@ ca_is_any_masked (void *ap)
          non-zero word (the typical "all zero, no mask actually set" hot
          pattern).  An O(n) scan cache is not viable here: the mask is
          dynamic and a view chain can introduce a mask mid-chain. */
-      ca_attach(ca->mask);   /* window: nothing raises inside */
+      ca_attach(ca->mask);   /* attach: nothing raises before the detach */
       flag = ca_mask_word_any((boolean8_t *) ca->mask->ptr, ca->elements);
       ca_detach(ca->mask);
     }
@@ -397,7 +401,7 @@ ca_is_all_masked (void *ap)
       /* cheap mask: O(1) alias attach + word-level all_set with early exit.
          The word check uses (w == 0x0101...01ULL) under the {0,1}
          invariant; returns on the first non-fully-set word. */
-      ca_attach(ca->mask);   /* window: nothing raises inside */
+      ca_attach(ca->mask);   /* attach: nothing raises before the detach */
       flag = ca_mask_word_all_set((boolean8_t *) ca->mask->ptr, ca->elements);
       ca_detach(ca->mask);
     }
@@ -426,7 +430,7 @@ ca_view_func_create_mask (void *ap)
 /* The sync slot of a view whose mask came from ca_view_func_create_mask
    calls this after syncing its parent.  The view's mask is a refer over
    the parent's mask, and when the parent's mask is itself a view, both
-   hold a buffer while the window is open; the refer writes past the
+   hold a buffer while the view is attached; the refer writes past the
    parent's buffer to the root.  Syncing the parent then writes its
    buffer, from before the view's mask was written, back over the root,
    so the view's mask is synced once more. */
@@ -476,7 +480,7 @@ ca_update_mask (void *ap)
 static VALUE
 ca_create_mask_attach (VALUE arg)
 {
-  ca_attach((CArray *) arg);   /* window: released by the view's detach */
+  ca_attach((CArray *) arg);   /* attach: released by the view's detach */
   return Qnil;
 }
 
@@ -514,7 +518,7 @@ ca_mask_standin_current (CArray *mask_view, CArray *reading, CArray *parent,
   if ( standin == NULL || reading != standin ) {
     return reading;
   }
-  /* Not inside an attach window whose buffer is out: that buffer and the
+  /* Not while an attach has published its buffer: that buffer and the
      detach to come are those of the stand-in.  The attach and allocate
      slots run before the buffer is published, and may still give way. */
   if ( CAVIEW(mask_view)->attach > 0 && mask_view->ptr != NULL ) {
@@ -549,10 +553,11 @@ ca_mask_buffer_holder (CArray *ca)
 }
 
 /* Marks the cells addrs of mask, the mask of a view at or below chain.  The
-   write goes past any buffer an attach window holds on the way to the root,
-   and the sync that closes that window sends the buffer: the cells this
+   write goes past any buffer an attached view holds on the way to the root,
+   and the sync before that view's detach sends the buffer: the cells this
    write turned true are copied into it, read as the difference of two
-   gathers so that what the window has written there meanwhile stays. */
+   gathers so that what was written there meanwhile through the attached
+   view stays. */
 static void
 ca_mask_fill_past_buffers (CArray *mask, CArray *chain, ca_size_t m,
                            ca_size_t *addrs)
@@ -563,6 +568,7 @@ ca_mask_fill_past_buffers (CArray *mask, CArray *chain, ca_size_t m,
   boolean8_t *before, *after, *z;
   boolean8_t  one = 1;
   ca_size_t   i, n;
+  ca_check_stack_room();
 
   if ( owner == NULL ) {
     ca_fill_addrs(mask, m, addrs, &one);
@@ -571,8 +577,8 @@ ca_mask_fill_past_buffers (CArray *mask, CArray *chain, ca_size_t m,
   held   = owner->mask;
   n      = held->elements;
   /* A view answers from its buffer while it has one: the clone has none. */
-  rd     = (CArray *) ca_clone(held);
-  reader = ca_wrap_struct(rd);
+  reader = ca_wrap_struct((CArray *) ca_clone(held));
+  GetCArray(reader, rd);
   before = ALLOCV_N(boolean8_t, holder, 2 * n);
   after  = before + n;
   ca_xfer_all(rd, before, CA_XFER_GET);
@@ -585,7 +591,6 @@ ca_mask_fill_past_buffers (CArray *mask, CArray *chain, ca_size_t m,
     }
   }
   ALLOCV_END(holder);
-  RB_GC_GUARD(reader);
 }
 
 void
@@ -737,6 +742,7 @@ void
 ca_create_mask (void *ap)
 {
   CArray *ca = (CArray *) ap;
+  ca_check_stack_room();
 
   if ( ca->mask ) {
     return;
@@ -845,7 +851,7 @@ ca_setup_mask (void *ap, CArray *mask)
 /* The overlay reads each source's mask into the destination's.  A
    source's mask can be made or read by calling Ruby (a CAObject's mask
    hooks) and raise, so every mask is made first and the lot are read
-   inside one attach window.
+   while they are all attached, through one ca_attach_window.
 
    A source whose cells live in the destination's root has its mask read
    into a snapshot before the destination's mask is made, cleared or
@@ -1084,7 +1090,7 @@ ca_count_masked (void *ap)
   if ( ca->mask ) {
     if ( ca_attach_is_alias(ca->mask) ) {
       /* cheap mask: O(1) alias attach + word-bulk count. */
-      ca_attach(ca->mask);   /* window: nothing raises inside */
+      ca_attach(ca->mask);   /* attach: nothing raises before the detach */
       m = (boolean8_t *) ca->mask->ptr;
       count = ca_mask_word_count(m, ca->elements);
       ca_detach(ca->mask);
@@ -1150,7 +1156,7 @@ ca_unmask (void *ap, char *fill_value)
       ca_fill(ca->mask, &zero);
     }
     else {
-      ca_attach(ca);   /* window: nothing raises inside */
+      ca_attach(ca);   /* attach: nothing raises before the detach */
 
       switch ( ca->bytes ) {
       case 1:  proc_fill_bang_width(uint8_t);  break;
@@ -1272,7 +1278,7 @@ ca_allocate_mask_iterator_n (int n, CArray **slist)
     masks[k]    = cs->mask;
     scalar[k++] = (char) ca_is_scalar(cs);
   }
-  ca_attach_all(masks, k);   /* window: nothing raises inside */
+  ca_attach_all(masks, k);   /* attach: nothing raises before the detach */
 
   m = xmalloc(sizeof(boolean8_t)*elements);
   memset(m, 0, elements);
@@ -1329,10 +1335,10 @@ Returns true if self has the mask array.
 */
 
 VALUE
-rb_ca_has_mask (VALUE self)
+rb_ca_has_mask (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ( ca_has_mask(ca) ) ? Qtrue : Qfalse;
 }
 
@@ -1343,10 +1349,10 @@ Returns true if self has at least one masked element.
 */
 
 VALUE
-rb_ca_is_any_masked (VALUE self)
+rb_ca_is_any_masked (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ( ca_is_any_masked(ca) ) ? Qtrue : Qfalse;
 }
 
@@ -1357,10 +1363,10 @@ Returns true if all elements of self are masked.
 */
 
 VALUE
-rb_ca_is_all_masked (VALUE self)
+rb_ca_is_all_masked (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   return ( ca_is_all_masked(ca) ) ? Qtrue : Qfalse;
 }
 
@@ -1371,11 +1377,11 @@ Creates mask array internally (private method)
 */
 
 static VALUE
-rb_ca_create_mask (VALUE self)
+rb_ca_create_mask (volatile VALUE self)
 {
   CArray *ca;
   rb_ca_modify(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   ca_create_mask(ca);
   return Qnil;
 }
@@ -1391,7 +1397,7 @@ static VALUE
 rb_ca_update_mask (VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   ca_update_mask(ca);
   return Qnil;
 }
@@ -1406,16 +1412,16 @@ via the returned array. The value array can't be set mask.
 */
 
 VALUE
-rb_ca_value_array (VALUE self)
+rb_ca_value_array (volatile VALUE self)
 {
-  VALUE obj;
+  volatile VALUE obj;
   CArray *ca, *co;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   obj = rb_ca_refer_new(self, ca->data_type, ca->ndim, ca->dim, ca->bytes, 0);
 
-  TypedData_Get_Struct(obj, CArray, &carray_data_type, co);
+  GetCArray(obj, co);
 
   /* Value arrays ignore the mask by definition.  ca_stride_setup
      auto-propagates the parent's mask into newly-built CAStride
@@ -1460,12 +1466,12 @@ The mask array can't be set mask.
 */
 
 VALUE
-rb_ca_mask_array (VALUE self)
+rb_ca_mask_array (volatile VALUE self)
 {
   volatile VALUE obj;
   CArray *ca;
   
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   ca_update_mask(ca);
   if ( ca->mask ) {
@@ -1494,12 +1500,13 @@ rb_ca_mask_array (VALUE self)
    rebuilt here from its own view instead.  The mask of an entity is an
    entity and is copied. */
 static VALUE
-ca_mask_view_dup (VALUE self)
+ca_mask_view_dup (volatile VALUE self)
 {
   volatile VALUE obj;
   const rb_data_type_t *type;
   CArray *ca, *cp;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  ca_check_stack_room();
+  GetCArray(self, ca);
   cp = (CArray *) ca_func[ca->obj_type].clone(ca);
   ca_keep_chain_flags(cp, ca);
   type = ca_typeddata[ca->obj_type];
@@ -1513,10 +1520,10 @@ ca_mask_view_dup (VALUE self)
 }
 
 static VALUE
-rb_ca_mask_dup (VALUE self)
+rb_ca_mask_dup (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( ! ca_is_view(ca) ) {
     return rb_call_super(0, NULL);
   }
@@ -1524,26 +1531,18 @@ rb_ca_mask_dup (VALUE self)
 }
 
 static VALUE
-rb_ca_mask_clone (int argc, VALUE *argv, VALUE self)
+rb_ca_mask_clone (int argc, VALUE *argv, volatile VALUE self)
 {
   VALUE opts = Qnil, vfreeze = Qnil;
   volatile VALUE obj;
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( ! ca_is_view(ca) ) {
     return rb_call_super_kw(argc, argv, RB_PASS_CALLED_KEYWORDS);
   }
   rb_scan_args(argc, argv, "0:", &opts);
-  if ( ! NIL_P(opts) ) {
-    /* rb_get_kwargs refuses any key but freeze:, as Kernel#clone does. */
-    ID kw[1];
-    VALUE val[1];
-    kw[0] = rb_intern("freeze");
-    rb_get_kwargs(opts, kw, 0, 1, val);
-    if ( val[0] != Qundef ) {
-      vfreeze = val[0];
-    }
-  }
+  /* Any key but freeze: is refused, as Kernel#clone does. */
+  rb_scan_options(opts, "freeze", &vfreeze);
   obj = ca_mask_view_dup(self);
   if ( RTEST(vfreeze) || ( NIL_P(vfreeze) && OBJ_FROZEN(self) ) ) {
     rb_obj_freeze(obj);
@@ -1560,7 +1559,7 @@ before asignment.
 */    
 
 VALUE
-rb_ca_set_mask (VALUE self, VALUE rval)
+rb_ca_set_mask (volatile VALUE self, VALUE rval)
 {
   volatile VALUE rmask = rval;
   CArray *ca, *cv;
@@ -1575,7 +1574,7 @@ rb_ca_set_mask (VALUE self, VALUE rval)
              "assign false or call unmask");
   }
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ca_is_value_array(ca) ) {
     rb_raise(rb_eTypeError,
@@ -1606,7 +1605,7 @@ rb_ca_set_mask (VALUE self, VALUE rval)
        it, is 1-D or squeezes to it, or broadcasts along size-1 axes.
        Checked before the mask exists, so a refused one leaves none. */
     ca_broadcast_to_destination(self, &rmask);
-    TypedData_Get_Struct(rmask, CArray, &carray_data_type, cv);
+    GetCArray(rmask, cv);
     /* A new mask taken from self's own root, or from self's mask, is
        read from a copy: making and writing self's mask would change it
        before it is read. */
@@ -1614,7 +1613,7 @@ rb_ca_set_mask (VALUE self, VALUE rval)
     if ( ca_shares_root(cv, ca) ||
          ( ca->mask && ca_shares_root(cv, ca->mask) ) ) {
       rmask = rb_ca_copy(rmask);
-      TypedData_Get_Struct(rmask, CArray, &carray_data_type, cv);
+      GetCArray(rmask, cv);
     }
     if ( ! ca_is_boolean_type(cv) ) {
       cv = ca_wrap_readonly(rmask, CA_BOOLEAN);
@@ -1639,7 +1638,7 @@ with <code>self</code>. The returned array has 1 for the masked elements and
 */
 
 VALUE
-rb_ca_is_masked (VALUE self)
+rb_ca_is_masked (volatile VALUE self)
 {
   volatile VALUE out;
   CArray *ca, *co;
@@ -1647,7 +1646,7 @@ rb_ca_is_masked (VALUE self)
   boolean8_t *p;
   ca_size_t i;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ca_is_scalar(ca) ) {
     co = (CArray *)cscalar_new(CA_BOOLEAN, ca->bytes, NULL);
@@ -1682,7 +1681,7 @@ The returned array has 0 for the masked elements and
 */
 
 VALUE
-rb_ca_is_not_masked (VALUE self)
+rb_ca_is_not_masked (volatile VALUE self)
 {
   volatile VALUE out;
   CArray *ca, *co;
@@ -1690,7 +1689,7 @@ rb_ca_is_not_masked (VALUE self)
   boolean8_t *p;
   ca_size_t i;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ca_is_scalar(ca) ) {
     co = (CArray *)cscalar_new(CA_BOOLEAN, ca->bytes, NULL);
@@ -1719,7 +1718,7 @@ rb_ca_is_not_masked (VALUE self)
 VALUE
 rb_ca_scan_mask_count (VALUE self, VALUE axis)
 {
-  VALUE present = rb_funcall(self, rb_intern("is_not_masked"), 0);
+  VALUE present = rb_ca_is_not_masked(self);
   VALUE count;
   if ( NIL_P(axis) ) {
     count = rb_funcall(present, rb_intern("cumsum"), 0);
@@ -1729,7 +1728,8 @@ rb_ca_scan_mask_count (VALUE self, VALUE axis)
     rb_hash_aset(kw, ID2SYM(rb_intern("axis")), axis);
     count = rb_funcallv_kw(present, rb_intern("cumsum"), 1, &kw, RB_PASS_KEYWORDS);
   }
-  return rb_funcall(count, rb_intern("to_type"), 1, ID2SYM(ca_data_type_sym[CA_INT64]));
+  /* coerce: a fixed type, a count is int64 */
+  return rb_ca_to_type(count, ID2SYM(ca_data_type_sym[CA_INT64]), Qnil);
 }
 
 /* @overload unmask (fill_value)
@@ -1740,7 +1740,7 @@ A fill value is required; mask = false clears the mask without one.
 */
 
 static VALUE
-rb_ca_unmask_method (int argc, VALUE *argv, VALUE self)
+rb_ca_unmask_method (int argc, VALUE *argv, volatile VALUE self)
 {
   volatile VALUE rfval, rcs;
   CArray *ca;
@@ -1762,7 +1762,7 @@ rb_ca_unmask_method (int argc, VALUE *argv, VALUE self)
     return self;
   }
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   /* The fill is a value of the array (a struct, an instant for a Face):
      rb_ca_obj2ptr writes it as one cell of the storage. */
@@ -1782,11 +1782,11 @@ rb_ca_unmask_method (int argc, VALUE *argv, VALUE self)
    storage holds. */
 
 VALUE
-rb_ca_unmask (VALUE self)
+rb_ca_unmask (volatile VALUE self)
 {
   CArray *ca;
   rb_ca_modify(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   ca_unmask(ca, NULL);
   return self;
 }
@@ -1804,7 +1804,7 @@ rb_ca_mask_fill (VALUE self, VALUE fval)
    surface is strip_mask). */
 
 static VALUE
-rb_ca_unmask_copy_method (int argc, VALUE *argv, VALUE self)
+rb_ca_unmask_copy_method (int argc, VALUE *argv, volatile VALUE self)
 {
   volatile VALUE obj, rfval = CA_UNSPECIFIED, rcs;
   CArray *ca, *co;
@@ -1821,7 +1821,7 @@ rb_ca_unmask_copy_method (int argc, VALUE *argv, VALUE self)
     return rb_ca_copy(self);
   }
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( rfval != CA_UNSPECIFIED ) {
     /* The fill is a value of the array (a struct, an instant for a Face):
@@ -1886,32 +1886,26 @@ rb_ca_s_guard_undef(int argc, VALUE *argv, VALUE klass)
    key (`:eq, v`) is evaluated on the Face, where it compares values rather
    than storage. */
 static VALUE
-ca_mask_copy_where (VALUE self, int argc, VALUE *argv)
+ca_mask_copy_where (volatile VALUE self, int argc, VALUE *argv)
 {
   CArray *ca;
   volatile VALUE obj;
-  VALUE *all_args = ALLOCA_N(VALUE, argc + 1);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  VALUE sel;              /* its address is taken, so it stays on the stack */
+  GetCArray(self, ca);
   if ( ca_is_face(ca) && ca_is_readonly(ca) ) {
     obj = rb_ca_copy(rb_ca_strip_face_value(self));
     if ( argc >= 1 && SYMBOL_P(argv[0]) ) {
-      all_args[0] = rb_funcallv(self, SYM2ID(argv[0]), argc - 1, argv + 1);
-      all_args[1] = CA_UNDEF;
-      rb_funcallv(obj, rb_intern("[]="), 2, all_args);
+      sel = rb_funcallv(self, SYM2ID(argv[0]), argc - 1, argv + 1);
+      rb_ca_store2(obj, 1, &sel, CA_UNDEF);
     }
     else {
-      memcpy(all_args, argv, argc * sizeof(VALUE));
-      all_args[argc] = CA_UNDEF;
-      rb_funcallv(obj, rb_intern("[]="), argc + 1, all_args);
+      rb_ca_store2(obj, argc, argv, CA_UNDEF);
     }
     return rb_funcall(obj, rb_intern("face_lift"), 1, self);
   }
   obj = rb_ca_copy(self);
-  memcpy(all_args, argv, argc * sizeof(VALUE));
-  all_args[argc] = CA_UNDEF;
-  /* a CScalar takes no index; its one-cell view does */
-  rb_funcallv(ca_is_scalar(ca) ? rb_funcall(obj, rb_intern("flatten"), 0) : obj,
-              rb_intern("[]="), argc + 1, all_args);
+  /* rb_ca_store2 indexes a CScalar as a one-cell array */
+  rb_ca_store2(obj, argc, argv, CA_UNDEF);
   return obj;
 }
 
@@ -1937,6 +1931,7 @@ rb_ca_mask_invalid (VALUE self)
 static VALUE
 rb_ca_mask_where (int argc, VALUE *argv, VALUE self)
 {
+  rb_reject_options(rb_pop_options(&argc, &argv));
   if (argc == 0) {
     rb_raise(rb_eArgError, "mask_where requires at least 1 argument");
   }
@@ -1964,7 +1959,7 @@ the mask states of <code>self</code> and arrays given in arguments.
 */
 
 static VALUE
-rb_ca_inherit_mask_method (int argc, VALUE *argv, VALUE self)
+rb_ca_inherit_mask_method (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray **slist;
   volatile VALUE holder;
@@ -1973,12 +1968,13 @@ rb_ca_inherit_mask_method (int argc, VALUE *argv, VALUE self)
 
   rb_ca_modify(self);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   slist = ALLOCV_N(CArray *, holder, argc);
   for (i=0; i<argc; i++) {
     if ( rb_obj_is_carray(argv[i]) ) {
-      TypedData_Get_Struct(argv[i], CArray, &carray_data_type, cs);
+      /* gc: argv holds it for the call */
+      GetCArray(argv[i], cs);
       ca_inherit_mask_check_source(ca, cs);
       slist[i] = cs;
     }
@@ -2004,7 +2000,7 @@ rb_ca_inherit_mask_n (VALUE self, int n, VALUE *rothers)
 /* api: rb_ca_inherit_mask */
 
 VALUE
-rb_ca_inherit_mask (VALUE self, int n, ...)
+rb_ca_inherit_mask (volatile VALUE self, int n, ...)
 {
   volatile VALUE other;
   CArray **slist;
@@ -2015,14 +2011,14 @@ rb_ca_inherit_mask (VALUE self, int n, ...)
 
   rb_ca_modify(self);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   va_start(rothers, n);
   slist = ALLOCV_N(CArray *, holder, n);
   for (i=0; i<n; i++) {
     other = va_arg(rothers, VALUE);
     if ( rb_obj_is_carray(other) ) {
-      TypedData_Get_Struct(other, CArray, &carray_data_type, cs);
+      GetCArray(other, cs);
       ca_inherit_mask_check_source(ca, cs);
       slist[i] = cs;
     }
@@ -2047,7 +2043,7 @@ from `CArray#inherit_mask`)
 */
 
 static VALUE
-rb_ca_inherit_mask_replace_method (int argc, VALUE *argv, VALUE self)
+rb_ca_inherit_mask_replace_method (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray **slist;
   volatile VALUE holder;
@@ -2056,12 +2052,13 @@ rb_ca_inherit_mask_replace_method (int argc, VALUE *argv, VALUE self)
 
   rb_ca_modify(self);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   slist = ALLOCV_N(CArray *, holder, argc);
   for (i=0; i<argc; i++) {
     if ( rb_obj_is_carray(argv[i]) ) {
-      TypedData_Get_Struct(argv[i], CArray, &carray_data_type, cs);
+      /* gc: argv holds it for the call */
+      GetCArray(argv[i], cs);
       ca_inherit_mask_check_source(ca, cs);
       slist[i] = cs;
     }
@@ -2087,7 +2084,7 @@ rb_ca_inherit_mask_replace_n (VALUE self, int n, VALUE *rothers)
 /* api: rb_ca_inherit_mask_replace */
 
 VALUE
-rb_ca_inherit_mask_replace (VALUE self, int n, ...)
+rb_ca_inherit_mask_replace (volatile VALUE self, int n, ...)
 {
   volatile VALUE other;
   CArray **slist;
@@ -2098,14 +2095,14 @@ rb_ca_inherit_mask_replace (VALUE self, int n, ...)
 
   rb_ca_modify(self);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   va_start(rothers, n);
   slist = ALLOCV_N(CArray *, holder, n);
   for (i=0; i<n; i++) {
     other = va_arg(rothers, VALUE);
     if ( rb_obj_is_carray(other) ) {
-      TypedData_Get_Struct(other, CArray, &carray_data_type, cs);
+      GetCArray(other, cs);
       ca_inherit_mask_check_source(ca, cs);
       slist[i] = cs;
     }
@@ -2132,7 +2129,7 @@ ca_count_uniform (CArray *ca, const int8_t *axes, int8_t naxes, ca_size_t fill)
   int8_t    ndim = 0;
   int       i, j;
   int64_t   v = (int64_t) fill;
-  VALUE     result;
+  volatile VALUE result;
   CArray   *co;
 
   if ( naxes == ca->ndim ) {
@@ -2146,7 +2143,7 @@ ca_count_uniform (CArray *ca, const int8_t *axes, int8_t naxes, ca_size_t fill)
     if (!is_axis) dim[ndim++] = ca->dim[i];
   }
   result = rb_carray_new(CA_INT64, ndim, dim, 0, NULL);
-  TypedData_Get_Struct(result, CArray, &carray_data_type, co);
+  GetCArray(result, co);
   ca_fill(co, &v);
   return result;
 }
@@ -2170,11 +2167,11 @@ extern VALUE rb_ca_count_false_ki (int argc, VALUE *argv, VALUE self);
    Public (non-static) linkage so rb_ca_count in carray_count.c can forward
    count(UNDEF) here directly without going through Ruby method dispatch. */
 static VALUE
-ca_count_by_mask (int argc, VALUE *argv, VALUE self, int masked)
+ca_count_by_mask (int argc, VALUE *argv, volatile VALUE self, int masked)
 {
   CArray *ca;
   VALUE   kw_hash = Qnil, mask_obj;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   rb_scan_args(argc, argv, "0:", &kw_hash);
 
   if ( ! ca_has_mask(ca) ) {
@@ -2195,7 +2192,7 @@ ca_count_by_mask (int argc, VALUE *argv, VALUE self, int masked)
     }
     {
       ca_size_t one[CA_RANK_MAX];
-      VALUE     shape = rb_ary_new_capa(ca->ndim), cell;
+      volatile VALUE shape = rb_ary_new_capa(ca->ndim), cell;
       boolean8_t zero = 0;
       CArray   *cc;
       int       i;
@@ -2204,7 +2201,7 @@ ca_count_by_mask (int argc, VALUE *argv, VALUE self, int masked)
         rb_ary_push(shape, SIZE2NUM(ca->dim[i]));
       }
       cell = rb_carray_new(CA_BOOLEAN, ca->ndim, one, 0, NULL);
-      TypedData_Get_Struct(cell, CArray, &carray_data_type, cc);
+      GetCArray(cell, cc);
       ca_fill(cc, &zero);
       mask_obj = rb_funcallv(cell, rb_intern("broadcast_to"),
                              (int) RARRAY_LEN(shape), RARRAY_CONST_PTR(shape));

@@ -1,11 +1,10 @@
-# PROPOSAL_SLAB_FAMILY β.xc — multi-axis slab tests
+# multi-axis slab tests
 #
-# Scope (= β.xc first cut):
+# Scope:
 #   - each_slab(axis: [k1, k2, ...]): K-D slab yield, side-effect only
 #   - reduce_slab(axis: [k1, k2, ...]): output shape = src.dim with K axes
 #     removed; per-slab block scalar return; per-element fiber inject
-#   - mask transparent carry (= same plumbing as data side, inherited
-#     from β.xb)
+#   - mask transparent carry (= same path as the data side)
 #   - Any source and any axes: a slab that is not contiguous in the
 #     source's own buffer is gathered into the iterator's scratch
 #     (test_slab_iter_view_source.rb walks every kind of source)

@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# Tests for CArray#block_view (PROPOSAL_VECTORIZE_PATTERNS Pattern B).
+# Tests for CArray#block_view.
 # Parent shape [d0, d1, ...] becomes a CAStride view of shape
 # [d0/b0, d1/b1, ..., b0, b1, ...] -- non-overlapping tiles.
 # Parent dims must be exactly divisible by the block sizes.

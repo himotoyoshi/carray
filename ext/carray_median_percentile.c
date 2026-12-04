@@ -115,14 +115,14 @@ mp_geometry (CArray *ca, long axis, long *OUTER, long *M, long *INNER)
 /* [numeric] keep_axis: [1,1,...,1] CA_FLOAT64 entity (original ndim)
    holding a scalar (or a single masked cell when is_undef). */
 static VALUE
-mp_keep_axis_full_f64 (VALUE self, double v, int is_undef)
+mp_keep_axis_full_f64 (volatile VALUE self, double v, int is_undef)
 {
   CArray *ca;
   GetCArray(self, ca);
   int nd = ca->ndim;
   ca_size_t *dim = ALLOCA_N(ca_size_t, nd);
   for ( int i = 0; i < nd; i++ ) dim[i] = 1;
-  VALUE out = rb_carray_new(CA_FLOAT64, (int8_t) nd, dim, 0, NULL);
+  volatile VALUE out = rb_carray_new(CA_FLOAT64, (int8_t) nd, dim, 0, NULL);
   CArray *co;
   GetCArray(out, co);
   if ( is_undef ) {
@@ -141,12 +141,12 @@ mp_keep_axis_full_f64 (VALUE self, double v, int is_undef)
    does for a fiber with no present cell.  keep_axis controls whether the
    reduced axis is dropped or kept as a length-1 axis. */
 static VALUE
-mp_axis_all_masked (VALUE self, long axis, VALUE fill_value, int keep_axis)
+mp_axis_all_masked (volatile VALUE self, long axis, VALUE fill_value, int keep_axis)
 {
   int8_t ax = (int8_t) axis;
   CArray *ca;
   GetCArray(self, ca);
-  VALUE out = rb_ca_new_reduced(self, &ax, 1,
+  volatile VALUE out = rb_ca_new_reduced(self, &ax, 1,
                                 (ca->data_type == CA_OBJECT) ? CA_OBJECT
                                                              : CA_FLOAT64,
                                 keep_axis);
@@ -261,19 +261,19 @@ median_fill (double *op, int8_t dt, const char *base,
 
 /* [numeric] per-axis median -> reduced CA_FLOAT64 CArray. */
 static VALUE
-median_axis (VALUE self, long axis, long n, int keep_axis)
+median_axis (volatile VALUE self, long axis, long n, int keep_axis)
 {
   CArray *ca;
   GetCArray(self, ca);
   int8_t dt = ca->data_type;
   long k = (n % 2 == 0) ? (n / 2 - 1) : ((n - 1) / 2);
 
-  VALUE pp = rb_ca_partition_copy_c(self, LONG2NUM(k), LONG2NUM(axis));
+  volatile VALUE pp = rb_ca_partition_copy_c(self, LONG2NUM(k), LONG2NUM(axis));
   CArray *cp;
   GetCArray(pp, cp);
 
   int8_t ax = (int8_t) axis;
-  VALUE out = rb_ca_new_reduced(self, &ax, 1, CA_FLOAT64, keep_axis);
+  volatile VALUE out = rb_ca_new_reduced(self, &ax, 1, CA_FLOAT64, keep_axis);
   CArray *co;
   GetCArray(out, co);
 
@@ -281,33 +281,31 @@ median_axis (VALUE self, long axis, long n, int keep_axis)
   mp_geometry(ca, axis, &OUTER, &M, &INNER);
   median_fill((double *) co->ptr, dt, (const char *) cp->ptr,
               OUTER, M, INNER, n, k, (n % 2 != 0));
-  RB_GC_GUARD(pp);
   return out;
 }
 
 /* [numeric] flat median scalar (double) of a 1-D numeric entity/view. */
 static double
-median_scalar_1d (VALUE src1d, long n)
+median_scalar_1d (volatile VALUE src1d, long n)
 {
   CArray *ca;
   GetCArray(src1d, ca);
   long k = (n % 2 == 0) ? (n / 2 - 1) : ((n - 1) / 2);
-  VALUE pp = rb_ca_partition_copy_c(src1d, LONG2NUM(k), INT2FIX(0));
+  volatile VALUE pp = rb_ca_partition_copy_c(src1d, LONG2NUM(k), INT2FIX(0));
   CArray *cp;
   GetCArray(pp, cp);
   double res;
   median_fill(&res, ca->data_type, (const char *) cp->ptr,
               1, n, 1, n, k, (n % 2 != 0));   /* OUTER=1, M=n, INNER=1 */
-  RB_GC_GUARD(pp);
   return res;
 }
 
 /* [numeric] flat median: strip mask / honour min_count, flatten, then
    reduce on axis 0 to a bare Float (or keep_axis [1..1] entity). */
 static VALUE
-median_flat (VALUE self, long min_count, VALUE fill_value, int keep_axis)
+median_flat (volatile VALUE self, long min_count, VALUE fill_value, int keep_axis)
 {
-  VALUE src = self;
+  volatile VALUE src = self;
   int   filled = 0;   /* masked-out or empty -> use fill_value / UNDEF */
 
   if ( RTEST(rb_ca_has_mask(self)) ) {
@@ -329,11 +327,10 @@ median_flat (VALUE self, long min_count, VALUE fill_value, int keep_axis)
     return is_undef ? CA_UNDEF : fill_value;
   }
 
-  VALUE flat = rb_ca_flatten(src);
+  volatile VALUE flat = rb_ca_flatten(src);
   CArray *fc;
   GetCArray(flat, fc);
   double scalar = median_scalar_1d(flat, (long) fc->elements);
-  RB_GC_GUARD(flat);
   if ( keep_axis ) return mp_keep_axis_full_f64(self, scalar, 0);
   return rb_float_new(scalar);
 }
@@ -356,7 +353,7 @@ median_flat (VALUE self, long min_count, VALUE fill_value, int keep_axis)
    them on the per-axis one, so look through a CArray to an element.  An
    empty one has nothing to interpolate and passes. */
 static int
-mp_object_interpolates (VALUE v)
+mp_object_interpolates (volatile VALUE v)
 {
   if ( rb_obj_is_kind_of(v, rb_cNumeric) ) {
     return 1;
@@ -379,7 +376,7 @@ mp_object_interpolates (VALUE v)
 /* [object] The element an interpolation refusal names: lo itself, or the
    first element of a CArray of them that has no arithmetic. */
 static VALUE
-mp_first_non_numeric (VALUE v)
+mp_first_non_numeric (volatile VALUE v)
 {
   if ( rb_obj_is_kind_of(v, rb_cCArray) ) {
     CArray *ca;
@@ -453,7 +450,7 @@ obj_call_axis (VALUE recv, ID mid, VALUE raxis)
 
 /* [object] arr[*spec] with spec[axis]=idx, rest nil (= drop one axis). */
 static VALUE
-obj_slice (VALUE arr, long axis, long idx)
+obj_slice (volatile VALUE arr, long axis, long idx)
 {
   CArray *ca;
   GetCArray(arr, ca);
@@ -466,7 +463,7 @@ obj_slice (VALUE arr, long axis, long idx)
 
 /* [object] min over pp[*spec] with spec[axis] = (k+1)..(n-1) along axis. */
 static VALUE
-obj_min_upper (VALUE pp, long axis, long k, long n)
+obj_min_upper (volatile VALUE pp, long axis, long k, long n)
 {
   CArray *ca;
   GetCArray(pp, ca);
@@ -499,7 +496,7 @@ obj_kth_pair (VALUE self, long axis, long k, long n, VALUE *lo, VALUE *hi)
    masked), in self's Face when self is one.  Uses []= so UNDEF / arbitrary
    objects store correctly. */
 static VALUE
-obj_keep_axis_full (VALUE self, VALUE val)
+obj_keep_axis_full (volatile VALUE self, VALUE val)
 {
   CArray *ca;
   GetCArray(self, ca);
@@ -555,7 +552,7 @@ median_object_axis (VALUE self, long axis, long n, int keep_axis)
    as a slice of its partitioned copy is made an array of its own, as the
    other reductions' answers are. */
 static VALUE
-mp_axis_answer (VALUE self, VALUE res, int keep_axis)
+mp_axis_answer (volatile VALUE self, volatile VALUE res, int keep_axis)
 {
   CArray *ca;
   GetCArray(self, ca);
@@ -577,9 +574,10 @@ mp_axis_answer (VALUE self, VALUE res, int keep_axis)
 
 /* [object] flat median: mask-strip / min_count, flatten, axis-0 reduce. */
 static VALUE
-median_object_flat (VALUE self, long min_count, VALUE fill_value, int keep_axis)
+median_object_flat (volatile VALUE self, long min_count, VALUE fill_value, int keep_axis)
 {
-  VALUE src = self, result;
+  volatile VALUE src = self;
+  VALUE result;
   int   filled = 0;
   if ( RTEST(rb_ca_has_mask(self)) ) {
     CArray *mc; GetCArray(self, mc);
@@ -595,11 +593,10 @@ median_object_flat (VALUE self, long min_count, VALUE fill_value, int keep_axis)
   if ( filled ) {
     result = NIL_P(fill_value) ? CA_UNDEF : fill_value;
   } else {
-    VALUE flat = rb_ca_flatten(src);
+    volatile VALUE flat = rb_ca_flatten(src);
     CArray *fc;
     GetCArray(flat, fc);
     result = median_object_axis(flat, 0, (long) fc->elements, 0);
-    RB_GC_GUARD(flat);
   }
   return keep_axis ? obj_keep_axis_full(self, result) : result;
 }
@@ -672,7 +669,7 @@ pct_object_one_sorted (VALUE sorted, long axis, long n, double p, VALUE method)
 /* [object] per-axis percentile -> array of (reduced CArray | scalar),
    one entry per requested p (keep_axis wrapping done by the entry). */
 static VALUE
-percentile_object_axis (VALUE self, VALUE pers, long axis, VALUE method)
+percentile_object_axis (volatile VALUE self, VALUE pers, long axis, VALUE method)
 {
   CArray *ca;
   GetCArray(self, ca);
@@ -695,13 +692,12 @@ percentile_object_axis (VALUE self, VALUE pers, long axis, VALUE method)
   }
   /* multi-p: one shared sort (CA_OBJECT sort trampolines to the focused
      Ruby per-slab helper), materialised once, then C-driven slicing. */
-  VALUE sorted = rb_funcall(obj_call_axis(self, id_sort, LONG2NUM(axis)), id_copy, 0);
+  volatile VALUE sorted = rb_funcall(obj_call_axis(self, id_sort, LONG2NUM(axis)), id_copy, 0);
   VALUE result = rb_ary_new_capa(npers);
   for ( long i = 0; i < npers; i++ ) {
     double p = NUM2DBL(rb_ary_entry(pers, i));
     rb_ary_push(result, pct_object_one_sorted(sorted, axis, n, p, method));
   }
-  RB_GC_GUARD(sorted);
   return result;
 }
 
@@ -712,7 +708,7 @@ percentile_object_axis (VALUE self, VALUE pers, long axis, VALUE method)
    0 (or < min_count) yields an UNDEF cell (fill_value when given); the mask
    is created lazily, matching the numeric lane. */
 static VALUE
-pct_object_axis_masked_one (VALUE self, VALUE sorted, long axis, double p,
+pct_object_axis_masked_one (VALUE self, volatile VALUE sorted, long axis, double p,
                             VALUE method, long OUTER, long M, long INNER,
                             const boolean8_t *sm, long min_count,
                             VALUE fill_value, int keep_axis)
@@ -720,7 +716,7 @@ pct_object_axis_masked_one (VALUE self, VALUE sorted, long axis, double p,
   int8_t ax = (int8_t) axis;
   /* `sorted` is an entity of self's shape (the storage, when self is a
      Face); the answer is built on it and lifted back by the caller. */
-  VALUE out = rb_ca_new_reduced(sorted, &ax, 1, CA_OBJECT, keep_axis);
+  volatile VALUE out = rb_ca_new_reduced(sorted, &ax, 1, CA_OBJECT, keep_axis);
   CArray *co;
   GetCArray(out, co);
   CArray *cs;
@@ -767,7 +763,7 @@ pct_object_axis_masked_one (VALUE self, VALUE sorted, long axis, double p,
    material, then each p is a per-fiber select.  Returns an Array of reduced
    CA_OBJECT CArrays, one per p. */
 static VALUE
-percentile_object_axis_masked (VALUE self, VALUE pers, long axis, VALUE method,
+percentile_object_axis_masked (volatile VALUE self, VALUE pers, long axis, VALUE method,
                                long min_count, VALUE fill_value, int keep_axis)
 {
   CArray *ca;
@@ -784,7 +780,7 @@ percentile_object_axis_masked (VALUE self, VALUE pers, long axis, VALUE method,
 
   /* A Face (a string array) is sorted as itself and read through its
      storage, whose cells are the values. */
-  VALUE sorted = rb_funcall(obj_call_axis(self, id_sort, LONG2NUM(axis)), id_copy, 0);
+  volatile VALUE sorted = rb_funcall(obj_call_axis(self, id_sort, LONG2NUM(axis)), id_copy, 0);
   int is_face = ca_is_face(ca);
   if ( is_face ) sorted = rb_ca_strip_face_value(sorted);
   CArray *cs;
@@ -802,7 +798,6 @@ percentile_object_axis_masked (VALUE self, VALUE pers, long axis, VALUE method,
                                            fill_value, keep_axis);
     rb_ary_push(result, is_face ? ca_face_relift_entity(self, one) : one);
   }
-  RB_GC_GUARD(sorted);
   return result;
 }
 
@@ -820,11 +815,11 @@ median_object_axis_masked (VALUE self, long axis, long min_count,
 
 /* [object] flat percentile: mask-strip / min_count, flatten, axis-0. */
 static VALUE
-percentile_object_flat (VALUE self, VALUE pers, long min_count, VALUE fill_value,
+percentile_object_flat (volatile VALUE self, VALUE pers, long min_count, VALUE fill_value,
                         VALUE method)
 {
   long npers = RARRAY_LEN(pers);
-  VALUE src = self;
+  volatile VALUE src = self;
   int   filled = 0;
   if ( RTEST(rb_ca_has_mask(self)) ) {
     CArray *mc; GetCArray(self, mc);
@@ -843,9 +838,8 @@ percentile_object_flat (VALUE self, VALUE pers, long min_count, VALUE fill_value
     for ( long i = 0; i < npers; i++ ) rb_ary_push(result, fill);
     return result;
   }
-  VALUE flat = rb_ca_flatten(src);
+  volatile VALUE flat = rb_ca_flatten(src);
   VALUE r = percentile_object_axis(flat, pers, 0, method);
-  RB_GC_GUARD(flat);
   return r;
 }
 
@@ -856,7 +850,7 @@ static VALUE median_axis_masked (VALUE self, long axis, long min_count,
 /* [entry] median(axis:, min_count:, fill_value:, keep_axis:).  Dispatches
    fixlen -> reject, object -> object lane, numeric -> numeric lane. */
 static VALUE
-rb_ca_median_m_body (int argc, VALUE *argv, VALUE self)
+rb_ca_median_m_body (int argc, VALUE *argv, volatile VALUE self)
 {
   VALUE ropt = rb_pop_options(&argc, &argv);
   VALUE raxis = Qnil, rmin_count = INT2FIX(0), fill_value = Qnil, rkeep = Qfalse;
@@ -925,10 +919,14 @@ rb_ca_median_m_body (int argc, VALUE *argv, VALUE self)
                    : median_axis(self, axis, n, keep_axis);
     return mp_axis_answer(self, res, keep_axis);
   }
-  /* self may be the float64 view made above, read through its CArray */
-  CA_RETURN_KEEPING(self,
-                    is_obj ? median_object_flat(self, min_count, fill_value, keep_axis)
-                           : median_flat(self, min_count, fill_value, keep_axis));
+  /* self may be the float64 view made above, read through its CArray:
+     received in a volatile variable, so that self is kept past the call */
+  {
+    volatile VALUE answer =
+      is_obj ? median_object_flat(self, min_count, fill_value, keep_axis)
+             : median_flat(self, min_count, fill_value, keep_axis);
+    return answer;
+  }
 }
 
 /* =====================================================================
@@ -1050,7 +1048,7 @@ pct_fill_masked (CArray *co, int8_t dt, const char *base, const boolean8_t *sm,
 
 /* [numeric] single p via one partition_copy -> reduced CA_FLOAT64. */
 static VALUE
-pct_axis_one_partition (VALUE self, long axis, long n, double p,
+pct_axis_one_partition (volatile VALUE self, long axis, long n, double p,
                         VALUE method, int keep_axis)
 {
   CArray *ca;
@@ -1069,19 +1067,18 @@ pct_axis_one_partition (VALUE self, long axis, long n, double p,
      keep one partition correct, partition at the index we actually read:
      if UPPER_ONLY we need sorted[k+1] -> partition at k, min-upper gives
      it.  pct_fill handles that via from_sorted==0. */
-  VALUE pp = rb_ca_partition_copy_c(self, LONG2NUM(k), LONG2NUM(axis));
+  volatile VALUE pp = rb_ca_partition_copy_c(self, LONG2NUM(k), LONG2NUM(axis));
   CArray *cp;
   GetCArray(pp, cp);
 
   int8_t ax = (int8_t) axis;
-  VALUE out = rb_ca_new_reduced(self, &ax, 1, CA_FLOAT64, keep_axis);
+  volatile VALUE out = rb_ca_new_reduced(self, &ax, 1, CA_FLOAT64, keep_axis);
   CArray *co;
   GetCArray(out, co);
   long OUTER, M, INNER;
   mp_geometry(ca, axis, &OUTER, &M, &INNER);
   pct_fill((double *) co->ptr, dt, (const char *) cp->ptr, 0,
            OUTER, M, INNER, n, k, r, method, need);
-  RB_GC_GUARD(pp);
   return out;
 }
 
@@ -1089,7 +1086,7 @@ pct_axis_one_partition (VALUE self, long axis, long n, double p,
    sort_copy funcall is the only Ruby-surface call left on this lane; it
    could be replaced by a C-callable sort_copy twin like partition_copy_c.) */
 static VALUE
-pct_axis_multi (VALUE self, VALUE pers_ary, long axis, long n,
+pct_axis_multi (volatile VALUE self, VALUE pers_ary, long axis, long n,
                 VALUE method, int keep_axis)
 {
   CArray *ca;
@@ -1102,7 +1099,7 @@ pct_axis_multi (VALUE self, VALUE pers_ary, long axis, long n,
   VALUE kw = rb_hash_new();
   rb_hash_aset(kw, ID2SYM(id_axis), LONG2NUM(axis));
   VALUE sc_argv[1] = { kw };
-  VALUE sorted = rb_funcallv_kw(self, id_sort_copy, 1, sc_argv, RB_PASS_KEYWORDS);
+  volatile VALUE sorted = rb_funcallv_kw(self, id_sort_copy, 1, sc_argv, RB_PASS_KEYWORDS);
   CArray *cs;
   GetCArray(sorted, cs);
 
@@ -1120,20 +1117,19 @@ pct_axis_multi (VALUE self, VALUE pers_ary, long axis, long n,
     pct_need_t need = pct_need(method, k, r, n);
 
     int8_t ax = (int8_t) axis;
-    VALUE out = rb_ca_new_reduced(self, &ax, 1, CA_FLOAT64, keep_axis);
+    volatile VALUE out = rb_ca_new_reduced(self, &ax, 1, CA_FLOAT64, keep_axis);
     CArray *co;
     GetCArray(out, co);
     pct_fill((double *) co->ptr, dt, (const char *) cs->ptr, 1,
              OUTER, M, INNER, n, k, r, method, need);
     rb_ary_push(result, out);
   }
-  RB_GC_GUARD(sorted);
   return result;
 }
 
 /* [numeric] per-axis percentile: 1 p -> partition, many p -> shared sort. */
 static VALUE
-pct_axis (VALUE self, VALUE pers_ary, long axis, VALUE method, int keep_axis)
+pct_axis (volatile VALUE self, VALUE pers_ary, long axis, VALUE method, int keep_axis)
 {
   CArray *ca;
   GetCArray(self, ca);
@@ -1161,7 +1157,7 @@ pct_axis (VALUE self, VALUE pers_ary, long axis, VALUE method, int keep_axis)
    material, then each p is a per-fiber select honouring that fiber's own
    n_present.  Returns an Array of reduced CA_FLOAT64 CArrays, one per p. */
 static VALUE
-pct_axis_masked (VALUE self, VALUE pers_ary, long axis, VALUE method,
+pct_axis_masked (volatile VALUE self, VALUE pers_ary, long axis, VALUE method,
                  long min_count, VALUE fill_value, int keep_axis)
 {
   CArray *ca;
@@ -1181,7 +1177,7 @@ pct_axis_masked (VALUE self, VALUE pers_ary, long axis, VALUE method,
   VALUE kw = rb_hash_new();
   rb_hash_aset(kw, ID2SYM(id_axis), LONG2NUM(axis));
   VALUE sc_argv[1] = { kw };
-  VALUE sorted = rb_funcallv_kw(self, id_sort_copy, 1, sc_argv, RB_PASS_KEYWORDS);
+  volatile VALUE sorted = rb_funcallv_kw(self, id_sort_copy, 1, sc_argv, RB_PASS_KEYWORDS);
   CArray *cs;
   GetCArray(sorted, cs);
   const boolean8_t *sm = cs->mask ? (const boolean8_t *) cs->mask->ptr : NULL;
@@ -1195,14 +1191,13 @@ pct_axis_masked (VALUE self, VALUE pers_ary, long axis, VALUE method,
   for ( long i = 0; i < npers; i++ ) {
     double p = NUM2DBL(rb_ary_entry(pers_ary, i));
     int8_t ax = (int8_t) axis;
-    VALUE out = rb_ca_new_reduced(self, &ax, 1, CA_FLOAT64, keep_axis);
+    volatile VALUE out = rb_ca_new_reduced(self, &ax, 1, CA_FLOAT64, keep_axis);
     CArray *co;
     GetCArray(out, co);
     pct_fill_masked(co, dt, (const char *) cs->ptr, sm,
                     OUTER, MM, INNER, p, method, min_count, is_undef, fillv);
     rb_ary_push(result, out);
   }
-  RB_GC_GUARD(sorted);
   return result;
 }
 
@@ -1222,11 +1217,11 @@ median_axis_masked (VALUE self, long axis, long min_count, VALUE fill_value,
 /* [numeric] flat percentile -> array of scalars (or keep_axis [1..1]
    entities), one per requested p. */
 static VALUE
-pct_flat (VALUE self, VALUE pers_ary, long min_count, VALUE fill_value,
+pct_flat (volatile VALUE self, VALUE pers_ary, long min_count, VALUE fill_value,
           VALUE method, int keep_axis)
 {
   long npers = RARRAY_LEN(pers_ary);
-  VALUE src = self;
+  volatile VALUE src = self;
   int   masked_out = 0, is_undef = 0;
   double fillv = 0.0;
 
@@ -1262,7 +1257,7 @@ pct_flat (VALUE self, VALUE pers_ary, long min_count, VALUE fill_value,
   }
 
   /* flatten -> 1-D, reduce on axis 0, extract op[0] per p. */
-  VALUE flat = rb_ca_flatten(src);
+  volatile VALUE flat = rb_ca_flatten(src);
   VALUE per_axis = pct_axis(flat, pers_ary, 0, method, 0);   /* array of [1] CArrays */
   for ( long i = 0; i < npers; i++ ) {
     CArray *r1;
@@ -1271,7 +1266,6 @@ pct_flat (VALUE self, VALUE pers_ary, long min_count, VALUE fill_value,
     VALUE out = keep_axis ? mp_keep_axis_full_f64(self, v, 0) : rb_float_new(v);
     rb_ary_push(result, out);
   }
-  RB_GC_GUARD(flat);
   return result;
 }
 
@@ -1307,7 +1301,7 @@ pct_read_pers (int argc, VALUE *argv, VALUE *form)
    keep_axis:).  Dispatches fixlen -> reject, object -> object lane,
    numeric -> numeric lane. */
 static VALUE
-rb_ca_percentile_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
+rb_ca_percentile_kw (int argc, VALUE *argv, VALUE ropt, volatile VALUE self)
 {
   VALUE raxis = Qnil, rmin_count = INT2FIX(0), fill_value = Qnil,
         method = sym_linear, rkeep = Qfalse;
@@ -1363,7 +1357,7 @@ rb_ca_percentile_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
 
      The lanes answer an Array with one answer per p; the form the caller
      wrote p in decides what is returned (CArray.percentile_answer). */
-  VALUE result;
+  volatile VALUE result;
   if ( !NIL_P(raxis) ) {
     long axis = rb_ca_normalize_axis_value(self, raxis, NULL);
     /* mask / min_count / fill_value require the per-fiber select (each fiber
@@ -1408,13 +1402,10 @@ rb_ca_percentile_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
     }
   }
   /* self may be the float64 view made above, read through its CArray */
-  RB_GC_GUARD(self);
   {
     VALUE dt = ID2SYM(rb_intern(is_obj ? "object" : "float64"));
     VALUE answer = rb_funcall(rb_cCArray, rb_intern("percentile_answer"), 3,
                               result, form, dt);
-    RB_GC_GUARD(form);
-    RB_GC_GUARD(result);
     return answer;
   }
 }
@@ -1446,9 +1437,7 @@ rb_ca_quantile_m_body (int argc, VALUE *argv, VALUE self)
   if ( !NIL_P(rfill) ) rb_hash_aset(opts, ID2SYM(rb_intern("fill_value")), rfill);
   VALUE pa[1] = { rb_ary_new_from_args(5, INT2FIX(0), INT2FIX(25), INT2FIX(50),
                                        INT2FIX(75), INT2FIX(100)) };
-  VALUE answer = rb_ca_percentile_kw(1, pa, opts, self);
-  RB_GC_GUARD(pa[0]);
-  return answer;
+  return rb_ca_percentile_kw(1, pa, opts, self);
 }
 
 

@@ -1,4 +1,4 @@
-# PROPOSAL_CAFACE_PHASE_1 F.1 — skeleton smoke tests
+# CAFace basic smoke tests
 #
 # Phase 1 段階では具象 Face subclass が存在しないため、live test は
 # omit-marked。Phase 1 で pin する真の test は:

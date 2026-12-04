@@ -2,7 +2,7 @@
 #
 # spec_ai/test_ca_slab_axes_t1.rb
 #
-# Phase A capstone (PROPOSAL_CAPSTONE_PHASE_A.md A.2): formal Ruby
+# Formal Ruby
 # tests for CA_SLAB_AXES policy T1 (= entity + CAStride family, init_l2
 # only).  Pins:
 #   - axis partitioning (slab vs outer, ascending order)

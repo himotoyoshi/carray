@@ -158,12 +158,12 @@ ca_copy (void *ap)
  * Face (e.g. CARecord), lifts the wrapped result so the derived class
  * identity is preserved on the copy.  The copy keeps self's attributes. */
 VALUE
-rb_ca_copy (VALUE self)
+rb_ca_copy (volatile VALUE self)
 {
   volatile VALUE obj;
   CArray *ca, *co;
   int guard = -1;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   co = ca_copy(ca);
   /* The copy holds VALUEs that so far exist only in co->ptr, and
      ca_wrap_struct allocates.  Keep them reachable until the wrapper
@@ -189,17 +189,11 @@ rb_ca_copy (VALUE self)
 int
 ca_to_ca_writable_arg (int argc, VALUE *argv)
 {
-  VALUE opts;
-  ID kw_ids[1];
-  VALUE kw_vals[1];
+  VALUE opts, vwritable = Qundef;
 
   rb_scan_args(argc, argv, "0:", &opts);
-  if ( NIL_P(opts) ) {
-    return 0;
-  }
-  kw_ids[0] = rb_intern("writable");
-  rb_get_kwargs(opts, kw_ids, 0, 1, kw_vals);
-  return ( kw_vals[0] == Qundef ) ? 0 : ca_bool_arg(kw_vals[0], "writable");
+  rb_scan_options(opts, "writable", &vwritable);
+  return ( vwritable == Qundef ) ? 0 : ca_bool_arg(vwritable, "writable");
 }
 
 /* Refusal an implementation raises when `writable: true` was asked of a
@@ -226,11 +220,11 @@ ca_to_ca_refuse_writable (VALUE self)
  * entity; both are copies and so refuse `writable: true`.  When an
  * independent owned copy is required, callers use `copy`. */
 VALUE
-rb_ca_to_ca (int argc, VALUE *argv, VALUE self)
+rb_ca_to_ca (int argc, VALUE *argv, volatile VALUE self)
 {
   if ( ca_to_ca_writable_arg(argc, argv) ) {
     CArray *ca;
-    TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+    GetCArray(self, ca);
     if ( ca_is_readonly(ca) ) {
       ca_refuse_read_only();
     }
@@ -279,7 +273,7 @@ CArray *
 ca_template_safe2 (void *ap, int8_t data_type, ca_size_t bytes)
 {
   CArray *ca = (CArray *) ap;
-  CA_CHECK_DATA_TYPE_GIVEN(data_type);
+  CA_CHECK_DATA_TYPE(data_type);
   if ( ca_is_scalar(ca) ) {
     return (CArray*) cscalar_new(data_type, bytes, NULL);
   }
@@ -298,18 +292,19 @@ ca_template_safe2 (void *ap, int8_t data_type, ca_size_t bytes)
  * The arity dispatch matches `CArray.new` (ca_obj_array.c) so the two
  * factories behave the same for block-driven initialisation. */
 static VALUE
-rb_ca_template_kw (int argc, VALUE *argv, VALUE ropt, VALUE self,
+rb_ca_template_kw (int argc, VALUE *argv, VALUE ropt, volatile VALUE self,
                    int use_block)
 {
-  volatile VALUE obj, rtype, rbytes = Qnil;
+  volatile VALUE obj;
+  VALUE rtype, rbytes = Qnil;
   CArray *ca, *co;
   int8_t data_type;
   ca_size_t bytes;
 
-  rb_scan_args(argc, argv, "01", (VALUE *) &rtype);
+  rb_scan_args(argc, argv, "01", &rtype);
   rb_scan_options(ropt, "bytes", &rbytes);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( NIL_P(rtype) ) {
     co  = ca_template_safe(ca);
@@ -350,10 +345,10 @@ rb_ca_template_kw (int argc, VALUE *argv, VALUE ropt, VALUE self,
     }
     else {
       CArray *co;
-      TypedData_Get_Struct(obj, CArray, &carray_data_type, co);
+      GetCArray(obj, co);
       if ( co->ndim > 0 ) {
         ca_size_t idx[CA_RANK_MAX];
-        volatile VALUE ridx = rb_ary_new2(co->ndim);
+        volatile VALUE ridx = rb_ary_new_capa(co->ndim);
         rb_ca_index_walk(obj, co, 0, idx, ridx, CA_LOOP_STORE);
       }
       else {
@@ -407,7 +402,7 @@ rb_ca_template_n (int n, ...)
       va_end(vargs);
       rb_raise(rb_eRuntimeError, "[BUG] not-carray object given to rb_ca_template_n");
     }
-    TypedData_Get_Struct(varg, CArray, &carray_data_type, ca);
+    GetCArray(varg, ca);
     if ( i == 0 ) {
       obj = varg;
     }

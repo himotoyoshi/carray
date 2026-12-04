@@ -45,7 +45,7 @@ class TestCAStructCIFYPhase1 < Test::Unit::TestCase
       # Phase 2 onward: entry[0] is a kind tag (FAST_KIND_*),
       # rest is per-kind payload.  Primitive entries are
       # [FAST_KIND_PRIMITIVE=0, byte_offset, ca_type_code].
-      assert_equal CAStruct::Builder::FAST_KIND_PRIMITIVE, entry[0]
+      assert_equal CAStruct::Builder.const_get(:FAST_KIND_PRIMITIVE), entry[0]
       assert_equal 3, entry.size
       assert_kind_of Integer, entry[1]   # byte offset
       assert_kind_of Integer, entry[2]   # CA_* type code
@@ -64,7 +64,7 @@ class TestCAStructCIFYPhase1 < Test::Unit::TestCase
     assert s::FAST_PRIMITIVES.key?("ok")
     assert s::FAST_PRIMITIVES.key?("flag")
     flag_entry = s::FAST_PRIMITIVES["flag"]
-    assert_equal CAStruct::Builder::FAST_KIND_BITFIELD, flag_entry[0]
+    assert_equal CAStruct::Builder.const_get(:FAST_KIND_BITFIELD), flag_entry[0]
     assert_equal 5, flag_entry.size
     assert_equal 2, flag_entry[1]   # start_byte: 2 (after uint16)
     assert_equal 1, flag_entry[2]   # view_bytes: 1
@@ -81,7 +81,7 @@ class TestCAStructCIFYPhase1 < Test::Unit::TestCase
       uint32 :v, endian: matching_endian
     }
     entry = s::FAST_PRIMITIVES["v"]
-    assert_equal CAStruct::Builder::FAST_KIND_PRIMITIVE, entry[0]
+    assert_equal CAStruct::Builder.const_get(:FAST_KIND_PRIMITIVE), entry[0]
   end
 
   def test_fast_primitives_endian_differing_from_host_is_endian_kind
@@ -91,7 +91,7 @@ class TestCAStructCIFYPhase1 < Test::Unit::TestCase
       uint32 :v, endian: other_endian
     }
     entry = s::FAST_PRIMITIVES["v"]
-    assert_equal CAStruct::Builder::FAST_KIND_ENDIAN, entry[0]
+    assert_equal CAStruct::Builder.const_get(:FAST_KIND_ENDIAN), entry[0]
     assert_equal 3, entry.size
   end
 

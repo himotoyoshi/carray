@@ -1,6 +1,6 @@
-# PROPOSAL_SLAB_FAMILY β.5 — customer integration tests
+# Slab family customer integration tests
 #
-# Pins the 4 customer surfaces that β.5 lifts (proposal §5.6 Q8 Option B):
+# Pins the 4 customer surfaces that the slab family lifts:
 #
 #   mask_duplicates(axis:)         on CA_OBJECT/CA_FIXLEN  — was NotImplementedError
 #   sort(axis:)         on CA_OBJECT            — was DataTypeError
@@ -76,9 +76,9 @@ class TestSlabCustomerIntegrationBeta5 < Test::Unit::TestCase
   end
 
   def test_sort_object_no_axis_uses_c_path
-    # PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH Phase 2 (2026-06-22): the C
+    # The C
     # sort path now accepts CA_OBJECT (via mkkernel :object dtype branch
-    # + qsort with rb_funcall(<=>) cmp).  Replaces the prior Beta.5
+    # + qsort with rb_funcall(<=>) cmp).  Replaces the prior
     # contract where the C path raised DataTypeError and only the
     # per-axis Ruby lift handled CA_OBJECT.  Flat sort still works
     # equivalently here.

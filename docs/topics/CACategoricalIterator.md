@@ -34,7 +34,7 @@ whose category is `labels[i]`. The category vocabulary is `#labels`.
 
 Grouping by a categorical computes the order of its cells by category (an int64
 per cell) once and keeps it on the categorical, so grouping several payload
-columns by the same categorical pays for it once. It is freed with the
+columns by the same categorical computes it only once. It is freed with the
 categorical.
 
 ## The reductions
@@ -179,7 +179,7 @@ category behaves as though you reduced an empty CArray:
 ```ruby
 # category 'c' above is empty:
 grp.sum[2]              #  => 0.0        empty sum is the identity (unmasked)
-grp.mean.is_masked[2]   #  => 1          empty mean is undefined (masked)
+grp.mean.is_masked[2]   #  => true       empty mean is undefined (masked)
 ```
 
 Because the empty slot in `mean` / `variance` / … is a genuine masked cell (not a

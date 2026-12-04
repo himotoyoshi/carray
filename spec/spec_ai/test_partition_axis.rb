@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 #
-# SO.3 — partition family + sort_index kwarg surface tests
-# (PROPOSAL_SORT_AXIS rev7).
+# partition family + sort_index kwarg surface tests.
 #
 # Pins:
 #   - sort_index(axis: k) kwarg form delegates to sort_index_ki

@@ -2,10 +2,10 @@ require_relative "../../lib/carray"
 require "test/unit"
 require "bigdecimal"
 
-# PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH §4b (a): CA_OBJECT variance /
+# CA_OBJECT variance /
 # variancep / stddev / stddevp.
 #
-# Design (2026-07-06):
+# Design:
 #   variance / variancep -> output :object.  acc = Sigma x, sumsq =
 #     Sigma x^2 accumulated exactly in the Ruby numeric tower; finish
 #     does the whole (sumsq - acc*acc/n)/(n | n-1) arithmetic with Ruby

@@ -2,9 +2,9 @@
 #
 # spec_ai/test_operand_descriptor_phase1.rb
 #
-# S2 / PROPOSAL_OPERAND_DESCRIPTOR Phase 1 regression tests.
+# Operand descriptor regression tests.
 #
-# Phase 1 replaces the per-iter inline computation
+# The descriptor replaces the per-iter inline computation
 #
 #   pi = STRIDE ? start + idx*step : indices[idx]
 #   poff += pi * pstrides[k]
@@ -112,7 +112,7 @@ class TestOperandDescriptorPhase1 < Test::Unit::TestCase
   end
 
   # ---------------------------------------------------------------
-  # Two INDEX axes (fence): prefix has two INDEX entries, no merge.
+  # Two INDEX axes (each stops the merge): prefix has two INDEX entries, no merge.
   # Exercises ca_op_prefix_axis_t[].kind == INDEX twice.
   # ---------------------------------------------------------------
 

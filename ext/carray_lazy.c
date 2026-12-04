@@ -222,13 +222,13 @@ ca_operation_function_t ca_lazy_marker_func = {
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_lazy_marker_new (VALUE cary)
+rb_ca_lazy_marker_new (volatile VALUE cary)
 {
   volatile VALUE obj;
   CArray *parent;
   CALazyMarker *ca;
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
   ca  = ca_lazy_marker_new(parent);
   obj = ca_wrap_struct(ca);
   rb_ca_set_parent(obj, cary);
@@ -243,10 +243,10 @@ rb_ca_lazy_marker_new (VALUE cary)
  * the Face's meaning (units, labels, string surface), so its operations
  * stay eager. */
 VALUE
-rb_ca_lazy (VALUE self)
+rb_ca_lazy (volatile VALUE self)
 {
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( ca_is_face(ca) ) {
     return self;
   }
@@ -893,7 +893,7 @@ rb_ca_lazy_marker_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_lazy_marker_initialize_copy (VALUE self, VALUE other)
+rb_ca_lazy_marker_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CALazyMarker *ca, *cs;
   TypedData_Get_Struct(self,  CALazyMarker, &calazy_marker_data_type, ca);
@@ -1072,7 +1072,7 @@ ca_lazy_req_mask (const ca_lazy_req_t *req, int n, CArray **ops)
    CScalar.  Fix it as the CScalar the cast gives, so the expression holds
    a plain value leaf. */
 VALUE
-ca_lazy_settle_scalar (VALUE operand, int was_scalar)
+ca_lazy_settle_scalar (volatile VALUE operand, int was_scalar)
 {
   CArray *ca;
   if ( ! was_scalar ) {
@@ -1080,7 +1080,7 @@ ca_lazy_settle_scalar (VALUE operand, int was_scalar)
   }
   /* rb_obj_is_cscalar is true for any view carrying the scalar flag, the
      cast view included; the obj_type says whether it is a CScalar. */
-  TypedData_Get_Struct(operand, CArray, &carray_data_type, ca);
+  GetCArray(operand, ca);
   if ( ca->obj_type != CA_OBJ_SCALAR ) {
     return rb_ca_copy(operand);
   }
@@ -1116,6 +1116,7 @@ ca_lazy_eval_recorded (void *node, int n, CArray **ops,
                        const ca_lazy_req_t *req, void *data, int dir)
 {
   CArray **rec;
+  volatile VALUE rec_holder;
   ca_lazy_eval_args_t a;
   int i, m = 0, object = ca_is_object_type((CArray *) node);
   for ( i = 0; i < n; i++ ) {
@@ -1125,13 +1126,18 @@ ca_lazy_eval_recorded (void *node, int n, CArray **ops,
     eval(node, req, data, dir);
     return;
   }
-  rec = ALLOCA_N(CArray *, nchain + 1);
+  /* nchain grows with the depth of the expression and this runs at every
+     level of it, so the list is not put on the machine stack: ALLOCV_N
+     takes it from the heap past a small size (and the GC frees it if the
+     evaluation raises). */
+  rec = ALLOCV_N(CArray *, rec_holder, nchain + 1);
   rec[m++] = (CArray *) node;
   for ( i = 0; i < nchain; i++ ) {
     rec[m++] = chain[i];
   }
   a.eval = eval; a.node = node; a.req = req; a.data = data; a.dir = dir;
   ca_computing_run_nodes(m, rec, ca_lazy_eval_body, (VALUE) &a);
+  ALLOCV_END(rec_holder);
 }
 
 void
@@ -1163,7 +1169,7 @@ ca_lazy_req_pull (void *operand, const ca_lazy_req_t *req, void *buf, int dir)
    streams the expression in chunks keeps doing so, since asking here would
    make it whole and take that much more memory. */
 VALUE
-ca_lazy_evaluated (VALUE self)
+ca_lazy_evaluated (volatile VALUE self)
 {
   /* rb_intern caches each literal by itself; a shared guard over several
      IDs would let a second Ractor read one not yet set. */

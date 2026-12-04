@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# The map! family writes in the receiver's attach window.  What it writes
+# The map! family writes while the receiver is attached.  What it writes
 # reaches the root through every view.
 class TestMapFamilyThroughViews < Test::Unit::TestCase
 
@@ -77,7 +77,7 @@ class TestMapFamilyThroughViews < Test::Unit::TestCase
   end
 
   # A view whose chain ends in a buffer of its own in a parent further up:
-  # the mask made inside the window has that buffer too.
+  # the mask made while the view is attached has that buffer too.
 
   def over_a_reshaped_flip (root)
     root.flip(0).reshape(6).window(0..5)

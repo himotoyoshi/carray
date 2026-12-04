@@ -1,12 +1,11 @@
 # CF.2: CArray#count(v) dispatch test.
 #
-# Verifies the new count Ruby surface (PROPOSAL_COUNT_FAMILY.md rev3
-# sparring round 1):
+# Verifies the new count Ruby surface:
 #   - Q1 UNDEF      -> NotImplementedError (pending CF.6)
 #   - Q2 array v    -> NotImplementedError (pending CF.5)
 #   - Q3 bool strict -> bool self requires true/false; numeric self
 #                       rejects true/false; cross-type -> TypeError
-#   - Q4 no-arg     -> count_not_masked (3.0 arity-0 rung)
+#   - Q4 no-arg     -> count_not_masked (3.0 arity-0 case)
 #
 # Functional dispatch:
 #   numeric self + numeric v -> count_equal_ki (CF.1)
@@ -135,9 +134,9 @@ class TestCF2CountDispatch < Test::Unit::TestCase
     assert_raise(TypeError) { b.count(0.0) }
   end
 
-  # ---- Q4 no-arg -> count_not_masked (3.0 arity-0 rung) ---------------
+  # ---- Q4 no-arg -> count_not_masked (3.0 arity-0 case) ---------------
   # count with no value argument is present-cell cardinality ("how many
-  # are there"), the arity-0 rung of the dispatch ladder.  It forwards to
+  # are there"), the arity-0 case of dispatch by arity.  It forwards to
   # count_not_masked (was ArgumentError pre-3.0).
 
   def test_q4_no_arg_forwards_to_count_not_masked

@@ -1,4 +1,4 @@
-# Y.1.d (PROPOSAL_XFER_ADDRS_PER_REGION_GAPS.md §4): CAStride family
+# CAStride family
 # xfer_addrs slot identity-transform fast path.  Triggers for simple
 # reshape (= CARefer is_deformed 0/1) when whole-view sequential addrs
 # correspond to identity mapping after compose_to_root.

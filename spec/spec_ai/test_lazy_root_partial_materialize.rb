@@ -12,8 +12,6 @@ require "carray"
 # whole-root 2-pass fallback -- cost O(root) per view, quadratic across a
 # per-record loop (found via gridplot-gshhg: 8000 features x whole file =
 # 21.7s vs 0.007s with an entity root).
-#
-# See devel/PROPOSAL_LAZY_ROOT_PARTIAL_MATERIALIZE.md.
 class TestLazyRootPartialMaterialize < Test::Unit::TestCase
 
   # --- correctness: view result == materialized-root result ------------

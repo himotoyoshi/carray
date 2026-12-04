@@ -2,7 +2,7 @@ require 'carray'
 require_relative "ext_xfer_smoke/load"
 require 'test/unit'
 
-# PROPOSAL_XFER_PROTOCOL step 1: ca_xfer_index must be byte-for-byte equivalent
+# ca_xfer_index must be byte-for-byte equivalent
 # to the legacy ca_fetch_index / ca_store_index for every cell, across the
 # entity reference implementation (CA_OBJ_ARRAY, which now sets the xfer_index
 # slot) and the NULL -> fetch/store fallback path taken by every other view.

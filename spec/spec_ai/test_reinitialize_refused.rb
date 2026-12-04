@@ -17,7 +17,7 @@ class TestReinitializeRefused < Test::Unit::TestCase
 
   def assert_refused (&block)
     e = assert_raise(TypeError, &block)
-    assert_equal "already initialized array", e.message
+    assert_match(/\Ainitialize(_copy)?: already initialized array\z/, e.message)
   end
 
   def test_entity

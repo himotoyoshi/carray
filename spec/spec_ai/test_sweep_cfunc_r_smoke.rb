@@ -1,10 +1,9 @@
 # spec_ai/test_sweep_cfunc_r_smoke.rb
 #
-# PROPOSAL_L0_AUTHOR_SURFACE §6.2 follow-up (2026-06-11) — regression
-# pin for the reentrant cfunc variants (`ca_call_cfunc_M_N_r`).  These
+# Regression pin for the reentrant cfunc variants (`ca_call_cfunc_M_N_r`).  These
 # variants take a trailing `void *userdata` plumbed to every per-cell
 # callback invocation; they unlock PROJ-style migration without the
-# file-static / global plumbing that the non-`_r` variants require.
+# file-static / global variables that the non-`_r` variants require.
 
 require "test/unit"
 require "carray"

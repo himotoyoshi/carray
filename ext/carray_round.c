@@ -213,14 +213,20 @@ ca_round_cells (VALUE arg)
 /* The array to round: a boolean is rounded as its 0/1 int64 values, as
    round without digits does. */
 static VALUE
-ca_round_source (VALUE self, VALUE vdigits, long *ndigits)
+ca_round_source (volatile VALUE self, VALUE vdigits, long *ndigits)
 {
   CArray *ca;
   *ndigits = ca_integer_arg(vdigits, "ndigits", "round");
   ca_face_refuse_numeric(self, "round", rb_eCADataTypeError);
   GetCArray(self, ca);
   if ( ca->data_type == CA_BOOLEAN ) {
-    self = rb_ca_wrap_readonly(self, INT2NUM(CA_INT64));
+    return rb_ca_wrap_readonly(self, INT2NUM(CA_INT64));
+  }
+  /* Refused before the copy: ca_round_entity rounds only these types. */
+  if ( ! ( ca_is_integer_type(ca) || ca_is_float_type(ca) ||
+           ca_is_object_type(ca) ) ) {
+    rb_raise(rb_eCADataTypeError, "round: not defined for data_type %s",
+             ca_type_name[ca->data_type]);
   }
   return self;
 }
@@ -229,7 +235,7 @@ ca_round_source (VALUE self, VALUE vdigits, long *ndigits)
    without digits does (except for objects, which are asked with the digits);
    an integer has no digits below 10**0 to round. */
 static VALUE
-ca_round_copy (VALUE src, long ndigits)
+ca_round_copy (volatile VALUE src, long ndigits)
 {
   volatile VALUE out;
   CArray *ca, *co;

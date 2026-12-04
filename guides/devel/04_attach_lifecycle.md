@@ -46,41 +46,63 @@ A typical internal use is attach → operate on the contiguous `ptr` → sync �
 detach. Both gather and scatter run through the unified `xfer_all` hook with
 `dir = CA_XFER_GET` / `CA_XFER_PUT` ([ch. 2](02_core_data_structures.md)).
 
-## The R1–R6 contract (from `ext/carray.h`)
+## The R1–R6 contract
 
-The lifecycle is ownership-based and **not transitive**. These six rules are the
-contract every piece of view code depends on. The canonical statement lives beside
-the `ca_attach` declaration in `ext/carray.h`; this section copies it.
+To read or write the cells of an array from C, use the kernel iterator
+([ch. 11](11_kernel_iterator.md)) or `ca_xfer_all` / `ca_copy_data` /
+`ca_sync_data`. Use `ca_attach` only where these cannot be used. The rules below
+are for code that attaches. This section is the canonical statement of the
+rules.
 
-- **R1 (validity)** — `ca_attach(x)` makes **`x.ptr` only** valid. It says nothing
-  about any other array.
-- **R2 (no transit)** — attaching a child does *not* attach its parent. An
-  implementation may do so as an internal optimisation; never rely on it.
-- **R3 (necessity)** — to touch `ca->parent->ptr`, call `ca_attach(ca->parent)`
-  yourself.
-- **R4 (ordering)** — attaching both parent and child: open parent → child, close
-  child → parent, sync in attach order.
-  ```c
-  ca_attach(parent); ca_attach(child);
-  /* … work … */
-  ca_sync(child);    ca_sync(parent);
-  ca_detach(child);  ca_detach(parent);
-  ```
-  Symmetric nesting stays correct when a view double-attaches internally (views
-  carry an attach refcount; entities do not).
-- **R5 (traffic)** — attach hands you a buffer, not a live array. Use `x.ptr`; a
-  view derived from `x` composes past the buffer to the root.
-- **R6 (raising)** — `ca_allocate` and `ca_attach` that raise have taken nothing;
-  `ca_allocate_n` and `ca_attach_n` take all of their arrays or none. Close a
-  window with `ca_sync_detach`, which detaches even when the sync raises —
-  `ca_sync` then `ca_detach` leaves the window open on a raise.
-  ```c
-  ca_attach(ca);
-  /* … work that cannot raise … */
-  ca_sync_detach(ca);
-  ```
-  Anything between that can raise — Ruby called from inside the window, a
-  conversion of the caller's value — needs an ensure of its own.
+- **R1** `ca_attach(x)` makes `x->ptr` valid, and nothing else.
+- **R2** Attaching a child does not attach its parent.
+- **R3** To use `ca->parent->ptr`, attach the parent yourself.
+- **R4** Attach a parent and a child together only to read. Open the parent
+  first and close the child first.
+- **R5** A write to `x->ptr` is not seen through other views until `x` is synced.
+- **R6** Detach with `ca_sync_detach`, or with `ca_detach` if you only read.
+
+### Notes on the rules
+
+**R1, R2, R3.** The lifecycle is ownership-based and not transitive. An
+implementation may attach a parent as an internal optimisation, but code must
+not depend on it.
+
+**R4.** The order looks like this:
+
+```c
+ca_attach(parent); ca_attach(child);
+/* … read parent->ptr and child->ptr … */
+ca_detach(child);  ca_detach(parent);
+```
+
+A write through the child while both are attached can be lost. The child writes
+either to the root, where the parent's sync then overwrites it, or into the
+parent's buffer, which reaches the root only if the parent syncs after the child.
+Which of the two happens depends on the classes of the views. To write through a
+child, attach the child alone; its sync reaches the parent. Nested attaches of
+one view are safe: views carry an attach refcount; entities do not.
+
+**R5.** Attach hands you a buffer, not a live array. A view derived from `x` may
+read past the buffer to the root (a CAStride-family view over a CAStride-family
+`x` does) or read the buffer (other views). Either way, the buffer and the root
+agree only after `x` is synced.
+
+**R6.** `ca_sync_detach` detaches even when the sync raises; `ca_sync` followed
+by `ca_detach` leaves the array attached on a raise. `ca_sync_detach` syncs, so
+it raises on a read-only array; that is why an array that was only read is
+detached with `ca_detach`.
+
+```c
+ca_attach(ca);
+/* … work that cannot raise … */
+ca_sync_detach(ca);
+```
+
+`ca_allocate` and `ca_attach` that raise have taken nothing; `ca_allocate_n` and
+`ca_attach_n` take all of their arrays or none. Anything between attach and detach
+that can raise — a call into Ruby, a conversion of the caller's value — needs an
+ensure of its own (`ca_attach_window` in `carray.h` detaches on a raise).
 
 ### Reader and writer conventions
 
@@ -112,7 +134,7 @@ copy. It just points `ptr` at `parent->ptr + base_offset`:
 This is what makes `reshape` and row slices O(1): `a[i..j, nil]` and
 `a.reshape(...)` produce contiguous CAStride views that alias rather than copy.
 `ca_stride_is_contiguous` is the gate; [ch. 6](06_view_algebra_and_castride.md)
-covers the full fast-path ladder.
+covers the full sequence of fast paths.
 
 ## Compose-fold: collapsing a chain
 
@@ -128,8 +150,8 @@ detail" below.
 The lifecycle has no user-facing Ruby form. `attach` / `attach!` and the
 `__attach__` / `__sync__` / `__detach__` trio are built only under
 `-DCARRAY_DEV_BUILD`, where the test suite drives them; released builds do not
-define them. Ruby has no raw pointer, so the only thing a block could do inside
-an attach window is call back into the array API — and R5 is invisible there:
+define them. Ruby has no raw pointer, so the only thing a block could do while
+the array is attached is call back into the array API — and R5 is invisible there:
 `v[0]` reads the attached buffer while `v[]` and `v[0..1]` compose past it to the
 root, and `v[]` writes the buffer while it reads the root. From C the two sides
 of R5 are different expressions; from Ruby they are the same operator.
@@ -163,24 +185,25 @@ void ca_detach   (void *ca);   /* xfree ptr (if owned) + detach parent */
 
 ```c
 void ca_allocate_n (int n, ...);
-void ca_attach_n   (int n, ...);   /* opens left-to-right (R4) */
+void ca_attach_n   (int n, ...);   /* all or none (R6) */
 void ca_update_n   (int n, ...);
 void ca_sync_n     (int n, ...);
-void ca_detach_n   (int n, ...);   /* closes right-to-left (R4) */
+void ca_detach_n   (int n, ...);
 ```
 
-The `_n` variadic forms encode R4 ordering for you. Pass the deepest
-parent first, the leaf last, and they nest correctly:
+Each `_n` form takes its arrays in the order given, left to right, so the caller
+decides the order. For a parent and a child opened to read (R4), list the parent
+first when opening and the child first when closing:
 
 ```c
 ca_attach_n(2, parent, child);    /* parent → child */
-/* ... */
-ca_sync_n(2, child, parent);      /* child → parent (R4 order) */
+/* ... read ... */
 ca_detach_n(2, child, parent);    /* child → parent */
 ```
 
-Internally each `_n` walks the va_list and calls the singular form; the
-singular form is the actual contract carrier. **Idempotent**: each call
+Internally each `_n` calls the singular form for each array (`ca_attach_n`
+opens all of them or none, R6); the singular form is the actual contract
+carrier. **Idempotent**: each call
 bumps a refcount; opening twice and closing twice is safe.
 
 ### Alias eligibility
@@ -283,7 +306,7 @@ VALUE rb_ca_store_index (VALUE self, ca_size_t *idx, VALUE val);
 VALUE rb_ca_store_addr  (VALUE self, ca_size_t addr,  VALUE val);
 ```
 
-These call `xfer_index` / `xfer_addrs` under the hood.
+These call `xfer_index` / `xfer_addrs` internally.
 
 ## Compose-fold in detail
 
@@ -411,13 +434,13 @@ even when the body raises. There is no Ruby-surface counterpart
 
 ## Where to go next
 
-- The CAStride fast-path ladder and contiguity →
+- The CAStride fast paths and contiguity →
   [ch. 6](06_view_algebra_and_castride.md).
 - The mask, which attaches and syncs alongside its parent →
   [ch. 5](05_mask_and_undef.md).
 - Writing a kernel that lets the iterator handle attach for you (the
-  default) → [ch. 10](10_author_surface_overview.md); `ca_attach` is the
-  last resort.
+  default) → [ch. 10](10_author_surface_overview.md); use `ca_attach` only
+  where the iterator cannot be used.
 - The per-axis-descriptor framework that drives gather/scatter for
   non-strided views → [ch. 7](07_axis_descriptor_framework.md).
 - The full helper catalogue, including alias predicates and address

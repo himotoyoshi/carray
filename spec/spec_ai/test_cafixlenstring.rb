@@ -1,4 +1,4 @@
-# PROPOSAL_STRING_FACE_TRIO.md P.2 — CAFixlenString (identity Face over
+# CAFixlenString (identity Face over
 # CA_FIXLEN storage) working-class test matrix.
 #
 # At the Face layer this is a plain fixlen->fixlen identity Face (sibling of

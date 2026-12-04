@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 #
-# SO.2 — `sort(axis:)` view-by-default tests (PROPOSAL_SORT_AXIS rev6).
+# `sort(axis:)` view-by-default tests.
 #
 # Pins:
 #   - `a.sort` (no-arg) returns 1-D CARemap view of flatten-then-sort
-#     (= Q1(A) confirmed 2026-06-03, 3.0 breaking).
+#     (3.0 breaking).
 #   - `a.sort(axis: k)` returns N-D CARemap view, sorted along axis k,
 #     shape preserved.
 #   - View identity: a.sort.class == CARemap, not eager CArray.

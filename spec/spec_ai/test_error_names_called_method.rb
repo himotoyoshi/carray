@@ -69,7 +69,7 @@ class TestErrorNamesCalledMethod < Test::Unit::TestCase
   def test_the_first_call_through_an_autoload_stub
     script = 'require "carray"; begin; CA_OBJECT([1, "a"]).value_counts(sort: :value); ' \
              'rescue ArgumentError => e; puts e.message[/\A\w+/]; end'
-    out = IO.popen([RbConfig.ruby, *$LOAD_PATH.grep(/carray/).flat_map { |p| ["-I", p] },
+    out = IO.popen([RbConfig.ruby, *[File.expand_path("../../ext", __dir__), File.expand_path("../../lib", __dir__)].flat_map { |p| ["-I", p] },
                     "-e", script], err: File::NULL, &:read)
     assert_equal "value_counts", out.chomp
   end

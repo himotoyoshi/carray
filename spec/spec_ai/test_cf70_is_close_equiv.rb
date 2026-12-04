@@ -37,7 +37,7 @@ class TestCF70IsCloseEquiv < Test::Unit::TestCase
   end
 
   def test_is_close_lazy_dispatch_via_ruby_shim
-    # IC.4 (PROPOSAL_IS_CLOSE_BINCMP_MIGRATION): is_close is now wrapped
+    # is_close is now wrapped
     # by a Ruby shim in lib/carray/lazy.rb (LAZY_BINCMP_TOL_OP_IDS) that
     # dispatches to CABinCmp.__build__ for lazy parents, falling through
     # to the mkkernel-generated rb_ca_is_close (= C-bound) for eager.

@@ -241,6 +241,7 @@ class CArray
   #   @param min_count [Integer]
   #   @param fill_value [Object, nil]
   #   @return [Float, Object, CArray]
+  #   @raise [TypeError] when `weights` is `UNDEF` or `nil`.
   #   @raise [ArgumentError] when `weights` has another shape.
   #   @raise [CArray::DataTypeError] for a complex `data_type`.
   def wmean(weights, axis: nil, keep_axis: false, min_count: 0, fill_value: nil); end

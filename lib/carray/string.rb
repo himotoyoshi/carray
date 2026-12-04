@@ -46,7 +46,7 @@ class CArray
   #   @yieldparam i [Integer] cell index.
   #   @yieldreturn [String, nil] value for cell `i`.
   #   @return [CAString]
-  def self.string (arg, &block)
+  def self.string(arg, &block)
     return string_face_of(arg).to_string if arg.is_a?(CArray)
 
     if block
@@ -97,34 +97,34 @@ class CAString
 
   # Per-cell `String#+`.
   # @return [CAString] shape and mask carried.
-  def + (other) ; as_text(super) ; end
+  def +(other) ; as_text(super) ; end
   # Per-cell `String#+` (the word form of {#+}).
   # @return [CAString]
-  def add (other) ; as_text(super) ; end
+  def add(other) ; as_text(super) ; end
   # Per-cell `String#*`.
   # @return [CAString] shape and mask carried.
-  def * (other) ; as_text(super) ; end
+  def *(other) ; as_text(super) ; end
   # Per-cell `String#*` (the word form of {#*}).
   # @return [CAString]
-  def mul (other) ; as_text(super) ; end
+  def mul(other) ; as_text(super) ; end
   # Per-cell `String#%` (format).
   # @return [CAString] shape and mask carried.
-  def % (other) ; as_text(super) ; end
+  def %(other) ; as_text(super) ; end
   # Per-cell `String#%` (the word form of {#%}).
   # @return [CAString]
-  def mod (other) ; as_text(super) ; end
+  def mod(other) ; as_text(super) ; end
   # The later String of each cell and `other`, cell by cell.
   # @return [CAString]
-  def pmax (other) ; refuse_unordered_operands("pmax", other) ; as_text(super) ; end
+  def pmax(other) ; refuse_unordered_operands("pmax", other) ; as_text(super) ; end
   # The earlier String of each cell and `other`, cell by cell.
   # @return [CAString]
-  def pmin (other) ; refuse_unordered_operands("pmin", other) ; as_text(super) ; end
+  def pmin(other) ; refuse_unordered_operands("pmin", other) ; as_text(super) ; end
   # Another name of {#pmax} (a String has no NaN to let win).
   # @return [CAString]
-  def maximum (other) ; refuse_unordered_operands("maximum", other) ; as_text(super) ; end
+  def maximum(other) ; refuse_unordered_operands("maximum", other) ; as_text(super) ; end
   # Another name of {#pmin}.
   # @return [CAString]
-  def minimum (other) ; refuse_unordered_operands("minimum", other) ; as_text(super) ; end
+  def minimum(other) ; refuse_unordered_operands("minimum", other) ; as_text(super) ; end
 
   # The String a blank cell holds: the cell a fresh {#template} gives and
   # the one {#shift} fills by default.  Frozen, because every blank cell
@@ -136,7 +136,7 @@ class CAString
   # UNDEF.  Given a data type, the result is a plain array of that type.
   # @overload template(type = nil, **opts)
   #   @return [CAString, CArray]
-  def template (*args, **opts, &block)
+  def template(*args, **opts, &block)
     return super if block || ! args.empty? || ! opts.empty?
     out = super
     out[] = BLANK
@@ -146,25 +146,25 @@ class CAString
   # Shifts the cells as {CArray#shift} does.  The cells shifted in hold
   # {BLANK} unless `fill_value:` names a String or UNDEF.
   # @return [CAString] a view over the shifted cells.
-  def shift (*shifts, fill_value: BLANK, **opts)
+  def shift(*shifts, fill_value: BLANK, **opts)
     super(*shifts, fill_value: fill_value, **opts)
   end
 
   # A window as {CArray#window} gives.  The cells outside the array hold
   # {BLANK} unless `fill_value:` names a String or UNDEF.
   # @return [CAString] a view over the window.
-  def window (*ranges, fill_value: BLANK, **opts)
+  def window(*ranges, fill_value: BLANK, **opts)
     super(*ranges, fill_value: fill_value, **opts)
   end
 
   # A resized copy as {CArray#resize} gives.  The new cells hold {BLANK}
   # unless `fill_value:` names a String or UNDEF.
   # @return [CAString]
-  def resize (*newdim, fill_value: BLANK)
+  def resize(*newdim, fill_value: BLANK)
     super(*newdim, fill_value: fill_value)
   end
 
-  private def as_text (result)
+  private def as_text(result)
     result = result.copy if result.lazy_view?
     CAString.wrap(result)
   end

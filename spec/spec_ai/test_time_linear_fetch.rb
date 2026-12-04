@@ -8,8 +8,6 @@
 # nearest one; widen the grid with to_unit first when the interpolation needs
 # finer resolution.  An out-of-range address becomes UNDEF (int64 storage has
 # no NaN to carry a sentinel) and a masked address stays UNDEF.
-#
-# See devel/PROPOSAL_LINEAR_FETCH_FACE_RELIFT.md.
 
 require "test/unit"
 require "carray"

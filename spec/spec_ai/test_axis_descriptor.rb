@@ -4,8 +4,6 @@
 #
 # D2 unit tests: per-axis descriptor framework producer interface.
 #
-# See devel/PROPOSAL_AXIS_DESCRIPTOR_FRAMEWORK.md.
-#
 # Both CASelectAxis and CAGrid implement #_describe_axes returning
 #   [[kind, count, ...], ...]  (one entry per axis)
 # where the per-axis Array is:
@@ -127,7 +125,7 @@ class TestAxisDescriptorCAGrid < Test::Unit::TestCase
   end
 
   def test_range_emits_stride_after_c1
-    # Post-Tier 3 (C1, PROPOSAL_CAGRID_REBUILD): rb_ca_grid now detects
+    # After the CAGrid rebuild, rb_ca_grid detects
     # plain integer Range and stores it as STRIDE (start/count/step=1)
     # in the cag_axis_t internal struct, preserving the arithmetic-
     # progression structure that the legacy implementation lost.
@@ -176,9 +174,9 @@ class TestAxisDescriptorSiblingHypothesis < Test::Unit::TestCase
   end
 
   def test_csa_and_cagrid_both_emit_stride_for_range_after_c1
-    # Pre-C1 asymmetry: CSA preserved Range as STRIDE, CAGrid lost it
+    # Earlier asymmetry: CSA preserved Range as STRIDE, CAGrid lost it
     # to INDEX (lossy conversion via CA_SIZE(range)).
-    # Post-Tier 3 / C1 (PROPOSAL_CAGRID_REBUILD): CAGrid detects plain
+    # After the CAGrid rebuild, CAGrid detects plain
     # integer Range at the rb_ca_grid level and stores STRIDE.  Both
     # views now emit STRIDE descriptors for Range arguments —
     # asymmetry #1 resolved.

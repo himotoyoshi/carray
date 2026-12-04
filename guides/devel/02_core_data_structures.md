@@ -267,7 +267,7 @@ TypedData object. `dfree = ca_free` dispatches to `ca_func[obj_type].free_object
 which for an entity is `free_carray`. It does four things in order: cascade into
 the mask, `xfree` the data buffer, then free the struct + metadata, splitting on
 `_pool` (pooled: `ca_array_free`; legacy: `xfree(dim) + xfree(struct)`). The full
-skeleton and the CAWrap / CAStride variants are in
+pattern and the CAWrap / CAStride variants are in
 [ch. 3](03_memory_management.md), "The mark and free path".
 
 Three points: the mask is freed by **cascade** — `ca_free` re-dispatches on the
@@ -489,7 +489,7 @@ enum {
 The `embed_*` fields encode a one-alias-plus-one-fill decomposition that
 CAWindow's attach uses to skip per-element bounds checks when bounds are
 purely FILL/MASK ([ch. 6](06_view_algebra_and_castride.md) fast-path
-ladder applies; the descriptor framework handles non-FILL bounds).
+sequence applies; the descriptor framework handles non-FILL bounds).
 
 ### CATile / CARoll
 

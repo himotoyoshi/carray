@@ -288,4 +288,44 @@ class TestIntegerSumProd < Test::Unit::TestCase
     assert_raise(RangeError) { a.max(axis: 1, fill_value: 2**70) }
   end
 
+  # A meld reduced along another axis puts the answers of its parents
+  # together. Where one is out of range and another holds an integer past
+  # 2**53, the whole answer is float64.
+  def test_meld_along_another_axis_answers_as_the_core
+    m = CArray.meld(CA_INT64([[BIG, BIG]]), CA_INT64([[BIG, 1]]))
+    [[:sum, m.sum(axis: 1)], [:copy, m.copy.sum(axis: 1)]].each do |label, r|
+      assert_equal [CA_FLOAT64, [2.0 * BIG, BIG + 1.0]], [r.data_type, r.to_a], label
+    end
+    p = CArray.meld(CA_INT64([[2**40, 2**40]]), CA_INT64([[2**53 + 1, 1]]))
+    [m, p].each do |x|
+      e = x.copy.prod(axis: 1)
+      r = x.prod(axis: 1)
+      assert_equal [CA_FLOAT64, e.to_a], [r.data_type, r.to_a]
+    end
+  end
+
+  # A categorical axis: answer puts the answers of the groups together.
+  # Where one group is out of range and another holds an integer past 2**53,
+  # the whole answer is float64.
+  def test_categorical_axis_answer_out_of_range_is_float64
+    c = CA_INT8([0, 0, 1, 1]).categorize
+    h = CA_INT64([[BIG, BIG], [BIG, 4], [2**53 + 1, 6], [7, 8]])
+    r = h.group_by_category(c).sum(axis: 0)
+    assert_equal CA_FLOAT64, r.data_type
+    assert_equal [[2.0 * BIG, BIG + 4.0], [2.0**53 + 8, 14.0]], r.to_a
+    w = CA_INT64([[1, 1], [1, 1], [1, 1], [1, 1]])
+    assert_equal r.to_a, h.group_by_category(c).wsum(w, axis: 0).to_a
+    q = CA_INT64([[2**40, 2**40], [2**40, 4], [2**53 + 1, 6], [2**60, 8]])
+    assert_equal CA_FLOAT64, q.group_by_category(c).prod(axis: 0).data_type
+  end
+
+  # The weights of a categorical wsum are checked against the classifier as
+  # the float64 path checks them.
+  def test_categorical_wsum_refuses_a_mismatch_by_name
+    c = CA_INT8([0, 0, 1, 1]).categorize
+    v = CA_INT64([[1, 1], [1, 2], [3, 3], [4, 5]])
+    e = assert_raise(ArgumentError) { v.group_by_category(c).wsum(v) }
+    assert_match(/value\.elements \(8\) != cat\.elements \(4\)/, e.message)
+  end
+
 end

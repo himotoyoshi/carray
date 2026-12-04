@@ -145,7 +145,7 @@ which, in Ruby C-extension code, is most things.
 It takes a `VALUE` (`rb_ca_*` prefix signals VALUE in/out —
 [ch. 15](15_carray_h_helper_reference.md)).
 
-## A worked example: replacing 60 lines of attach plumbing
+## A worked example: replacing 60 lines of attach code
 
 A typical pre-3.0 companion-gem kernel that handed a contig buffer to
 a third-party library looked like this — manual attach lifecycle,
@@ -153,7 +153,7 @@ exception-unsafe, per-data-type branching:
 
 ```c
 static VALUE
-rb_camath_fft (VALUE self, VALUE r_a) {
+rb_camath_fft (VALUE self, volatile VALUE r_a) {
   CArray *ca; GetCArray(r_a, ca);
   if (ca->data_type != CA_FLOAT64) rb_raise(rb_eArgError, "need f64");
   ca_attach(ca);
@@ -191,7 +191,7 @@ materialise-when-not, sync-on-exit, `rb_ensure` exception safety. This
 ## When NOT to use sweep
 
 - **Per-axis** work (reduce along axis 1, cumulative scan per row,
-  per-fiber sort) → the kernel iterator gives you `axis:` for free.
+  per-fiber sort) → the kernel iterator gives you `axis:` with no extra code.
   The sweep surface flattens the array and cannot recover the axis
   structure.
 - **A standard op across all data types** (sum, sqrt, `+`, sort, …)

@@ -51,7 +51,7 @@ CArray dispatches per-type behaviour through parallel arrays indexed by
 `carray.h`): `free_object`, `clone`, `allocate`, `attach`, `sync`, `detach`,
 `fill_data`, `create_mask`, the xfer-protocol hooks (`xfer_index`, `xfer_addrs`,
 `fold_stride`, `xfer_stride`, `xfer_all`), and the `struct_size` / `pool_bytes`
-/ `pool_init` pool hooks. The heart of the type system — most "what does this
+/ `pool_init` pool hooks. The center of the type system — most "what does this
 view do" questions end here. (The historical `copy_data` / `sync_data` are being
 unified into `xfer_all`.)
 
@@ -83,7 +83,7 @@ separate-allocation path; the two coexist per-instance. See
 
 **attach** — make a view's `ptr` valid: allocate, then gather the parent's data
 into it. `ca_is_attached(ca)` is defined as `(ca->ptr != NULL)` and used as the
-ownership marker. The contract is R1–R6, stated in `ext/carray.h` and copied into
+ownership marker. The contract is R1–R6, stated in
 [ch. 4](04_attach_lifecycle.md): attach is **not transitive** — attaching a child
 does not attach its parent — and it hands you a buffer, not a live array.
 
@@ -104,8 +104,9 @@ intermediate views. See [ch. 4](04_attach_lifecycle.md).
 **`attach!`** — a block-form Ruby method that wraps an attach/sync/detach in
 `rb_ensure`. It exists only in a development build (`CARRAY_DEV=1`), with
 `attach`, `__attach__`, `__sync__` and `__detach__`, for the tests that look
-inside a window; a released build has none of them, and nothing in `lib/` uses
-them. The machinery is `ca_attach` / `ca_sync` / `ca_detach` in C.
+at an array while it is attached; a released build has none of them, and
+nothing in `lib/` uses them. The machinery is `ca_attach` / `ca_sync` /
+`ca_detach` in C.
 
 ## Kernels and the author surface
 
@@ -115,8 +116,8 @@ data by the kernel iterator and do not touch view structure themselves.
 
 **kernel iterator** — the engine (`ext/ca_kernel_iterator.c`) and macro surface
 (`ext/ca_kernel_iterator.h`) that feeds any of the ~22 views to a kernel through
-one uniform interface. The **default** way to write a kernel; `ca_attach` is the
-last resort. See [ch. 11](11_kernel_iterator.md).
+one uniform interface. The **default** way to write a kernel; use `ca_attach`
+only where the kernel iterator cannot be used. See [ch. 11](11_kernel_iterator.md).
 
 **fiber** — a one-dimensional run of elements handed to a kernel by
 `CA_FOR_EACH_FIBER`. The finest-grained iteration unit.
@@ -196,7 +197,7 @@ which rule.
 |---|---|---|
 | **Prefix decides the type** | `rb_ca_*` / `rb_carray_*` take and return a Ruby `VALUE`; `ca_*` / `CA_*` take and return a `CArray *`. The name tells you how to call it without reading the body; a function that violates its prefix is a rename target. | [ch. 15](15_carray_h_helper_reference.md) |
 | **`xmalloc` / `xfree` only** | All allocation goes through `xmalloc` / `ALLOC` / `ALLOC_N`; **`free()` is forbidden** — it desyncs Ruby's malloc counters. | [ch. 3](03_memory_management.md) |
-| **`volatile VALUE`** | Mark any `VALUE` local that lives across a possibly-allocating call (`rb_funcall`, `rb_scan_options`, an allocation) `volatile`, so the compacting GC can't strand a stale register copy. When in doubt, mark it. | [ch. 15a](15a_common_idioms.md) |
+| **`volatile VALUE`** | Declare a `VALUE` `volatile` when a C pointer is taken from it (`GetCArray`, `RSTRING_PTR`, `DATA_PTR`, the holder of `ALLOCV`), whether it is a local, a parameter or `self`, so that the object stays on the stack while its memory is in use. A variable filled by `rb_scan_args` or `rb_scan_options` stays a plain `VALUE`. | [ch. 3](03_memory_management.md) |
 | **`data_type`, never "dtype"** | The element-type word is `data_type` everywhere — code, comments, prose, error messages. "dtype" does not appear. | *data_type*, above |
 | **`*_index`, not `arg*`** | A method that returns a position uses the `_index` suffix (`min_index`, `sort_index`); there is no `argmin` / `argsort`. A genuine flat address uses `_addr`. | [ch. 12](12_mkkernel_dsl.md) |
 | **Don't grow the vocabulary** | Never wrap a CArray primitive in a new gem-local name (`cn_gather_to_buf` for `ca_copy_data`). Call the primitive; a new name earns its keep only by adding genuine semantic value. | [ch. 15](15_carray_h_helper_reference.md) |

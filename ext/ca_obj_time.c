@@ -134,7 +134,7 @@ rb_ca_time_element_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_time_element_initialize (VALUE self, VALUE value, VALUE unit)
+rb_ca_time_element_initialize (volatile VALUE self, VALUE value, VALUE unit)
 {
   CATimeElement *s;
   TypedData_Get_Struct(self, CATimeElement,
@@ -146,7 +146,7 @@ rb_ca_time_element_initialize (VALUE self, VALUE value, VALUE unit)
 
 /* dup / clone copy the value and the unit (the allocator leaves both 0). */
 static VALUE
-rb_ca_time_element_initialize_copy (VALUE self, VALUE orig)
+rb_ca_time_element_initialize_copy (volatile VALUE self, volatile VALUE orig)
 {
   CATimeElement *s, *o;
   if ( self == orig ) {
@@ -160,7 +160,7 @@ rb_ca_time_element_initialize_copy (VALUE self, VALUE orig)
 }
 
 static VALUE
-rb_ca_time_element_value (VALUE self)
+rb_ca_time_element_value (volatile VALUE self)
 {
   CATimeElement *s;
   TypedData_Get_Struct(self, CATimeElement,
@@ -170,7 +170,7 @@ rb_ca_time_element_value (VALUE self)
 
 /* unit → CATime::Resolution(count, base) */
 static VALUE
-rb_ca_time_element_unit (VALUE self)
+rb_ca_time_element_unit (volatile VALUE self)
 {
   CATimeElement *s;
   TypedData_Get_Struct(self, CATimeElement,
@@ -386,14 +386,14 @@ ca_time_extract_unit (VALUE unit, int8_t *base, int64_t *count)
    The public unit-spec normalization (Symbol / String / Resolution) is done
    on the Ruby side; this primitive takes the resolved base enum + count. */
 VALUE
-rb_ca_time_wrap (VALUE parent_val, int8_t unit, int64_t count)
+rb_ca_time_wrap (volatile VALUE parent_val, int8_t unit, int64_t count)
 {
   volatile VALUE obj;
   CArray *parent;
   CATime *ca;
 
   rb_check_carray_object(parent_val);
-  TypedData_Get_Struct(parent_val, CArray, &carray_data_type, parent);
+  GetCArray(parent_val, parent);
 
   ca  = ca_time_new(parent, unit, count);
   obj = ca_wrap_struct(ca);
@@ -415,7 +415,7 @@ rb_ca_time_wrap_method (VALUE klass, VALUE raw, VALUE unit_spec)
 
 /* CATime#unit → CATime::Resolution(count, base) */
 static VALUE
-rb_ca_time_unit (VALUE self)
+rb_ca_time_unit (volatile VALUE self)
 {
   CATime *ca;
   TypedData_Get_Struct(self, CATime, &catime_data_type, ca);
@@ -431,7 +431,7 @@ rb_ca_time_unit (VALUE self)
    String.  Decode it as the parent int64 (= storage), then construct
    CATime::Element(epoch, unit). */
 static VALUE
-rb_ca_time_storage_to_element (VALUE self, VALUE raw)
+rb_ca_time_storage_to_element (volatile VALUE self, volatile VALUE raw)
 {
   CATime *ca;
   CATimeElement *s;
@@ -472,7 +472,7 @@ rb_ca_time_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_time_initialize_copy (VALUE self, VALUE other)
+rb_ca_time_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CATime *ca, *cs;
   TypedData_Get_Struct(self,  CATime, &catime_data_type, ca);

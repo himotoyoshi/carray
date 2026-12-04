@@ -4,8 +4,7 @@ require_relative "../../lib/carray"
 # CABlockIterator 3.0 (lib/carray/block_iterator.rb) family surface.  The engine
 # is block_view decomposition (interior + 2^m-1 boundary regions); every named
 # reduction is checked against a brute-force present-only oracle, so a partial
-# edge tile folds only its real cells (ceil tile grid).  See
-# devel/PROPOSAL_BLOCK_ITERATOR_3_0.md.
+# edge tile folds only its real cells (ceil tile grid).
 class TestCABlockIteratorFamily < Test::Unit::TestCase
 
   # Brute-force per-tile fold over the ceil grid, present-only (edge tiles use

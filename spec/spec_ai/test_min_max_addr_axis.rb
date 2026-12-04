@@ -4,7 +4,6 @@
 #
 #  Tests for *_addr(axis:) family (= companion to *_index(axis:),
 #  returns view-flat addresses for direct flatten[addrs] gather).
-#  Added as follow-up to PROPOSAL_TAKE_ALONG_AXIS T.6 reflection.
 #
 # ----------------------------------------------------------------------------
 

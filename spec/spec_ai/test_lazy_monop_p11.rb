@@ -3,9 +3,9 @@ $LOAD_PATH.unshift File.expand_path("../../../lib", __FILE__)
 require "test/unit"
 require "carray"
 
-# PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 1 P.1.1 smoke tests.
+# Lazy monop smoke tests.
 #
-# Scope (per Phase 1 prep doc §1 / §8):
+# Scope:
 # - CAMonOp + CALazyMarker classes exist, CA_FLAG_READ_ONLY enforced
 # - in-place chain eval xfer_stride: scratch acquire counter = 0 at any depth
 # - byte parity for f64 sqrt (1 case + chain)

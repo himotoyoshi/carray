@@ -45,8 +45,8 @@ void Init_carray_index_classifier ();
 void Init_carray_element ();
 void Init_carray_scatter ();     /* scatter_*! family */
 void Init_carray_segment ();     /* segment lengths / offsets / index */
-void Init_ca_axis_group ();      /* devel/MEMO_AXIS_GROUP.md — axis-group reduction kernel */
-void Init_ca_group_iter ();      /* devel/MEMO_AXIS_GROUP.md — axis-group [] surface */
+void Init_ca_axis_group ();      /* axis-group reduction kernel */
+void Init_ca_group_iter ();      /* axis-group [] surface */
 void Init_carray_bincount ();    /* bincount dedicated kernel */
 void Init_carray_factorize ();   /* single-pass integer factorization for categorize */
 void Init_carray_histogram ();   /* histogram + histbin_ki */
@@ -154,7 +154,7 @@ Init_carray_ext (void)
   rb_cCAView  = rb_define_class("CAView", rb_cCArray);
   /* CAREFUL: CAStride must exist before its subclasses (CARefer /
      CABlock / CAField / CARepeat / CATranspose /
-     CAFarray) are defined or registered.  See devel/CAStride.md. */
+     CAFarray) are defined or registered. */
   rb_cCAStride   = rb_define_class("CAStride",  rb_cCAView);
   rb_cCARefer    = rb_define_class("CARefer",   rb_cCAStride);
   rb_cCABlock    = rb_define_class("CABlock",   rb_cCAStride);
@@ -184,13 +184,13 @@ Init_carray_ext (void)
   /* The flags this build's arithmetic was compiled with.  Anything that
      computes what these kernels compute, somewhere other than in them, has
      to be built the same way to arrive at the same answer. */
-  rb_define_const(rb_cCArray, "BUILD_FLAGS",  rb_obj_freeze(rb_str_new2(CA_BUILD_FLAGS)));
-  rb_define_const(rb_cCArray, "VERSION",       rb_obj_freeze(rb_str_new2(CA_VERSION)));
+  rb_define_const(rb_cCArray, "BUILD_FLAGS",  rb_obj_freeze(rb_str_new_cstr(CA_BUILD_FLAGS)));
+  rb_define_const(rb_cCArray, "VERSION",       rb_obj_freeze(rb_str_new_cstr(CA_VERSION)));
   rb_define_const(rb_cCArray, "VERSION_CODE",  INT2NUM(CA_VERSION_CODE));
   rb_define_const(rb_cCArray, "VERSION_MAJOR", INT2NUM(CA_VERSION_MAJOR));
   rb_define_const(rb_cCArray, "VERSION_MINOR", INT2NUM(CA_VERSION_MINOR));
   rb_define_const(rb_cCArray, "VERSION_TEENY", INT2NUM(CA_VERSION_TEENY));
-  rb_define_const(rb_cCArray, "VERSION_DATE",  rb_obj_freeze(rb_str_new2(CA_VERSION_DATE)));
+  rb_define_const(rb_cCArray, "VERSION_DATE",  rb_obj_freeze(rb_str_new_cstr(CA_VERSION_DATE)));
 
   /* -- system -- */
   rb_define_const(rb_cCArray, "RANK_MAX", INT2NUM(CA_RANK_MAX));
@@ -301,7 +301,7 @@ Init_carray_ext (void)
   Init_carray_element();
   Init_carray_scatter();
   Init_carray_segment();
-  Init_ca_axis_group();    /* devel/MEMO_AXIS_GROUP.md — axis-group reduction kernel */
+  Init_ca_axis_group();    /* axis-group reduction kernel */
   Init_carray_bincount();
   Init_carray_factorize();
   Init_carray_histogram();
@@ -383,7 +383,7 @@ Init_carray_ext (void)
      CASlabIterator by name, so the class object must exist here. */
   rb_cCAIterator = rb_define_class("CAIterator", rb_cObject);
 
-  Init_ca_group_iter();    /* devel/MEMO_AXIS_GROUP.md — axis-group [] surface
+  Init_ca_group_iter();    /* axis-group [] surface
                               (CAGroupIterator); after CAIterator is defined
                               (CAGroupIterator subclasses it). */
 

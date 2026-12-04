@@ -6,10 +6,8 @@
 #
 # CARoll = same-shape cyclic shift view (= typedef CATile, Phase G
 # CAShift = CAWindow precedent).  Output shape = parent shape.
-# 1D: 2 regions (= §2.3.5.1 hand-rolled concat equivalent).
+# 1D: 2 regions (= hand-rolled concat equivalent).
 # N-D: 2^K regions where K = number of non-zero shift axes.
-#
-# Reference: devel/PROPOSAL_CATILE.md §1.1 (R-c migrate) / §1.3 (H-d typedef)
 
 require "test/unit"
 require_relative "../../lib/carray"

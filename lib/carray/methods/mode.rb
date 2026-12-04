@@ -1,6 +1,6 @@
 class CArray
 
-  private def mode_answered (axis)
+  private def mode_answered(axis)
     if complex?
       raise CArray::DataTypeError,
             "mode: the modes are listed in ascending order, and a " \
@@ -93,7 +93,7 @@ class CArray
   #   @param axis [Integer, nil] axis to take the mode along; `nil` uses
   #     the whole array.
   #   @return [CArray] boolean CArray of `self.shape`.
-  def is_mode (axis: nil)
+  def is_mode(axis: nil)
     # Per-fiber two-pass frequency table (C __is_mode__), one lane per data type
     # family (numeric widen / NaN collapse, object rb_hash + rb_eql, fixlen
     # byte-hash + memcmp). Ties are all marked; masked cells stay false.
@@ -135,7 +135,7 @@ class CArray
   #     Array of reduced CArrays, one per mode rank (per-axis). Along the
   #     only axis of a 1-D array each reduced value is a single value, as
   #     any reduction of every axis gives one, so the Array holds values.
-  def mode (axis: nil)
+  def mode(axis: nil)
     # An error from the methods mode is made of (sort, ...) names mode.
     CArray.__name_errors_after_method__(:mode) { mode_answered(axis) }
   end

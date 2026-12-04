@@ -181,7 +181,7 @@ CArray.int32(2, 3).map_addr! { |i| 2 * i }
 
 On a 1-D array the two coincide, which is where the expectation comes from.
 
-Filling this way is convenient, but every element pays for a Ruby block call. Where the values can be had another way — a sequence, an arithmetic expression, a random fill — that way stays in C.
+Filling this way is convenient, but every element costs a Ruby block call. Where the values can be had another way — a sequence, an arithmetic expression, a random fill — that way stays in C.
 
 ## Sequences
 

@@ -54,7 +54,7 @@ class CArray
   #     an array branch's shape does not pair with `self`'s as an
   #     operator's operands would (equal, or size-1 axes of the same ndim;
   #     an object or fixlen result needs `self`'s shape exactly).
-  def then_else (x, y)
+  def then_else(x, y)
     # Guard: self must be boolean.  Integer / float receiver would be
     # silently reinterpreted by the indexer setter (`result[self] = ...`)
     # as an index array, producing surprising scatter rather than the
@@ -101,14 +101,14 @@ class CArray
   # select), so it joins the expression around it rather than computing
   # it here.  The branches carry the result type: a scalar branch becomes
   # a CScalar of it, UNDEF a masked one.
-  private def lazy_then_else? (x, y, dt)
+  private def lazy_then_else?(x, y, dt)
     return false if scalar? || dt == CA_OBJECT || dt == CA_FIXLEN
     [self, x, y].any? { |v| v.is_a?(CArray) && v.lazy_view? }
   end
 
   # The types the lazy select cannot carry keep the strict form: a full
   # branch must have the condition's shape.
-  private def refuse_branch_shape (x, y)
+  private def refuse_branch_shape(x, y)
     bad = [x, y].find { |v| v.is_a?(CArray) && !v.scalar? && v.shape != shape }
     raise ArgumentError,
           "then_else: branch shape #{bad.shape.inspect} does not match the condition's #{shape.inspect}"
@@ -120,7 +120,7 @@ class CArray
   # so a plain array would be read as its storage (an integer as a time's
   # ticks) and the result would take the class of whichever branch came
   # second.  A scalar branch is a value and goes through the Face's store.
-  private def refuse_branch_mix (x, y, face)
+  private def refuse_branch_mix(x, y, face)
     arrays = [x, y].select { |v| v.is_a?(CArray) && !v.scalar? }
     return if arrays.all? { |v| v.face? && v.obj_type == face.obj_type }
     hint = face.is_a?(CAString) ?
@@ -130,7 +130,7 @@ class CArray
           "different Face classes; convert them first to one Face class or to no Face" + hint
   end
 
-  private def lazy_then_else (x, y, dt)
+  private def lazy_then_else(x, y, dt)
     branch = lambda do |v|
       next v if v.is_a?(CArray) && !v.scalar?
       cell = CScalar.new(dt)
@@ -143,11 +143,11 @@ class CArray
   # The two branches of a selection, in a form that holds the cells of both.
   # A Face whose cells differ by more than their values (a time's unit, a
   # fixed string's width) brings them to one here, whichever branch is which.
-  private def branches_in_common (x, y)
+  private def branches_in_common(x, y)
     [x, y]
   end
 
-  private def face_then_else (x, y, face)
+  private def face_then_else(x, y, face)
     # A Face branch decides the result: the other branch is written into a
     # copy of it through the Face's own store, so an instant stays an instant.
     # Promoting the two branches to a common data type would compare a Face's
@@ -192,7 +192,7 @@ class CArray
   #   @param b [CArray, Numeric, Object] replacement value(s).
   #   @return [CArray] new array.
   #   @raise [ArgumentError] when `cond` is not a boolean CArray.
-  def replace_where (cond, b)
+  def replace_where(cond, b)
     unless cond.is_a?(CArray) && cond.boolean?
       raise ArgumentError,
             "replace_where: cond must be a boolean CArray (data_type == CA_BOOLEAN)"
@@ -234,7 +234,7 @@ class CArray
   #                   ->(v) { v.log },        # domain-safe: only positive cells
   #                   ->(v) { -v })
   #     # => [2.0, 1.0, -0.0, 0.0, 0.6931..., 1.0986...]
-  def conditional (cond, then_fn, else_fn, data_type: nil)
+  def conditional(cond, then_fn, else_fn, data_type: nil)
     unless cond.is_a?(CArray) && cond.boolean? && cond.shape == self.shape
       raise ArgumentError,
             "conditional: cond must be a boolean CArray with same shape as self"
@@ -303,7 +303,7 @@ class CArray
   #                   [-x,    x * 10],
   #                   default: 999)
   #     # => [5.0, 3.0, -10.0, 0.0, 10.0, 999.0]
-  def self.select (condlist, choicelist, default: (no_default = true; 0), data_type: nil)
+  def self.select(condlist, choicelist, default: (no_default = true; 0), data_type: nil)
     unless condlist.is_a?(Array) && choicelist.is_a?(Array)
       raise ArgumentError, "select: condlist and choicelist must be Arrays"
     end
@@ -367,7 +367,7 @@ class CArray
   # select over Face choices.  Each condition is a then_else on the choices
   # below it, so the Faces meet as they do there; a Face that cannot be
   # written selects among its values.
-  def self.select_among_faces (condlist, choicelist, fallback, face, shape)
+  def self.select_among_faces(condlist, choicelist, fallback, face, shape)
     if face.is_a?(CAConstString)
       choices = choicelist.map { |v| v.is_a?(CAConstString) ? v.to_string : v }
       text    = select(condlist, choices, default: fallback)
@@ -396,7 +396,7 @@ class CArray
   # A Ruby Array has no data type of its own: it stays one value of an
   # object result, and beside values that give a numeric or boolean type it
   # is refused, as an operator refuses it.
-  def self.selection_type (values, name)
+  def self.selection_type(values, name)
     typed = values.reject { |v| v.equal?(UNDEF) }
     if typed.empty? || typed.any? { |v| v.is_a?(String) || v.is_a?(Symbol) }
       return CA_OBJECT
@@ -419,7 +419,7 @@ class CArray
   # Whether a selection among `values` gives text: every value that is not
   # UNDEF is a String or a CAString, and there is at least one.  The result
   # is then a CAString rather than an object array of Strings.
-  def self.selection_text? (values)
+  def self.selection_text?(values)
     present = values.reject { |v| v.equal?(UNDEF) }
     !present.empty? && present.all? { |v| v.is_a?(String) || v.is_a?(CAString) }
   end

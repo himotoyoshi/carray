@@ -11,8 +11,6 @@ require "carray"
 # operands materialised by hand.  The single-operand drivers took a one-shot
 # materialise instead and were never affected, which is why the defect only
 # showed when both operands were such views.
-#
-# See devel/PROPOSAL_NONLENDING_ROOT_STRIDE_BINOP.md.
 class TestNonLendingRootStrideBinop < Test::Unit::TestCase
 
   N = 40

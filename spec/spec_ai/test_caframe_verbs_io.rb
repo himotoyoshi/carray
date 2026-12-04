@@ -3,9 +3,7 @@ require "carray"
 require "tempfile"
 require "stringio"
 
-# CAFrame increments 2 (MEMO_DATAFRAME_ON_CARRAY.md):
-#   read_csv (§11.2/§6-2), column verbs (§11.4), each_row/to_ca (§11.9/§11.11),
-#   join_asof (§11.7).
+# CAFrame: read_csv, column verbs, each_row / to_ca, join_asof.
 
 class TestCAFrameFromCsv < Test::Unit::TestCase
   def with_csv(text)

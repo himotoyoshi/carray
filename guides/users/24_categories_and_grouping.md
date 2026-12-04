@@ -465,7 +465,7 @@ A group with no present cells reduces like an empty array, following the core [e
 ```ruby
 # category 'c' above is empty:
 grp.sum[2]              #  => 0.0     empty sum is the identity (unmasked)
-grp.mean.is_masked[2]   #  => 1       empty mean is undefined (masked)
+grp.mean.is_masked[2]   #  => true    empty mean is undefined (masked)
 ```
 
 Because the empty slot is a genuine masked cell — not a magic `NaN` — a downstream calculation propagates the missing-ness through the mask.
@@ -627,7 +627,7 @@ a[cat].mean(axis: :group).to_a     #  => [1.5, UNDEF, 3.5]
 a[cat].count(axis: :group).to_a    #  => [2, 0, 2]
 ```
 
-Masked input cells and out-of-vocabulary keys are simply left out of their group, so masks and grouping compose without ceremony.
+Masked input cells and out-of-vocabulary keys are simply left out of their group, so masks and grouping work together without extra code.
 
 ### Position: `min_addr`, not `min_index`
 
@@ -635,7 +635,8 @@ A group preserves source order, so a *within-group* index is weak. The group ret
 
 ```ruby
 data  = CArray.float64(4, 6) { |s, m| 10 + s + m }
-gi    = data[nil, season]                        # (station, month->season)
+half  = CArray.object(6) { |m| %w[DJF DJF MAM MAM JJA JJA][m] }.categorize
+gi    = data[nil, half]                          # (station, month->season)
 addr  = gi.min_addr(axis: :group)                # shape [4, 3]
 data.reshape(data.elements)[addr]                # the group minima
 ```
@@ -684,6 +685,7 @@ Folding a band *into* an order statistic (`axis: [:group, n]`) raises `NotImplem
 `axis_group` reads only the **shape** of `value` — its rank and axis lengths — never its data. So a spec is value-independent and can be reused across every array with the same shape:
 
 ```ruby
+temp  = CArray.float64(12, 2, 3) { |t, y, x| t + y * 0.5 + x * 0.25 }
 g     = temp.axis_group(season, nil, nil)   # (never touches temp's data)
 other = CArray.float64(12, 2, 3) { |t, y, x| t * 7 + y - x }
 

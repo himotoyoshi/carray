@@ -8,12 +8,12 @@
 
   The state of one call of the slab iterator.  Each `CArray#map_slab` /
   `#reduce_slab` / `#each_slab` entry heap-allocates a zeroed
-  `ca_slab_iter_state_t` under a window guard (slab_state_new), fills it
-  with `slab_state_init`, which acquires nothing, and runs
-  `slab_state_run_body` and `slab_state_finish` under `rb_ensure`, so
-  the kernel iterator states and the scratch buffers are released on
-  both normal and exceptional exit.  If the block's Fiber is abandoned
-  mid-walk, the guard's finalizer runs `slab_state_finish`.
+  `ca_slab_iter_state_t` under a guard from `ca_window_guard_arm`
+  (slab_state_new), fills it with `slab_state_init`, which acquires
+  nothing, and runs `slab_state_run_body` and `slab_state_finish` under
+  `rb_ensure`, so the kernel iterator states and the scratch buffers are
+  released on both normal and exceptional exit.  If the block's Fiber is
+  abandoned mid-walk, the guard's finalizer runs `slab_state_finish`.
 
   The walk goes through the kernel iterator (ext/ca_kernel_iterator.h).
 
@@ -53,11 +53,12 @@ typedef enum {
   CA_SLAB_MODE_SCRATCH_STRIDED = 2
 } ca_slab_mode_t;
 
-/* The state of one call.  The window guard marks the VALUE fields.  The
-   kernel iterator states (`t1`, `t1_out`) and the own_*_scratch buffers
-   are heap-allocated and freed by slab_state_finish.  The other resources
-   (carrier / output / *_slab_view) are CArray VALUEs that GC reclaims;
-   finish sets the slab view and carrier handles to Qnil. */
+/* The state of one call.  The guard from ca_window_guard_arm marks the
+   VALUE fields.  The kernel iterator states (`t1`, `t1_out`) and the
+   own_*_scratch buffers are heap-allocated and freed by slab_state_finish.
+   The other resources (carrier / output / *_slab_view) are CArray VALUEs
+   that GC reclaims; finish sets the slab view and carrier handles to
+   Qnil. */
 typedef struct ca_slab_iter_state {
   VALUE  self;              /* source CArray (= @reference compatible) */
   VALUE  slab_view;         /* CAStride view, per-iter ptr mutate target */

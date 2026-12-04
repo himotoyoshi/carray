@@ -1,4 +1,4 @@
-# Y.1.c (PROPOSAL_XFER_ADDRS_PER_REGION_GAPS.md §4): CASelect xfer_addrs
+# CASelect xfer_addrs
 # slot opportunistic axis_dispatch fast path.  Pins byte parity for
 # whole-view (production hot, chain a[idx_2d] via CASelect) and arbitrary
 # addrs (legacy path).

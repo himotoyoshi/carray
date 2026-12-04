@@ -360,7 +360,8 @@ freq = CA_INT32([[10, 0, 0, 0],     # each row is one frequency distribution
                [ 9, 3, 7, 2]])
 
 val  = CArray.int32(*freq.shape).seq!(axis: 1)   # every row is 0, 1, 2, 3
-wtot = freq.sum(axis: 1, keep_axis: true)        # total count per row, [3, 1]
+wtot = freq.sum(axis: 1, keep_axis: true).float64   # total count per row, [3, 1];
+                                                    # float, so the divisions keep fractions
 
 mean = (val * freq).sum(axis: 1, keep_axis: true) / wtot
 #  => [ [ 0.0 ], [ 3.0 ], [ 1.0952 ] ]           shape [3, 1]
@@ -372,7 +373,7 @@ var  = (freq * dev**2).sum(axis: 1, keep_axis: true) / wtot
 
 The third and fourth moments follow the same shape, with `dev**3` and `dev**4`. A row whose counts sum to zero, or whose spread is zero, gives `NaN` from the `0/0` — the honest answer where the moment is undefined.
 
-For a 1-D table `freq.index` is the value axis and no `seq!` is needed. For an N-D one it is not, which is why the value axis is built above.
+For a 1-D table `freq.coordinate` is the value axis and no `seq!` is needed. For an N-D one it is not, which is why the value axis is built above.
 
 ## Sort, search, and interpolation
 

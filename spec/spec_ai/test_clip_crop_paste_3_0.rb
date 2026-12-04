@@ -29,8 +29,8 @@ class TestClipValueClamp < Test::Unit::TestCase
   end
 
   def test_clip_bang_retired_3_0
-    # `clip!` is retired per the view-by-default convention
-    # (CLAUDE.md: view-counterpart のある bang 兄弟は廃止).  Canonical
+    # `clip!` is retired: a method that has a non-bang counterpart
+    # returning a new array keeps no bang form.  Canonical
     # in-place idiom: `a[] = a.clip(lo, hi)`.
     a = CA_INT32([1, 5, 10, 15, 20])
     refute a.respond_to?(:clip!), "clip! should be retired in 3.0"

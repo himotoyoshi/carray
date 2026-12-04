@@ -174,7 +174,7 @@ ca_reduce_func_xfer_index (void *ap, ca_size_t *idx, void *data, int dir)
   ca_reduce_func_xfer_addrs(ap, 1, &addr, data, dir);
 }
 
-/* xfer_stride (PROPOSAL_XFER_PROTOCOL.md §3/§4.4): CAReduce's view dimension
+/* xfer_stride: CAReduce's view dimension
    differs from its parent (each output cell reduces a window of ca->count
    parent cells).  The reduce (GET) / broadcast (PUT) is inherently per-output-
    cell -- there is no STRIDE structure to preserve -- so the region reduces to
@@ -256,10 +256,10 @@ ca_reduce_func_detach (void *ap)
   ca_detach(ca->parent);
 }
 
-/* xfer_all (PROPOSAL_CHEAP_ATTACH.md rev5 W.5, 2026-06-01):
-   Removed ca_attach(parent) silent transitive attach.  The per-cell loop
+/* xfer_all: does not attach the parent.  The per-cell loop
    uses ca_fetch_addr/ca_store_addr (via xfer_addrs) which dispatch through
-   parent's xfer_index slot -- no parent.ptr requirement, §2.5 compliant.
+   parent's xfer_index slot -- no parent.ptr requirement
+   (attach contract R2 / R3).
    For cold parent, each cell access traverses parent's view chain (slower
    but correct). */
 static void
@@ -324,7 +324,7 @@ rb_ca_reduce_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_reduce_initialize_copy (VALUE self, VALUE other)
+rb_ca_reduce_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAReduce *ca, *cs;
 

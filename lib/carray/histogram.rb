@@ -150,7 +150,7 @@ class CArray
     #     accumulator when weighted; `nil` for a count-only
     #     accumulator (int64 counts).
     #   @return [Histogram]
-    def initialize (edges:, fiber_shape: [], include_max: false, weights_data_type: nil)
+    def initialize(edges:, fiber_shape: [], include_max: false, weights_data_type: nil)
       @edges_list = edges.map { |e| CArray.wrap_readonly(e, :float64) }
       raise ArgumentError, "edges must be a non-empty list" if @edges_list.empty?
       @edges_list.each_with_index do |e, k|
@@ -209,7 +209,7 @@ class CArray
     #   @param axis [Integer, nil] bin dimension to marginalise.
     #   @return [CArray]
     #   @raise [ArgumentError] when `axis` is required but omitted.
-    def under (axis: nil)
+    def under(axis: nil)
       raise ArgumentError, "axis: keyword required (M=#{@m})" if axis.nil? && @m > 1
       ax = axis.nil? ? 0 : CArray.normalize_axis(axis, @m, "under")
       outlier_marginal(ax, 0)
@@ -221,7 +221,7 @@ class CArray
     #   @param axis [Integer, nil] bin dimension to marginalise.
     #   @return [CArray]
     #   @raise [ArgumentError] when `axis` is required but omitted.
-    def over (axis: nil)
+    def over(axis: nil)
       raise ArgumentError, "axis: keyword required (M=#{@m})" if axis.nil? && @m > 1
       ax = axis.nil? ? 0 : CArray.normalize_axis(axis, @m, "over")
       outlier_marginal(ax, -1)
@@ -280,7 +280,7 @@ class CArray
     #   @return [self]
     #   @raise [ArgumentError] on shape / axis / weighted-state
     #     mismatch.
-    def add (chunk, axis: nil, weights: nil)
+    def add(chunk, axis: nil, weights: nil)
       chunk = CArray.wrap_readonly(chunk, :float64)
 
       # For M=1, accept chunks without the trailing channel axis (= the 1-D
@@ -383,7 +383,7 @@ class CArray
     #   @param other [Histogram] compatible accumulator.
     #   @return [Histogram]
     #   @raise [ArgumentError] when the structure does not match.
-    def + (other)
+    def +(other)
       # --- semantic guards: structure must match exactly ---------------
       raise ArgumentError, "type mismatch" unless other.is_a?(Histogram)
       raise ArgumentError, "M mismatch" unless @m == other.m
@@ -424,7 +424,7 @@ class CArray
     # unlike `sum` which always lifts to float64.  Caveat: int64 overflows at
     # ~9.2e18 (silent wrap); weighted float64 loses precision past 2^53 but
     # does not overflow.  Realistic histograms do not hit these limits.
-    def sum_along_bin_axes (arr)
+    def sum_along_bin_axes(arr)
       out = arr
       @m.times { out = out.accumulate(axis: out.ndim - 1) }
       out
@@ -433,7 +433,7 @@ class CArray
     # axis k of the bin dims (= which channel's outlier to look at).
     # offset = 0 (under) or -1 (over).  Other bin axes are marginalised away
     # (= including their outlier positions).
-    def outlier_marginal (axis, offset)
+    def outlier_marginal(axis, offset)
       base = [nil] * @fiber_shape.size
       bin_idx = (0...@m).map { |k|
         if k == axis
@@ -465,7 +465,7 @@ class CArray
   #     last bin.  Off by default: each bin is half-open.
   #   @param weights [CArray, nil] optional per-sample weights.
   #   @return [Histogram] 1-D accumulator (`m == 1`).
-  def histogram1d (edges:, axis: -1, include_max: false, weights: nil)
+  def histogram1d(edges:, axis: -1, include_max: false, weights: nil)
     include_max = CArray.send(:bool_arg, include_max, "include_max", "histogram1d")
     ax = normalize_axis(axis.nil? ? -1 : axis, "histogram1d")
 
@@ -491,7 +491,7 @@ class CArray
   #   @param weights [CArray, nil] optional per-sample weights.
   #   @return [Histogram] 2-D accumulator (`m == 2`).
   #   @raise [ArgumentError] when `edges` is not a length-2 Array.
-  def histogram2d (edges:, axis: [-2, -1], include_max: false, weights: nil)
+  def histogram2d(edges:, axis: [-2, -1], include_max: false, weights: nil)
     raise ArgumentError, "edges must be a list of 2" unless edges.is_a?(Array) && edges.size == 2
     histogram(edges: edges, axis: axis, include_max: include_max, weights: weights)
   end
@@ -508,7 +508,7 @@ class CArray
   #   @param weights [CArray, nil] optional per-sample weights.
   #   @return [Histogram]
   #   @raise [ArgumentError] when `edges` is not an Array.
-  def histogram (edges:, axis: [-2, -1], include_max: false, weights: nil)
+  def histogram(edges:, axis: [-2, -1], include_max: false, weights: nil)
     raise ArgumentError, "edges must be an Array of edges arrays" unless edges.is_a?(Array)
     arr = self
     axis = [-2, -1] if axis.nil?

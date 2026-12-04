@@ -79,30 +79,6 @@ class CArray
   #   @return [Array<Integer>]
   def dim; end
 
-  # @overload dim0
-  #   @deprecated Use `shape[0]`. Removed in 3.1.0.
-  #   Returns `shape[0]`.
-  #   @return [Integer]
-  def dim0; end
-
-  # @overload dim1
-  #   @deprecated Use `shape[1]`. Removed in 3.1.0.
-  #   Returns `shape[1]`, or `nil` if `ndim < 2`.
-  #   @return [Integer, nil]
-  def dim1; end
-
-  # @overload dim2
-  #   @deprecated Use `shape[2]`. Removed in 3.1.0.
-  #   Returns `shape[2]`, or `nil` if `ndim < 3`.
-  #   @return [Integer, nil]
-  def dim2; end
-
-  # @overload dim3
-  #   @deprecated Use `shape[3]`. Removed in 3.1.0.
-  #   Returns `shape[3]`, or `nil` if `ndim < 4`.
-  #   @return [Integer, nil]
-  def dim3; end
-
   # @overload parent
   #   Returns the parent CArray of `self`, or `nil` if `self` has no
   #   parent (i.e. is an entity). For a Face (CATime, CARecord, ...,

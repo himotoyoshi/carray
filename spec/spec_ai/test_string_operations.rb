@@ -1,4 +1,4 @@
-# PROPOSAL_STRING_FACE_TRIO.md P.5 — StringOperationMixin.
+# StringOperationMixin.
 #
 # String operations live on the three String Faces (not on CArray), with a
 # tiered dispatch: L1 generic per-cell Ruby (here), overridden by a Face's

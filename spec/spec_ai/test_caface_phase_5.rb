@@ -1,6 +1,6 @@
-# PROPOSAL_CAFACE F.S0 — Face state homogeneity check
+# Face state homogeneity check
 #
-# Prerequisite for next-phase multi-Face APIs (= CAStack Face lift).
+# What a view of several Face parents (a CAStack of Faces) relies on.
 # Tests `CArray#face_state_compatible?(other)` dispatch:
 #   1. C hook (CATime / CATimedelta) → struct-tail compare
 #   2. Ruby method override on subclass → invoke via reflection

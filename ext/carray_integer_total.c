@@ -61,7 +61,7 @@ ca_integer_total_agrees (double i, double f)
 /* Of an integer answer `iv` and a float64 answer `fv` of the same cells,
    the integer one where every cell agrees, else the float64 one. */
 static VALUE
-ca_integer_total_choose (VALUE iv, VALUE fv, int is_unsigned)
+ca_integer_total_choose (volatile VALUE iv, volatile VALUE fv, int is_unsigned)
 {
   CArray *ci, *cf;
   ca_size_t n, k;
@@ -174,8 +174,6 @@ ca_integer_total_from_parts (VALUE pair, int is_unsigned)
     ca_create_mask(co);
     memcpy(co->mask->ptr, ml, (size_t) n);
   }
-  RB_GC_GUARD(vlow);
-  RB_GC_GUARD(vtop);
   return out;
 }
 
@@ -191,7 +189,7 @@ ca_integer_total_from_parts (VALUE pair, int is_unsigned)
 #define CA_TWO_POW_65 36893488147419103232.0
 
 static VALUE
-ca_prod_from_float (VALUE fv, int is_unsigned)
+ca_prod_from_float (volatile VALUE fv, int is_unsigned)
 {
   volatile VALUE out;
   CArray *cf, *co;
@@ -272,7 +270,7 @@ ca_prod_from_float (VALUE fv, int is_unsigned)
 
 /* Whether `w` is an integer weight; *is_unsigned and *bytes describe it. */
 static int
-ca_wsum_integer_weight (VALUE w, int *is_unsigned, int *bytes)
+ca_wsum_integer_weight (volatile VALUE w, int *is_unsigned, int *bytes)
 {
   if ( RB_INTEGER_TYPE_P(w) ) {
     *is_unsigned = ! RTEST(rb_funcall(w, rb_intern("negative?"), 0));
@@ -324,7 +322,7 @@ ca_wsum_magnitude (VALUE v)
 /* An object-cell total (an Integer or an object array, or UNDEF) as the
    answer: int64 / uint64 where every value is in range, else float64. */
 static VALUE
-ca_wsum_from_objects (VALUE res, int8_t type)
+ca_wsum_from_objects (volatile VALUE res, int8_t type)
 {
   CArray *cr;
   ca_size_t k;
@@ -348,8 +346,8 @@ ca_wsum_from_objects (VALUE res, int8_t type)
     }
     in_range = ( ca_integer_range_side(((VALUE *) cr->ptr)[k], type) == 0 );
   }
-  return rb_funcall(res, rb_intern("to_type"), 1,
-                    rb_ca_data_type_to_sym(in_range ? type : CA_FLOAT64));
+  /* coerce: a fixed type, the total's own (or float64 out of its range) */
+  return rb_ca_to_type(res, rb_ca_data_type_to_sym(in_range ? type : CA_FLOAT64), Qnil);
 }
 
 static VALUE
@@ -398,11 +396,10 @@ ca_wsum_integer (int argc, VALUE *argv, VALUE self, CArray *src,
     volatile VALUE args = rb_ary_new_from_values(argc, argv), res;
     VALUE sym_object = ID2SYM(rb_intern("object"));
     if ( rb_obj_is_carray(w) ) {
-      rb_ary_store(args, 0, rb_funcall(w, rb_intern("to_type"), 1, sym_object));
+      rb_ary_store(args, 0, rb_ca_to_type(w, sym_object, Qnil));
     }
-    res = rb_funcallv(rb_funcall(self, rb_intern("to_type"), 1, sym_object),
+    res = rb_funcallv(rb_ca_to_type(self, sym_object, Qnil),
                       rb_intern("wsum"), argc, (VALUE *) RARRAY_CONST_PTR(args));
-    RB_GC_GUARD(args);
     return ca_wsum_from_objects(res, is_unsigned ? CA_UINT64 : CA_INT64);
   }
 
@@ -458,7 +455,7 @@ ca_integer_total_unfilled (int argc, VALUE *argv, VALUE self, CArray *src,
 }
 
 VALUE
-ca_integer_total (int argc, VALUE *argv, VALUE self,
+ca_integer_total (int argc, VALUE *argv, volatile VALUE self,
                   VALUE (*general) (int, VALUE *, VALUE),
                   VALUE (*integer_fold) (int, VALUE *, VALUE), int kind)
 {
@@ -493,8 +490,6 @@ ca_integer_total (int argc, VALUE *argv, VALUE self,
     rb_ary_store(args, argc - 1, opt);
     result = ca_integer_total_unfilled(argc, (VALUE *) RARRAY_CONST_PTR(args), self, src,
                                        general, integer_fold, kind);
-    RB_GC_GUARD(args);
-    RB_GC_GUARD(opt);
     return NIL_P(fill) ? result
                        : ca_reduce_fill_widening(result, fill, whole,
                                                  kind == CA_INTEGER_TOTAL_SUM  ? "sum"
@@ -510,7 +505,7 @@ ca_integer_total (int argc, VALUE *argv, VALUE self,
    integer one is the answer where every cell agrees with the float64 one,
    as ca_integer_total_choose decides for an axis sum. */
 VALUE
-ca_integer_scan (int argc, VALUE *argv, VALUE self,
+ca_integer_scan (int argc, VALUE *argv, volatile VALUE self,
                  VALUE (*general) (int, VALUE *, VALUE),
                  VALUE (*integer_scan) (int, VALUE *, VALUE), int kind)
 {

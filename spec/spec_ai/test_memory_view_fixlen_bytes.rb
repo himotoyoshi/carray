@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# PROPOSAL_MV_CONSUMER_FIXLEN_BYTES: plain CA_FIXLEN <-> PEP 3118 "Ns"
+# Plain CA_FIXLEN <-> PEP 3118 "Ns"
 # round trip on both producer (emit "Ns") and consumer (accept "Ns") sides.
 # Validates the format parser, self round-trip via wrap/copy, width
 # alignment, and interaction with the existing data_class T{...} path.
@@ -126,7 +126,7 @@ class TestMemoryViewFixlenBytes < Test::Unit::TestCase
   end
 
   # ============================================================
-  # FIXLEN + paired mask (composes with PROPOSAL_MV_MASKED_WRAP)
+  # FIXLEN + paired mask (composes with the masked wrap path)
   # ============================================================
 
   def test_wrap_fixlen_with_mask

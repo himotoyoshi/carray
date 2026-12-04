@@ -536,6 +536,12 @@ CScalar *cscalar_new (int8_t data_type, ca_size_t bytes, CArray *ma);
 CScalar *cscalar_new2 (int8_t data_type, ca_size_t bytes, char *val);
 VALUE    rb_cscalar_new_with_value (int8_t data_type, ca_size_t bytes, VALUE rval);
 
+/* A Ruby value as a CArray (CArray.cast): an Integer as int64, a Float as
+   float64, true / false as boolean, a Complex as cmplx128, an Array or a
+   Range through to_ca, anything else as an object cell.  A CArray is
+   returned as it is. */
+VALUE    rb_ca_cast (VALUE self);
+
 /* The Ruby-level builder of a CARefer, used by carray's indexing.  An
    extension makes a reinterpreting view with ca_refer_new, or a
    strided view with ca_stride_new / rb_ca_stride_new. */
@@ -573,6 +579,11 @@ VALUE   rb_ca_mapping (int argc, VALUE *argv, VALUE self);
 /* --- ca_obj_field.c --- */
 
 VALUE   rb_ca_field (int argc, VALUE *argv, VALUE self);
+
+/* --- ca_obj_byte_swap.c / ca_obj_bitfield.c --- */
+
+VALUE   rb_ca_endian (VALUE self, VALUE byte_order);
+VALUE   rb_ca_bitfield (int argc, VALUE *argv, VALUE self);
 
 /* --- ca_obj_fake.c --- */
 
@@ -717,10 +728,6 @@ VALUE   rb_ca_bytes (VALUE self);
 VALUE   rb_ca_flags (VALUE self);
 VALUE   rb_ca_elements (VALUE self);
 VALUE   rb_ca_dim (VALUE self);
-VALUE   rb_ca_dim0 (VALUE self);
-VALUE   rb_ca_dim1 (VALUE self);
-VALUE   rb_ca_dim2 (VALUE self);
-VALUE   rb_ca_dim3 (VALUE self);
 VALUE   rb_ca_data_type_name (VALUE self);
 
 VALUE   rb_ca_is_fixlen_type (VALUE self);
@@ -1036,28 +1043,23 @@ ca_mask_from_bytes (CArray *ca, const boolean8_t *m)
    raises so that the others still receive what was written, and raises
    the first exception once all have been tried.
 
-   ca_attach_window opens list[0..n-1] ('r' attach, 'w' attach + sync,
-   'a' allocate + sync), runs body(arg), and closes every array however body
-   leaves.  Any window inside which Ruby runs or something raises goes
-   through it; see the definition for what a raise does to 'w' and 'a'. */
+   ca_attach_window is declared in carray.h. */
 
 void    ca_attach_all (CArray **list, int32_t n);
 void    ca_sync_all   (CArray **list, int32_t n);
 void    ca_sync_carry_on (CArray *ca, volatile VALUE *error);
-VALUE   ca_attach_window (int32_t n, CArray **list, const char *modes,
-                          VALUE (*body)(VALUE), VALUE arg);
 
-/* A window that yields to a block can be left open for good: Ruby does not
+/* Arrays attached for a block can be left attached for good: Ruby does not
    run the ensure of a suspended Fiber that is collected (an Enumerator
    stopped with #next and dropped).  ca_window_guard_arm makes a guard that
-   runs cleanup(arg) from a finalizer when that happens; the window disarms
-   it when it closes normally (on Ruby 3.x only in the main Ractor, whose
-   finalizer table is safe to change; the sentinel is then nil).  arg is
-   heap memory the guard frees, and
-   mark marks the VALUEs it holds.  ca_attach_window_yielding is
+   runs cleanup(arg) from a finalizer when that happens; the code that
+   attached disarms it when it detaches normally (on Ruby 3.x only in the
+   main Ractor, whose finalizer table is safe to change; the sentinel is
+   then nil).  arg is heap memory the guard frees, and mark marks the
+   VALUEs it holds.  ca_attach_window_yielding is
    ca_attach_window with such a guard; owners keeps the arrays alive. */
 VALUE   ca_window_guard_arm (void (*cleanup)(void *), void (*mark)(void *),
-                             void *arg, VALUE *sentinel);
+                             void *arg, volatile VALUE *sentinel);
 void    ca_window_guard_disarm (VALUE guard, VALUE sentinel);
 VALUE   ca_attach_window_yielding (VALUE owners, int32_t n, CArray **list,
                                    const char *modes, VALUE (*body)(VALUE),
@@ -1246,7 +1248,8 @@ void    ca_axis_view_sync_owned   (void *ap);
    The constructors that DO belong to the ext-author surface stay in
    carray.h and are not repeated here: ca_wrap_new / rb_ca_wrap_new (adopt
    external memory), ca_stride_setup / ca_stride_new / rb_ca_stride_new
-   (author a strided view -- see devel/CAStride.md), and ca_refer_new /
+   (author a strided view -- see
+   guides/devel/06_view_algebra_and_castride.md), and ca_refer_new /
    rb_ca_refer_new (reinterpret / re-mask, which a bridge gem does use). */
 
 /* ca_obj_block.c */
@@ -1297,9 +1300,6 @@ void ca_refuse_complex_into_real (CArray *ca, CArray *cv);
 void ca_cast_block_skip_masked (ca_size_t n, void *ap1, void *ptr1,
                                 void *ap2, void *ptr2, boolean8_t *m);
 
-/* carray_utils.c */
-const char *ca_calling_method_name (void);
-
 /* The tolerance of is_close / is_equiv: a number, zero or positive.  A
    negative or NaN tolerance is refused (ArgumentError) under the name
    `name` (carray_utils.c). */
@@ -1337,9 +1337,8 @@ ca_size_t   ca_shape_elements (int8_t ndim, const ca_size_t *dim, ca_size_t byte
 void        ca_check_index_array (VALUE v);
 VALUE       ca_order_key (VALUE v, const char *name);
 void        ca_check_integer_fits (VALUE v, int8_t data_type);
-VALUE       ca_obj2integer_fitting (VALUE v, int8_t data_type);
 /* A Ruby value stored into an integer cell of `dst`: refused when it does
-   not fit (ca_obj2integer_fitting), except into the cells of a bit field
+   not fit (rb_ca_obj2integer_fitting), except into the cells of a bit field
    view (ca_bitfield_beneath), which keep it modulo 2 ** bits
    (ca_integer_wrap_bits). */
 VALUE       ca_obj2integer_store (CArray *dst, VALUE v, int8_t data_type);
@@ -1379,14 +1378,24 @@ long        ca_axis_integer (VALUE raxis, const char *name);
 /* Refuse a write into a read-only array that is not frozen (carray_test.c);
    every guard calls this rather than raising its own. */
 NORETURN(void ca_refuse_read_only (void));
+/* A view reaches its parent's slots through the dispatchers (ca_attach,
+   ca_xfer_all, ca_xfer_stride, ...), so a chain of views is walked by C
+   recursion, one level of the dispatcher per view.  Each dispatcher calls
+   this on entry, before it takes anything, so a chain deeper than the
+   machine stack raises SystemStackError instead of overflowing it.  The
+   VM's own detection turns an overflow into SystemStackError only on the
+   main thread's stack; on a Fiber's stack it is a fatal error. */
+static inline void
+ca_check_stack_room (void)
+{
+  if ( ruby_stack_check() ) {
+    rb_raise(rb_eSysStackError, "stack level too deep (a chain of views)");
+  }
+}
 /* Refuse an operator with no kernel for `data_type`, naming the method and
    the type (carray_operator.c); the eager operators and the lazy builders. */
 NORETURN(void ca_op_refuse_unimplemented (VALUE operand, int8_t data_type,
                                           VALUE eclass));
-/* Refuse a rank above CA_RANK_MAX before any dim is written (carray_utils.c). */
-void        ca_check_rank_fits (long ndim, const char *name);
-/* The checks of carray.h inside the library, each naming the method the
-   user called; the public ones stay as they are for extensions. */
 /* A wrap of a caller's buffer lent to a CAObject hook (CA_FLAG_LENT), and
    the mark that a view was taken of it while it was lent
    (CA_FLAG_LENT_VIEWED).  rb_ca_set_parent sets the second; the hook's
@@ -1420,61 +1429,6 @@ void ca_register_cell_moving_view (int16_t obj_type);
 VALUE ca_iter_ensure_computing (CArray *ca, int32_t n, ca_iter_state *states,
                                 VALUE (*body)(VALUE), VALUE arg);
 
-#define CA_CHECK_DATA_TYPE_GIVEN(data_type) \
-  do { \
-    int ca_dt_ = (data_type); \
-    if ( ca_dt_ <= CA_NONE || ca_dt_ >= CA_NTYPE ) { \
-      rb_raise(rb_eArgError, "%s: invalid data_type id %i", \
-               ca_calling_method_name(), ca_dt_); \
-    } \
-    if ( ! ca_valid[ca_dt_] ) { \
-      rb_raise(rb_eCADataTypeError, "%s: data_type %s is disabled", \
-               ca_calling_method_name(), ca_type_name[ca_dt_]); \
-    } \
-  } while (0)
-
-#define CA_CHECK_DIM_GIVEN(ndim, dim) \
-  do { \
-    int8_t i_; \
-    for (i_ = 0; i_ < (ndim); i_++) { \
-      if ( (dim)[i_] < 0 ) { \
-        rb_raise(rb_eArgError, "%s: negative size dimension at %i-dim", \
-                 ca_calling_method_name(), i_); \
-      } \
-    } \
-  } while (0)
-
-#define CA_CHECK_BYTES_GIVEN(data_type, bytes) \
-  do { \
-    if ( (data_type) == CA_FIXLEN ) { \
-      if ( (bytes) <= 0 ) { \
-        rb_raise(rb_eArgError, \
-                 "%s: invalid bytes (a fixlen needs bytes: of 1 or more)", \
-                 ca_calling_method_name()); \
-      } \
-    } \
-    else { \
-      (bytes) = ca_sizeof[(data_type)]; \
-      if ( (bytes) <= 0 ) { \
-        rb_raise(rb_eArgError, "%s: invalid bytes", ca_calling_method_name()); \
-      } \
-    } \
-  } while (0)
-
-/* CA_CHECK_RANK inside the library: no axes at all is no shape, and above
-   CA_RANK_MAX goes to the part, which names the method.  The public macro
-   stays as it is for extensions. */
-#define CA_CHECK_RANK_GIVEN(ndim) \
-  do { \
-    long ca_nd_ = (long) (ndim); \
-    if ( ca_nd_ <= 0 ) { \
-      rb_raise(rb_eArgError, "invalid ndim"); \
-    } \
-    ca_check_rank_fits(ca_nd_, NULL); \
-  } while (0)
-/* An `axis` argument as an axis in [0, ndim): the rule every entry taking
-   an axis from Ruby calls (carray_utils.c). */
-int         ca_normalize_axis_arg (VALUE raxis, int ndim, const char *name);
 VALUE       ca_fill_as (VALUE fill, int8_t data_type);
 /* ---- Face MemoryView export (ca_obj_face.c) -------------------------------
 
@@ -1490,55 +1444,6 @@ int     ca_face_memory_view_exportable (CArray *ca);
    Face; the caller strips it. */
 void    ca_face_reconcile_pair (volatile VALUE *pref, volatile VALUE *poperand,
                                 const char *name);
-
-/* ---- Empty regions ---------------------------------------------------------
-
-   A region with a zero count on some axis has no cells.  The per-cell walks
-   visit their first cell before they test the counts, so every region
-   transfer returns on an empty region before it walks: a zero-cell caller
-   buffer has no room for that first cell. */
-
-static inline int
-ca_region_is_empty (int8_t ndim, const ca_size_t *counts)
-{
-  int8_t k;
-  for ( k = 0; k < ndim; k++ ) {
-    if ( counts[k] <= 0 ) return 1;
-  }
-  return 0;
-}
-
-/* ---- An index into n places ----------------------------------------------
-
-   A negative index counts from the end; one outside 0...n after that raises
-   IndexError, naming the method the user called, `what` the index is (an
-   "index", an "address") and the value given.  Every index door decides
-   this here. */
-
-/* ca_index_out_of_range is declared in carray.h (CA_CHECK_INDEX uses it). */
-
-static inline ca_size_t
-ca_index_in_range (ca_size_t idx, ca_size_t n, const char *what)
-{
-  ca_size_t i = ( idx < 0 ) ? idx + n : idx;
-  if ( i < 0 || i >= n ) {
-    ca_index_out_of_range(idx, n, what);
-  }
-  return i;
-}
-
-/* The same for an index on axis `axis` of a multi-axis index. */
-NORETURN(void ca_index_out_of_range_at (ca_size_t idx, ca_size_t n, int axis));
-
-static inline ca_size_t
-ca_index_in_range_at (ca_size_t idx, ca_size_t n, int axis)
-{
-  ca_size_t i = ( idx < 0 ) ? idx + n : idx;
-  if ( i < 0 || i >= n ) {
-    ca_index_out_of_range_at(idx, n, axis);
-  }
-  return i;
-}
 
 /* ---- How many cells a result cell needs ---------------------------------
 
@@ -1579,17 +1484,6 @@ VALUE       ca_reduce_fill_widening (VALUE result, VALUE fill, int whole,
                                      const char *name);
 int         ca_symbol_choice (VALUE v, const char *arg, const char *c0,
                               const char *c1, const char *name);
-
-/* Return the value of `call`, keeping the array `v` reachable until the call
-   has returned.  A kernel reads its source through the CArray pointer only,
-   so a view made just to be passed in (a flattened or common-type view)
-   would otherwise be left to a garbage collection that runs while its
-   cells are read: `return kernel(v, ...)` lets the compiler drop `v`. */
-#define CA_RETURN_KEEPING(v, call) do {  \
-    VALUE ca_kept_result_ = (call);      \
-    RB_GC_GUARD(v);                      \
-    return ca_kept_result_;              \
-  } while (0)
 
 /* A NaN loses every contest of an extremum (min / max / minmax / the
    positions / the running cummin / cummax / pmin / pmax): it never displaces
@@ -1736,7 +1630,7 @@ void        ca_multi_parent_value_trial_through (CArray *m, VALUE (*body)(VALUE)
       volatile VALUE keep_ = rb_ary_new(); \
       CArray *t = ca_multi_parent_value_trial((CArray *) (ap), keep_); \
       call; \
-      RB_GC_GUARD(keep_); \
+      (void) keep_;   /* the call reads the stand-ins, which keep_ holds */ \
     } \
   } while (0)
 int         ca_monop_writable_cast_target (CArray *ca, int8_t *target);
@@ -1779,7 +1673,7 @@ int8_t      ca_query_match_type (int8_t ref, VALUE query);
 VALUE       ca_fixlen_widen_for_query (VALUE self, VALUE query);
 
 static inline int
-ca_query_match_applies (CArray *ref, VALUE query)
+ca_query_match_applies (CArray *ref, volatile VALUE query)
 {
   if ( ! ( ca_is_integer_type(ref) || ca_is_float_type(ref)
            || ref->data_type == CA_BOOLEAN ) ) {
@@ -1787,7 +1681,7 @@ ca_query_match_applies (CArray *ref, VALUE query)
   }
   if ( rb_obj_is_carray(query) ) {
     CArray *q;
-    TypedData_Get_Struct(query, CArray, &carray_data_type, q);
+    GetCArray(query, q);
     if ( ca_is_face(q) ) {
       return 0;
     }
@@ -2034,6 +1928,10 @@ VALUE ca_math_call (VALUE mod, VALUE arg, ID id);
    for cast op_ids (caller handles cast via ca_cast_block).  */
 ca_monop_func_t ca_monop_kernel_lookup (uint16_t op_id, int8_t in_data_type);
 int ca_monop_op_id_of_table (ca_monop_func_t table[]);
+
+/* A CAMonOp node for op_id over cary (CAMonOp.__build__ in Ruby): a cast
+   node when op_id is CA_MONOP_CAST_BASE + a data type.  */
+VALUE rb_ca_monop_build (VALUE cary, uint16_t op_id);
 
 /* Returns true iff op_id encodes a cast operation.  */
 int ca_monop_is_cast (uint16_t op_id);

@@ -56,7 +56,7 @@ class CArray
   #     inferred when `nil`.
   #   @return [CArray] CAStack view.
   #   @raise [ArgumentError] when `list` is empty.
-  def self.stack (list, axis: 0, data_type: nil)
+  def self.stack(list, axis: 0, data_type: nil)
     raise ArgumentError, "stack: list must not be empty" if list.empty?
     axis = 0 if axis.nil?
     list = promote_list_for("stack", list, data_type: data_type)
@@ -89,7 +89,7 @@ class CArray
   #   @return [CAMeld] view over the welded pieces.
   #   @raise [ArgumentError] when the list is empty, ndim mismatch,
   #     or non-axis dim mismatch across pieces (surfaced by CAMeld.new).
-  def self.meld (*arrays, axis: 0, data_type: nil)
+  def self.meld(*arrays, axis: 0, data_type: nil)
     if arrays.length == 1 && arrays[0].is_a?(Array)
       arrays = arrays[0]
     end
@@ -129,7 +129,7 @@ class CArray
   #   @param data_type [Symbol, Integer, nil] result `data_type`.
   #   @return [CAMeld]
   #   @raise [ArgumentError] when no `others` are given.
-  def meld (*others, axis: 0, data_type: nil)
+  def meld(*others, axis: 0, data_type: nil)
     raise ArgumentError, "meld: at least one other array required" if others.empty?
     CArray.meld(self, *others, axis: axis, data_type: data_type)
   end
@@ -171,7 +171,7 @@ class CArray
   #   @return [CArray] tiled view.
   #   @raise [ArgumentError] when `list` is empty or `tdim.product !=
   #     list.size`.
-  def self.montage (list, tdim, axis: 0, data_type: nil)
+  def self.montage(list, tdim, axis: 0, data_type: nil)
     raise ArgumentError, "montage: list must not be empty" if list.empty?
     unless tdim.is_a?(Array) && tdim.size > 0
       raise ArgumentError, "montage: tdim must be a non-empty Array of Integer"
@@ -227,7 +227,7 @@ class CArray
   #   @param data_type [Symbol, Integer, nil] result `data_type`.
   #   @return [CArray] CAStack view.
   #   @raise [ArgumentError] when no `others` are given.
-  def stack (*others, axis: 0, data_type: nil)
+  def stack(*others, axis: 0, data_type: nil)
     raise ArgumentError, "stack: at least one other parent required" if others.empty?
     CArray.stack([self] + others, axis: axis, data_type: data_type)
   end
@@ -258,7 +258,7 @@ class CArray
   #   @return [Array<CArray>] one slice per index along `axis`.
   #   @raise [ArgumentError] when `axis` is not a single Integer
   #     (including `nil`).
-  def split (axis:)
+  def split(axis:)
     raise ArgumentError, "split: axis: is required" if axis.nil?
     if axis.is_a?(Array)
       raise ArgumentError, "split: axis must be a single Integer"
@@ -297,7 +297,7 @@ class CAStack
   #   writes into its cells stay refused.
   #   @return [CAStack]
   #   @raise [ArgumentError] when no `others` are given.
-  def append (*others)
+  def append(*others)
     raise ArgumentError, "append: at least one parent required" if others.empty?
     if mask_array?
       raise ArgumentError, "append: a mask array can have no mask and can not be a part"

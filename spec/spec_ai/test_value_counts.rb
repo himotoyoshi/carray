@@ -1,6 +1,6 @@
 # Test for CArray#value_counts (value-hash discovery family, frequency table).
 #
-# Contract (PROPOSAL_VALUE_COUNTS_NUNIQUE):
+# Contract:
 #   - Returns [values, counts]: values is 1-D of self's dtype in first-
 #     appearance order, counts is 1-D CA_INT64 with per-value occurrences.
 #   - sort: false (default) appearance order; :count descending frequency

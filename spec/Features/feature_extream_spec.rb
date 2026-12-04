@@ -10,23 +10,18 @@ describe "TestCArrayExtream " do
     is_asserted_by { 1 == a.ndim }
     is_asserted_by { 0 == a.elements }
     is_asserted_by { [0] == a.shape }
-    is_asserted_by { 0 == a.dim0 }
 
     # ---
     a = CArray.int32(0, 3)
     is_asserted_by { 2 == a.ndim }
     is_asserted_by { 0 == a.elements }
     is_asserted_by { [0, 3] == a.shape }
-    is_asserted_by { 0 == a.dim0 }
-    is_asserted_by { 3 == a.dim1 }
 
     # ---
     a = CArray.int32(3, 0)
     is_asserted_by { 2 == a.ndim }
     is_asserted_by { 0 == a.elements }
     is_asserted_by { [3, 0] == a.shape }
-    is_asserted_by { 3 == a.dim0 }
-    is_asserted_by { 0 == a.dim1 }
   end
 
   example "zero_length_fixlen" do

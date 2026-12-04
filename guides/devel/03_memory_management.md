@@ -179,13 +179,14 @@ published, even if the code that fills it never calls Ruby today:
 A `CArray *` taken with `GetCArray` points into an object the collector
 owns. If the `VALUE` is not used again, the compiler need not keep it, and
 an allocation or a Ruby call can free the array while the pointer is still
-read. A `VALUE` read into a `CArray *` is declared `volatile VALUE`, or
-guarded with `RB_GC_GUARD` after the pointer's last use. `rake
-gc_hold_check` (`utils/check_gc_holds.rb`) reports one that is neither,
-unless it carries a `/* gc: ... */` note saying what holds the array.
-Only the receiver and the arguments of a method Ruby calls are exempt;
-the parameter of any other C function may have been handed a `VALUE`
-that nothing else holds.
+read. A `VALUE` that a pointer is taken from is declared `volatile VALUE`,
+whether it is a local, a parameter or `self`: the entry function of a
+method is also called from C, with a `VALUE` that nothing else holds.
+`rake gc_hold_check` (`utils/check_gc_holds.rb`) reports a pointer taken
+from a `VALUE` that is not a `volatile` variable, unless a `/* gc: ... */`
+note says what holds the object (a struct that its owner marks, the
+caller's `argv`). It also reports a `volatile` variable that
+`rb_scan_args` or `rb_scan_options` fills, and a use of `RB_GC_GUARD`.
 
 `spec/spec_ai/test_object_cells_gc_matrix.rb` lists every view class,
 either with a recipe that builds it with object cells or with the reason

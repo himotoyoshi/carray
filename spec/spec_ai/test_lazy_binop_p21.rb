@@ -1,6 +1,6 @@
-# PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 2 (P.2.1) — CABinOp smoke.
+# CABinOp smoke.
 #
-# Scope (= prep doc rev3 P.2.1):
+# Scope:
 #   - ADD only, f64 only, vv only.
 #   - vector+vector, scalar-on-right, scalar-on-left (coerce sv entry).
 #   - readonly raise, mask propagation, scratch=1-per-node, materialise

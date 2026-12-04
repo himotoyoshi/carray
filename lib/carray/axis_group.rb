@@ -26,7 +26,7 @@ class CAAxisGroup
 
   # Built from CArray#axis_group.  `value` is the shape template; `slots` is the
   # raw slot list (CACategorical or nil per slot).
-  def initialize (value, slots)
+  def initialize(value, slots)
     ndim  = value.ndim
     shape = value.shape
     meta  = []
@@ -104,7 +104,7 @@ class CAAxisGroup
   #                [*group_dims, *preserved_band_dims] to slot order.
   #   squeeze    : slot positions (slot order) that are length-1 (fused bands)
   #                to drop after the transpose.
-  def reduce_plan (fused)
+  def reduce_plan(fused)
     fused = Array(fused)
     fused.each do |s|
       m = @slot_meta[s]
@@ -161,7 +161,7 @@ class CAAxisGroup
   #    g.labels(axis: SPEC)  -> a CArray::GroupLabels view in the index space of
   #                             value[g].reduce(axis: SPEC) (lockstep).
   #    g.labels              -> a CArray::GroupLabels view of the full grouped space.
-  def labels (*idx, axis: nil)
+  def labels(*idx, axis: nil)
     unless idx.empty?
       if axis
         raise ArgumentError, "labels: pass either positional index or axis:"
@@ -187,7 +187,7 @@ class CAAxisGroup
   # Per-slot label vector descriptor for CArray::GroupLabels.
   #   group slot -> [:names, labels_array]
   #   band slot  -> [:identity, len]
-  def axis_vector (s)
+  def axis_vector(s)
     m = @slot_meta[s]
     if m[:kind] == :group
       [:names, m[:labels]]
@@ -205,7 +205,7 @@ class CAAxisGroup
 
   # A boolean array carrying value's mask: what a count reads, for a value
   # whose payload the group kernel cannot read.  Called from C.
-  private_class_method def self.count_stand_in (value)
+  private_class_method def self.count_stand_in(value)
     return value if value.boolean? || value.integer? || value.float?
     stand_in = CArray.boolean(*value.shape)
     stand_in.mask = value.mask if value.has_mask?
@@ -216,7 +216,7 @@ class CAAxisGroup
   MASK_COUNTS = [:count, :count_not_masked, :count_masked].freeze
 
   # Parse an axis: spec into [has_group, fused_band_slot_positions].
-  private_class_method def self.parse_axis (axis)
+  private_class_method def self.parse_axis(axis)
     has_group = false
     fused = []
     Array(axis).each do |a|
@@ -253,7 +253,7 @@ end
 # ----------------------------------------------------------------------------
 class CArray::GroupLabels
 
-  def initialize (vectors)
+  def initialize(vectors)
     @vectors = vectors          # Array of [:names, array] / [:identity, len]
     @shape   = vectors.map { |kind, data| kind == :names ? data.size : data }
                       .freeze
@@ -268,7 +268,7 @@ class CArray::GroupLabels
   end
 
   # Block label tuple at the given index (length = ndim).
-  def [] (*idx)
+  def [](*idx)
     if idx.size != @vectors.size
       raise IndexError,
             "CArray::GroupLabels: expected #{@vectors.size} indices, got #{idx.size}"
@@ -286,7 +286,7 @@ class CArray::GroupLabels
 
   # The label vector for output axis k (Array): group labels or the identity
   # range of a band axis.
-  def axis (k)
+  def axis(k)
     kind, data = @vectors[k]
     (kind == :names) ? data.dup : (0...data).to_a
   end
@@ -317,6 +317,16 @@ end
 # C, so the reopening below carries no superclass for YARD to read.
 # @!parse class CAGroupIterator < CAIterator; end
 class CAGroupIterator
+  # @!method labels(*index, axis: nil)
+  #   Returns the coordinate labels of the result, in the index space of
+  #   a reduced result, as {CAAxisGroup#labels} returns them for the
+  #   grouping of this iterator.
+  #   @param index [Array<Integer>] the index of one block; given, the
+  #     answer is that block's label tuple.
+  #   @param axis [Object, nil] the axes a reduction is to run over; given,
+  #     the labels are those of that reduction's result.
+  #   @return [CArray::GroupLabels, Array]
+
   # The shape one value per piece comes back in: a group slot contributes its
   # category count, a band slot its length, in slot order. The base declares
   # these and every other member answers them; this one inherited the readers
@@ -356,7 +366,7 @@ class CAGroupIterator
     # @overload count(v)
     #   Per-group count of cells equal to `v`.
     #   @return [CArray]
-    def count (*args, **kw)
+    def count(*args, **kw)
       if args.empty?
         return core_counts?(kw) ? reduce_by_core(:count, kw) : super(**kw)
       end
@@ -376,7 +386,7 @@ class CAGroupIterator
     #   when a masked cell could change it.
     #   @param skip_masked [Boolean]
     #   @return [CArray]
-    def all (skip_masked: true, **kw)
+    def all(skip_masked: true, **kw)
       skip_masked = CArray.send(:bool_arg, skip_masked, "skip_masked", "all")
       boolean_payload!(:all)
       r = core_counts?(kw) ? reduce_by_core(:all, kw) : super(**kw)
@@ -387,7 +397,7 @@ class CAGroupIterator
     #   Per-group `any` over a boolean payload; `skip_masked:` as for {#all}.
     #   @param skip_masked [Boolean]
     #   @return [CArray]
-    def any (skip_masked: true, **kw)
+    def any(skip_masked: true, **kw)
       skip_masked = CArray.send(:bool_arg, skip_masked, "skip_masked", "any")
       boolean_payload!(:any)
       r = core_counts?(kw) ? reduce_by_core(:any, kw) : super(**kw)
@@ -397,7 +407,7 @@ class CAGroupIterator
     # @overload count_not_masked
     #   Per-group count of present (non-masked) cells.
     #   @return [CArray]
-    def count_not_masked (**kw)
+    def count_not_masked(**kw)
       core_counts?(kw) ? reduce_by_core(:count_not_masked, kw) : super(**kw)
     end
 
@@ -409,7 +419,7 @@ class CAGroupIterator
     # development build run with CARRAY_GENERAL_PATH set) the core does --
     # except for a band folded into the count, which has no route but the
     # engine.
-    def core_counts? (kw)
+    def core_counts?(kw)
       return false if CArray.__fast_paths_enabled__(:axis_group_count_kernel)
       has_group, fused = CAAxisGroup.send(:parse_axis, kw[:axis])
       has_group && fused.empty?
@@ -420,12 +430,12 @@ class CAGroupIterator
   # Per-group classified cell count (mask-independent) = count on the
   # mask-stripped value, so every classified cell is counted regardless of the
   # value mask (unlike count / count_not_masked, which count present cells).
-  def elements (**kw)
+  def elements(**kw)
     regroup(source.value, spec).count(**kw)
   end
 
   # Per-group count of value-masked cells = elements - count_not_masked.
-  def count_masked (**kw)
+  def count_masked(**kw)
     has_group, = CAAxisGroup.send(:parse_axis, kw[:axis])
     return source.count_masked(**kw) unless has_group
     check_reduce_keywords(:count_masked, kw)
@@ -445,7 +455,7 @@ class CAGroupIterator
               :scatter_or_core, super_block: true)
 
   # The scatter kernel is the block (super).
-  private def scatter_or_core (op, args, kw)
+  private def scatter_or_core(op, args, kw)
     unless args.empty?
       raise ArgumentError, "wrong number of arguments (given #{args.size}, expected 0)"
     end
@@ -474,7 +484,7 @@ class CAGroupIterator
   # folded into the statistic, the answer is the per-group answer (axis:
   # :group) folded over those bands by the core, which a sum or a product
   # allows in either order.
-  private def integer_total (op, out, kw, fused)
+  private def integer_total(op, out, kw, fused)
     limit = CASegmentIterator::EXACT_IN_FLOAT64
     exact = if op == :sum
               plain = { axis: kw[:axis] }
@@ -490,7 +500,7 @@ class CAGroupIterator
   end
 
   # Per-group [min, max] pair (matching CArray#minmax).
-  def minmax (**kw)
+  def minmax(**kw)
     [min(**kw), max(**kw)]
   end
 
@@ -502,14 +512,14 @@ class CAGroupIterator
   #   source address, which indexes back into the original array. Raises
   #   NotImplementedError.
   #   @raise [NotImplementedError]
-  def min_index (*)
+  def min_index(*)
     raise NotImplementedError,
           "CAGroupIterator has no min_index: a group preserves source order, so " \
           "a within-group index is weak; use min_addr for the winner's flat " \
           "source address (it indexes back into the original array)."
   end
 
-  def max_index (*)
+  def max_index(*)
     raise NotImplementedError,
           "CAGroupIterator has no max_index: a group preserves source order, so " \
           "a within-group index is weak; use max_addr for the winner's flat " \
@@ -522,7 +532,7 @@ class CAGroupIterator
   # No weighted kernel needed -- it is a plain group-sum of a derived array.
   # An integer value with integer weights multiplies in a type that holds
   # every product, so the total is CArray#wsum's.
-  def wsum (weights, **kw)
+  def wsum(weights, **kw)
     products, unsigned = source.send(:integer_weighted_products, weights)
     return regroup(source * weights, spec).sum(**kw) unless products
     CArray.send(:integer_weighted_total, regroup(products, spec).sum(**kw), unsigned)
@@ -533,7 +543,7 @@ class CAGroupIterator
   # group-sum is Sum(w) over exactly the cells value*weight used. An empty group
   # (no present pair) and a group whose weights sum to zero are UNDEF, as
   # CArray#wmean leaves both.
-  def wmean (weights, **kw)
+  def wmean(weights, **kw)
     has_group, = CAAxisGroup.send(:parse_axis, kw[:axis])
     return source.wmean(weights, **kw) unless has_group
     check_reduce_keywords(:wmean, kw)
@@ -576,7 +586,7 @@ class CAGroupIterator
   #   Per-group inclusive running sum (float64), source-shaped. Without :group
   #   delegates to the plain value cumsum.
   #   @return [CArray]
-  def cumsum (**kw)
+  def cumsum(**kw)
     scan_op(:cumsum, kw)
   end
 
@@ -584,7 +594,7 @@ class CAGroupIterator
   #   Per-group inclusive running product (float64), source-shaped. float64 like
   #   cumsum since the product grows. Without :group delegates to value cumprod.
   #   @return [CArray]
-  def cumprod (**kw)
+  def cumprod(**kw)
     scan_op(:cumprod, kw)
   end
 
@@ -594,7 +604,7 @@ class CAGroupIterator
   #   member of a group emits its own value. Without :group delegates to value
   #   cummax.
   #   @return [CArray]
-  def cummax (**kw)
+  def cummax(**kw)
     scan_op(:cummax, kw)
   end
 
@@ -602,7 +612,7 @@ class CAGroupIterator
   #   Per-group inclusive running minimum, source-shaped, in the source data type.
   #   Without :group delegates to value cummin.
   #   @return [CArray]
-  def cummin (**kw)
+  def cummin(**kw)
     scan_op(:cummin, kw)
   end
 
@@ -612,7 +622,7 @@ class CAGroupIterator
   #   members up to and including the cell). Without :group delegates to the
   #   plain value cumcount (also a 1-based cumulative count of present cells).
   #   @return [CArray]
-  def cumcount (**kw)
+  def cumcount(**kw)
     scan_op(:cumcount, kw)
   end
 
@@ -623,7 +633,7 @@ class CAGroupIterator
   #   another group. Without :group it is the value's own `lag` along an
   #   axis. A negative `n` looks ahead.
   #   @return [CArray] source-shaped
-  def lag (n = 1, axis: nil)
+  def lag(n = 1, axis: nil)
     has_group, fused = CAAxisGroup.send(:parse_axis, axis)
     return source.lag(n, axis: axis) unless has_group
     unless fused.empty?
@@ -641,7 +651,7 @@ class CAGroupIterator
   #   into another group. Without :group it is the value's own
   #   `strip_mask(method:, axis:)`.
   #   @return [CArray] source-shaped
-  def strip_mask (method:, axis: nil)
+  def strip_mask(method:, axis: nil)
     has_group, fused = CAAxisGroup.send(:parse_axis, axis)
     return source.strip_mask(method: method, axis: axis) unless has_group
     CAIterator.send(:hold_backward?, method)
@@ -658,7 +668,7 @@ class CAGroupIterator
   #   smallest; per band), as `CArray#rank_index` ranks them; a cell in no group is
   #   UNDEF. Without :group it is the value's own `order`.
   #   @return [CArray] source-shaped
-  def rank_index (axis: nil, **kw)
+  def rank_index(axis: nil, **kw)
     has_group, fused = CAAxisGroup.send(:parse_axis, axis)
     return source.rank_index(axis: axis, **kw) unless has_group
     unless fused.empty?
@@ -692,7 +702,7 @@ class CAGroupIterator
   # @overload median
   #   Per-group median (float64), any grouping. See {#percentile}.
   #   @return [CArray]
-  def median (**kw)
+  def median(**kw)
     order_stat(:median, [], kw)
   end
 
@@ -700,14 +710,14 @@ class CAGroupIterator
   #   Per-group percentile(s) (float64), any grouping, with p in the forms
   #   `CArray#percentile` takes and the answer in the form p was written in.
   #   @return [CArray, Array<CArray>]
-  def percentile (*pers, **kw)
+  def percentile(*pers, **kw)
     CAIterator.send(:percentile_in_form, pers) { |p| order_stat(:percentile, [p], kw.dup) }
   end
 
   # @overload quantile
   #   Per-group five-number summary `[min, Q1, median, Q3, max]`, any grouping.
   #   @return [Array<CArray>]
-  def quantile (*args, **kw)
+  def quantile(*args, **kw)
     CAIterator.send(:refuse_quantile_arguments, args)
     order_stat(:quantile, [], kw)
   end
@@ -730,7 +740,7 @@ class CAGroupIterator
   # not supported, as for the order statistics.
   CArray.send(:define_named_methods, self, [:first, :last, :nunique], :group_position)
 
-  private def group_position (op, **kw)
+  private def group_position(op, **kw)
     has_group, fused = CAAxisGroup.send(:parse_axis, kw[:axis])
     return source.public_send(op, **kw) unless has_group
     unless fused.empty?
@@ -754,7 +764,7 @@ class CAGroupIterator
   #   cells of a group come last, or first with `masked_position: :first`.
   #   @param masked_position [Symbol] `:last` (default) or `:first`.
   #   @return [CArray]
-  def sort_addr (axis: nil, masked_position: :last)
+  def sort_addr(axis: nil, masked_position: :last)
     has_group, _ = CAAxisGroup.send(:parse_axis, axis)
     return source.sort_addr(masked_position: masked_position) unless has_group
     ccat, _kd, gslots, bslots, gaxes = composite_layout
@@ -769,7 +779,7 @@ class CAGroupIterator
   #   (composite category); a band-preserving grouping yields per (band position,
   #   composite category), band-major then group order. Without a block returns
   #   an Enumerator.
-  def each (&block)
+  def each(&block)
     ccat, _kd, gslots, bslots, gaxes = composite_layout
     return source.group_by_category(ccat).each(&block) if bslots.empty?
     return to_enum(:each) unless block
@@ -782,7 +792,7 @@ class CAGroupIterator
   #   cells (in no group) are UNDEF. Any grouping (single or composite, flat or
   #   band-preserving).
   #   @return [CArray]
-  def map (data_type: nil, &block)
+  def map(data_type: nil, &block)
     raise LocalJumpError, "no block given (yield)" unless block
     ccat, _kd, gslots, bslots, gaxes = composite_layout
     return source.group_by_category(ccat).map(data_type: data_type, &block) if bslots.empty?
@@ -801,7 +811,7 @@ class CAGroupIterator
   #   group slot -> its k, each band slot -> its length). Any grouping (single or
   #   composite, flat or band-preserving).
   #   @return [CArray]
-  def reduce (*args, data_type: nil, &block)
+  def reduce(*args, data_type: nil, &block)
     if args.size > 1
       raise ArgumentError, "reduce: wrong number of arguments (given #{args.size}, expected 0..1)"
     end
@@ -826,7 +836,7 @@ class CAGroupIterator
   # or every cell for a count of the mask); fill_value: then fills the masked
   # cells -- as a core reduction does with each.  Protected: wmean finishes
   # through the iterator over its products.
-  def finish_reduction (op, kw, result)
+  def finish_reduction(op, kw, result)
     need = CArray.__present_cells_needed_per_result_cell__(op, kw[:min_count], 0)
     if need > 0
       counts = if CAAxisGroup::MASK_COUNTS.include?(op.to_sym)
@@ -846,7 +856,7 @@ class CAGroupIterator
   private
 
   # An unknown keyword is refused before the work is done.
-  def check_reduce_keywords (op, kw)
+  def check_reduce_keywords(op, kw)
     allowed = [:all, :any].include?(op.to_sym) ? CAAxisGroup::LOGICAL_REDUCE_KEYWORDS : CAAxisGroup::REDUCE_KEYWORDS
     unknown = kw.keys - allowed
     unless unknown.empty?
@@ -859,7 +869,7 @@ class CAGroupIterator
   end
 
   # The same grouping over another value.
-  def regroup (value, spec)
+  def regroup(value, spec)
     self.class.send(:build_for, value, spec)
   end
 
@@ -883,7 +893,7 @@ class CAGroupIterator
   # the same float array disagreed about whether the question was even
   # askable. Asking a one-cell array of the same data type lets the core's own
   # refusal through, unworded by us.
-  def boolean_payload! (op)
+  def boolean_payload!(op)
     probe = CAIterator.send(:core_probe, source)
     probe.public_send(op) if probe
     nil
@@ -918,7 +928,7 @@ class CAGroupIterator
   # With no band axis the group block is the whole value, grouped in one
   # pass. With the fast paths off it goes through the band loop instead,
   # which then has one position.
-  def whole_block? (bslots)
+  def whole_block?(bslots)
     bslots.empty? && CArray.__fast_paths_enabled__(:axis_group_whole_block)
   end
 
@@ -931,7 +941,7 @@ class CAGroupIterator
   # result), plus the raw band coordinates. Only one group block's grouped copy
   # is alive at a time (peak = O(group-block size); no whole-array grouped copy).
   # Band positions run row-major over the band slots (slot order).
-  def each_band_block (ccat, gslots, bslots, gaxes)
+  def each_band_block(ccat, gslots, bslots, gaxes)
     shape  = source.shape
     ndim   = shape.size
     nslots = spec.send(:slot_meta).size
@@ -956,7 +966,7 @@ class CAGroupIterator
   # statistic via the fused scan kernel. Folding a band into a scan (axis:
   # [:group, k]) would collapse an axis, so it is rejected (a scan preserves the
   # source shape).
-  def scan_op (op, kw)
+  def scan_op(op, kw)
     has_group, fused = CAAxisGroup.send(:parse_axis, kw[:axis])
     unless has_group
       unless source.respond_to?(op)
@@ -987,7 +997,7 @@ class CAGroupIterator
   # With no band axis the core groups the whole value in one pass, which is
   # faster than the kernel for every group size (1M cells on an M2 Max: 7.5
   # to 12.5 ms against 15 ms), so the kernel is taken only with a band.
-  def kernel_reads_value? (fused = [])
+  def kernel_reads_value?(fused = [])
     return false if source.face? || ! (source.integer? || source.float?)
     return true unless fused.empty?
     return false if spec.send(:slot_meta).none? { |m| m[:kind] == :band }
@@ -998,7 +1008,7 @@ class CAGroupIterator
   # float, boolean or object payload (not a complex, not a Face), and answers cumsum / cumprod in
   # float64 (an object in object), cummax / cummin in the payload's data type
   # and cumcount in int64 -- not the core's answer for a boolean's running sum.
-  def kernel_scans? (op)
+  def kernel_scans?(op)
     return false unless CArray.__fast_paths_enabled__(:axis_group_scan_kernel)
     return false if source.face? || source.complex? || source.data_type == CA_FIXLEN
     return true if source.object? || op == :cumcount
@@ -1009,7 +1019,7 @@ class CAGroupIterator
 
   # A scan the kernel does not answer as the core does: each group block is
   # grouped through the composite categorical, whose scans are the core's.
-  def scan_by_core (op, *args, **kw)
+  def scan_by_core(op, *args, **kw)
     ccat, _kd, gslots, bslots, gaxes = composite_layout
     return source.group_by_category(ccat).public_send(op, *args, **kw) if whole_block?(bslots)
     out = nil
@@ -1025,7 +1035,7 @@ class CAGroupIterator
   # A reduction of a payload the scatter kernel does not read, group by
   # group through the composite categorical. Folding a band into the
   # statistic needs the kernel.
-  def reduce_by_core (op, kw)
+  def reduce_by_core(op, kw)
     _, fused = CAAxisGroup.send(:parse_axis, kw[:axis])
     unless fused.empty?
       raise ArgumentError,
@@ -1040,7 +1050,7 @@ class CAGroupIterator
   # An array of +shape+ of the same kind as +model+ -- its data type, or its
   # Face -- with every cell UNDEF. A Face that holds no new value cannot be
   # written cell by cell, so its values are held in an object array.
-  def blank_of (model, shape)
+  def blank_of(model, shape)
     out = if model.face? && !model.__send__(:holds_new_values?)
             CArray.new(CA_OBJECT, shape)
           else
@@ -1055,7 +1065,7 @@ class CAGroupIterator
   # materialize. Folding a band into an order statistic (axis: [:group, k])
   # gathers a group axis and a band axis into one statistic, a different
   # operation, and remains a follow-up.
-  def order_stat (op, args, kw)
+  def order_stat(op, args, kw)
     has_group, fused = CAAxisGroup.send(:parse_axis, kw[:axis])
     return source.public_send(op, *args, **kw) unless has_group
     unless fused.empty?
@@ -1080,7 +1090,7 @@ class CAGroupIterator
   # band position's length-K result written into the group-slot subspace.
   # quantile emits five outputs. Empty / all-masked groups are UNDEF cells
   # (inherited from the categorical engine).
-  def composite_order (op, args)
+  def composite_order(op, args)
     ccat, kdims, gslots, bslots, gaxes = composite_layout
     nout = (op == :quantile) ? 5 : 1
     if whole_block?(bslots)
@@ -1111,7 +1121,7 @@ class CAGroupIterator
   # contribution; the per-axis ramps are broadcast into the group-block rank.
   # Masked values sort to the tail of their group (as CArray#sort). Peak stays
   # O(group-block size) -- one block's grouped copy at a time.
-  def composite_band_sort_addr (ccat, gslots, bslots, gaxes, masked_position)
+  def composite_band_sort_addr(ccat, gslots, bslots, gaxes, masked_position)
     shape   = source.shape
     strides = Array.new(shape.size)
     acc = 1
@@ -1143,8 +1153,8 @@ class CAGroupIterator
   # place, so the result shows the source's attributes, as CArray#lag and
   # CArray#strip_mask(method:) do.
   prepend(Module.new do
-    def lag (*args, **keywords) = source.__send__(:carry_attrs, super)
-    def strip_mask (**keywords) = source.__send__(:carry_attrs, super)
+    def lag(*args, **keywords) = source.__send__(:carry_attrs, super)
+    def strip_mask(**keywords) = source.__send__(:carry_attrs, super)
   end)
 end
 
@@ -1162,7 +1172,7 @@ class CArray
   #  explicitly -- the rank-sum must equal self.ndim, trailing omission / nil
   #  fill is forbidden (explicit > implicit).  The value is used as a
   #  shape TEMPLATE only (its data is never read).
-  def axis_group (*slots)
+  def axis_group(*slots)
     CAAxisGroup.new(self, slots)
   end
 end

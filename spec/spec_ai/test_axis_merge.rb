@@ -1,4 +1,4 @@
-# PROPOSAL_AXIS_MERGE Phase 1 (CAStride 0a) — pin strided-copy behavior
+# Pin strided-copy behavior
 # across the 4 ca_stride_xfer_with_layout callers and the
 # ca_stride_func_fill_data path BEFORE axis-merge is introduced, then
 # verify they continue to produce binary-identical results AFTER.
@@ -234,7 +234,7 @@ class TestAxisMergeBehavior < Test::Unit::TestCase
   end
 
   def test_reshape_then_to_ca_after_rewrite
-    # PROPOSAL_RESHAPE_STRIDE_REWRITE already produces a CAStride for
+    # reshape already produces a CAStride for
     # representable reshapes.  Combined with axis-merge, this exercises
     # the longest compose-fold chain.
     a = CArray.float64(20, 30, 10).seq

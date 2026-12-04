@@ -201,7 +201,7 @@ s[0] = UNDEF
 
 ```ruby
 cond = CA_BOOLEAN([true, true, false, false])
-cond[1] = UNDEF                  #  => [ true, _, false, false ]
+cond[1] = UNDEF                  #  => [ 1, _, 0, 0 ]
 
 r = CArray.float64(4).seq!
 r[cond] = UNDEF

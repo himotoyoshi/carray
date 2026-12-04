@@ -6,8 +6,6 @@
 # Fast path 適用条件: data_type == boolean8_t、no-mask、stride 1 (contig)
 # その他の path (mask 付き / 非contig / 他 data_type) は既存 byte loop 維持、
 # byte parity 確保。
-#
-# See devel/PROPOSAL_MASK_SUBSTRATE_BULK_SIMD.md §2.1 (b), §3.5, §5.
 
 require 'test/unit'
 require 'carray'

@@ -1,8 +1,4 @@
-# PROPOSAL_CATEXT.md T.7 — CAConstString comprehensive test matrix.
-#
-# Covers AC2-AC8 from §5 Acceptance criteria.  AC1 (validate-first) is
-# subsumed by AC3 (fetch) + AC4 (numeric gate).  Regression sweep is `rake
-# spec_ai`.
+# CAConstString comprehensive test matrix.
 
 require "test/unit"
 require "carray"
@@ -397,7 +393,7 @@ class TestCAConstString < Test::Unit::TestCase
   # A storage cell is a (start, end) byte range, so storage equality is not
   # string equality: before these overrides `%w[ab cd ab ef].nunique` answered
   # 4.  The class runs the family on #to_string and rebuilds value outputs as a
-  # CAConstString (devel/PROPOSAL_DISCOVERY_FAMILY_FACE_GATE.md Phase 2).
+  # CAConstString.
 
   def dup_strings
     CArray.const_string(%w[ab cd ab ef])

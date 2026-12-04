@@ -21,7 +21,7 @@ class CArray
   #   @return [CArray] grown copy.
   #   @raise [ArgumentError] on `ndim` mismatch or out-of-range
   #     offset / size.
-  def insert_block (offset, bsize, &block)
+  def insert_block(offset, bsize, &block)
     if offset.size != ndim or bsize.size != ndim
       raise ArgumentError, "ndim mismatch"
     end
@@ -68,7 +68,7 @@ class CArray
   #   @return [CArray] shrunk copy.
   #   @raise [ArgumentError] on `ndim` mismatch or out-of-range
   #     offset / size.
-  def delete_block (offset, bsize)
+  def delete_block(offset, bsize)
     if offset.size != ndim or bsize.size != ndim
       raise ArgumentError, "ndim mismatch"
     end

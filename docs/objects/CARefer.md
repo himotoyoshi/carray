@@ -188,11 +188,11 @@ corresponding view cell:
 ```ruby
 a = CArray.uint32(3).seq
 a[1] = UNDEF
-a.refer(CA_INT32).is_masked.to_a    #=> [0, 1, 0]
+a.refer(CA_INT32).is_masked.to_a    #=> [false, true, false]
 
 r = CArray.int32(6).seq
 r[2] = UNDEF
-r.reshape(2, 3).is_masked.to_a      #=> [[0, 0, 1], [0, 0, 0]]
+r.reshape(2, 3).is_masked.to_a      #=> [[false, false, true], [false, false, false]]
 ```
 
 ### 5.2 Divided — each parent bit broadcasts across its sub-cells
@@ -206,7 +206,7 @@ b = CArray.uint32(3).seq
 b[1] = UNDEF                          # parent element 1 masked
 
 d = b.refer(CA_UINT16, [6])          # ratio 2
-d.is_masked.to_a                      #=> [0, 0, 1, 1, 0, 0]
+d.is_masked.to_a                      #=> [false, false, true, true, false, false]
 #                                          └───┘  └──┘  └───┘
 #                                          elem0  elem1 elem2
 ```
@@ -222,7 +222,7 @@ c = CArray.uint16(4).seq
 c[1] = UNDEF                          # elements 0 and 1 fold into view cell 0
 
 e = c.refer(CA_UINT32, [2])          # ratio 2
-e.is_masked.to_a                      #=> [1, 0]
+e.is_masked.to_a                      #=> [true, false]
 #                                          │  └ covers elements 2,3 (both clear)
 #                                          └── covers elements 0,1 (1 is masked → masked)
 ```
@@ -230,7 +230,7 @@ e.is_masked.to_a                      #=> [1, 0]
 This OR-reduction is the conservative choice: a reinterpreted value cannot
 be trusted if any byte of it came from a masked source element.
 
-> **Under the hood.** Same-width masks are a `CARefer` over the parent's
+> **How the mask is built.** Same-width masks are a `CARefer` over the parent's
 > mask; divided masks are built from a `CARepeat` that broadcasts each bit
 > across the ratio; spanned masks are built from a `CAReduce` that
 > OR-folds the ratio adjacent bits. You never see these intermediates —

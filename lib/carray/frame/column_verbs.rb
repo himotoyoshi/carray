@@ -36,7 +36,7 @@ class CAFrame
     # The row of each cell, UNDEF where the cell is masked: a first or last
     # taken of it picks the row, and the row picks the value of a Face that
     # cannot hold new values, as lag picks it.
-    def present_rows (col)
+    def present_rows(col)
       rows = CArray.int64(col.elements).seq
       rows[col.is_masked] = UNDEF if col.has_mask?
       rows
@@ -44,19 +44,19 @@ class CAFrame
 
     # A verb whose answers lie on the frame's rows, with no column to compute:
     # a frame of no column would also have no row.
-    def refuse_no_column_on_rows (verb, out, nrow)
+    def refuse_no_column_on_rows(verb, out, nrow)
       return unless out.is_a?(Hash) && out.empty? && nrow > 0
       raise ArgumentError, "#{verb}: no column to compute (every column is a key or has no #{verb})"
     end
 
-    def refuse_unknown_fill_columns (verb, fills)
+    def refuse_unknown_fill_columns(verb, fills)
       return unless fills.is_a?(Hash)
       unknown = fills.keys - @frame.column_names
       return if unknown.empty?
       raise ArgumentError, "#{verb}: fill_value names no column #{unknown.map(&:inspect).join(', ')}"
     end
 
-    def over_named_columns (verb, names, key_names, args = [], keywords = {})
+    def over_named_columns(verb, names, key_names, args = [], keywords = {})
       if names.empty?
         cols = {}
         @frame.column_names.each do |name|
@@ -92,7 +92,7 @@ class CAFrame
     # cells do not answer is left out of a verb run over every column, as a
     # column of a type without the operation is, wherever those cells sit.
     # refuse_wrong_reduction_arguments has refused what no column would take.
-    def answer_of_every_column (col, name)
+    def answer_of_every_column(col, name)
       return yield(col, name) if col.face? || col.data_type != CA_OBJECT
       begin
         yield(col, name)
@@ -105,7 +105,7 @@ class CAFrame
     # take skip_masked:, as CArray#all / #any do, and the others none.
     # Without **keywords on those verbs Ruby would hand a keyword in as a
     # column name.
-    def value_reduction_keywords (verb, keywords)
+    def value_reduction_keywords(verb, keywords)
       allowed = %i[all any].include?(verb) ? [:skip_masked] : []
       unknown = keywords.keys - allowed
       return keywords if unknown.empty?
@@ -116,7 +116,7 @@ class CAFrame
     # The arguments of a reduction, asked of the core on a number before any
     # column, so a wrong one is not taken for a column that does not answer.
     # fill_value: is of each column's type, and stays out of this.
-    def refuse_wrong_reduction_arguments (verb, args, keywords)
+    def refuse_wrong_reduction_arguments(verb, args, keywords)
       return if verb == :count
       CArray.float64(1).public_send(verb, *args, **keywords.reject { |k, _| k == :fill_value })
     rescue CArray::DataTypeError, NoMethodError
@@ -130,7 +130,7 @@ class CAFrame
     # the same: the type would be asked of masked cells only, which answer
     # with the identity whatever the type. With no rows the type is asked of
     # blank cells of its kind.
-    def valueless_object_column? (col, verb, args)
+    def valueless_object_column?(col, verb, args)
       return false if col.data_type != CA_OBJECT
       return false if col.face? && col.elements == 0
       return false if %i[count_not_masked count_masked].include?(verb)
@@ -141,7 +141,7 @@ class CAFrame
     # count with no value counts the present cells, which every type has;
     # a Face's own count takes a value (CACategorical#count(label)), so the
     # type is asked about count_not_masked instead.
-    def column_has? (col, verb, args, keywords)
+    def column_has?(col, verb, args, keywords)
       verb = :count_not_masked if verb == :count && args.empty?
       # Two cells: one cell does not reach what combines two (a String's
       # median interpolates, its sum adds), and an empty column answers

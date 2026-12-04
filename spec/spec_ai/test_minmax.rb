@@ -1,11 +1,10 @@
 # spec_ai/test_minmax.rb
 #
-# FM.2 acceptance pin for PROPOSAL_FUSED_MINMAX.
+# Acceptance pin for the fused minmax reduction.
 #
 # CArray#minmax — fused single-pass min+max reduction returning
 # [min_val, max_val].  Implemented as a multi-output kernel via the
-# outputs:2 mkkernel framework extension (= FM.1.0 commit a580646,
-# mask propagation FM.1.5 commit e6e3c78).
+# outputs:2 mkkernel framework extension.
 #
 # Test matrix:
 #   - flat reduction parity vs separate min/max across all 10 numeric dtypes

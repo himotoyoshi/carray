@@ -23,7 +23,7 @@ class CArray
     LOAD_IN_MAIN_RACTOR_ONLY = RUBY_VERSION.split(".").first.to_i < 4
 
     # @!visibility private
-    def autoload_method (method, library)
+    def autoload_method(method, library)
       if method.to_s =~ /\Aself\.(.+)\z/
         name   = $1.to_sym
         target = singleton_class
@@ -36,7 +36,7 @@ class CArray
 
     private
 
-    def autoload_define (target, name, library_given, spec_given)
+    def autoload_define(target, name, library_given, spec_given)
       # The stub reads these two, so they are never assigned again: Ruby 4.0
       # refuses to make a Proc shareable when a variable it reads may be.
       library       = Ractor.make_shareable(library_given.to_s.dup)
@@ -77,4 +77,5 @@ class CArray
       target.send(:remove_method, tmp)
     end
   end
+  private_constant :AutoloadMethodExtension
 end

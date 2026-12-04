@@ -12,9 +12,6 @@ require "test/unit"
 # uint16 30000 does not survive a trip through uint8: it returns as 48.  So an
 # untouched cell reading 48 is proof it was carried through the CAFake and
 # written back.
-#
-# See devel/PROPOSAL_PARTIAL_FILL_WHOLE_ROOT_WRITEBACK.md and
-# devel/probe_partial_fill_whole_root.rb.
 
 class TestPartialFillRegion < Test::Unit::TestCase
 
@@ -135,7 +132,7 @@ class TestPartialFillRegion < Test::Unit::TestCase
   # address order, so the index carries from the end of one row to the start of
   # the next and no single per-axis step describes it.  These have to reach the
   # per-cell walk; the earlier attempt at passing them on wrote half the region
-  # and ran off the end of the view.  See section 8.3 of the proposal.
+  # and ran off the end of the view.
 
   def reversed_block
     a = CArray.int32(4, 4).seq!

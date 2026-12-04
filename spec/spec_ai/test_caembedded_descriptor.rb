@@ -220,7 +220,7 @@ class TestCAEmbeddedDescriptor < Test::Unit::TestCase
   # We cannot directly compare against the engine path (the dispatch is
   # internal), but we can pin against hand-computed expected values
   # that the bound_aware_views suite already covers.  These tests are
-  # additional safety net for the new path specifically.
+  # an additional check for the new path specifically.
 
   def test_embed_path_byte_parity_1d_shift_positive
     a = CArray.int32(5).seq                # [0,1,2,3,4]

@@ -10,6 +10,26 @@ class CArray < Object
   # Library semantic version, e.g. `"3.0.0.dev"`.
   VERSION = ""
 
+  # The version as one Integer, `major * 10000 + minor * 100 + teeny`
+  # (`30011` for 3.0.11), for a comparison in an `extconf.rb`.
+  VERSION_CODE = 0
+
+  # The first number of {VERSION}.
+  VERSION_MAJOR = 0
+
+  # The second number of {VERSION}.
+  VERSION_MINOR = 0
+
+  # The third number of {VERSION}.
+  VERSION_TEENY = 0
+
+  # The date of the version, as `"YYYY/MM/DD"`.
+  VERSION_DATE = ""
+
+  # The compiler flags the arithmetic of this build was compiled with,
+  # as one String.
+  BUILD_FLAGS = ""
+
   # The largest `ndim` an array can have.
   RANK_MAX = nil
 
@@ -107,6 +127,54 @@ class CAMeld < CAView
   #   c = CArray.int32(1, 4) { 0 }
   #   CArray.meld(a, b, c, axis: 0).seg_offsets   # => [0, 3, 8, 9]
   def seg_offsets; end
+end
+
+# View of the cells picked on each axis by a list of positions or a
+# Range (`a.grid(...)`, and `a[positions, nil]`).  A masked position
+# selects nothing and reads as masked.
+class CAGrid < CAView
+end
+
+# View of the cells picked on each axis by a boolean array or a Range
+# (`a[mask, nil]`).
+class CASelectAxis < CAView
+end
+
+# View of the cells of its parent in another order, given by a list of
+# addresses.  The sorting methods return it (`a.sort`).
+class CARemap < CAView
+end
+
+# View that reads a block of parent elements as one element.  The
+# library builds it for the mask of a reinterpreting view; no method
+# returns it to a caller.
+class CAReduce < CAView
+end
+
+# Base class of the views that give an array a meaning besides its
+# storage type, the Faces: {CATime}, {CATimedelta}, {CARecord} and
+# the string arrays.
+class CAFace < CAView
+end
+
+# Base class of an array whose memory another library owns, written in
+# a C extension.  It defines no method of its own.
+class CASource < CArray
+end
+
+# Lazy node of an operation on three arrays (`a.lazy.fma(b, c)`,
+# `a.lazy.clip(lo, hi)`), computed when it is read.
+class CATriOp < CAView
+end
+
+# Lazy node of a comparison of two arrays (`a.lazy < b`), boolean,
+# computed when it is read.
+class CABinCmp < CAView
+end
+
+# Lazy node of a test on one array (`a.lazy.is_nan`), boolean, computed
+# when it is read.
+class CAMonCmp < CAView
 end
 
 # Namespace for CArray utility module functions.

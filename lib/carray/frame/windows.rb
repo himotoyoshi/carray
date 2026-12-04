@@ -29,7 +29,7 @@ class CAFrame
   #   # => a frame with a row per hour, the mean over [t, t + 3 hours)
   #
   # @return [CAWindowedFrame]
-  def windows (on:, before: nil, after: nil, exclude: :lower, by: nil, interval: nil, at: nil)
+  def windows(on:, before: nil, after: nil, exclude: :lower, by: nil, interval: nil, at: nil)
     on_name  = column_key(on, "windows")
     key      = key_column(on_name, "windows")
     by_names = by.nil? ? [] : column_keys(by.is_a?(Array) ? by : [by], "windows")
@@ -50,7 +50,7 @@ end
 class CAWindowedFrame
   include CAFrame::ColumnVerbs
 
-  def initialize (frame, plan, key_names, at: nil)
+  def initialize(frame, plan, key_names, at: nil)
     @frame     = frame
     @plan      = plan
     @key_names = key_names
@@ -60,9 +60,41 @@ class CAWindowedFrame
   # @overload [](name)
   #   Returns the CAKeyWindowIterator of one column.
   #   @return [CAKeyWindowIterator]
-  def [] (name)
+  def [](name)
     @plan.send(:for_value, @frame.__send__(:named_column, @frame.__send__(:column_key, name, "windows"), "windows"))
   end
+
+  # @!group What each window covered
+
+  # @!method first_addr
+  #   Returns the first row of each row's window (int64), UNDEF where the
+  #   window is empty or the row has none, as {CAKeyWindowIterator#first_addr} does.
+  #   @return [CArray]
+
+  # @!method last_addr
+  #   Returns the last row of each row's window (int64), UNDEF where the
+  #   window is empty or the row has none, as {CAKeyWindowIterator#last_addr} does.
+  #   @return [CArray]
+
+  # @!method first_key
+  #   Returns the key of each window's first row, as {CAKeyWindowIterator#first_key} does.
+  #   @return [CArray]
+
+  # @!method last_key
+  #   Returns the key of each window's last row, as {CAKeyWindowIterator#last_key} does.
+  #   @return [CArray]
+
+  # @!method elements
+  #   Returns the number of rows in each window (int64), masked values
+  #   included; UNDEF for a row with no window, as {CAKeyWindowIterator#elements} does.
+  #   @return [CArray]
+
+  # @!method is_complete
+  #   Returns whether each window holds a row at every grid point it was
+  #   asked to cover (boolean).  Needs `interval:`, as {CAKeyWindowIterator#is_complete} does.
+  #   @return [CArray]
+
+  # @!endgroup
 
   # What each window covered, one value per row: see CAKeyWindowIterator.
   [:first_addr, :last_addr, :first_key, :last_key, :elements, :is_complete].each do |m|
@@ -76,6 +108,181 @@ class CAWindowedFrame
   def bounds
     @plan.bounds
   end
+
+  # @!group Reductions over each window
+
+  # @!method sum(*names, min_count: nil, fill_value: nil)
+  #   Returns each window's sum, as {CArray#sum} computes it.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @param min_count [Integer, nil] the present values a window needs;
+  #     a window with fewer answers UNDEF.
+  #   @param fill_value [Object, Hash, nil] the answer in place of UNDEF,
+  #     one value or one per column name.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+
+  # @!method mean(*names, min_count: nil, fill_value: nil)
+  #   Returns each window's mean, as {CArray#mean} computes it.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @param min_count [Integer, nil] the present values a window needs;
+  #     a window with fewer answers UNDEF.
+  #   @param fill_value [Object, Hash, nil] the answer in place of UNDEF,
+  #     one value or one per column name.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+
+  # @!method min(*names, min_count: nil, fill_value: nil)
+  #   Returns each window's minimum, as {CArray#min} computes it.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @param min_count [Integer, nil] the present values a window needs;
+  #     a window with fewer answers UNDEF.
+  #   @param fill_value [Object, Hash, nil] the answer in place of UNDEF,
+  #     one value or one per column name.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+
+  # @!method max(*names, min_count: nil, fill_value: nil)
+  #   Returns each window's maximum, as {CArray#max} computes it.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @param min_count [Integer, nil] the present values a window needs;
+  #     a window with fewer answers UNDEF.
+  #   @param fill_value [Object, Hash, nil] the answer in place of UNDEF,
+  #     one value or one per column name.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+
+  # @!method prod(*names, min_count: nil, fill_value: nil)
+  #   Returns each window's product, as {CArray#prod} computes it.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @param min_count [Integer, nil] the present values a window needs;
+  #     a window with fewer answers UNDEF.
+  #   @param fill_value [Object, Hash, nil] the answer in place of UNDEF,
+  #     one value or one per column name.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+
+  # @!method accumulate(*names, min_count: nil, fill_value: nil)
+  #   Returns each window's sum in the column's own type, as {CArray#accumulate} computes it.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @param min_count [Integer, nil] the present values a window needs;
+  #     a window with fewer answers UNDEF.
+  #   @param fill_value [Object, Hash, nil] the answer in place of UNDEF,
+  #     one value or one per column name.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+
+  # @!method median(*names, min_count: nil, fill_value: nil)
+  #   Returns each window's median, as {CArray#median} computes it.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @param min_count [Integer, nil] the present values a window needs;
+  #     a window with fewer answers UNDEF.
+  #   @param fill_value [Object, Hash, nil] the answer in place of UNDEF,
+  #     one value or one per column name.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+
+  # @!method variance(*names, min_count: nil, fill_value: nil)
+  #   Returns each window's sample variance, as {CArray#variance} computes it.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @param min_count [Integer, nil] the present values a window needs;
+  #     a window with fewer answers UNDEF.
+  #   @param fill_value [Object, Hash, nil] the answer in place of UNDEF,
+  #     one value or one per column name.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+
+  # @!method stddev(*names, min_count: nil, fill_value: nil)
+  #   Returns each window's sample standard deviation, as {CArray#stddev} computes it.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @param min_count [Integer, nil] the present values a window needs;
+  #     a window with fewer answers UNDEF.
+  #   @param fill_value [Object, Hash, nil] the answer in place of UNDEF,
+  #     one value or one per column name.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+
+  # @!method variancep(*names, min_count: nil, fill_value: nil)
+  #   Returns each window's population variance, as {CArray#variancep} computes it.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @param min_count [Integer, nil] the present values a window needs;
+  #     a window with fewer answers UNDEF.
+  #   @param fill_value [Object, Hash, nil] the answer in place of UNDEF,
+  #     one value or one per column name.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+
+  # @!method stddevp(*names, min_count: nil, fill_value: nil)
+  #   Returns each window's population standard deviation, as {CArray#stddevp} computes it.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @param min_count [Integer, nil] the present values a window needs;
+  #     a window with fewer answers UNDEF.
+  #   @param fill_value [Object, Hash, nil] the answer in place of UNDEF,
+  #     one value or one per column name.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+
+  # @!method first(*names)
+  #   Returns each window's first value.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method last(*names)
+  #   Returns each window's last value.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method nunique(*names)
+  #   Returns the number of distinct present values in each window.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method count(*names)
+  #   Returns the number of present values in each window.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method all(*names, skip_masked: false)
+  #   Returns whether every value of each window is true.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @param skip_masked [Boolean] as {CArray#all} takes it.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!method any(*names, skip_masked: false)
+  #   Returns whether a value of each window is true.
+  #   @param names [Array<String>] the columns; default every column whose
+  #     type has the reduction.
+  #   @param skip_masked [Boolean] as {CArray#any} takes it.
+  #   @return [CAFrame, CArray] a CArray for one name, a frame otherwise;
+  #     with `at:`, a frame with the points as its index.
+  #   @raise [ArgumentError] on an unknown keyword.
+
+  # @!endgroup
 
   # The windowed reductions.  Without names, a frame of every column whose
   # type has the reduction (the on: and by: columns left out), on the
@@ -101,7 +308,7 @@ class CAWindowedFrame
   # @param names [Array<String>] the columns; default every column that has
   #   a percentile.
   # @return [CAFrame, CArray] as the other windowed reductions return.
-  def percentile (p, *names, min_count: nil, fill_value: nil)
+  def percentile(p, *names, min_count: nil, fill_value: nil)
     p = CAFrame.__send__(:check_percentage, p)
     window_reduce(:percentile, names, [p], min_count: min_count, fill_value: fill_value)
   end
@@ -115,7 +322,7 @@ class CAWindowedFrame
   # @param min_count [Integer, nil] as for {#percentile}.
   # @param fill_value [Object, Hash, nil] as for {#percentile}.
   # @return [CAFrame]
-  def quantile (*names, min_count: nil, fill_value: nil)
+  def quantile(*names, min_count: nil, fill_value: nil)
     refuse_unknown_fill_columns(:quantile, fill_value)
     named = {}
     over_named_columns(:quantile, names, @key_names) do |col, name|
@@ -131,18 +338,18 @@ class CAWindowedFrame
 
   private
 
-  def window_reduction (reduction, *names, min_count: nil, fill_value: nil)
+  def window_reduction(reduction, *names, min_count: nil, fill_value: nil)
     window_reduce(reduction, names, min_count: min_count, fill_value: fill_value)
   end
 
-  def window_value (reduction, *names, **keywords)
+  def window_value(reduction, *names, **keywords)
     keywords = value_reduction_keywords(reduction, keywords)
     window_reduce(reduction, names, **keywords)
   end
 
   # These reductions take no keyword. Without the **keywords above, Ruby
   # would hand a keyword in as a column name.
-  def refuse_keywords (keywords)
+  def refuse_keywords(keywords)
     return if keywords.empty?
     list = keywords.keys.map(&:inspect).join(", ")
     raise ArgumentError, "unknown keyword#{keywords.size > 1 ? "s" : ""}: #{list}"
@@ -150,7 +357,7 @@ class CAWindowedFrame
 
   # An N-D column (each row a profile) is reduced along the rows, each
   # window keeping the trailing shape, as a group reduces it.
-  def window_reduce (reduction, names, args = [], **keywords)
+  def window_reduce(reduction, names, args = [], **keywords)
     keywords = keywords.compact
     if @at && names.include?(@key_names.first)
       raise ArgumentError, "#{reduction}: #{@key_names.first.inspect} is the key, already the result's index"

@@ -18,7 +18,7 @@ class CArray
   # type, the type of its values) disagrees with another rule.  The caller
   # makes it a CArray of the type it means.  The example names types to
   # write rather than the receiver's, which would cut a Float down.
-  def self.refuse_ruby_array (name, role, dt = nil)
+  def self.refuse_ruby_array(name, role, dt = nil)
     example = dt == CA_BOOLEAN ? "CA_BOOLEAN(ary)" : "CA_INT64(ary) or CA_FLOAT64(ary)"
     raise TypeError,
           "#{name}: a Ruby Array is not #{role}; make it a CArray of the " \
@@ -26,11 +26,23 @@ class CArray
   end
   private_class_method :refuse_ruby_array
 
+  # One number given as the weights of an iterator, which takes one weight
+  # per cell (of the value, of a window or of a tile).  CArray#wsum reads a
+  # number as the weight of every cell; for that, the iterator's own sum and
+  # mean already answer.
+  def self.refuse_scalar_weights(name, per)
+    raise TypeError,
+          "#{name}: the weights are a CArray with one weight per cell of " \
+          "#{per}, not a number; with one weight w on every cell, wsum is " \
+          "w times sum and wmean is mean"
+  end
+  private_class_method :refuse_scalar_weights
+
 
   # The order sort puts two object values in (ca_obj_order_cmp in C): a
   # Float NaN after every other value, NaN ties NaN, other pairs by `<=>`.
   # nil when `<=>` cannot order the pair; the caller says what refused.
-  private_class_method def self.object_order_cmp (a, b)
+  private_class_method def self.object_order_cmp(a, b)
     a_nan = a.is_a?(Float) && a.nan?
     b_nan = b.is_a?(Float) && b.nan?
     return (a_nan ? 1 : 0) - (b_nan ? 1 : 0) if a_nan || b_nan
@@ -74,7 +86,7 @@ class CArray
   #     a.insert_axis(0)                       # shape (1, 3, 4)
   #     a.insert_axis(1, repeat: 5)            # shape (3, 5, 4)
   #     a.insert_axis(0, 1, repeat: [1, 3])    # size-1 then bound
-  def insert_axis (*positions, repeat: nil)
+  def insert_axis(*positions, repeat: nil)
     flat = positions.flatten
     if flat.empty?
       raise ArgumentError, "insert_axis: at least one position is required"
@@ -156,7 +168,7 @@ class CArray
   #   Returns a boolean CArray of the same shape as `self` filled
   #   with `false`.
   #   @return [CArray]
-  def false ()
+  def false()
     return template(:boolean)
   end
 
@@ -164,7 +176,7 @@ class CArray
   #   Returns a boolean CArray of the same shape as `self` filled
   #   with `true`.
   #   @return [CArray]
-  def true ()
+  def true()
     return template(:boolean) { 1 }
   end
 
@@ -172,7 +184,7 @@ class CArray
   # out of range (a time array reads its bounds as times, a record array
   # orders by its declared members, a Face that cannot be ordered refuses),
   # and its store writes the bound or the fill value into them.
-  private def face_clip (min, max, fill_value, lfill, ufill)
+  private def face_clip(min, max, fill_value, lfill, ufill)
     lfill = fill_value if lfill.nil?
     ufill = fill_value if ufill.nil?
     out = copy
@@ -197,11 +209,11 @@ class CArray
   # The `sort:` of unique and the set operations is true or false (nil reads
   # as false).  A Symbol such as value_counts's `:count` would otherwise be
   # taken as true and give the values in their own order.
-  private def sort_flag (sort, verb)
+  private def sort_flag(sort, verb)
     CArray.send(:bool_arg, sort, "sort", verb)
   end
 
-  private def blank_like (shape)
+  private def blank_like(shape)
     storage = face_storage
     out = CArray.new(storage.data_type, shape, bytes: storage.bytes)
     face? ? out.send(:face_lift, self) : out
@@ -223,7 +235,7 @@ class CArray
   #   @return [self]
   #   @raise [ArgumentError] when `offset.length != self.ndim`.
   #   @raise [FrozenError] when `self` is frozen.
-  def paste (offset, src)
+  def paste(offset, src)
     CArray.send(:refuse_ruby_array, "paste", "an array to paste") if src.is_a?(Array)
     # The write goes through a window view, which is not frozen itself:
     # refuse a frozen self here, as a write into it directly is refused.
@@ -249,7 +261,7 @@ class CArray
   #   @param dst [CArray] destination array; mutated in place.
   #   @return [CArray] `dst`.
   #   @raise [ArgumentError] when `offset.length != self.ndim`.
-  def crop (offset, dst)
+  def crop(offset, dst)
     raise ArgumentError, "offset length must equal ndim" if offset.length != ndim
     src_ranges = []
     dst_ranges = []
@@ -290,14 +302,14 @@ class CArray
   #   `a > Rational(1, 3)`.
   #   @param other [CArray, Numeric] operand to compare against.
   #   @return [CArray]
-  def <=> (other)
+  def <=>(other)
     (self > other).as_int8 - (self < other).as_int8
   end
 
   # Marks the scalar made from a Rational, whose comparison operators come
   # from Comparable and reach the array through this scalar's <=>.
   module MarkScalarFromRational
-    def coerce (other)
+    def coerce(other)
       pair = super
       if other.is_a?(Rational) && pair[0].is_a?(CScalar)
         pair[0].instance_variable_set(:@coerced_from_rational, true)
@@ -317,7 +329,7 @@ class CScalar
   # `Rational(1,3) > a` would read the element-wise answer as a single truth
   # value and be `true` for any `a`. Other scalars (`2 <=> a`) answer
   # element-wise as before.
-  def <=> (other)
+  def <=>(other)
     if instance_variable_defined?(:@coerced_from_rational) &&
        other.is_a?(CArray) && !other.is_a?(CScalar)
       raise TypeError,
@@ -358,36 +370,36 @@ class CArray
 
   # @!endgroup
 
+  UNSIGNED = [CA_UINT8, CA_UINT16, CA_UINT32, CA_UINT64].freeze
+
   # An Integer shift count on an integer array means what it means to
   # Integer#<< and #>>: negative shifts the other way, and a count past the
   # width shifts every bit out.  The kernels do that for a count of the
   # array's own type; this brings a count the type cannot hold -- -1 for a
   # uint8 array, 300 for an int8 one -- to one it can.
   module IntegerShiftCount
-    UNSIGNED = [CA_UINT8, CA_UINT16, CA_UINT32, CA_UINT64].freeze
-
-    def << (other)
+    def <<(other)
       return super unless other.is_a?(Integer) && integer? && ! face?
       w = bytes * 8
       return self >> -other if other < 0 && UNSIGNED.include?(data_type)
       super(other.clamp(-w, w))
     end
 
-    def >> (other)
+    def >>(other)
       return super unless other.is_a?(Integer) && integer? && ! face?
       w = bytes * 8
       return self << -other if other < 0 && UNSIGNED.include?(data_type)
       super(other.clamp(-w, w))
     end
 
-    def bit_lshift! (other)
+    def bit_lshift!(other)
       return super unless other.is_a?(Integer) && integer? && ! face?
       w = bytes * 8
       return bit_rshift!(-other) if other < 0 && UNSIGNED.include?(data_type)
       super(other.clamp(-w, w))
     end
 
-    def bit_rshift! (other)
+    def bit_rshift!(other)
       return super unless other.is_a?(Integer) && integer? && ! face?
       w = bytes * 8
       return bit_lshift!(-other) if other < 0 && UNSIGNED.include?(data_type)
@@ -404,7 +416,7 @@ class CArray
   # negative power is decided by x and the parity of p alone.  An integer
   # CScalar exponent is read as its Integer.
   module IntegerPowerCount
-    def ** (other)
+    def **(other)
       if unfit_scalar_base_of?(other)
         return other.send(:power_with_unfit_base, self[0])
       end
@@ -413,7 +425,7 @@ class CArray
       return super(count)
     end
 
-    def pow! (other)
+    def pow!(other)
       count = integer_power_count(other)
       if unsigned_negative_count?(count)
         self[] = unsigned_reciprocal_power
@@ -424,14 +436,14 @@ class CArray
 
     private
 
-    def integer_power_count (other)
+    def integer_power_count(other)
       return other unless integer? && ! face?
       if other.is_a?(CScalar) && other.integer? && ! other.face? && ! other.any_masked?
         other = other[0]
       end
       return other unless other.is_a?(Integer)
       bits = bytes * 8
-      if IntegerShiftCount::UNSIGNED.include?(data_type)
+      if UNSIGNED.include?(data_type)
         return other if other < 0          # unsigned_reciprocal_power
         lo, hi = 0, 2**63 - 1              # the kernels read the count as int64
       else
@@ -444,12 +456,12 @@ class CArray
 
     # An integer CScalar on the left whose value the array's type can not
     # hold is taken at its value, as an Integer is.
-    def unfit_scalar_base_of? (other)
+    def unfit_scalar_base_of?(other)
       return false unless is_a?(CScalar) && integer? && ! face? && ! any_masked?
       return false unless other.is_a?(CArray) && ! other.is_a?(CScalar) &&
                           other.integer? && ! other.face?
       bits = other.bytes * 8
-      lo, hi = IntegerShiftCount::UNSIGNED.include?(other.data_type) ?
+      lo, hi = UNSIGNED.include?(other.data_type) ?
                [0, 2**bits - 1] : [-2**(bits - 1), 2**(bits - 1) - 1]
       return ! self[0].between?(lo, hi)
     end
@@ -461,10 +473,10 @@ class CArray
     # in integer division, which the base decides itself and the cut base
     # would not (256 is 0 as uint8, 257 is 1): the base is at least 2 in
     # size, so the cell is 0.
-    def power_with_unfit_base (base)
+    def power_with_unfit_base(base)
       bits = bytes * 8
       cut = base % 2**bits
-      if IntegerShiftCount::UNSIGNED.include?(data_type)
+      if UNSIGNED.include?(data_type)
         return cut ** self
       end
       cut -= 2**bits if cut >= 2**(bits - 1)
@@ -473,9 +485,9 @@ class CArray
       return negative.then_else(0, power)
     end
 
-    def unsigned_negative_count? (count)
+    def unsigned_negative_count?(count)
       return count.is_a?(Integer) && count < 0 &&
-             IntegerShiftCount::UNSIGNED.include?(data_type) && ! face?
+             UNSIGNED.include?(data_type) && ! face?
     end
 
     # x ** -p is 1 / x ** p in integer division, which x decides alone, as
@@ -594,11 +606,11 @@ class CArray
   # A one-sided clip of a float array passes a NaN cell through, as the
   # two-sided one does: the open side is a NaN bound, which leaves it
   # unbounded.  pmax / pmin would answer the bound for a NaN cell.
-  protected def clamp_below (min)
+  protected def clamp_below(min)
     float? ? clamp_between(min, Float::NAN) : pmax(min)
   end
 
-  protected def clamp_above (max)
+  protected def clamp_above(max)
     float? ? clamp_between(Float::NAN, max) : pmin(max)
   end
 
@@ -623,7 +635,8 @@ class CArray
   #   endpoint. Concretely:
   #
   #   - inclusive range `a..b`: `self[0] == a`, `self[-1] == b`,
-  #     intermediate values are evenly spaced.
+  #     intermediate values are evenly spaced. A one-element array holds
+  #     `a`.
   #   - exclusive range `a...b`: `self[0] == a`, `self[-1] == a + (N-1)
   #     * (b-a)/N` (endpoint `b` is not reached).
   #
@@ -644,7 +657,7 @@ class CArray
   #   @param range [Range<Numeric>] value range to span.
   #   @return [self]
   #   @raise [ArgumentError] when `self` is not a float array.
-  def span! (range)
+  def span!(range)
     unless float?
       raise ArgumentError,
             "span!: integer arrays are ambiguous — 'N evenly-spaced " \
@@ -658,7 +671,12 @@ class CArray
     CArray.send(:refuse_non_real_bounds, "span!", range.begin, range.end)
     first = range.begin.to_r
     last  = range.end.to_r
-    step = range.exclude_end? ? (last-first)/elements : (last-first)/(elements-1)
+    return self if elements == 0
+    # One element over an inclusive range holds the start.
+    step = if range.exclude_end? then (last-first)/elements
+           elsif elements == 1   then 0
+           else (last-first)/(elements-1)
+           end
     seq!(first, step)
     return self
   end
@@ -669,28 +687,28 @@ class CArray
   #   @param range [Range<Numeric>] value range to span.
   #   @return [CArray]
   #   @raise [ArgumentError] when `self` is not a float array.
-  def span (range)
+  def span(range)
     CArray.send(:refuse_non_real_bounds, "span", range.begin, range.end)
     return template.span!(range)
   end
 
   # @overload scale!(xa, xb)
   #   Sets `self` to `elements` evenly spaced float64 values from
-  #   `xa` to `xb` inclusive.
+  #   `xa` to `xb` inclusive. A one-element array holds `xa`.
   #   @param xa [Numeric] first value.
   #   @param xb [Numeric] last value.
   #   @return [self]
-  def scale! (xa, xb)
+  def scale!(xa, xb)
     CArray.send(:refuse_non_real_bounds, "scale!", xa, xb)
     xa = xa.to_f
     xb = xb.to_f
-    seq!(xa, (xb-xa)/(elements-1))
+    seq!(xa, elements > 1 ? (xb-xa)/(elements-1) : 0.0)
   end
 
   # The ends of an evenly spaced range (linspace, span!, scale!) are read as
   # real numbers. Anything else that answers to_f (nil, a String, a Time)
   # would be read as a number it is not, so it is refused.
-  def self.refuse_non_real_bounds (name, *values)
+  def self.refuse_non_real_bounds(name, *values)
     values.each do |v|
       next if v.is_a?(Numeric) && v.real?
       hint = v.is_a?(Time) ? "; for times use CArray.time_range" : ""
@@ -705,7 +723,7 @@ class CArray
   #   @param xa [Numeric] first value.
   #   @param xb [Numeric] last value.
   #   @return [CArray]
-  def scale (xa, xb)
+  def scale(xa, xb)
     CArray.send(:refuse_non_real_bounds, "scale", xa, xb)
     template.scale!(xa, xb)
   end
@@ -816,7 +834,7 @@ class CArray
   # so its values are collected as the surface objects they are.  A
   # `data_type:` from the caller is the caller's, and passes through.
   module FaceSlabResult
-    def map_slab (**kw, &block)
+    def map_slab(**kw, &block)
       return super unless face? && kw[:data_type].nil? && block
       return super(**kw, data_type: :object, &block) unless holds_new_values?
       out = super(**kw, **face_slab_type) { |slab|
@@ -825,7 +843,7 @@ class CArray
       out.send(:face_lift, self)
     end
 
-    def reduce_slab (**kw, &block)
+    def reduce_slab(**kw, &block)
       return super unless face? && kw[:data_type].nil? && block
       return super(**kw, data_type: :object, &block) unless holds_new_values?
       fiber = kw.key?(:init)
@@ -850,7 +868,7 @@ class CArray
       storage.data_type == CA_FIXLEN ? {} : { data_type: storage.data_type }
     end
 
-    def face_slab_storage (value, shape)
+    def face_slab_storage(value, shape)
       cell = blank_like(shape)
       cell[] = value
       cell.__send__(:face_storage)
@@ -858,5 +876,6 @@ class CArray
   end
 
   prepend FaceSlabResult
-  private_constant :FaceSlabResult, :IntegerPowerCount, :IntegerShiftCount
+  private_constant :FaceSlabResult, :IntegerPowerCount, :IntegerShiftCount,
+                   :UNSIGNED
 end

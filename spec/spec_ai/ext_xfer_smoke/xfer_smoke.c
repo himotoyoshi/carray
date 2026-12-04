@@ -4,7 +4,7 @@
  *
  *  Test-only ext under spec_ai/ext_xfer_smoke/.  Provides byte-level
  *  parity smoke (new ca_xfer_X vs legacy ca_fetch_X / ca_store_X) and
- *  bench helpers for spec_ai / devel/bench.  Lives outside ext/ so the
+ *  bench helpers for spec_ai and benchmarks.  Lives outside ext/ so the
  *  main carray_ext.bundle stays free of test instrumentation.
  *
  *  Built only when running tests / benches:
@@ -14,7 +14,7 @@
 
 #include "carray.h"
 
-/* PROPOSAL_XFER_PROTOCOL step 1 smoke: verify ca_xfer_index matches the legacy
+/* Smoke: verify ca_xfer_index matches the legacy
    ca_fetch_index / ca_store_index for every cell.  Returns the number of
    mismatches (0 = parity). */
 static VALUE
@@ -60,7 +60,7 @@ rb_ca_xfer_index_smoke (VALUE self, VALUE rca)
   return LL2NUM(mism);
 }
 
-/* PROPOSAL_XFER_PROTOCOL step 2 smoke: verify ca_xfer_addrs matches per-element
+/* Smoke: verify ca_xfer_addrs matches per-element
    ca_fetch_addr over a full address list, plus PUT round-trip identity.
    Returns the number of mismatches (0 = parity). */
 static VALUE

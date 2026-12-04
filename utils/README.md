@@ -77,9 +77,7 @@ call it as `LeakMeter.bytes_per_call(expr, setup: ...)`.
 
 Lists everything `require "carray"` adds to `Kernel`, `Object`,
 `Numeric`, `Float`, `Integer`, `Rational`, and the global constant table
-(computed as the before/after diff of loading the library). The working
-companion to `devel/MONKEY_PATCH_AUDIT.md` for the 3.0 monkey-patch
-slim-up.
+(computed as the before/after diff of loading the library).
 
 ```sh
 ruby -I lib -I ext utils/monkey_patch_methods.rb

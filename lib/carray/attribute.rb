@@ -77,7 +77,7 @@ class CArray
   #   that has an entry for `key` wins.
   #   @param key [Symbol, String] attribute key.
   #   @return [Object, nil]
-  def attr (key)
+  def attr(key)
     k = attr_normalize_key(key)
     attr_each_chain do |h|
       return h[k] if h.key?(k)
@@ -100,7 +100,7 @@ class CArray
   #   @raise [ArgumentError] when `value` nests more than 32 levels.
   #   @raise [FrozenError] when `self` is frozen.
   #   @raise [TypeError] when `self` is a mask array.
-  def set_attr (key, value)
+  def set_attr(key, value)
     attr_check_writable
     attr_validate_value(value)
     (@attr ||= {})[attr_normalize_key(key)] = attr_coerce_value(value)
@@ -118,7 +118,7 @@ class CArray
   #   @raise [ArgumentError] when a value nests more than 32 levels.
   #   @raise [FrozenError] when `self` is frozen.
   #   @raise [TypeError] when `self` is a mask array.
-  def set_attrs (hash)
+  def set_attrs(hash)
     attr_check_writable
     unless hash.is_a?(Hash)
       raise TypeError, "set_attrs takes a Hash (got #{hash.class})"
@@ -142,7 +142,7 @@ class CArray
   #   @param key [Symbol, String] attribute key.
   #   @return [Object, nil] the removed value.
   #   @raise [FrozenError] when `self` is frozen.
-  def delete_attr (key)
+  def delete_attr(key)
     k = attr_normalize_key(key)
     return nil unless instance_variable_defined?(:@attr) && @attr
     attr_check_not_frozen
@@ -181,7 +181,7 @@ class CArray
   #   set.
   #   @param key [Symbol, String] attribute key.
   #   @return [Boolean]
-  def has_attr? (key = nil)
+  def has_attr?(key = nil)
     if key.nil?
       attr_each_chain do |h|
         return true unless h.empty?
@@ -236,7 +236,7 @@ class CArray
   # Give `out`, a new array holding self's values in another type or
   # representation, the attributes self shows; returns `out`.  A view of
   # self that already shows them is left alone.
-  def carry_attrs (out)
+  def carry_attrs(out)
     return out if out.equal?(self)
     shown = attrs
     out.set_attrs(shown) unless shown.empty? || out.attrs == shown
@@ -245,7 +245,7 @@ class CArray
 
   # Remove what `out`, a new array a reduction made, holds of self's
   # attributes; returns `out`.
-  def drop_carried_attrs (out)
+  def drop_carried_attrs(out)
     out.remove_instance_variable(:@attr) if out.instance_variable_defined?(:@attr)
     out
   end
@@ -254,7 +254,7 @@ class CArray
   # An array with no cells holds no values for the attributes to describe,
   # so it has no say (unless every one is empty), as CAFrame leaves a frame
   # with no rows out of a meld.
-  def self.attrs_shared_by (list)
+  def self.attrs_shared_by(list)
     with_cells = list.reject { |a| a.elements == 0 }
     list = with_cells unless with_cells.empty?
     first, *rest = list.map(&:attrs)
@@ -263,7 +263,7 @@ class CArray
   end
   private_class_method :attrs_shared_by
 
-  def attr_computing_view? (ca)
+  def attr_computing_view?(ca)
     if ca.is_a?(CAMonOp)
       op = ca.__op_id__
       return op < CAMonOp::CAST_BASE && op != CAMonOp::OP_BYTE_SWAP
@@ -272,21 +272,21 @@ class CArray
       ca.is_a?(CAMonCmp) || ca.is_a?(CABinCmp)
   end
 
-  def attr_normalize_key (key)
+  def attr_normalize_key(key)
     CArray.__send__(:attr_normalize_key, key)
   end
 
-  def attr_validate_value (v)
+  def attr_validate_value(v)
     CArray.__send__(:attr_validate_value, v)
   end
 
-  def attr_coerce_value (v)
+  def attr_coerce_value(v)
     CArray.__send__(:attr_coerce_value, v)
   end
 
   # The key and value rules, as class methods so that CAFrame's attributes
   # follow the same ones.
-  def self.attr_normalize_key (key)
+  def self.attr_normalize_key(key)
     case key
     when String then key
     when Symbol then key.to_s
@@ -295,7 +295,7 @@ class CArray
     end
   end
 
-  def self.attr_validate_value (v, depth = 0)
+  def self.attr_validate_value(v, depth = 0)
     raise ArgumentError, "attribute value nests too deep" if depth > 32
     case v
     when String, Integer, Float, true, false, nil, Symbol
@@ -315,7 +315,7 @@ class CArray
     end
   end
 
-  def self.attr_coerce_value (v)
+  def self.attr_coerce_value(v)
     case v
     when Symbol then v.to_s.freeze
     when String then v.frozen? ? v : v.dup.freeze
@@ -330,7 +330,7 @@ class CArray
   end
   # A stored value with the keys of every Hash in it as Symbols, frozen
   # as the stored value is.
-  def self.attr_symbolize_keys (v)
+  def self.attr_symbolize_keys(v)
     case v
     when Array then v.map { |e| attr_symbolize_keys(e) }.freeze
     when Hash

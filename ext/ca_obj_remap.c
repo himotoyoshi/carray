@@ -466,7 +466,7 @@ ca_operation_function_t ca_remap_func = {
    keep their indices where Ruby cannot reach them; this is the same
    promise for an index array that stays visible. */
 VALUE
-rb_ca_remap_new (VALUE cary, VALUE rmapper)
+rb_ca_remap_new (volatile VALUE cary, volatile VALUE rmapper)
 {
   volatile VALUE obj;
   CArray  *ref, *idx;
@@ -474,8 +474,8 @@ rb_ca_remap_new (VALUE cary, VALUE rmapper)
 
   rb_check_carray_object(cary);
   rb_check_carray_object(rmapper);
-  TypedData_Get_Struct(cary,    CArray, &carray_data_type, ref);
-  TypedData_Get_Struct(rmapper, CArray, &carray_data_type, idx);
+  GetCArray(cary, ref);
+  GetCArray(rmapper, idx);
 
   ca  = ca_remap_new(ref, idx);
   obj = ca_wrap_struct(ca);
@@ -506,7 +506,7 @@ rb_ca_remap_mapper (VALUE self)
    Object#dup cannot copy it; these build the copy the way the indexer
    does: a new view over the same parent and the same index array. */
 static VALUE
-rb_ca_remap_dup (VALUE self)
+rb_ca_remap_dup (volatile VALUE self)
 {
   volatile VALUE rmapper = rb_ivar_get(self, rb_intern("remap_idx"));
   if ( NIL_P(rmapper) ) {
@@ -515,7 +515,7 @@ rb_ca_remap_dup (VALUE self)
        of keeps both alive, so the copy holds that array too. */
     volatile VALUE obj;
     CArray *ca, *cp;
-    TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+    GetCArray(self, ca);
     cp = (CArray *) ca_remap_func_clone(ca);
     ca_keep_chain_flags(cp, ca);
     obj = TypedData_Wrap_Struct(rb_obj_class(self), &caremap_data_type, cp);
@@ -532,16 +532,8 @@ rb_ca_remap_clone (int argc, VALUE *argv, VALUE self)
   VALUE opts = Qnil, vfreeze = Qnil;
   volatile VALUE obj;
   rb_scan_args(argc, argv, "0:", &opts);
-  if ( ! NIL_P(opts) ) {
-    /* rb_get_kwargs refuses any key but freeze:, as Kernel#clone does. */
-    ID kw[1];
-    VALUE val[1];
-    kw[0] = rb_intern("freeze");
-    rb_get_kwargs(opts, kw, 0, 1, val);
-    if ( val[0] != Qundef ) {
-      vfreeze = val[0];
-    }
-  }
+  /* Any key but freeze: is refused, as Kernel#clone does. */
+  rb_scan_options(opts, "freeze", &vfreeze);
   obj = rb_ca_remap_dup(self);
   if ( RTEST(vfreeze) || ( NIL_P(vfreeze) && OBJ_FROZEN(self) ) ) {
     rb_obj_freeze(obj);

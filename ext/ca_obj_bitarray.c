@@ -672,13 +672,13 @@ ca_bitarray_fill (CABitarray *ca, char *ptr)
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_bitarray_new (VALUE cary)
+rb_ca_bitarray_new (volatile VALUE cary)
 {
   volatile VALUE obj;
   CArray *parent;
   CABitarray *ca;
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
   ca = ca_bitarray_new(parent);
   obj = ca_wrap_struct(ca);
   rb_ca_set_parent(obj, cary);
@@ -703,7 +703,7 @@ rb_ca_bitarray_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_bitarray_initialize_copy (VALUE self, VALUE other)
+rb_ca_bitarray_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CABitarray *ca, *cs;
 

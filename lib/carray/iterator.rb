@@ -41,7 +41,7 @@ class CAIterator
   # forward, :backward back. A member fills within its own
   # pieces by holding the nearest present value; :linear, which needs a
   # coordinate, is the core's alone.
-  private_class_method def self.hold_backward? (method) # :nodoc:
+  private_class_method def self.hold_backward?(method) # :nodoc:
     case method
     when :forward  then false
     when :backward then true
@@ -63,7 +63,7 @@ class CAIterator
   # is asked with the blank cell its resize gives, so a reduction over no
   # groups answers in the same kind as over some; this is nil only when the
   # Face has no blank cell.
-  private_class_method def self.core_probe (value) # :nodoc:
+  private_class_method def self.core_probe(value) # :nodoc:
     unless value.face?
       return CArray.new(value.data_type, [1, 1], bytes: value.bytes)
     end
@@ -84,14 +84,14 @@ class CAIterator
   # Whether +op+ is a running sum or product of an integer value, which the
   # core answers in int64 / uint64, or float64 where a running value is out
   # of range (+answer+ is the core's scan of one cell).
-  private_class_method def self.integer_running? (op, value, answer) # :nodoc:
+  private_class_method def self.integer_running?(op, value, answer) # :nodoc:
     (op == :cumsum || op == :cumprod) && value.integer? && !value.face? && answer.integer?
   end
 
   # A fused scan kernel's float64 running values +out+ of an integer value,
   # in the core's type when every one is below 2**53 (so exact); otherwise
   # the block answers, piece by piece through the core.
-  private_class_method def self.integer_running (out, answer) # :nodoc:
+  private_class_method def self.integer_running(out, answer) # :nodoc:
     # coerce: the core's type for the answer, which the exact float64 values fit
     out.abs.lt(EXACT_RUNNING_IN_FLOAT64).all ? out.to_type(answer.data_type) : yield
   end
@@ -99,7 +99,7 @@ class CAIterator
   # +out+, widened to float64 when +answer+ (a piece's running values from
   # the core) is float64 and +out+ is an integer array: one running value out
   # of range makes the whole answer float64, as it does for the core.
-  private_class_method def self.widen_for_running (out, answer) # :nodoc:
+  private_class_method def self.widen_for_running(out, answer) # :nodoc:
     if answer.is_a?(CArray) && answer.float? && out.integer?
       out.to_type(CA_FLOAT64)
     else
@@ -113,7 +113,7 @@ class CAIterator
   # member is entered from outside, so every call reads the source as it is
   # then; within one call the helpers it runs share them.  What follows from
   # the source's shape alone is kept for good.
-  def self.read_source_per_call (*state)
+  def self.read_source_per_call(*state)
     names = public_instance_methods(false)
     prepend(Module.new do
       module_eval(<<~RUBY, __FILE__, __LINE__ + 1)
@@ -123,7 +123,7 @@ class CAIterator
       RUBY
       names.each do |name|
         module_eval(<<~RUBY, __FILE__, __LINE__ + 1)
-          def #{name} (...)
+          def #{name}(...)
             return super if @reading_source
             forget_source_state
             @reading_source = true
@@ -142,13 +142,13 @@ class CAIterator
   # percentile with every form of p CArray#percentile takes: `answer` gives
   # the answer for one p, and the answers come back in the form p was
   # written in, as CArray#percentile returns them.
-  private_class_method def self.percentile_in_form (pers) # :nodoc:
+  private_class_method def self.percentile_in_form(pers) # :nodoc:
     list, form = CArray.send(:percentile_arguments, pers)
     CArray.send(:percentile_answer, list.map { |p| yield(p) }, form)
   end
 
   # quantile takes no p, as CArray#quantile takes none.
-  private_class_method def self.refuse_quantile_arguments (args, kw = {}) # :nodoc:
+  private_class_method def self.refuse_quantile_arguments(args, kw = {}) # :nodoc:
     unless kw.empty?
       raise ArgumentError,
             "unknown keyword#{kw.size > 1 ? "s" : ""}: #{kw.keys.map(&:inspect).join(", ")}"
@@ -159,7 +159,7 @@ class CAIterator
           "for the value at p percent, use percentile(p)"
   end
 
-  private_class_method def self.reduce_keywords (op, kw) # :nodoc:
+  private_class_method def self.reduce_keywords(op, kw) # :nodoc:
     if kw.key?(:axis)
       raise ArgumentError, "#{op}: unknown keyword: :axis (the iterator sets the axes)"
     end
@@ -320,7 +320,7 @@ class CAIterator
   # piece, as CArray#all / #any compose it: a masked cell leaves a piece
   # UNDEF unless a present cell settles it (a false for all, a true for
   # any).
-  private def kleene_settle (kind, r, cm)
+  private def kleene_settle(kind, r, cm)
     unless r.is_a?(CArray)
       settled = ( kind == :any ) ? r : !r
       return ( settled || cm == 0 ) ? r : UNDEF
@@ -332,7 +332,7 @@ class CAIterator
     out
   end
 
-  private def count_cells (view, *args, **kw)
+  private def count_cells(view, *args, **kw)
     return view.count(*args, **kw) if view.face?
     CArray.instance_method(:count).bind_call(view, *args, **kw)
   end

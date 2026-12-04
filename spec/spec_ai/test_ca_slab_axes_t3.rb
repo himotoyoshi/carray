@@ -2,7 +2,7 @@
 #
 # spec_ai/test_ca_slab_axes_t3.rb
 #
-# Phase C T3 capstone (PROPOSAL_CAPSTONE_PHASE_C.md C.2): formal Ruby
+# Formal Ruby
 # tests for CA_SLAB_AXES T3 — descriptor view per-slab materialise
 # fallback path (C.1) + innermost-STRIDE HOIST specialised path (C.1b).
 #

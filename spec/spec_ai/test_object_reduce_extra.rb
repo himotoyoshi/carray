@@ -1,7 +1,7 @@
 require_relative "../../lib/carray"
 require "test/unit"
 
-# PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH Phase 3.5: extended reduce
+# Extended reduce
 # family for CA_OBJECT — mean / accumulate / minmax / argmin / argmax
 # / argmin_addr / argmax_addr (= min_index / max_index / min_addr /
 # max_addr Ruby surface).

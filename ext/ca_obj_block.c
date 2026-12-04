@@ -38,7 +38,7 @@ ca_block_dsize (const void *ap)
    CAREFUL: the first 2*ndim slots must stay layout-compatible with
    ca_stride_pool_init so the base ca_stride_setup pool branch finds
    dim / strides at the same offsets.  See
-   devel/PROPOSAL_CARRAY_POOL_STANDARDIZATION.md. */
+   guides/devel/03_memory_management.md. */
 static size_t
 ca_block_pool_bytes (int8_t ndim)
 {
@@ -231,7 +231,7 @@ ca_block_func_create_mask (void *ap)
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_block_new (VALUE cary, int8_t ndim, ca_size_t *dim,
+rb_ca_block_new (volatile VALUE cary, int8_t ndim, ca_size_t *dim,
                  ca_size_t *start, ca_size_t *step, ca_size_t *count,
                  ca_size_t offset)
 {
@@ -240,7 +240,7 @@ rb_ca_block_new (VALUE cary, int8_t ndim, ca_size_t *dim,
   CABlock *ca;
 
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
 
   ca = ca_block_new(parent, ndim, dim, start, step, count, offset);
   obj = ca_wrap_struct(ca);
@@ -257,7 +257,7 @@ rb_cb_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_cb_initialize_copy (VALUE self, VALUE other)
+rb_cb_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CABlock *ca, *cs;
   TypedData_Get_Struct(self,  CABlock, &cablock_data_type, ca);
@@ -283,13 +283,13 @@ rb_cb_initialize_copy (VALUE self, VALUE other)
    `count` has no accessor: it is what `shape` already answers, and the
    name belongs to CArray#count. */
 #define rb_cb_get_attr_ary(name)                    \
-rb_cb_ ## name (VALUE self)                         \
+rb_cb_ ## name (volatile VALUE self)                \
 {                                                   \
     volatile VALUE ary;                             \
     CABlock *cb;                                    \
     int8_t i;                                       \
     TypedData_Get_Struct(self, CABlock, &cablock_data_type, cb); \
-    ary = rb_ary_new2(cb->ndim);                    \
+    ary = rb_ary_new_capa(cb->ndim);                    \
     for (i=0; i<cb->ndim; i++) {                    \
       rb_ary_store(ary, i, LONG2NUM(cb->name[i]));  \
     }                                               \
@@ -301,7 +301,7 @@ static VALUE rb_cb_get_attr_ary(start)
 static VALUE rb_cb_get_attr_ary(step)
 
 static VALUE
-rb_cb_offset (VALUE self)
+rb_cb_offset (volatile VALUE self)
 {
   CABlock *cb;
   TypedData_Get_Struct(self, CABlock, &cablock_data_type, cb);
@@ -313,13 +313,14 @@ rb_cb_offset (VALUE self)
    Equivalent to following the start[] + step[] geometry; used to
    project a view-local coordinate back onto the underlying buffer. */
 static VALUE
-rb_cb_idx2addr0 (int argc, VALUE *argv, VALUE self)
+rb_cb_idx2addr0 (int argc, VALUE *argv, volatile VALUE self)
 {
   CABlock *cb;
   ca_size_t addr;
   int8_t i;
   ca_size_t idxi;
 
+  rb_reject_options(rb_pop_options(&argc, &argv));
   TypedData_Get_Struct(self, CABlock, &cablock_data_type, cb);
 
   if (argc != cb->ndim) {
@@ -341,7 +342,7 @@ rb_cb_idx2addr0 (int argc, VALUE *argv, VALUE self)
    a view-local flat address, unravel it via ca_addr2index, and walk
    start[]/step[] to the corresponding parent flat address. */
 static VALUE
-rb_cb_addr2addr0 (VALUE self, VALUE raddr)
+rb_cb_addr2addr0 (volatile VALUE self, VALUE raddr)
 {
   CABlock *cb;
   ca_size_t addr = NUM2SIZE(raddr);

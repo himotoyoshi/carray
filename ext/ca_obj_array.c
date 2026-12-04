@@ -146,10 +146,10 @@ carray_setup_i (CArray *ca,
   ca_size_t k;
 
   /* check arguments */
-  CA_CHECK_DATA_TYPE_GIVEN(data_type);
-  CA_CHECK_RANK_GIVEN(ndim);
-  CA_CHECK_DIM_GIVEN(ndim, dim);
-  CA_CHECK_BYTES_GIVEN(data_type, bytes);
+  CA_CHECK_DATA_TYPE(data_type);
+  CA_CHECK_RANK(ndim);
+  CA_CHECK_DIM(ndim, dim);
+  CA_CHECK_BYTES(data_type, bytes);
 
   elements = ca_shape_elements(ndim, dim, bytes);
 
@@ -424,8 +424,8 @@ static int
 cscalar_setup (CScalar *ca,
                int8_t data_type, ca_size_t bytes, CArray *mask)
 {
-  CA_CHECK_DATA_TYPE_GIVEN(data_type);
-  CA_CHECK_BYTES_GIVEN(data_type, bytes);
+  CA_CHECK_DATA_TYPE(data_type);
+  CA_CHECK_BYTES(data_type, bytes);
 
   /* ca == NULL asks for the checks above only, so that a constructor can
      run them before it allocates. */
@@ -932,10 +932,10 @@ ca_scan_construct_args (int argc, VALUE *argv, int8_t *data_type,
                         ca_size_t *bytes, int8_t *ndim, ca_size_t *dim,
                         int *raw)
 {
-  volatile VALUE rtype, rdim, ropt, rbytes = Qnil, rraw = Qnil;
+  VALUE rtype, rdim, ropt, rbytes = Qnil, rraw = Qnil;
   int8_t i;
 
-  rb_scan_args(argc, argv, "21", (VALUE *)&rtype, (VALUE *) &rdim, (VALUE *) &ropt);
+  rb_scan_args(argc, argv, "21", &rtype, &rdim, &ropt);
   rb_scan_options(ropt, "bytes,raw", &rbytes, &rraw);
 
   *raw = ca_bool_arg(rraw, "raw");
@@ -946,18 +946,22 @@ ca_scan_construct_args (int argc, VALUE *argv, int8_t *data_type,
      guidance.  (View-side data_class propagation, e.g. refer(MyStruct,
      [N]), is handled elsewhere via the data_class inherit path.) */
   if ( TYPE(rtype) == T_CLASS ) {
+    volatile VALUE rshape = RB_TYPE_P(rdim, T_ARRAY)
+                            ? rb_ary_join(rdim, rb_str_new_cstr(", "))
+                            : rb_str_new_cstr("*shape");
     rb_raise(rb_eArgError,
-             "CArray.new(%"PRIsVALUE", ...) was removed in 3.0. "
-             "Use `CARecord.new(%"PRIsVALUE", *shape)` or define "
-             "`class MyArr < CARecord; data_class %"PRIsVALUE"; end`.",
-             rtype, rtype, rtype);
+             "CArray.new: %"PRIsVALUE" is a data class, not a data type; "
+             "an array of its records is `CARecord.new(%"PRIsVALUE", "
+             "%"PRIsVALUE")`, or define "
+             "`class MyArr < CARecord; data_class %"PRIsVALUE"; end`",
+             rb_inspect(rtype), rb_inspect(rtype), rshape, rb_inspect(rtype));
   }
 
   ca_refuse_type_number(rtype);
   rb_ca_guess_type_and_bytes(rtype, rbytes, data_type, bytes);
 
   Check_Type(rdim, T_ARRAY);
-  CA_CHECK_RANK_GIVEN(RARRAY_LEN(rdim));     /* before dim[] is filled */
+  CA_CHECK_RANK(RARRAY_LEN(rdim));     /* before dim[] is filled */
   *ndim = RARRAY_LEN(rdim);
   for (i=0; i<*ndim; i++) {
     dim[i] = ca_integer_arg(rb_ary_entry(rdim, i), "a dimension", NULL);
@@ -977,7 +981,7 @@ block.
 */
 
 static VALUE
-rb_ca_initialize (int argc, VALUE *argv, VALUE self)
+rb_ca_initialize (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *ca;
   int8_t data_type, ndim;
@@ -987,7 +991,7 @@ rb_ca_initialize (int argc, VALUE *argv, VALUE self)
 
   ca_scan_construct_args(argc, argv, &data_type, &bytes, &ndim, dim, &raw);
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   ca_check_uninitialized(ca);
   /* Checks first: a rejected argument leaves the struct as allocated, so
      it takes no pool and can be initialized again. */
@@ -1029,11 +1033,11 @@ rb_ca_initialize (int argc, VALUE *argv, VALUE self)
     }
     else if ( ca->ndim > 0 ) {
       ca_size_t idx[CA_RANK_MAX];
-      volatile VALUE ridx = rb_ary_new2(ca->ndim);
+      volatile VALUE ridx = rb_ary_new_capa(ca->ndim);
       rb_ca_index_walk(self, ca, 0, idx, ridx, CA_LOOP_STORE);
     }
     else {
-      /* 0-D safety net (rare from CArray.new path): yield no args. */
+      /* 0-D fallback (rare from CArray.new path): yield no args. */
       volatile VALUE rval = rb_yield_values2(0, NULL);
       rb_ca_store_addr(self, 0, rval);
     }
@@ -1052,7 +1056,7 @@ static VALUE
 rb_ca_s_fixlen (int argc, VALUE *argv, VALUE klass)  
 {                                                     
   volatile VALUE ropt = rb_pop_options(&argc, &argv); 
-  volatile VALUE rdim = rb_ary_new4(argc, argv);      
+  volatile VALUE rdim = rb_ary_new_from_values(argc, argv);      
   VALUE args[3] = { ID2SYM(ca_data_type_sym[CA_FIXLEN]), rdim, ropt };      
   return rb_class_new_instance(3, args, klass);       
 }
@@ -1066,7 +1070,7 @@ rb_ca_s_fixlen (int argc, VALUE *argv, VALUE klass)
   }                                                     \
   else {                                                \
     volatile VALUE ropt = rb_pop_options(&argc, &argv); \
-    volatile VALUE rdim = rb_ary_new4(argc, argv);      \
+    volatile VALUE rdim = rb_ary_new_from_values(argc, argv);      \
     VALUE args[3] = { ID2SYM(ca_data_type_sym[code]), rdim, ropt };      \
     return rb_class_new_instance(3, args, klass);       \
   }                                                     \
@@ -1219,15 +1223,18 @@ static VALUE rb_ca_s_VALUE (int argc, VALUE *argv, VALUE klass)
 
 */
 static VALUE
-rb_ca_initialize_copy (VALUE self, VALUE other)
+rb_ca_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CArray *ca, *cs;
 
-  rb_call_super(1, &other);
+  {
+    VALUE args[1] = { other };
+    rb_call_super(1, args);
+  }
 
-  TypedData_Get_Struct(self,  CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   ca_check_uninitialized(ca);
-  TypedData_Get_Struct(other, CArray, &carray_data_type, cs);
+  GetCArray(other, cs);
 
   ca_update_mask(cs);
   if ( ca_func[CA_OBJ_ARRAY].pool_init ) {
@@ -1262,14 +1269,14 @@ rb_ca_initialize_copy (VALUE self, VALUE other)
    a copy of a mask is still a mask (its class, CArrayMask, says so) and
    can no more hold a mask of its own than the original. */
 static void
-ca_dup_keep_state (VALUE self, volatile VALUE other)
+ca_dup_keep_state (volatile VALUE self, volatile VALUE other)
 {
   CArray *ca, *cs;
   if ( ! rb_obj_is_kind_of(other, rb_cCArray) ) {
     return;
   }
-  TypedData_Get_Struct(self,  CArray, &carray_data_type, ca);
-  TypedData_Get_Struct(other, CArray, &carray_data_type, cs);
+  GetCArray(self, ca);
+  GetCArray(other, cs);
   if ( ca_is_view(cs) ) {
     ca_keep_chain_flags(ca, cs);
   }
@@ -1293,7 +1300,7 @@ rb_ca_initialize_dup (VALUE self, VALUE other)
    going to be frozen (freeze: true, or freeze: omitted and the original
    frozen). */
 static VALUE
-rb_ca_initialize_clone (int argc, VALUE *argv, VALUE self)
+rb_ca_initialize_clone (int argc, VALUE *argv, volatile VALUE self)
 {
   VALUE orig, opts, vfreeze = Qnil;
   int will_freeze;
@@ -1309,7 +1316,7 @@ rb_ca_initialize_clone (int argc, VALUE *argv, VALUE self)
   will_freeze = NIL_P(vfreeze) ? OBJ_FROZEN(orig) : RTEST(vfreeze);
   if ( will_freeze ) {
     CArray *ca;
-    TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+    GetCArray(self, ca);
     ca_set_flag(ca, CA_FLAG_READ_ONLY);
   }
   return self;
@@ -1332,16 +1339,8 @@ rb_ca_wrap_clone (int argc, VALUE *argv, VALUE self)
   VALUE opt = Qnil, rfreeze = Qnil;
   volatile VALUE obj;
   rb_scan_args(argc, argv, "0:", &opt);
-  if ( ! NIL_P(opt) ) {
-    /* rb_get_kwargs refuses any key but freeze:, as Kernel#clone does. */
-    ID kw[1];
-    VALUE val[1];
-    kw[0] = rb_intern("freeze");
-    rb_get_kwargs(opt, kw, 0, 1, val);
-    if ( val[0] != Qundef ) {
-      rfreeze = val[0];
-    }
-  }
+  /* Any key but freeze: is refused, as Kernel#clone does. */
+  rb_scan_options(opt, "freeze", &rfreeze);
   obj = rb_ca_copy(self);
   if ( RTEST(rfreeze) || ( NIL_P(rfreeze) && OBJ_FROZEN(self) ) ) {
     rb_obj_freeze(obj);
@@ -1388,14 +1387,14 @@ rb_cs_s_allocate (VALUE klass)
 */
 
 static VALUE
-rb_cs_initialize (int argc, VALUE *argv, VALUE self)
+rb_cs_initialize (int argc, VALUE *argv, volatile VALUE self)
 {
-  volatile VALUE rtype, ropt, rbytes = Qnil;
+  VALUE rtype, ropt, rbytes = Qnil;
   CScalar *ca;
   int8_t data_type;
   ca_size_t bytes;
 
-  rb_scan_args(argc, argv, "11", (VALUE *) &rtype, (VALUE *) &ropt);
+  rb_scan_args(argc, argv, "11", &rtype, &ropt);
   rb_scan_options(ropt, "bytes", &rbytes);
   ca_refuse_type_number(rtype);
 
@@ -1591,7 +1590,7 @@ rb_cs_s_VALUE (int argc, VALUE *argv, VALUE klass) {
 */
 
 static VALUE
-rb_cs_initialize_copy (VALUE self, VALUE other)
+rb_cs_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CScalar *ca, *cs;
 
@@ -1618,8 +1617,8 @@ rb_cs_coerce (VALUE self, VALUE other)
 {
   CScalar *ca;
   TypedData_Get_Struct(self, CScalar, &cscalar_data_type, ca);
-  return rb_assoc_new(rb_cscalar_new_with_value(ca->data_type, ca->bytes, other), 
-                      self);
+  return rb_ary_new_from_args(2, rb_cscalar_new_with_value(ca->data_type, ca->bytes, other), 
+                                 self);
 }
 */
 
@@ -1639,7 +1638,7 @@ rb_ca_s_alloc_uninit (VALUE klass, VALUE rtype, VALUE rshape)
   int8_t i;
   rb_ca_guess_type_and_bytes(rtype, Qnil, &data_type, &bytes);
   Check_Type(rshape, T_ARRAY);
-  CA_CHECK_RANK_GIVEN(RARRAY_LEN(rshape));   /* before dim[] is filled */
+  CA_CHECK_RANK(RARRAY_LEN(rshape));   /* before dim[] is filled */
   ndim = (int8_t) RARRAY_LEN(rshape);
   for (i = 0; i < ndim; i++) dim[i] = ca_integer_arg(rb_ary_entry(rshape, i), "a dimension", NULL);
   return rb_carray_new(data_type, ndim, dim, bytes, NULL);

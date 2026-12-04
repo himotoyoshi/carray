@@ -19,9 +19,6 @@ require "test/unit"
 # What was never at stake is escalation: the per-cell default already touched
 # only the cells the caller named.  This is about the cost of a partial fill,
 # not about it reaching cells it should not.
-#
-# See devel/PROPOSAL_PARTIAL_FILL_WHOLE_ROOT_WRITEBACK.md section 6.3 for the
-# slot contract.
 
 class TestCAObjectPartialFill < Test::Unit::TestCase
 

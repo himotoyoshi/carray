@@ -11,7 +11,7 @@ class CArray
   # false for a name listed in CARRAY_SHORTCUTS_OFF (see
   # ext/carray_internal.h); a release build has no switch.
   unless respond_to?(:__fast_paths_enabled__)
-    def self.__fast_paths_enabled__ (name = nil) # :nodoc:
+    def self.__fast_paths_enabled__(name = nil) # :nodoc:
       true
     end
   end
@@ -31,7 +31,7 @@ class CArray
   # `_`->UNDEF parser is far more natural (and maintainable) in Ruby.
   # +type+ arrives as the data_type Symbol.  Required: without it
   # +CA_INT32("1 2 3")+ and friends raise.
-  def self.cast_string (type, v)
+  def self.cast_string(type, v)
     if type == CA_OBJECT
       return CScalar.new(CA_OBJECT) { v }
     else
@@ -54,7 +54,7 @@ class CArray
   # A true / false keyword of a Ruby method: true, false or nil (nil reads
   # as false), else ArgumentError naming the method and the keyword, as
   # ca_bool_arg does for a C one.
-  def self.bool_arg (value, key, verb)
+  def self.bool_arg(value, key, verb)
     return value if value == true || value == false
     return false if value.nil?
     raise ArgumentError, "#{verb}: #{key}: must be true or false (got #{value.inspect})"
@@ -65,7 +65,7 @@ class CArray
   # or UNDEF (a masked cell, returned as nil).  Another value raises
   # TypeError, as CArray.string refuses it: a String array is built from
   # Strings, and a number is not taken as its text.
-  def self.string_cells (values, holder)
+  def self.string_cells(values, holder)
     values.each_with_index.map do |v, i|
       next nil if v.nil? || UNDEF.equal?(v)
       next v if v.is_a?(String)
@@ -83,7 +83,7 @@ class CArray
   # is in range.  Returns [products, unsigned] (unsigned: whether the total
   # is uint64 rather than int64), or +nil+ for weights that are not integer.
   # A boolean array weighs its 0/1 cells, as uint8.
-  def integer_weighted_products (weights)
+  def integer_weighted_products(weights)
     return to_type(CA_UINT8).send(:integer_weighted_products, weights) if boolean? && ! face?
     return nil unless integer? && ! face?
     wint = weights.is_a?(Integer) ||
@@ -107,7 +107,7 @@ class CArray
 
   # The largest magnitude of the present cells of an Integer or an integer
   # array, as an Integer (0 where none is present).
-  private def largest_magnitude (v)
+  private def largest_magnitude(v)
     return v.abs if v.is_a?(Integer)
     lo, hi = v.minmax
     return 0 if lo.equal?(UNDEF)
@@ -117,7 +117,7 @@ class CArray
   # A total over integer_weighted_products: an object one (an Integer or an
   # object array) as int64 / uint64 where every value is in range, else
   # float64, as CArray#wsum answers.
-  def self.integer_weighted_total (total, unsigned)
+  def self.integer_weighted_total(total, unsigned)
     lo, hi = unsigned ? [0, 2**64 - 1] : [-(2**63), 2**63 - 1]
     unless total.is_a?(CArray)
       return total if ! total.is_a?(Integer) || total.between?(lo, hi)
@@ -128,6 +128,18 @@ class CArray
     total.to_type(ok ? (unsigned ? CA_UINT64 : CA_INT64) : CA_FLOAT64)
   end
   private_class_method :integer_weighted_total
+
+  # The data type in which the answers of pieces of one integer sum or prod
+  # are put together: an answer is int64 / uint64 for a piece whose total is
+  # in range and float64 for one whose total is not, and the whole answer is
+  # then float64, as the core's own axis: answer is. Naming the type lets the
+  # join take an integer past 2**53, which it otherwise refuses to round.
+  # nil where the answers already share a type.
+  def self.integer_total_join_type(answers)
+    types = answers.map(&:data_type).uniq
+    CA_FLOAT64 if types.size > 1 && types.include?(CA_FLOAT64)
+  end
+  private_class_method :integer_total_join_type
 
   # CA_OBJECT escape for the weighted-sum kernel (mkkernel object_escape:).
   # The C dispatcher (carray_kernels.c rb_ca_wsum_ki) intercepts CA_OBJECT
@@ -140,7 +152,7 @@ class CArray
   # ascending axis order), or an array of self.shape.  +opts+ is the trailing
   # options Hash (axis:/keep_axis:/min_count:/fill_value:) forwarded verbatim
   # by the C escape; it goes straight to +sum+.
-  def wsum_object (weights, *rest) # :nodoc:
+  def wsum_object(weights, *rest) # :nodoc:
     opts = object_weighted_options(rest, "wsum")
     weights = weights_over_self_shape(weights, opts[:axis], "wsum")
     return (self * weights).sum(**opts)
@@ -151,13 +163,13 @@ class CArray
   # (an Integer beyond int64 or beside a uint64 array, a signed array beside
   # a uint64 array), computed on Ruby Integers so the difference is exact.
   # +tol+ is a Float, zero, positive or infinite (the C entry checked it).
-  def is_close_by_value (other, tol)
+  def is_close_by_value(other, tol)
     integer_distance(other) <= tol
   end
   private :is_close_by_value
 
   # |a - b| <= tol * max(|a|, |b|), compared as Rationals.
-  def is_equiv_by_value (other, tol)
+  def is_equiv_by_value(other, tol)
     d = integer_distance(other)
     return d <= tol if tol.infinite?
     r = tol.to_r
@@ -165,12 +177,12 @@ class CArray
   end
   private :is_equiv_by_value
 
-  def integer_distance (other)
+  def integer_distance(other)
     (to_type(:object) - object_operand(other)).abs
   end
   private :integer_distance
 
-  def object_operand (v)
+  def object_operand(v)
     v.is_a?(CArray) ? v.to_type(:object) : v
   end
   private :object_operand
@@ -181,7 +193,7 @@ class CArray
   # an empty / all-masked slab or weights summing to zero yields UNDEF (the
   # object analogue of the numeric kernel's 0/0 -> NaN, since objects have no
   # NaN).  Weight forms and +opts+ as in {#wsum_object}.
-  def wmean_object (weights, *rest) # :nodoc:
+  def wmean_object(weights, *rest) # :nodoc:
     opts = object_weighted_options(rest, "wmean")
     axis      = opts[:axis]
     keep_axis = opts[:keep_axis]
@@ -210,7 +222,7 @@ class CArray
   # The options Hash the generated dispatcher forwards after the weights.
   # Anything else is a second positional argument, which the numeric
   # kernels refuse in the same words.
-  def object_weighted_options (rest, name) # :nodoc:
+  def object_weighted_options(rest, name) # :nodoc:
     opts = rest.last.is_a?(Hash) ? rest.pop : {}
     unless rest.empty?
       raise ArgumentError,
@@ -226,7 +238,10 @@ class CArray
   # is held to the shapes.  An array of the shape of the reduced axes (in ascending axis order) is
   # repeated along the kept axes; any other shape is refused, with the same
   # message as the numeric kernel.
-  def weights_over_self_shape (weights, axis, name) # :nodoc:
+  def weights_over_self_shape(weights, axis, name) # :nodoc:
+    if weights.nil?
+      raise TypeError, "#{name}: nil is not a weight; give a number, or a CArray of weights"
+    end
     unless weights.is_a?(CArray)
       return weights
     end
@@ -264,7 +279,7 @@ class CArray
   # its own name and its arguments to the private method +to+:
   #
   #   CArray.send(:define_named_methods, self, [:sum, :min], :fold_reduction)
-  #   # def sum (...) = fold_reduction(:sum, ...)
+  #   # def sum(...) = fold_reduction(:sum, ...)
   #
   # A method made by define_method carries no name in its frame, so an error
   # raised inside it cannot name the method the user called; a `def` does.
@@ -277,7 +292,7 @@ class CArray
   # __VALUE__ the value +names+ (a Hash) gives it, inspected.
   NAMED_METHOD = /\A(?:[a-z_]\w*[?!]?|\+|-|\*\*?|\/|%|<=>|==|<=?|>=?|<<|>>|&|\||\^|~|[+-]@)\z/
   private_constant :NAMED_METHOD
-  def self.define_named_methods (mod, names, to = nil, super_block: false, template: nil)
+  def self.define_named_methods(mod, names, to = nil, super_block: false, template: nil)
     loc = caller_locations(1, 1).first
     names.each do |name, value|
       unless name.to_s.match?(NAMED_METHOD)
@@ -305,7 +320,7 @@ class CArray
   # are joined value for value, so an integer past 2**53 would be rounded:
   # that list is refused, as promote_list refuses a pair whose common type
   # changes values (int32 with float32). Smaller integers join as before.
-  def self.promote_list_for (verb, list, data_type: nil)
+  def self.promote_list_for(verb, list, data_type: nil)
     out = begin
       CArray.promote_list(list, data_type: data_type)
     rescue ArgumentError, TypeError, CArray::DataTypeError => e
@@ -317,7 +332,7 @@ class CArray
   end
   private_class_method :promote_list_for
 
-  def self.refuse_rounded_64bit_integers (verb, list, out)
+  def self.refuse_rounded_64bit_integers(verb, list, out)
     common = out.first&.data_type
     return unless common == CA_FLOAT64 || common == CA_CMPLX128
     list.each do |piece|

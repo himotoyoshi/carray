@@ -1,4 +1,4 @@
-# Iterator-family segment-scan surface test (PROPOSAL_ITERATOR_FAMILY_PHASE4).
+# Iterator-family segment-scan surface test.
 #
 # The scan family (cumsum / cumprod / cummax / cummin / cumcount) is a "should"
 # member of the CAIterator surface: a scan writes a per-cell running statistic,

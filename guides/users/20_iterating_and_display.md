@@ -38,7 +38,7 @@ m.each_with_addr { |x, k| print "#{x}@#{k} " }
 #  0@0 1@1 2@2 3@3 4@4 5@5
 ```
 
-Called without a block, `each` returns an `Enumerator`, so the full Ruby `Enumerable` toolkit is available (`map`, `select`, `each_slice`, …):
+Called without a block, `each` returns an `Enumerator`, so all of Ruby's `Enumerable` methods are available (`map`, `select`, `each_slice`, …):
 
 ```ruby
 m.each.select(&:even?)     #  => [0, 2, 4]

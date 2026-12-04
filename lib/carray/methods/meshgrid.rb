@@ -47,7 +47,7 @@ class CArray
   #     xx, yy = CArray.meshgrid(x, y)
   #     xx.shape        # => [2, 3]
   #     yy.to_a         # => [[10.0, 10.0, 10.0], [20.0, 20.0, 20.0]]
-  def self.meshgrid (*axes, indexing: :xy, copy: true, sparse: false, &block)
+  def self.meshgrid(*axes, indexing: :xy, copy: true, sparse: false, &block)
     copy = CArray.send(:bool_arg, copy, "copy", "meshgrid")
     sparse = CArray.send(:bool_arg, sparse, "sparse", "meshgrid")
     unless indexing.is_a?(Symbol)

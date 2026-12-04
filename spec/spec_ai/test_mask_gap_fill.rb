@@ -1,5 +1,4 @@
 # Mask gap-fill: unmask / strip_mask with the method: keyword (hold / linear).
-# See devel/PROPOSAL_UNMASK_FILL_METHOD.md.
 
 require "carray"
 require "carray/categorical"

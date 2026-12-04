@@ -15,7 +15,8 @@
   of their own on top of this prefix, CATranspose / CAFarray / CARepeat /
   CAField are plain typedefs of it.  All of them inherit the operation
   table below unchanged, so a fast path added here reaches every one.
-  devel/CAStride.md is the reference for writing a subclass.
+  guides/devel/06_view_algebra_and_castride.md is the reference for
+  writing a subclass.
 
 ---------------------------------------------------------------------------- */
 
@@ -382,6 +383,7 @@ extern ca_operation_function_t ca_window_func;
    join by implementing fold_stride (open/closed principle on the foreign
    axis).  No new flags: the CAStride family is detected by attach-pointer
    identity, fold participation by fold_stride != NULL. */
+/* recursion: a loop up the chain; each fold_stride slot answers for one view */
 void
 ca_stride_compose_to_root (CAStride *leaf,
                            CArray **out_root,
@@ -1192,6 +1194,7 @@ int
 ca_root_lends_no_memory (void *ap)
 {
   CArray *root = (CArray *) ap;
+  ca_check_stack_room();
 
   if ( ca_is_entity(root) ) return 0;
   if ( ca_func[root->obj_type].attach == ca_stride_func.attach ) {
@@ -1697,6 +1700,7 @@ ca_stride_layout_is_permutation (int8_t ndim, const ca_size_t *dim,
   return 1;
 }
 
+/* recursion: fills the root, an entity */
 static void
 ca_stride_func_fill_data (void *ap, void *ptr)
 {
@@ -2169,7 +2173,7 @@ ca_stride_xfer_with_layout (CAStride *ca, int scatter, char *base,
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_stride_new (VALUE cary,
+rb_ca_stride_new (volatile VALUE cary,
                   int8_t data_type, ca_size_t bytes,
                   int8_t ndim, ca_size_t *dim,
                   ca_size_t *strides, ca_size_t base_offset)
@@ -2179,7 +2183,7 @@ rb_ca_stride_new (VALUE cary,
   CAStride *ca;
 
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
   ca = ca_stride_new(CA_OBJ_STRIDE, parent,
                      data_type, bytes, ndim, dim, strides, base_offset);
   obj = ca_wrap_struct(ca);
@@ -2195,7 +2199,7 @@ rb_cs_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_cs_initialize_copy (VALUE self, VALUE other)
+rb_cs_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAStride *ca, *cs;
   TypedData_Get_Struct(self,  CAStride, &castride_data_type, ca);
@@ -2222,13 +2226,13 @@ rb_cs_initialize_copy (VALUE self, VALUE other)
 
 /* Returns the byte strides as an Array of integers. */
 static VALUE
-rb_cs_strides (VALUE self)
+rb_cs_strides (volatile VALUE self)
 {
   CAStride *cs;
   volatile VALUE ary;
   int8_t i;
   TypedData_Get_Struct(self, CAStride, &castride_data_type, cs);
-  ary = rb_ary_new2(cs->ndim);
+  ary = rb_ary_new_capa(cs->ndim);
   for (i = 0; i < cs->ndim; i++) {
     rb_ary_store(ary, i, LL2NUM((long long) cs->strides[i]));
   }
@@ -2237,7 +2241,7 @@ rb_cs_strides (VALUE self)
 
 /* Returns the byte offset from parent->ptr to the [0,...,0] element. */
 static VALUE
-rb_cs_byte_offset (VALUE self)
+rb_cs_byte_offset (volatile VALUE self)
 {
   CAStride *cs;
   TypedData_Get_Struct(self, CAStride, &castride_data_type, cs);
@@ -2253,10 +2257,10 @@ rb_cs_byte_offset (VALUE self)
    known to stay inside the parent; here the caller supplies them, so an
    out-of-range combination reads or writes past the buffer. */
 static VALUE
-rb_ca_as_strided (int argc, VALUE *argv, VALUE self)
+rb_ca_as_strided (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *parent;
-  volatile VALUE ropt = Qnil, rshape = Qnil, rstrides = Qnil, roffset = Qnil;
+  VALUE ropt = Qnil, rshape = Qnil, rstrides = Qnil, roffset = Qnil;
   ca_size_t shape[CA_RANK_MAX];
   ca_size_t strides[CA_RANK_MAX];
   ca_size_t base_offset = 0;
@@ -2264,9 +2268,9 @@ rb_ca_as_strided (int argc, VALUE *argv, VALUE self)
   long len, i;
 
   rb_check_carray_object(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, parent);
+  GetCArray(self, parent);
 
-  rb_scan_args(argc, argv, "0:", (VALUE *) &ropt);
+  rb_scan_args(argc, argv, "0:", &ropt);
   if (NIL_P(ropt)) {
     rb_raise(rb_eArgError,
              "as_strided requires keyword arguments: shape:, strides:");
@@ -2310,10 +2314,10 @@ rb_ca_as_strided (int argc, VALUE *argv, VALUE self)
    mode: no padding.  Windows overlap, so the view aliases each parent cell
    from several positions. */
 static VALUE
-rb_ca_sliding_windows (int argc, VALUE *argv, VALUE self)
+rb_ca_sliding_windows (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *parent;
-  volatile VALUE rposary = Qnil, ropt = Qnil, rstep = Qnil;
+  VALUE rposary = Qnil, ropt = Qnil, rstep = Qnil;
   ca_size_t window[CA_RANK_MAX];
   ca_size_t step[CA_RANK_MAX];
   ca_size_t outdim[CA_RANK_MAX];
@@ -2323,12 +2327,12 @@ rb_ca_sliding_windows (int argc, VALUE *argv, VALUE self)
   long nargs;
 
   rb_check_carray_object(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, parent);
+  GetCArray(self, parent);
 
   ndim = parent->ndim;
   ca_check_rank_fits(2 * (long) ndim, "sliding_windows");
 
-  rb_scan_args(argc, argv, "*:", (VALUE *) &rposary, (VALUE *) &ropt);
+  rb_scan_args(argc, argv, "*:", &rposary, &ropt);
   if (! NIL_P(ropt)) {
     rb_scan_options(ropt, "step", &rstep);
   }
@@ -2420,10 +2424,10 @@ rb_ca_sliding_windows (int argc, VALUE *argv, VALUE self)
    so the result rank is ndim + S.  With S == ndim this is exactly
    sliding_windows. */
 static VALUE
-rb_ca_unfold (int argc, VALUE *argv, VALUE self)
+rb_ca_unfold (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *parent;
-  volatile VALUE rposary = Qnil, ropt = Qnil, rstep = Qnil;
+  VALUE rposary = Qnil, ropt = Qnil, rstep = Qnil;
   ca_size_t window[CA_RANK_MAX];
   ca_size_t step[CA_RANK_MAX];
   ca_size_t outdim[CA_RANK_MAX];
@@ -2434,11 +2438,11 @@ rb_ca_unfold (int argc, VALUE *argv, VALUE self)
   long nargs;
 
   rb_check_carray_object(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, parent);
+  GetCArray(self, parent);
 
   ndim = parent->ndim;
 
-  rb_scan_args(argc, argv, "*:", (VALUE *) &rposary, (VALUE *) &ropt);
+  rb_scan_args(argc, argv, "*:", &rposary, &ropt);
   if (! NIL_P(ropt)) {
     rb_scan_options(ropt, "step", &rstep);
   }
@@ -2539,10 +2543,10 @@ rb_ca_unfold (int argc, VALUE *argv, VALUE self)
    sliding_windows each parent dim must divide evenly, so no cell is dropped
    and none is aliased twice. */
 static VALUE
-rb_ca_block_view (int argc, VALUE *argv, VALUE self)
+rb_ca_block_view (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *parent;
-  volatile VALUE rposary = Qnil, ropt = Qnil;
+  VALUE rposary = Qnil, ropt = Qnil;
   ca_size_t block[CA_RANK_MAX];
   ca_size_t outdim[CA_RANK_MAX];
   ca_size_t outstrides[CA_RANK_MAX];
@@ -2551,12 +2555,12 @@ rb_ca_block_view (int argc, VALUE *argv, VALUE self)
   long nargs;
 
   rb_check_carray_object(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, parent);
+  GetCArray(self, parent);
 
   ndim = parent->ndim;
   ca_check_rank_fits(2 * (long) ndim, "block_view");
 
-  rb_scan_args(argc, argv, "*:", (VALUE *) &rposary, (VALUE *) &ropt);
+  rb_scan_args(argc, argv, "*:", &rposary, &ropt);
   rb_reject_options(ropt);
   nargs = RARRAY_LEN(rposary);
 
@@ -2626,10 +2630,10 @@ extern VALUE rb_ca_trans_new (VALUE cary, ca_size_t *imap);
    order.  A thin alias over `transposed` that names the intent, so it returns
    a CATranspose and inherits its alias path and mask propagation. */
 static VALUE
-rb_ca_dim_view (int argc, VALUE *argv, VALUE self)
+rb_ca_dim_view (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *parent;
-  volatile VALUE rposary = Qnil, ropt = Qnil;
+  VALUE rposary = Qnil, ropt = Qnil;
   ca_size_t iter_axes[CA_RANK_MAX];
   ca_size_t imap[CA_RANK_MAX];
   int8_t seen[CA_RANK_MAX];
@@ -2637,10 +2641,10 @@ rb_ca_dim_view (int argc, VALUE *argv, VALUE self)
   long nargs;
 
   rb_check_carray_object(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, parent);
+  GetCArray(self, parent);
   ndim = parent->ndim;
 
-  rb_scan_args(argc, argv, "*:", (VALUE *) &rposary, (VALUE *) &ropt);
+  rb_scan_args(argc, argv, "*:", &rposary, &ropt);
   rb_reject_options(ropt);
   nargs = RARRAY_LEN(rposary);
 
@@ -2657,7 +2661,7 @@ rb_ca_dim_view (int argc, VALUE *argv, VALUE self)
                (int) n_iter, (int) ndim);
     }
     for (i = 0; i < n_iter; i++) {
-      iter_axes[i] = ca_normalize_axis_arg(RARRAY_AREF(aary, i), ndim, NULL);
+      iter_axes[i] = rb_ca_normalize_axis_arg(RARRAY_AREF(aary, i), ndim, NULL);
     }
   }
   else if (nargs >= 1) {
@@ -2668,7 +2672,7 @@ rb_ca_dim_view (int argc, VALUE *argv, VALUE self)
     }
     n_iter = (int8_t) nargs;
     for (i = 0; i < n_iter; i++) {
-      iter_axes[i] = ca_normalize_axis_arg(RARRAY_AREF(rposary, i), ndim, NULL);
+      iter_axes[i] = rb_ca_normalize_axis_arg(RARRAY_AREF(rposary, i), ndim, NULL);
     }
   }
   else {
@@ -2756,11 +2760,11 @@ rb_ca_flip_build_view (VALUE self, CArray *parent, const int8_t *flip)
  * No rb_scan_args, safe to call directly from C.  axis is normalized
  * here (Python-style negative allowed).  For ext authors. */
 VALUE
-rb_ca_flip_axis (VALUE self, long axis)
+rb_ca_flip_axis (volatile VALUE self, long axis)
 {
   CArray *parent;
   rb_check_carray_object(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, parent);
+  GetCArray(self, parent);
   int8_t ndim = parent->ndim;
   long a = rb_ca_normalize_axis_for_ndim(axis, ndim,   /* axis-check: a long from a C caller */
                                          "flip_axis");
@@ -2771,20 +2775,20 @@ rb_ca_flip_axis (VALUE self, long axis)
 
 /* Ruby binding entry: parses *args (axes) -> builds flip[] -> forwards. */
 static VALUE
-rb_ca_flip (int argc, VALUE *argv, VALUE self)
+rb_ca_flip (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *parent;
-  volatile VALUE rposary = Qnil, ropt = Qnil;
+  VALUE rposary = Qnil, ropt = Qnil;
   ca_size_t axes[CA_RANK_MAX];
   int8_t flip[CA_RANK_MAX];
   int8_t ndim, n_axes, i;
   long nargs;
 
   rb_check_carray_object(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, parent);
+  GetCArray(self, parent);
   ndim = parent->ndim;
 
-  rb_scan_args(argc, argv, "*:", (VALUE *) &rposary, (VALUE *) &ropt);
+  rb_scan_args(argc, argv, "*:", &rposary, &ropt);
   rb_reject_options(ropt);
   nargs = RARRAY_LEN(rposary);
 
@@ -2805,7 +2809,7 @@ rb_ca_flip (int argc, VALUE *argv, VALUE self)
                  (int) n_axes, (int) ndim);
       }
       for (i = 0; i < n_axes; i++) {
-        axes[i] = ca_normalize_axis_arg(RARRAY_AREF(aary, i), ndim, NULL);
+        axes[i] = rb_ca_normalize_axis_arg(RARRAY_AREF(aary, i), ndim, NULL);
       }
     }
     else {
@@ -2816,7 +2820,7 @@ rb_ca_flip (int argc, VALUE *argv, VALUE self)
       }
       n_axes = (int8_t) nargs;
       for (i = 0; i < n_axes; i++) {
-        axes[i] = ca_normalize_axis_arg(RARRAY_AREF(rposary, i), ndim, NULL);
+        axes[i] = rb_ca_normalize_axis_arg(RARRAY_AREF(rposary, i), ndim, NULL);
       }
     }
 
@@ -2841,11 +2845,11 @@ rb_ca_flip (int argc, VALUE *argv, VALUE self)
    `offset` shifts off the main diagonal (positive = super, negative = sub);
    an offset past the relevant axis yields an empty view. */
 static VALUE
-rb_ca_diagonal (int argc, VALUE *argv, VALUE self)
+rb_ca_diagonal (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *parent;
-  volatile VALUE rposary = Qnil, ropt = Qnil;
-  volatile VALUE raxis = Qnil, roffset = Qnil;
+  VALUE rposary = Qnil, ropt = Qnil;
+  VALUE raxis = Qnil, roffset = Qnil;
   ca_size_t parent_byte_stride[CA_RANK_MAX];
   ca_size_t outdim[CA_RANK_MAX];
   ca_size_t outstrides[CA_RANK_MAX];
@@ -2857,14 +2861,14 @@ rb_ca_diagonal (int argc, VALUE *argv, VALUE self)
   long nargs;
 
   rb_check_carray_object(self);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, parent);
+  GetCArray(self, parent);
   ndim = parent->ndim;
 
   if (ndim < 2) {
     rb_raise(rb_eArgError, "diagonal: requires ndim >= 2 (got %d)", (int) ndim);
   }
 
-  rb_scan_args(argc, argv, "*:", (VALUE *) &rposary, (VALUE *) &ropt);
+  rb_scan_args(argc, argv, "*:", &rposary, &ropt);
   if (! NIL_P(ropt)) {
     rb_scan_options(ropt, "axis,offset", &raxis, &roffset);
   }
@@ -2895,8 +2899,8 @@ rb_ca_diagonal (int argc, VALUE *argv, VALUE self)
       rb_raise(rb_eArgError,
                "diagonal: axis: must be an Array of 2 integers");
     }
-    ai = ca_normalize_axis_arg(RARRAY_AREF(raxis, 0), ndim, NULL);
-    aj = ca_normalize_axis_arg(RARRAY_AREF(raxis, 1), ndim, NULL);
+    ai = rb_ca_normalize_axis_arg(RARRAY_AREF(raxis, 0), ndim, NULL);
+    aj = rb_ca_normalize_axis_arg(RARRAY_AREF(raxis, 1), ndim, NULL);
     if (ai == aj) {
       rb_raise(rb_eArgError, "diagonal: axis[0] and axis[1] must be distinct");
     }

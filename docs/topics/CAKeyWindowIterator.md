@@ -76,7 +76,7 @@ that you can check the window is what you meant:
 ```ruby
 w = temp.windows(on: time, before: "30 minutes", interval: "10 minutes")
 w.first_key       # where each window really starts
-w.is_complete     #=> [false, false, true, false, false]
+w.is_complete     #=> [ 0, 0, 1, 0, 0 ]
 w.mean.mask_where(w.is_complete.not)    # UNDEF where a window is short
 ```
 

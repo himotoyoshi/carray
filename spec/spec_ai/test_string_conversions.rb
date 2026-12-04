@@ -1,7 +1,7 @@
-# PROPOSAL_STRING_FACE_TRIO.md P.4 — inter-trio conversion API.
+# Conversion API between the three String Faces.
 #
 # to_string / to_fixlen_string / to_const_string follow the to_ca-family
-# organizing principle (§4.0): zero-copy wrap when the storage already matches
+# organizing principle: zero-copy wrap when the storage already matches
 # the target, materialise otherwise.  Mask and shape are carried.
 #
 # Regression sweep is `rake spec_ai`.

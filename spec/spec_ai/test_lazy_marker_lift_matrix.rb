@@ -1,8 +1,7 @@
 # ---------------------------------------------------------------------------
 # spec_ai/test_lazy_marker_lift_matrix.rb
 #
-# Deployment coverage for the CALazyMarker lift
-# (= devel/PROPOSAL_LAZY_MARKER_LIFT.md sections 4 and 5, Phase 2).
+# Deployment coverage for the CALazyMarker lift.
 #
 # The rule the lift is deployed by is stated as a rule, not as a list:
 #
@@ -14,7 +13,7 @@
 # supposed to be transparent to the lift is asserted to be transparent, not
 # merely left out.
 #
-# Sibling: devel/bench_lazy_view_kind_matrix.rb covers the same ground in
+# A benchmark covers the same ground in
 # the performance direction (a missed deployment shows up there as a fuse
 # expression that is slower than the eager one).  This file covers the
 # structural direction, which is what stays true regardless of machine.

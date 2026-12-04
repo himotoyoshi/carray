@@ -1,8 +1,7 @@
 /* ---------------------------------------------------------------------------
 
   Mask gap-fill hold: carry the last valid value forward into masked cells
-  along one axis.  Backing primitive for `unmask(method:)` / `strip_mask(method:)`
-  (see devel/PROPOSAL_UNMASK_FILL_METHOD.md).
+  along one axis.  Backing primitive for `unmask(method:)` / `strip_mask(method:)`.
 
   Hold copies a cell's bytes into masked cells with no arithmetic and no
   per-type behavior, so a single ca->bytes-width memcpy walk covers every
@@ -27,7 +26,7 @@
      - masked before any value (leading run) -> output stays masked (UNDEF),
        since there is no value to carry (hold has no identity). */
 static VALUE
-rb_ca_hold_forward (VALUE self, int axis)
+rb_ca_hold_forward (volatile VALUE self, int axis)
 {
   CArray *ca, *co;
   GetCArray(self, ca);
@@ -110,11 +109,11 @@ rb_ca_hold_forward (VALUE self, int axis)
    Integer (negative counts from the end).  The Ruby wrapper composes
    backward / flatten / linear on top of this. */
 static VALUE
-rb_ca_hold_method (VALUE self, VALUE raxis)
+rb_ca_hold_method (volatile VALUE self, VALUE raxis)
 {
   CArray *ca;
   GetCArray(self, ca);
-  return rb_ca_hold_forward(self, ca_normalize_axis_arg(raxis, ca->ndim, NULL));
+  return rb_ca_hold_forward(self, rb_ca_normalize_axis_arg(raxis, ca->ndim, NULL));
 }
 
 /* first / last: the reduction sibling of hold.  Reduce each fiber to its
@@ -123,13 +122,13 @@ rb_ca_hold_method (VALUE self, VALUE raxis)
    (all masked, or empty) yields UNDEF.  A user who wants a default instead
    of UNDEF completes at the call site: `a.first(axis: 0).strip_mask(v)`. */
 static VALUE
-rb_ca_first_last_reduce (VALUE self, int argc, VALUE *argv, int backward)
+rb_ca_first_last_reduce (volatile VALUE self, int argc, VALUE *argv, int backward)
 {
   CArray *ca, *co;
   GetCArray(self, ca);
 
   volatile VALUE ropt = rb_pop_options(&argc, &argv);
-  volatile VALUE raxis = Qnil, rkeep_axis = Qnil;
+  VALUE raxis = Qnil, rkeep_axis = Qnil;
   rb_scan_options(ropt, "axis,keep_axis", &raxis, &rkeep_axis);
   if ( argc > 0 ) {
     rb_raise(rb_eArgError,

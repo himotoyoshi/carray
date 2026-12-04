@@ -665,7 +665,7 @@ ki_attach_stack_parents (ca_iter_state *st, CAStack *stack)
   st->stack_parent_ptrs =
       (char **) xmalloc(stack->n_parents * sizeof(char *));
   for ( int32_t kk = 0; kk < stack->n_parents; kk++ ) {
-    ca_attach(stack->parents[kk]);   /* window: finish detaches the counted parents */
+    ca_attach(stack->parents[kk]);   /* attach: finish detaches the counted parents */
     st->stack_parent_ptrs[kk] = (char *) stack->parents[kk]->ptr;
     st->stack_n_parents = kk + 1;
   }
@@ -1274,7 +1274,7 @@ ki_open_l2 (ca_iter_state *st, CArray *src, ca_slab_policy_t policy,
        are kept for next_slab_axes to build each slab's subset. */
     CArray   *parent = CAVIEW(src)->parent;
     ca_size_t b = src->bytes;
-    ca_attach(parent);    /* window: finish detaches st->root */
+    ca_attach(parent);    /* attach: finish detaches st->root */
     st->root = parent;
     memcpy(st->descs, plan->descs, src->ndim * sizeof(ca_axis_desc_t));
     memcpy(st->parent_axis_dims, plan->pdims, src->ndim * sizeof(ca_size_t));
@@ -1304,7 +1304,7 @@ ki_open_l2 (ca_iter_state *st, CArray *src, ca_slab_policy_t policy,
     CArray        *parent = CAVIEW(src)->parent;
     ca_axis_desc_t local_descs[CA_RANK_MAX];
     const void    *bound_fill = NULL;
-    ca_attach(parent);    /* window: finish detaches st->root */
+    ca_attach(parent);    /* attach: finish detaches st->root */
     st->root = parent;
     memcpy(local_descs, plan->descs, src->ndim * sizeof(ca_axis_desc_t));
     if ( ca_func[src->obj_type].attach == ca_window_func.attach ) {
@@ -1356,7 +1356,7 @@ ki_open_l2 (ca_iter_state *st, CArray *src, ca_slab_policy_t policy,
     memcpy(st->descs, plan->descs, src->ndim * sizeof(ca_axis_desc_t));
     memcpy(st->parent_axis_dims, plan->pdims, src->ndim * sizeof(ca_size_t));
     st->desc_ndim = src->ndim;
-    ca_attach(parent);    /* window: finish detaches st->root */
+    ca_attach(parent);    /* attach: finish detaches st->root */
     st->root       = parent;
     st->alias_mode = CA_ITER_ALIAS_STRIDED;
     st->alias_ptr  = (char *) parent->ptr;
@@ -1448,7 +1448,7 @@ ki_open_l2 (ca_iter_state *st, CArray *src, ca_slab_policy_t policy,
         ca_size_t   n    = pm->elements;
         boolean8_t *copy = (boolean8_t *) xmalloc(n > 0 ? n : 1);
         st->stack_parent_mask_ptrs[kk] = copy;
-        ca_attach(pm);   /* window: only a memcpy before the detach */
+        ca_attach(pm);   /* attach: only a memcpy before the detach */
         memcpy(copy, pm->ptr, n);
         ca_detach(pm);
       }
@@ -1469,7 +1469,7 @@ ki_open_l2 (ca_iter_state *st, CArray *src, ca_slab_policy_t policy,
     st->composed_base = plan->base;
     memcpy(lay.slab_strides,  plan->composed, src->ndim * sizeof(ca_size_t));
     memcpy(lay.outer_strides, plan->composed, src->ndim * sizeof(ca_size_t));
-    ca_attach(plan->root);            /* window: finish detaches st->root */
+    ca_attach(plan->root);            /* attach: finish detaches st->root */
     st->root       = plan->root;      /* recorded once attached */
     st->alias_mode = CA_ITER_ALIAS_STRIDED;
     st->alias_ptr  = (char *) plan->root->ptr;
@@ -2768,8 +2768,8 @@ ca_iter_ensure_finish_one (VALUE arg)
   return Qnil;
 }
 
-/* Finishes the walks in reverse order of their slots, as nested windows
-   close.  A finish can raise: on a WRITE walk whose root is a view, it
+/* Finishes the walks in reverse order of their slots, as nested attaches
+   are detached.  A finish can raise: on a WRITE walk whose root is a view, it
    syncs the root (ca_sync_detach) through the view's slots.  Each finish
    is therefore run under rb_protect, so a raise from one does not leave
    the states before it unfinished; the first raise is re-raised once
@@ -2876,7 +2876,7 @@ t1_smoke_next_row (ca_iter_state *st, char **p, ca_size_t *n,
 /* L1 smoke (steps 1+2): CArray.t1_smoke(ca) -> Hash with
    rc / slabs / total_elems / ptr_nonnull / alias_mode / data. */
 static VALUE
-rb_t1_smoke (VALUE klass, VALUE vsrc)
+rb_t1_smoke (VALUE klass, volatile VALUE vsrc)
 {
   CArray         *src;
   ca_iter_state   st;
@@ -2890,7 +2890,7 @@ rb_t1_smoke (VALUE klass, VALUE vsrc)
   VALUE           result;
   VALUE           data;
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   data = rb_str_new(0, 0);
 
   rc = ca_iter_state_init_l1(&st, src, CA_SLAB_WHOLE, NULL, 0, 0);
@@ -2926,7 +2926,7 @@ rb_t1_smoke (VALUE klass, VALUE vsrc)
      strides       => Array<Integer> — stride_bytes per yielded slab
    On error rc != OK, the walk fields are 0 / empty. */
 static VALUE
-rb_t1_smoke_strided (VALUE klass, VALUE vsrc)
+rb_t1_smoke_strided (VALUE klass, volatile VALUE vsrc)
 {
   CArray         *src;
   ca_iter_state   st;
@@ -2938,7 +2938,7 @@ rb_t1_smoke_strided (VALUE klass, VALUE vsrc)
   int             alias_mode  = CA_ITER_ALIAS_NONE;
   VALUE           result, data, strides_arr;
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   data        = rb_str_new(0, 0);
   strides_arr = rb_ary_new();
 
@@ -2976,7 +2976,7 @@ rb_t1_smoke_strided (VALUE klass, VALUE vsrc)
    slab counts).  Only supports float64 sources for now — the smoke
    API isn't a public surface and this is bench scaffolding. */
 static VALUE
-rb_t1_smoke_sum_strided_f64 (VALUE klass, VALUE vsrc)
+rb_t1_smoke_sum_strided_f64 (VALUE klass, volatile VALUE vsrc)
 {
   CArray         *src;
   ca_iter_state   st;
@@ -2985,7 +2985,7 @@ rb_t1_smoke_sum_strided_f64 (VALUE klass, VALUE vsrc)
   int             rc;
   double          acc = 0.0;
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   if ( src->data_type != CA_FLOAT64 ) {
     rb_raise(rb_eTypeError,
              "t1_smoke_sum_strided_f64 expects a float64 source");
@@ -3013,7 +3013,7 @@ rb_t1_smoke_sum_strided_f64 (VALUE klass, VALUE vsrc)
    using next_slab (alias direct write if cheap, scratch+sync if not).
    Returns iter rc; on rc != OK src is not modified. */
 static VALUE
-rb_t1_smoke_write_fill_f64 (VALUE klass, VALUE vsrc, VALUE vval)
+rb_t1_smoke_write_fill_f64 (VALUE klass, volatile VALUE vsrc, VALUE vval)
 {
   CArray         *src;
   ca_iter_state   st;
@@ -3022,7 +3022,7 @@ rb_t1_smoke_write_fill_f64 (VALUE klass, VALUE vsrc, VALUE vval)
   double          v = NUM2DBL(vval);
   int             rc;
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   if ( src->data_type != CA_FLOAT64 ) {
     rb_raise(rb_eTypeError, "expects a float64 source");
   }
@@ -3044,7 +3044,7 @@ rb_t1_smoke_write_fill_f64 (VALUE klass, VALUE vsrc, VALUE vval)
    t1_smoke_write_fill_f64).  Kernel walks the strided
    slab and writes val at every position; sync_slab scatters back. */
 static VALUE
-rb_t1_smoke_write_fill_strided_f64 (VALUE klass, VALUE vsrc, VALUE vval)
+rb_t1_smoke_write_fill_strided_f64 (VALUE klass, volatile VALUE vsrc, VALUE vval)
 {
   CArray         *src;
   ca_iter_state   st;
@@ -3053,7 +3053,7 @@ rb_t1_smoke_write_fill_strided_f64 (VALUE klass, VALUE vsrc, VALUE vval)
   double          v = NUM2DBL(vval);
   int             rc;
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   if ( src->data_type != CA_FLOAT64 ) {
     rb_raise(rb_eTypeError, "expects a float64 source");
   }
@@ -3079,7 +3079,7 @@ rb_t1_smoke_write_fill_strided_f64 (VALUE klass, VALUE vsrc, VALUE vval)
    Parent is left in a partially-written state (alias path) or
    unchanged (scratch path, pre-sync). */
 static VALUE
-rb_t1_smoke_write_partial_raise_f64 (VALUE klass, VALUE vsrc,
+rb_t1_smoke_write_partial_raise_f64 (VALUE klass, volatile VALUE vsrc,
                                      VALUE vval, VALUE vraise_at)
 {
   CArray         *src;
@@ -3090,7 +3090,7 @@ rb_t1_smoke_write_partial_raise_f64 (VALUE klass, VALUE vsrc,
   ca_size_t       raise_at = NUM2SIZET(vraise_at);
   int             rc;
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   if ( src->data_type != CA_FLOAT64 ) {
     rb_raise(rb_eTypeError, "expects a float64 source");
   }
@@ -3137,7 +3137,7 @@ cmp_double (const void *a, const void *b)
    mechanics (multi-slab walk, per-slab fill of strided cells)
    without a strided qsort of its own. */
 static VALUE
-rb_t1_smoke_sort_row_f64 (VALUE klass, VALUE vsrc)
+rb_t1_smoke_sort_row_f64 (VALUE klass, volatile VALUE vsrc)
 {
   CArray         *src;
   ca_iter_state   st;
@@ -3146,7 +3146,7 @@ rb_t1_smoke_sort_row_f64 (VALUE klass, VALUE vsrc)
   int             rc;
   double          scratch[CA_DIM_MAX > 0 ? 4096 : 4096];  /* row-cap, see below */
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   if ( src->data_type != CA_FLOAT64 ) {
     rb_raise(rb_eTypeError, "expects a float64 source");
   }
@@ -3184,7 +3184,7 @@ rb_t1_smoke_sort_row_f64 (VALUE klass, VALUE vsrc)
    Returns rc + mask_seen (Boolean: was out_mask non-NULL at first
    yield) + mask_bytes (String: concatenated mask bytes). */
 static VALUE
-rb_t1_smoke_with_mask (VALUE klass, VALUE vsrc)
+rb_t1_smoke_with_mask (VALUE klass, volatile VALUE vsrc)
 {
   CArray         *src;
   ca_iter_state   st;
@@ -3195,7 +3195,7 @@ rb_t1_smoke_with_mask (VALUE klass, VALUE vsrc)
   int             mask_seen = 0;
   VALUE           mask_bytes, result;
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   mask_bytes = rb_str_new(0, 0);
 
   rc = ca_iter_state_init_l1(&st, src, CA_SLAB_WHOLE, NULL, 0, 0);
@@ -3232,7 +3232,7 @@ rb_t1_smoke_with_mask (VALUE klass, VALUE vsrc)
    t1_smoke includes an rb_str_cat that doubles the materialise
    memcpy cost. */
 static VALUE
-rb_t1_smoke_attach (VALUE klass, VALUE vsrc)
+rb_t1_smoke_attach (VALUE klass, volatile VALUE vsrc)
 {
   CArray         *src;
   ca_iter_state   st;
@@ -3242,7 +3242,7 @@ rb_t1_smoke_attach (VALUE klass, VALUE vsrc)
   ca_size_t       total = 0;
   volatile char   sink  = 0;
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   rc = ca_iter_state_init_l1(&st, src, CA_SLAB_WHOLE, NULL, 0, 0);
   if ( rc != CA_ITER_OK ) return INT2NUM(rc);
 
@@ -3259,7 +3259,7 @@ rb_t1_smoke_attach (VALUE klass, VALUE vsrc)
    but walks the innermost axis through init_l2 so descriptor sources
    can be exercised through the L2 path. */
 static VALUE
-rb_t1_smoke_attach_strided (VALUE klass, VALUE vsrc)
+rb_t1_smoke_attach_strided (VALUE klass, volatile VALUE vsrc)
 {
   CArray         *src;
   ca_iter_state   st;
@@ -3269,7 +3269,7 @@ rb_t1_smoke_attach_strided (VALUE klass, VALUE vsrc)
   ca_size_t       total = 0;
   volatile char   sink  = 0;
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   rc = t1_smoke_open_rows(&st, src, 0);
   if ( rc != CA_ITER_OK ) return INT2NUM(rc);
 
@@ -3287,7 +3287,7 @@ rb_t1_smoke_attach_strided (VALUE klass, VALUE vsrc)
    the rc — used to verify NO_MASK enforcement (and any future
    flag-gated rejection paths) without needing a full kernel walk. */
 static VALUE
-rb_t1_smoke_init_rc (VALUE klass, VALUE vsrc, VALUE vflags)
+rb_t1_smoke_init_rc (VALUE klass, volatile VALUE vsrc, VALUE vflags)
 {
   CArray         *src;
   ca_iter_state   st;
@@ -3295,7 +3295,7 @@ rb_t1_smoke_init_rc (VALUE klass, VALUE vsrc, VALUE vflags)
   /* fits: a development smoke argument, not a cell */
   uint32_t        flags = (uint32_t) NUM2UINT(vflags);
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   rc = ca_iter_state_init_l1(&st, src, CA_SLAB_WHOLE, NULL, 0, flags);
   if ( rc == CA_ITER_OK ) ca_iter_state_finish(&st);
   return INT2NUM(rc);
@@ -3323,10 +3323,10 @@ rb_t1_smoke_sum_axes_f64 (int argc, VALUE *argv, VALUE klass)
   double          acc = 0.0;
   int             i;
 
-  if ( argc < 2 ) {
-    rb_raise(rb_eArgError, "t1_smoke_sum_axes_f64 expects (ca, axis...)");
-  }
-  TypedData_Get_Struct(argv[0], CArray, &carray_data_type, src);
+  rb_reject_options(rb_pop_options(&argc, &argv));
+  rb_check_arity(argc, 2, UNLIMITED_ARGUMENTS);   /* (ca, axis...) */
+  /* gc: argv holds it for the call */
+  GetCArray(argv[0], src);
   if ( src->data_type != CA_FLOAT64 ) {
     rb_raise(rb_eTypeError, "t1_smoke_sum_axes_f64 expects a float64 source");
   }
@@ -3387,7 +3387,8 @@ rb_t1_test_parse_reduce_axes (int argc, VALUE *argv, VALUE klass)
     rb_raise(rb_eArgError,
              "t1_test_parse_reduce_axes expects (ca, *axis_args)");
   }
-  TypedData_Get_Struct(argv[0], CArray, &carray_data_type, ca);
+  /* gc: argv holds it for the call */
+  GetCArray(argv[0], ca);
   naxes = rb_ca_parse_reduce_axes(argc - 1, argv + 1, ca, axes);
 
   VALUE arr = rb_ary_new_capa(naxes);
@@ -3409,10 +3410,12 @@ rb_test_parse_reduce_axes_kw (int argc, VALUE *argv, VALUE klass)
   int8_t  axes[CA_RANK_MAX];
   int8_t  naxes;
   int     i;
-  VALUE   ca_obj, kw_hash, axis_val = Qnil;
+  VALUE   ca_obj_arg, kw_hash, axis_val = Qnil;
+  volatile VALUE ca_obj;
 
-  rb_scan_args(argc, argv, "1:", &ca_obj, &kw_hash);
-  TypedData_Get_Struct(ca_obj, CArray, &carray_data_type, ca);
+  rb_scan_args(argc, argv, "1:", &ca_obj_arg, &kw_hash);
+  ca_obj = ca_obj_arg;
+  GetCArray(ca_obj, ca);
 
   rb_scan_options(kw_hash, "axis", &axis_val);
 
@@ -3436,10 +3439,8 @@ rb_t1_test_new_reduced (int argc, VALUE *argv, VALUE klass)
   int8_t  naxes;
   int32_t data_type;
 
-  if ( argc < 3 ) {
-    rb_raise(rb_eArgError,
-             "t1_test_new_reduced expects (ca, data_type, axis...) with >= 1 axis");
-  }
+  rb_reject_options(rb_pop_options(&argc, &argv));
+  rb_check_arity(argc, 3, UNLIMITED_ARGUMENTS);   /* (ca, data_type, axis...) */
   /* Accept Symbol / Integer / Class / String alike through
      rb_ca_guess_type. */
   data_type = (int32_t) rb_ca_guess_type(argv[1]);
@@ -3462,10 +3463,10 @@ rb_t1_test_new_reduced (int argc, VALUE *argv, VALUE klass)
    is fixed to CA_BOOLEAN (ca_obj_reduce.c:71). */
 
 static VALUE
-rb_t1_make_reduce (VALUE klass, VALUE vparent, VALUE vcount, VALUE voffset)
+rb_t1_make_reduce (VALUE klass, volatile VALUE vparent, VALUE vcount, VALUE voffset)
 {
   CArray *parent;
-  TypedData_Get_Struct(vparent, CArray, &carray_data_type, parent);
+  GetCArray(vparent, parent);
   ca_size_t count  = NUM2SIZE(vcount);
   ca_size_t offset = NUM2SIZE(voffset);
   CArray *r = (CArray *) ca_reduce_new(parent, count, offset);
@@ -3475,7 +3476,7 @@ rb_t1_make_reduce (VALUE klass, VALUE vparent, VALUE vcount, VALUE voffset)
 /* READ smoke for CAReduce: returns Hash mirroring t1_smoke (rc / slabs /
    total_elems / alias_mode / data) so binary parity is checkable. */
 static VALUE
-rb_t1_smoke_reduce_read (VALUE klass, VALUE vparent, VALUE vcount, VALUE voffset)
+rb_t1_smoke_reduce_read (VALUE klass, volatile VALUE vparent, VALUE vcount, VALUE voffset)
 {
   CArray         *parent;
   ca_iter_state   st;
@@ -3488,7 +3489,7 @@ rb_t1_smoke_reduce_read (VALUE klass, VALUE vparent, VALUE vcount, VALUE voffset
   VALUE           result, data;
   CArray         *reduce;
 
-  TypedData_Get_Struct(vparent, CArray, &carray_data_type, parent);
+  GetCArray(vparent, parent);
   ca_size_t count  = NUM2SIZE(vcount);
   ca_size_t offset = NUM2SIZE(voffset);
   reduce = (CArray *) ca_reduce_new(parent, count, offset);
@@ -3525,7 +3526,7 @@ rb_t1_smoke_reduce_read (VALUE klass, VALUE vparent, VALUE vcount, VALUE voffset
    [offset..offset+elems*count) bytes should all equal val.  Returns
    rc; on rc != OK parent is not modified. */
 static VALUE
-rb_t1_smoke_reduce_write_broadcast (VALUE klass, VALUE vparent,
+rb_t1_smoke_reduce_write_broadcast (VALUE klass, volatile VALUE vparent,
                                     VALUE vcount, VALUE voffset, VALUE vval)
 {
   CArray         *parent;
@@ -3537,7 +3538,7 @@ rb_t1_smoke_reduce_write_broadcast (VALUE klass, VALUE vparent,
   /* fits: a development smoke argument, not a cell */
   uint8_t         v = (uint8_t) NUM2UINT(vval);
 
-  TypedData_Get_Struct(vparent, CArray, &carray_data_type, parent);
+  GetCArray(vparent, parent);
   ca_size_t count  = NUM2SIZE(vcount);
   ca_size_t offset = NUM2SIZE(voffset);
   reduce = (CArray *) ca_reduce_new(parent, count, offset);
@@ -3567,7 +3568,7 @@ rb_t1_smoke_reduce_write_broadcast (VALUE klass, VALUE vparent,
    scratch.                                                            */
 
 static VALUE
-rb_t1_smoke_remap_read (VALUE klass, VALUE vref, VALUE vidx)
+rb_t1_smoke_remap_read (VALUE klass, volatile VALUE vref, volatile VALUE vidx)
 {
   CArray         *ref, *idx, *view;
   ca_iter_state   st;
@@ -3580,8 +3581,8 @@ rb_t1_smoke_remap_read (VALUE klass, VALUE vref, VALUE vidx)
   VALUE           result, data;
 
   (void) klass;
-  TypedData_Get_Struct(vref, CArray, &carray_data_type, ref);
-  TypedData_Get_Struct(vidx, CArray, &carray_data_type, idx);
+  GetCArray(vref, ref);
+  GetCArray(vidx, idx);
   view = ca_remap_new(ref, idx);
   data = rb_str_new(0, 0);
 
@@ -3607,7 +3608,7 @@ rb_t1_smoke_remap_read (VALUE klass, VALUE vref, VALUE vidx)
 }
 
 static VALUE
-rb_t1_smoke_remap_read_strided (VALUE klass, VALUE vref, VALUE vidx)
+rb_t1_smoke_remap_read_strided (VALUE klass, volatile VALUE vref, volatile VALUE vidx)
 {
   CArray         *ref, *idx, *view;
   ca_iter_state   st;
@@ -3620,8 +3621,8 @@ rb_t1_smoke_remap_read_strided (VALUE klass, VALUE vref, VALUE vidx)
   VALUE           result, data;
 
   (void) klass;
-  TypedData_Get_Struct(vref, CArray, &carray_data_type, ref);
-  TypedData_Get_Struct(vidx, CArray, &carray_data_type, idx);
+  GetCArray(vref, ref);
+  GetCArray(vidx, idx);
   view = ca_remap_new(ref, idx);
   data = rb_str_new(0, 0);
 
@@ -3654,7 +3655,7 @@ rb_t1_smoke_remap_read_strided (VALUE klass, VALUE vref, VALUE vidx)
    sync_slab send the changed cells back to ref through the view
    (ki_scratch_push_changed: ca_xfer_addrs PUT). */
 static VALUE
-rb_t1_smoke_remap_write_fill_f64 (VALUE klass, VALUE vref, VALUE vidx,
+rb_t1_smoke_remap_write_fill_f64 (VALUE klass, volatile VALUE vref, volatile VALUE vidx,
                                   VALUE vval)
 {
   CArray         *ref, *idx, *view;
@@ -3665,8 +3666,8 @@ rb_t1_smoke_remap_write_fill_f64 (VALUE klass, VALUE vref, VALUE vidx,
   double          v = NUM2DBL(vval);
 
   (void) klass;
-  TypedData_Get_Struct(vref, CArray, &carray_data_type, ref);
-  TypedData_Get_Struct(vidx, CArray, &carray_data_type, idx);
+  GetCArray(vref, ref);
+  GetCArray(vidx, idx);
   view = ca_remap_new(ref, idx);
 
   rc = ca_iter_state_init_l1(&st, view, CA_SLAB_WHOLE, NULL, 0,
@@ -3700,11 +3701,10 @@ static VALUE
 rb_caf_smoke_sum_f64 (int argc, VALUE *argv, VALUE klass)
 {
   (void) klass;
-  if ( argc < 2 ) {
-    rb_raise(rb_eArgError, "expected (src, axis_int, ...)");
-  }
+  rb_reject_options(rb_pop_options(&argc, &argv));
+  rb_check_arity(argc, 2, UNLIMITED_ARGUMENTS);   /* (src, axis...) */
 
-  VALUE   vsrc = argv[0];
+  volatile VALUE vsrc = argv[0];
   CArray *ca;
   GetCArray(vsrc, ca);
 
@@ -3722,7 +3722,7 @@ rb_caf_smoke_sum_f64 (int argc, VALUE *argv, VALUE klass)
   /* Output: same layout policy as sum_ki (= reduced shape via
      rb_ca_new_reduced).  For full reduction naxes == ndim, output
      is a 1-element CArray that we unwrap to Float below. */
-  VALUE   vout = rb_ca_new_reduced(vsrc, slab_axes, naxes, CA_FLOAT64, 0);
+  volatile VALUE vout = rb_ca_new_reduced(vsrc, slab_axes, naxes, CA_FLOAT64, 0);
   CArray *co;
   GetCArray(vout, co);
   double *op = (double *) co->ptr;
@@ -3787,7 +3787,7 @@ rb_caf_smoke_sum_f64 (int argc, VALUE *argv, VALUE klass)
    always the innermost (ca->ndim - 1); there is no axis argument.
    Demonstrates the 2-iter pattern. */
 static VALUE
-rb_caf_smoke_double_f64 (VALUE klass, VALUE vsrc)
+rb_caf_smoke_double_f64 (VALUE klass, volatile VALUE vsrc)
 {
   (void) klass;
   CArray *ca;
@@ -3796,7 +3796,7 @@ rb_caf_smoke_double_f64 (VALUE klass, VALUE vsrc)
     rb_raise(rb_eTypeError, "expected float64 source");
   }
 
-  VALUE   vout = rb_ca_template_with_type(vsrc, INT2NUM(CA_FLOAT64), Qnil);
+  volatile VALUE vout = rb_ca_template_with_type(vsrc, INT2NUM(CA_FLOAT64), Qnil);
   CArray *co;
   GetCArray(vout, co);
 
@@ -3838,7 +3838,7 @@ rb_caf_smoke_double_f64 (VALUE klass, VALUE vsrc)
 /* form 1 (NO_MASK single): per-axis sum, returns total sum.
    Catalog: CA_FOR_EACH_FIBER. */
 static VALUE
-rb_caf_fiber_smoke_sum_f64 (VALUE klass, VALUE vsrc, VALUE vaxis)
+rb_caf_fiber_smoke_sum_f64 (VALUE klass, volatile VALUE vsrc, VALUE vaxis)
 {
   CArray        *src;
   ca_iter_state  st;
@@ -3847,7 +3847,7 @@ rb_caf_fiber_smoke_sum_f64 (VALUE klass, VALUE vsrc, VALUE vaxis)
   double         total = 0.0;
   int            axis  = NUM2INT(vaxis);
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   if ( src->data_type != CA_FLOAT64 ) {
     rb_raise(rb_eArgError, "caf_fiber_smoke_sum_f64: requires float64");
   }
@@ -3861,21 +3861,21 @@ rb_caf_fiber_smoke_sum_f64 (VALUE klass, VALUE vsrc, VALUE vaxis)
 /* form 2 (NO_MASK INOUT): per-axis fiber copy * scalar.
    Catalog: CA_FOR_EACH_FIBER_INOUT.  Doubles each cell of each fiber. */
 static VALUE
-rb_caf_fiber_smoke_double_f64 (VALUE klass, VALUE vsrc, VALUE vaxis)
+rb_caf_fiber_smoke_double_f64 (VALUE klass, volatile VALUE vsrc, VALUE vaxis)
 {
   CArray        *src, *out;
   ca_iter_state  st_in, st_out;
   char          *pi, *po;
   ca_size_t      n;
   int            axis = NUM2INT(vaxis);
-  VALUE          vout;
+  volatile VALUE vout;
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   if ( src->data_type != CA_FLOAT64 ) {
     rb_raise(rb_eArgError, "caf_fiber_smoke_double_f64: requires float64");
   }
   vout = rb_ca_template(vsrc);
-  TypedData_Get_Struct(vout, CArray, &carray_data_type, out);
+  GetCArray(vout, out);
 
   CA_FOR_EACH_FIBER_INOUT(st_in, st_out, src, out, axis,
                           CA_KERNEL_NO_MASK, pi, po, n) {
@@ -3889,7 +3889,7 @@ rb_caf_fiber_smoke_double_f64 (VALUE klass, VALUE vsrc, VALUE vaxis)
 /* form 3 (mask-aware single): unmasked sum.
    Catalog: CA_FOR_EACH_FIBER_MASKED. */
 static VALUE
-rb_caf_fiber_smoke_unmasked_sum_f64 (VALUE klass, VALUE vsrc, VALUE vaxis)
+rb_caf_fiber_smoke_unmasked_sum_f64 (VALUE klass, volatile VALUE vsrc, VALUE vaxis)
 {
   CArray        *src;
   ca_iter_state  st;
@@ -3899,7 +3899,7 @@ rb_caf_fiber_smoke_unmasked_sum_f64 (VALUE klass, VALUE vsrc, VALUE vaxis)
   double         total = 0.0;
   int            axis  = NUM2INT(vaxis);
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   if ( src->data_type != CA_FLOAT64 ) {
     rb_raise(rb_eArgError, "caf_fiber_smoke_unmasked_sum_f64: requires float64");
   }
@@ -3915,7 +3915,7 @@ rb_caf_fiber_smoke_unmasked_sum_f64 (VALUE klass, VALUE vsrc, VALUE vaxis)
 /* form 4 (mask-aware INOUT): copy input but zero out masked cells in
    output.  Catalog: CA_FOR_EACH_FIBER_INOUT_MASKED. */
 static VALUE
-rb_caf_fiber_smoke_zero_masked_f64 (VALUE klass, VALUE vsrc, VALUE vaxis)
+rb_caf_fiber_smoke_zero_masked_f64 (VALUE klass, volatile VALUE vsrc, VALUE vaxis)
 {
   CArray        *src, *out;
   ca_iter_state  st_in, st_out;
@@ -3923,14 +3923,14 @@ rb_caf_fiber_smoke_zero_masked_f64 (VALUE klass, VALUE vsrc, VALUE vaxis)
   boolean8_t    *m;
   ca_size_t      n;
   int            axis = NUM2INT(vaxis);
-  VALUE          vout;
+  volatile VALUE vout;
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   if ( src->data_type != CA_FLOAT64 ) {
     rb_raise(rb_eArgError, "caf_fiber_smoke_zero_masked_f64: requires float64");
   }
   vout = rb_ca_template(vsrc);
-  TypedData_Get_Struct(vout, CArray, &carray_data_type, out);
+  GetCArray(vout, out);
 
   CA_FOR_EACH_FIBER_INOUT_MASKED(st_in, st_out, src, out, axis,
                                   0, pi, po, n, m) {
@@ -3957,21 +3957,21 @@ caf_fiber_bench_cmp_double (const void *a, const void *b)
 }
 
 static VALUE
-rb_caf_fiber_bench_sort_copy_f64 (VALUE klass, VALUE vsrc, VALUE vaxis)
+rb_caf_fiber_bench_sort_copy_f64 (VALUE klass, volatile VALUE vsrc, VALUE vaxis)
 {
   CArray        *src, *out;
   ca_iter_state  st_in, st_out;
   char          *pi, *po;
   ca_size_t      n;
   int            axis = NUM2INT(vaxis);
-  VALUE          vout;
+  volatile VALUE vout;
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   if ( src->data_type != CA_FLOAT64 ) {
     rb_raise(rb_eArgError, "caf_fiber_bench_sort_copy_f64: requires float64");
   }
   vout = rb_ca_template(vsrc);
-  TypedData_Get_Struct(vout, CArray, &carray_data_type, out);
+  GetCArray(vout, out);
 
   CA_FOR_EACH_FIBER_INOUT(st_in, st_out, src, out, axis,
                           CA_KERNEL_NO_MASK, pi, po, n) {
@@ -3994,22 +3994,22 @@ rb_caf_fiber_bench_sort_copy_f64 (VALUE klass, VALUE vsrc, VALUE vaxis)
    the raw next_slab_axes API).  Lets us isolate macro overhead from
    gather/scatter overhead. */
 static VALUE
-rb_caf_slab_bench_sort_copy_f64 (VALUE klass, VALUE vsrc, VALUE vaxis)
+rb_caf_slab_bench_sort_copy_f64 (VALUE klass, volatile VALUE vsrc, VALUE vaxis)
 {
   CArray        *src, *out;
   ca_iter_state  st_in, st_out;
   char          *pi, *po;
   boolean8_t    *mi, *mo;
   int            axis = NUM2INT(vaxis);
-  VALUE          vout;
+  volatile VALUE vout;
   int8_t         slab_axes[1];
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   if ( src->data_type != CA_FLOAT64 ) {
     rb_raise(rb_eArgError, "caf_slab_bench_sort_copy_f64: requires float64");
   }
   vout = rb_ca_template(vsrc);
-  TypedData_Get_Struct(vout, CArray, &carray_data_type, out);
+  GetCArray(vout, out);
   slab_axes[0] = (int8_t) axis;
 
   if ( axis < 0 || axis >= src->ndim ) {
@@ -4064,7 +4064,7 @@ rb_caf_slab_bench_sort_copy_f64 (VALUE klass, VALUE vsrc, VALUE vaxis)
    state is created -- this directly walks fiber regions via outer
    odometer + per-fiber ca_xfer_stride call. */
 static VALUE
-rb_caf_bench_per_fiber_xfer_sum_f64 (VALUE klass, VALUE vsrc, VALUE vaxis)
+rb_caf_bench_per_fiber_xfer_sum_f64 (VALUE klass, volatile VALUE vsrc, VALUE vaxis)
 {
   CArray   *src;
   int       axis;
@@ -4073,7 +4073,7 @@ rb_caf_bench_per_fiber_xfer_sum_f64 (VALUE klass, VALUE vsrc, VALUE vaxis)
   ca_size_t outer_idx[CA_RANK_MAX];
   int8_t    nd, k;
 
-  TypedData_Get_Struct(vsrc, CArray, &carray_data_type, src);
+  GetCArray(vsrc, src);
   if ( src->data_type != CA_FLOAT64 ) {
     rb_raise(rb_eArgError,
              "caf_bench_per_fiber_xfer_sum_f64: requires float64 view");
@@ -4141,7 +4141,7 @@ rb_ki_buffers_out (VALUE klass)
   return LONG2NUM(__atomic_load_n(&ki_buffers_out, __ATOMIC_RELAXED));
 }
 
-#endif /* CARRAY_DEV_BUILD — end smoke surface fence */
+#endif /* CARRAY_DEV_BUILD — end of the smoke surface */
 
 void
 Init_ca_kernel_iterator (void)

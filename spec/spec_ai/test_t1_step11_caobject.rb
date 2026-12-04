@@ -11,8 +11,6 @@
 #
 # bench gate 適用外 (= Ruby callback overhead が dominant)、parity のみ
 # pin。
-#
-# Prep doc: devel/PROPOSAL_T1_STEP11_CAOBJECT.md rev1.
 
 require "test/unit"
 require_relative "../../lib/carray"

@@ -1,6 +1,6 @@
-# PROPOSAL_LAZY_ELEMENTWISE_VIEW Phase 2 (P.2.2) — 13-op parity sweep.
+# Lazy binop 13-op parity sweep.
 #
-# Scope (= prep doc rev3 P.2.2):
+# Scope:
 #   - 13 binop wired in dispatch (= Q1 (b) verdict)
 #   - byte parity on ALL_NUMERIC for same-data_type inputs (= the
 #     cast-before route reduces to a single 1-D lookup once both
@@ -39,7 +39,7 @@ class TestLazyBinopP22 < Test::Unit::TestCase
     # Originally 13 (P.2.2); M.2 + M.3 added 6 PyTorch-aligned float-only
     # binops (copysign / logaddexp / nextafter / fmod / atan2 / hypot)
     # bringing the total to 19.  3.0 surface trim removed :quo (galapagos
-    # thin wrapper, see MEMO_GALAPAGOS_ESCAPE.md 2026-06-23) bringing the
+    # thin wrapper) bringing the
     # total to 18.  pmax / pmin (NaN-skip) and maximum / minimum
     # (NaN-propagate) added via the M.2 pattern bring the total to 22.
     # and / or / xor (bool word forms) bring the total to 25; `reminder`

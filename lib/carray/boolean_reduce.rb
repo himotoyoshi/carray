@@ -35,7 +35,7 @@ class CArray
   # @param opts [Hash] forwarded to the underlying reduction (`axis:`,
   #   `keep_axis:`, ...).
   # @return [Boolean, CArray] a scalar, or an array when an axis is given.
-  def any (skip_masked: true, **opts)
+  def any(skip_masked: true, **opts)
     skip_masked = CArray.send(:bool_arg, skip_masked, "skip_masked", "any")
     return any_skipping_masked(**opts) if skip_masked
     kleene_fold(:any, opts)
@@ -52,7 +52,7 @@ class CArray
   # @param opts [Hash] forwarded to the underlying reduction (`axis:`,
   #   `keep_axis:`, ...).
   # @return [Boolean, CArray] a scalar, or an array when an axis is given.
-  def all (skip_masked: true, **opts)
+  def all(skip_masked: true, **opts)
     skip_masked = CArray.send(:bool_arg, skip_masked, "skip_masked", "all")
     return all_skipping_masked(**opts) if skip_masked
     kleene_fold(:all, opts)
@@ -69,7 +69,7 @@ class CArray
   # @param opts [Hash] forwarded to the underlying reduction (`axis:`,
   #   `keep_axis:`, ...).
   # @return [Boolean, CArray] a scalar, or an array when an axis is given.
-  def none (skip_masked: true, **opts)
+  def none(skip_masked: true, **opts)
     skip_masked = CArray.send(:bool_arg, skip_masked, "skip_masked", "none")
     return none_skipping_masked(**opts) if skip_masked
     kleene_fold(:none, opts)
@@ -82,7 +82,7 @@ class CArray
   # any, a false for all, a true for none); elsewhere a masked cell leaves the
   # answer undetermined.  Going through that reduction checks the data type,
   # the axes and the keywords exactly as `skip_masked: true` does.
-  def kleene_fold (kind, opts)
+  def kleene_fold(kind, opts)
     r = case kind
         when :any then any_skipping_masked(**opts)
         when :all then all_skipping_masked(**opts)

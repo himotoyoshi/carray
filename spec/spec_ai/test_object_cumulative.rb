@@ -1,7 +1,7 @@
 require_relative "../../lib/carray"
 require "test/unit"
 
-# PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH Phase 5a: cumulative scan
+# Cumulative scan
 # family for CA_OBJECT — cumsum / cumprod / cummax / cummin.  The
 # CA_SLAB_SCAN_T macro is generic over T_LOAD / T_OUT, so VALUE flows
 # through directly with rb_funcall(:+) / (:*) / (:>) / (:<) step bodies.

@@ -270,7 +270,7 @@ hc_restore_sin (VALUE self)
 static VALUE
 hc_sin_slots_not_implement (VALUE self)
 {
-  return rb_ary_new3(2,
+  return rb_ary_new_from_args(2,
            ca_monop_sin[CA_INT32] == ca_monop_not_implement ? Qtrue : Qfalse,
            ca_monop_sin[CA_FLOAT64] == ca_monop_not_implement ? Qtrue : Qfalse);
 }

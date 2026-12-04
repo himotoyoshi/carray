@@ -1,12 +1,12 @@
-# PROPOSAL_SLAB_FAMILY β.3 — reduce_slab live tests
+# reduce_slab live tests
 #
-# Scope (= β.3 first cut, proposal §5.4 acceptance):
+# Scope:
 #   - dual surface: per-slab block (no init) / per-element fiber (init: given)
 #   - dispatch fixed at __init__ time from `init:` presence
 #   - output shape = src.dim with axis k removed (1-D src → dim=[1])
 #   - data_type default = self.data_type; data_type: kwarg override
 #   - per-slab block: scalar return required, multi-elem CArray raises
-#   - per-slab block 待ち customer: median CA_OBJECT per-axis (= proposal §1.2)
+#   - per-slab block customer: median CA_OBJECT per-axis
 #   - axis: -1 / 0 / inner / outer; 1-D / 2-D / 3-D src
 #   - axis-0 = SCRATCH mode (carrier path)
 #   - errors: missing block / bad return / out-of-range axis / multi-axis NotImp
@@ -59,7 +59,7 @@ class TestReduceSlabBeta3 < Test::Unit::TestCase
     assert_equal [10.0],  r.to_a
   end
 
-  # ---- per-slab 待ち customer: median CA_OBJECT per-axis (= proposal §1.2)
+  # ---- per-slab customer: median CA_OBJECT per-axis
 
   def test_per_slab_median_ca_object_per_axis
     src = CArray.object(2, 5) { |i, j| (i + 1) * (j + 1) }

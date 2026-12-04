@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 #
-# PROPOSAL_SEARCH_SEMANTICS_UNIFY S3/S4: the no-axis (flat) search surface
+# The no-axis (flat) search surface
 # is now a thin wrapper over the per-axis _ki kernels (flatten + index
 # kernel at axis 0).  The legacy hand-written flat scan functions
 # (rb_ca_binary_search / rb_ca_linear_search / rb_ca_linear_search_nearest)

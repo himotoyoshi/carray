@@ -1,10 +1,10 @@
 # spec_ai/test_view_self_assignment_v1.rb
 #
-# PROPOSAL_VIEW_SELF_ASSIGNMENT V.1 (rev3) regression pin.
+# View self-assignment regression pin.
 #
 # rb_ca_store_all rewired ca_attach(cv) → ca_xfer_all(cv, scratch, GET) so
 # that view self-assignment routes through the per-region partial materialise
-# path (CHEAP_ATTACH W.x).  This eliminates the size-gap × virtual root
+# path.  This eliminates the size-gap × virtual root
 # catastrophe (= old path materialised the whole virtual root regardless of
 # view size).  These tests pin (i) bit-identical correctness across all
 # previously exercised paths and (ii) the absence of huge-root materialise

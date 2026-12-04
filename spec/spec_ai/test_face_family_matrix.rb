@@ -119,7 +119,7 @@ class TestFaceFamilyMatrix < Test::Unit::TestCase
     { name:         "CACategorical",
       build:        -> { CA_OBJECT(%w[ab cd ab]).categorize },
       # a categorical answers in LABELS, so its value outputs are a plain object
-      # CArray on purpose -- the assertion that bites is `unique:` below
+      # CArray on purpose -- the assertion that catches it is `unique:` below
       value_class:  nil,
       element:      String,
       space:        nil,
@@ -164,8 +164,8 @@ class TestFaceFamilyMatrix < Test::Unit::TestCase
     "strip_mask"      => ->(a) { a.strip_mask(method: :forward) },
   }
 
-  # Reductions that answer with a VALUE.  They report on the array's own grid
-  # (devel/PROPOSAL_TIME_REDUCTION_GRID_POLICY.md), so the answer is an Element
+  # Reductions that answer with a VALUE.  They report on the array's own grid,
+  # so the answer is an Element
   # of the Face in the Face's own space -- except a spread, which is a distance
   # and answers in the Face's difference type.
   REDUCTION_MEMBERS = {

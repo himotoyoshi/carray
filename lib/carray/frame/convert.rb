@@ -153,7 +153,7 @@ class CArray
   #   @raise [ArgumentError] when `axis` is out of range or is the row axis,
   #     when the number of names differs from the length of `axis`, or when
   #     a name repeats.
-  def to_frame (*names, axis: -1)
+  def to_frame(*names, axis: -1)
     axis = -1 if axis.nil?
     if ndim < 2
       raise ArgumentError,

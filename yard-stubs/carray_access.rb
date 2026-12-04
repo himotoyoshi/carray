@@ -96,6 +96,16 @@ class CArray
   #     (every pattern, region and payload format)
   def self.scan_index(shape, index); end
 
+  # What {CArray.scan_index} returns: the region type an index expression
+  # selects and the payload of that type.
+  class IndexInfo < Struct
+    # @return [Symbol] the region type (`:block`, `:point`, `:grid`, ...).
+    attr_accessor :type
+
+    # @return [Object] the payload of the region type.
+    attr_accessor :index
+  end
+
   # @!endgroup
 
   # @!group Indexing and slicing

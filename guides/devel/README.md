@@ -94,9 +94,6 @@ that, the parts are independent; jump to whichever subsystem you are working on.
 - [14 call_cfunc](14_call_cfunc.md) — vectorising a scalar C function.
 - [15 carray.h helper reference](15_carray_h_helper_reference.md) — the common
   helper collection and the "don't grow the vocabulary" discipline.
-- [15a Common idioms](15a_common_idioms.md) — the recurring shapes the
-  primitives are composed into: option parsing, axis kwarg, output
-  allocation, wrap-readonly coerce, mask propagation, scalar fold-back.
 
 ### Part IV — Subsystems
 - [16 Indexing and access](16_indexing_and_access.md) — `carray_access.c`, the
@@ -142,7 +139,7 @@ This guide is built incrementally across sessions. The table below is the
 **single source of truth for what is done**. When you finish work on a chapter,
 update its row. Statuses:
 
-- **stub** — skeleton only: scope, outline, and source pointers. No prose.
+- **stub** — headings only: scope, outline, and source pointers. No prose.
 - **draft** — written through once, usable, may need review/examples.
 - **done** — reviewed, examples verified against a live build.
 
@@ -155,7 +152,7 @@ update its row. Statuses:
 | 03 | 03_memory_management.md | draft | verified vs ca_array_pool.c primitives |
 | 04 | 04_attach_lifecycle.md | draft | verified vs carray.h API + ca_update impl |
 | 05 | 05_mask_and_undef.md | draft | mask surface methods verified present; Part I (foundational) |
-| 06 | 06_view_algebra_and_castride.md | draft | verified vs ca_obj_stride.c fast-path ladder + CAStride.md |
+| 06 | 06_view_algebra_and_castride.md | draft | verified vs ca_obj_stride.c fast paths + CAStride.md |
 | 07 | 07_axis_descriptor_framework.md | draft | verified vs ca_axis_descriptor.h + ca_axis_dispatch.c |
 | 08 | 08_view_catalog.md | draft | view list vs ext/; MV col re-run on a live build against the alias-only export (2026-11-12) |
 | 09 | 09_faces.md | draft | verified vs ca_obj_face.c + CAFace.md; Part II (a Face is a view/obj_type) |
@@ -166,7 +163,6 @@ update its row. Statuses:
 | 13 | 13_sweep_author_surface.md | draft | verified vs Sweep_Author_Surface.md families |
 | 14 | 14_call_cfunc.md | draft | verified vs carray_call_cfunc.c + CallCfunc.md |
 | 15 | 15_carray_h_helper_reference.md | draft | primitive signatures verified vs carray.h |
-| 15a | 15a_common_idioms.md | draft | option parsing / axis kwarg / template / wrap-readonly / mask overlay / scalar fold-back |
 | 16 | 16_indexing_and_access.md | draft | verified vs carray_access.c + Indexer_decision_tree.md (flagged its stale MAPPING) |
 | 16a | 16a_iterator_family.md | draft | verified vs lib/carray/iterator.rb + *_iterator.rb + ca_categorical_iterator.c / ca_group_iter.c / ca_axis_group.c |
 | 16b | 16b_fz_hash_discovery.md | draft | verified vs ext/carray_factorize.c (fz_hash / fz_levels + lane switches) + Ruby wrappers |

@@ -1,8 +1,7 @@
 require "carray"
 require "test/unit"
 
-# PROPOSAL_CATEGORICAL_REDUCE_AXIS Phase 1 spec.
-# Adds `axis:` kwarg to CACategoricalIterator monoid reductions (Phase 1: sum only).
+# `axis:` kwarg on CACategoricalIterator monoid reductions (sum only).
 #
 # Uses a pure-Ruby fiber-loop reference (CategoricalReduceAxisRef.sum_ref) as the
 # byte-parity ground truth. The reference broadcasts codes to h.shape at the Ruby

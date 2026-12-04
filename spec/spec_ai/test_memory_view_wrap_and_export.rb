@@ -34,7 +34,7 @@ class TestMemoryViewWrapAndExport < Test::Unit::TestCase
         r = CARecord.new(t, 3)
         [CArray.memory_view_available?(r),
          CArray.memory_view_reject_reason(r)]
-      }.take
+      }.then { |r| r.respond_to?(:value) ? r.value : r.take }
       p v
     RUBY
     out, err, st = Open3.capture3(RbConfig.ruby, "-I", File.join(ROOT, "ext"),

@@ -1,9 +1,9 @@
 require_relative "../../lib/carray"
 require "test/unit"
 
-# PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH §4b (b): CA_OBJECT wsum / wmean.
+# CA_OBJECT wsum / wmean.
 #
-# Design (2026-07-13): CA_OBJECT is handled by the mkkernel object_escape:
+# Design: CA_OBJECT is handled by the mkkernel object_escape:
 # hook, not a dedicated :object kernel branch.  The generated dispatcher
 # (carray_kernels.c rb_ca_wsum_ki / rb_ca_wmean_ki) intercepts CA_OBJECT
 # source and forwards to CArray#wsum_object / #wmean_object in

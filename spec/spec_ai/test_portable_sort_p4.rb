@@ -1,15 +1,15 @@
-# PROPOSAL_PORTABLE_TEXTBOOK_SORT P.4 -- argsort sweep AC11 gate.
+# argsort round-trip gate.
 #
-# After P.4 lands the portable textbook pair sort for sort_index_ki (and
+# With the portable textbook pair sort for sort_index_ki (and
 # transitively sort_addr_ki / rank_index_ki / partition_index via the
-# existing kernel-iterator wiring), AC11 says:
+# existing kernel-iterator wiring), the following must hold:
 #
 #   sort_index(arr).map { arr[_1] } == sort_copy(arr)
 #
 # i.e. the permutation returned by argsort, when applied to the input,
 # reproduces the sorted output.  We verify this round-trip across 10
 # numeric dtypes, plus NaN-at-end policy preservation for float dtypes
-# (= regression gate for the P.3/P.4 partition path).
+# (= regression gate for the partition path).
 
 require 'carray'
 require 'test/unit'

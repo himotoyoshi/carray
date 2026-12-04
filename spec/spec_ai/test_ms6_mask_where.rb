@@ -1,6 +1,6 @@
 # MS.6: mask_where(...) -- generic predicate mask return form.
 #
-# PROPOSAL_MASK_SET_FAMILY.md §2.2: mirrors the indexer key set:
+# Mirrors the indexer key set:
 #   ca.mask_where(:lt, v)      <-> ca[:lt, v]      = UNDEF
 #   ca.mask_where(:gt, v)      <-> ca[:gt, v]      = UNDEF
 #   ca.mask_where(:eq, v)      <-> ca[:eq, v]      = UNDEF

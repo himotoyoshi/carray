@@ -25,6 +25,15 @@ MAKEFLAGS="-j$(nproc)" gem install carray                     # Linux
 MAKEFLAGS="-j$(sysctl -n hw.ncpu)" gem install carray         # macOS
 ```
 
+If you build the gem on one machine and run it on another, as with a container image, install it in one of these two ways:
+
+```
+CARRAY_MARCH_NATIVE=0 gem install carray
+gem install carray -- --disable-march-native
+```
+
+Without this option, the extension is compiled with `-march=native` when the compiler takes it, and it uses the instruction set of the machine that builds it. On a CPU that does not have those instructions, the library may stop with an illegal instruction.
+
 ## A first array
 
 ```ruby

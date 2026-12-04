@@ -363,14 +363,16 @@ rb_ca_s_sort_addr_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
     if ( elements != NUM2SIZE(rb_ca_elements(argv[j])) ) {
       rb_raise(rb_eArgError, "elements mismatch");
     }
-    TypedData_Get_Struct(argv[j], CArray, &carray_data_type, ca_j);
+    /* gc: argv holds it for the call */
+    GetCArray(argv[j], ca_j);
     if ( ca_is_face(ca_j) ) {
       argv[j] = ca_order_key(argv[j], "sort_addr");
       continue;
     }
     {
       CArray *k;
-      TypedData_Get_Struct(argv[j], CArray, &carray_data_type, k);
+      /* gc: argv holds it for the call */
+      GetCArray(argv[j], k);
       if ( ca_is_complex_type(k) ) {
         rb_raise(rb_eCADataTypeError,
                  "sort_addr: a %s key has no order (complex numbers are not "
@@ -380,15 +382,16 @@ rb_ca_s_sort_addr_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
     }
   }
 
-  /* Scratch the unwind collects: the keys are read inside an attach
-     window, and a comparison of object keys can raise. */
+  /* Scratch the unwind collects: the keys are read while they are
+     attached, and a comparison of object keys can raise. */
   base->n = argc;
   base->masked_last = masked_last;
   base->ca = ALLOCV_N(CArray *, hlist, base->n);
   modes = ALLOCV_N(char, hmodes, argc + 1);
 
   for (j=0; j<argc; j++) {
-    TypedData_Get_Struct(argv[j], CArray, &carray_data_type, base->ca[j]);
+    /* gc: argv holds it for the call */
+    GetCArray(argv[j], base->ca[j]);
     has_object |= ( base->ca[j]->data_type == CA_OBJECT );
     modes[j] = 'r';
   }
@@ -397,7 +400,7 @@ rb_ca_s_sort_addr_kw (int argc, VALUE *argv, VALUE ropt, VALUE self)
   /* Flat, as sort_index answers: the addresses of the whole array in sorted
      order have no row or column to sit in. */
   out = rb_carray_new(CA_SIZE, 1, &elements, 0, NULL);
-  TypedData_Get_Struct(out, CArray, &carray_data_type, co);
+  GetCArray(out, co);
   q = (ca_size_t *) co->ptr;
 
   run.data     = NULL;
@@ -622,16 +625,16 @@ axis2addr_body (void *user_data, void *ptr, ca_size_t n)
  * by rb_ca_take_along_axis_c / rb_ca_put_along_axis in
  * carray_order.c. */
 VALUE
-rb_ca_axis2addr_c (VALUE self, volatile VALUE vindices, VALUE vaxis)
+rb_ca_axis2addr_c (volatile VALUE self, volatile VALUE vindices, VALUE vaxis)
 {
   rb_check_carray_object(vindices);
 
   CArray *ca, *idx_ca, *out_ca;
-  TypedData_Get_Struct(self,     CArray, &carray_data_type, ca);
-  TypedData_Get_Struct(vindices, CArray, &carray_data_type, idx_ca);
+  GetCArray(self, ca);
+  GetCArray(vindices, idx_ca);
 
-  long axis_l = ca_normalize_axis_arg(NIL_P(vaxis) ? INT2FIX(0) : vaxis,
-                                      (int) ca->ndim, NULL);
+  long axis_l = rb_ca_normalize_axis_arg(NIL_P(vaxis) ? INT2FIX(0) : vaxis,
+                                         (int) ca->ndim, NULL);
   int axis = (int) axis_l;
 
   /* Shape rule: indices.ndim == self.ndim, dims match except at axis. */
@@ -662,9 +665,9 @@ rb_ca_axis2addr_c (VALUE self, volatile VALUE vindices, VALUE vaxis)
   volatile VALUE vidx_cast = vindices;
   CArray         *idx_cast = idx_ca;
   if ( idx_ca->data_type != CA_SIZE ) {
-    vidx_cast = rb_funcall(vindices, rb_intern("to_type"), 1,
-                           ID2SYM(ca_data_type_sym[CA_SIZE]));
-    TypedData_Get_Struct(vidx_cast, CArray, &carray_data_type, idx_cast);
+    /* coerce: a fixed type, indices are CA_SIZE */
+    vidx_cast = rb_ca_to_type(vindices, ID2SYM(ca_data_type_sym[CA_SIZE]), Qnil);
+    GetCArray(vidx_cast, idx_cast);
   }
 
   /* Row-major view-flat strides for self (in cells). */
@@ -679,7 +682,7 @@ rb_ca_axis2addr_c (VALUE self, volatile VALUE vindices, VALUE vaxis)
   /* Allocate output: same shape as indices, data_type CA_SIZE. */
   volatile VALUE vout =
     rb_ca_template_with_type(vidx_cast, INT2NUM(CA_SIZE), INT2NUM(0));
-  TypedData_Get_Struct(vout, CArray, &carray_data_type, out_ca);
+  GetCArray(vout, out_ca);
 
   /* out_ca is a freshly allocated entity of the indices' shape and cell
      width, so the indices are copied into it (a view is gathered without
@@ -728,10 +731,10 @@ rb_ca_axis2addr (int argc, VALUE *argv, VALUE self)
    and a masked cell stays masked.  A Face that has no order (a CARecord
    without order_by:) raises in that order; any other Face raises here. */
 VALUE
-ca_order_key (VALUE v, const char *name)
+ca_order_key (volatile VALUE v, const char *name)
 {
   CArray *ca;
-  TypedData_Get_Struct(v, CArray, &carray_data_type, ca);
+  GetCArray(v, ca);
   if ( ! ca_is_face(ca) ) {
     return v;
   }
@@ -782,7 +785,7 @@ ca_order_key (VALUE v, const char *name)
  *               numeric, both no-axis and axis: forms.
  */
 static VALUE
-rb_ca_sorted_view_kw (VALUE rkw, VALUE self)
+rb_ca_sorted_view_kw (VALUE rkw, volatile VALUE self)
 {
   VALUE vaxis = Qnil;
   VALUE vkind = Qnil;
@@ -802,7 +805,7 @@ rb_ca_sorted_view_kw (VALUE rkw, VALUE self)
     : ca_symbol_choice(vmasked_position, "masked_position", "first", "last", NULL);
 
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   /* Build target view (flatten for no-arg, identity for axis: kwarg)
      before mask handling: rb_ca_flatten re-propagates the mask field
@@ -871,7 +874,7 @@ rb_ca_sorted_view (int argc, VALUE *argv, VALUE self)
  * different ways depending on which of the pair was asked.
  */
 static VALUE
-rb_ca_sort_copy (int argc, VALUE *argv, VALUE self)
+rb_ca_sort_copy (int argc, VALUE *argv, volatile VALUE self)
 {
   VALUE rkw = Qnil;
   VALUE vaxis = Qnil;
@@ -892,7 +895,7 @@ rb_ca_sort_copy (int argc, VALUE *argv, VALUE self)
   }
 
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   /* The per-fiber path below covers unmasked CA_INT8..CA_FLOAT64 only.
      Everything else goes to {sort} (which handles the fixlen dialect,
@@ -923,10 +926,10 @@ rb_ca_sort_copy (int argc, VALUE *argv, VALUE self)
   }
 
   CArray *cat;
-  TypedData_Get_Struct(target, CArray, &carray_data_type, cat);
+  GetCArray(target, cat);
 
   /* Normalize axis (negative -> +ndim, range check). */
-  int axis = ca_normalize_axis_arg(vaxis_use, cat->ndim, NULL);
+  int axis = rb_ca_normalize_axis_arg(vaxis_use, cat->ndim, NULL);
 
   /* Allocate output: same shape and data_type as target
      (bytes=0 = preserve native bytes). */
@@ -934,7 +937,7 @@ rb_ca_sort_copy (int argc, VALUE *argv, VALUE self)
                                                  INT2NUM(cat->data_type),
                                                  INT2NUM(0));
   CArray *cao;
-  TypedData_Get_Struct(vout, CArray, &carray_data_type, cao);
+  GetCArray(vout, cao);
 
   /* Per-fiber sort via the CA_FOR_EACH_FIBER_INOUT catalog macro.
      The kernel_iterator engine guarantees pi/po contig delivery
@@ -1015,7 +1018,6 @@ rb_ca_sort_copy (int argc, VALUE *argv, VALUE self)
   }
   ALLOCV_END(aux_holder);
 
-  RB_GC_GUARD(target);
   rb_ca_inherit_attr(vout, self);
   return vout;
 }

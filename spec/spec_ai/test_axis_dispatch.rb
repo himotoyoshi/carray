@@ -4,8 +4,6 @@
 #
 # D3 unit tests: per-axis descriptor common attach engine.
 #
-# See devel/PROPOSAL_AXIS_DESCRIPTOR_FRAMEWORK.md §4 D3 / §5 Phase 2.
-#
 # Correctness criterion: the byte buffer produced by
 # ca_axis_dispatch_attach must be binary-identical to the buffer the
 # view's existing attach path produces (= view.to_ca.dump_binary).

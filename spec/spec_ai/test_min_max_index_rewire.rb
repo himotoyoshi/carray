@@ -1,13 +1,10 @@
 # spec_ai/test_min_max_index_rewire.rb
 #
-# Rewire of CArray#min_addr / CArray#max_addr (retired in E.7 stat_proc
-# retire, commit f5c7ecd) to mkkernel argmin_ki / argmax_ki, exposed
-# under the *_index naming convention per CLAUDE.md「設計の前提: 位置を
-# 返す method は *_index」.
+# CArray#min_index / CArray#max_index, which run the generated argmin_ki /
+# argmax_ki kernels.  A method that answers a position is named *_index.
 #
 # 3.0 breaking: name changed from min_addr / max_addr to min_index /
-# max_index.  Later revision (PROPOSAL_TAKE_ALONG_AXIS follow-up,
-# 2026-06-08): min_addr / max_addr re-introduced with NEW axis-aware
+# max_index.  Later, min_addr / max_addr were re-introduced with NEW axis-aware
 # semantics as siblings of sort_addr(axis:) (= return view-flat
 # addresses suitable for direct flatten[addrs] gather).  The axis-nil
 # behavior of min_addr / max_addr delegates to min_index / max_index
@@ -74,8 +71,8 @@ class TestMinMaxIndexRewire < Test::Unit::TestCase
 
   # --- naming: min_addr / max_addr re-introduced with axis-aware semantics ---
   #
-  # E.7 retired the legacy *_addr family in favor of *_index.  Later,
-  # PROPOSAL_TAKE_ALONG_AXIS follow-up (2026-06-08) re-introduced
+  # The legacy *_addr family was retired in favor of *_index.  Later,
+  # a follow-up re-introduced
   # min_addr / max_addr as siblings of sort_addr(axis:) -- the axis-
   # aware variants that return view-flat addresses, paired with
   # min_index / max_index (axis-local positions).  axis-nil delegates

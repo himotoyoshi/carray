@@ -1,11 +1,12 @@
-# Does a raise inside an attach window leave the window open?
+# Does a raise between attach and detach leave the array attached?
 #
 # Between ca_attach (or ca_allocate) and ca_detach, a view holds an attach
 # count and, for a view that is not an alias, a buffer of its own.  Ruby
-# code runs inside many of these windows -- a map! block, a conversion of
-# the caller's value, the object lane of a kernel -- and when it raises,
-# the detach after it is skipped.  The view stays attached, its parent
-# views with it, and a non-alias view keeps its buffer.
+# code runs between attach and detach in many places -- a map! block, a
+# conversion of the caller's value, the object lane of a kernel -- and
+# when it raises, the detach after it is skipped.  The view stays
+# attached, its parent views with it, and a non-alias view keeps its
+# buffer.
 #
 # MOST OF THE ASSERTIONS BELOW PIN BEHAVIOUR THAT IS WRONG.  Each one goes
 # through assert_broken, which names the correct outcome.  When a fix makes
@@ -98,6 +99,27 @@ class TestAttachWindowRaiseLeaks < Test::Unit::TestCase
     def mask_sync_data (d) ; raise "mask write failed" ; end
   end
 
+  # A CAObject with a mask that can be written once, when it is set, and
+  # then fails to be written, as a lazily backed array's does when its I/O
+  # fails.
+  class MaskSyncFailsLater < CAObject
+    def initialize (n)
+      @src  = CArray.int32(n).seq
+      @mask = CArray.boolean(n) { 0 }
+      super(CA_INT32, [n])
+      self.mask = 0
+      @fail = true
+    end
+    def create_mask ; end
+    def copy_data (d)      ; d[] = @src ; end
+    def fetch_addr (a)     ; @src[a] ; end
+    def mask_copy_data (d) ; d[] = @mask ; end
+    def mask_sync_data (d)
+      raise "mask write failed" if @fail
+      @mask[] = d
+    end
+  end
+
   # The arena depth is read only in a development build.
   def setup
     @arena_depth = CArray.__lazy_arena_depth__ if CArray.respond_to?(:__lazy_arena_depth__)
@@ -174,9 +196,9 @@ class TestAttachWindowRaiseLeaks < Test::Unit::TestCase
     [t[t.convert(CA_BOOLEAN) { true }], t]
   end
 
-  # --- the block or the caller's value raises inside the window --------
+  # --- the block or the caller's value raises before the detach --------
 
-  %w[map! collect! map_with_index! map_index! map_with_addr! map_addr!].each do |m|
+  %w[map! map_with_index! map_index! map_with_addr! map_addr!].each do |m|
     releases("#{m.delete('!')}_bang_block_raises", RuntimeError) do
       s, t = int_select
       [[s, t], -> { s.send(m) { raise "block" } }]
@@ -494,6 +516,19 @@ class TestAttachWindowRaiseLeaks < Test::Unit::TestCase
     [[dst], -> { dst.add!(FailingMask.new(4)) }]
   end
 
+  # A write through the mask of a view borrows the mask of a CAObject (its
+  # attach copies the cells, its sync writes them back) and is closed when
+  # that sync raises.
+  { "select" => ->(o) { o[CA_INT64([1, 2, 5])] },
+    "grid"   => ->(o) { o.grid(CA_INT64([1, 2, 5])) },
+    "window" => ->(o) { o.window(1..3) } }.each do |kind, view|
+    releases("#{kind}_mask_store_parent_sync_raises", RuntimeError) do
+      o = MaskSyncFailsLater.new(8)
+      m = view.(o).mask
+      [[o.mask], -> { m[] = CA_BOOLEAN([1, 0, 1]) }]
+    end
+  end
+
   # mask= holds the new mask attached while it writes the array's own.
   releases("set_mask_write_raises", RuntimeError) do
     o = FailingMaskSync.new(4)
@@ -514,7 +549,7 @@ class TestAttachWindowRaiseLeaks < Test::Unit::TestCase
 
   # --- the core's own entry points -------------------------------------
 
-  # ca_sync raises (the parent is read-only); the window is closed anyway.
+  # ca_sync raises (the parent is read-only); the view is detached anyway.
   releases("pow_bang_on_a_view_of_a_frozen_array", RuntimeError) do
     s, t = int_select(CA_FLOAT64)
     t.parent.freeze

@@ -12,8 +12,6 @@
 # different unit via to_comparable (LHS is the reference; lossy raises).
 # A fixlen-storage Face (CARecord / string faces) is left on the memcmp
 # path.  No per-Face lib override is needed.
-#
-# See devel/PROPOSAL_FACE_ORDERING_GATE.md (comparison-family extension).
 
 require "test/unit"
 require "carray"
@@ -74,10 +72,10 @@ class TestComparisonFaceGate < Test::Unit::TestCase
   end
 
   # ----- plain operand against a non-comparable Face is rejected ------
-  # Reference-side reconcile (PROPOSAL_TO_COMPARABLE_RECEIVER_FLIP): the
+  # Reference-side reconcile: the
   # reference Face drives reconciliation via its own to_comparable, so a
   # plain int64 operand it cannot bring into its unit space raises TypeError
-  # (not the pre-flip gate-level ArgumentError).  Descend to ca.parent to
+  # (not the earlier gate-level ArgumentError).  Descend to ca.parent to
   # compare the hidden storage directly.
   def test_plain_operand_rejected
     d = dt([10, 20, 30])

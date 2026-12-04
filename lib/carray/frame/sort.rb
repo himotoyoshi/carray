@@ -1,4 +1,4 @@
-# CAFrame row sort (memo §5, spine = addressing + gather).
+# CAFrame row sort (memo §5; the core is addressing + gather).
 #
 # Two entry points, both delegating to the multi-key CArray.sort_addr -- the
 # class-method lexicographic sort that returns flat row addresses (distinct from
@@ -90,7 +90,7 @@ class CAFrame
   # @param keys [Array<String>] the key columns (or the index axis name).
   # @return [CAFrame]
   # @raise [ArgumentError] when +n+ is negative or no key is given.
-  def nlargest (n, *keys)
+  def nlargest(n, *keys)
     return largest_or_smallest("nlargest", n, keys, true)
   end
 
@@ -101,11 +101,11 @@ class CAFrame
   # @param keys [Array<String>] the key columns (or the index axis name).
   # @return [CAFrame]
   # @raise [ArgumentError] when +n+ is negative or no key is given.
-  def nsmallest (n, *keys)
+  def nsmallest(n, *keys)
     return largest_or_smallest("nsmallest", n, keys, false)
   end
 
-  private def largest_or_smallest (verb, n, keys, descending)
+  private def largest_or_smallest(verb, n, keys, descending)
     unless n.is_a?(Integer)
       raise TypeError, "#{verb}: the count is an Integer (got #{n.inspect})"
     end

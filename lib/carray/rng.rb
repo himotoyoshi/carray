@@ -20,6 +20,7 @@ class CArray
       :xoshiro256pp => 4,
     }.freeze
 
+    # The names of the generators {#initialize} takes.
     GENERATORS = STATE_CELLS.keys.freeze
 
     # Where a generator's C lives.  Shipped: the gemspec takes ext/*.h,

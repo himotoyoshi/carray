@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# PROPOSAL_LINEAR_INTERP_AXIS L.2.5 — Ruby surface wrappers for
+# Ruby surface wrappers for
 # linear_section / linear_fetch (lib/carray/ordering.rb).
 class TestLinearInterpAxisWrappers < Test::Unit::TestCase
 

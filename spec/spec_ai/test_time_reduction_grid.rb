@@ -10,10 +10,8 @@
 # daily series takes a mean, which the old refine-to-:ns rule could not.
 #
 # The prices of the rule are pinned here too: a spread on a coarse unit
-# rounds hard (§5 of the proposal), and a calendar array reduces in month
+# rounds hard, and a calendar array reduces in month
 # ordinals rather than in day space.
-#
-# See devel/PROPOSAL_TIME_REDUCTION_GRID_POLICY.md.
 
 require "test/unit"
 require "carray"
@@ -307,7 +305,7 @@ class TestTimeReductionGrid < Test::Unit::TestCase
   end
 
   def test_to_unit_buys_back_the_precision_a_coarse_spread_loses
-    # The accepted price of the rule (§5): a spread is not a lattice point, so
+    # The accepted cost of the rule (§5): a spread is not a lattice point, so
     # on :D it rounds hard.  Declaring a finer grid first recovers it.
     t = CArray.time(%w[2024-01-01 2024-01-02 2024-01-05 2024-01-09], unit: :D)
     exact = t.ticks.stddev                                  # 3.5939... days

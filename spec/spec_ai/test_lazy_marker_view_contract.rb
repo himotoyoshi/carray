@@ -1,10 +1,9 @@
 # ---------------------------------------------------------------------------
 # spec_ai/test_lazy_marker_view_contract.rb
 #
-# Behaviour pin for CALazyMarker under view-creating methods
-# (= devel/PROPOSAL_LAZY_MARKER_LIFT.md).
+# Behaviour pin for CALazyMarker under view-creating methods.
 #
-# The proposal changes WHERE the marker sits in the tree:
+# The lift changes WHERE the marker sits in the tree:
 #
 #   now      m.shift(1, 0)  ->  CAShift      <- CALazyMarker <- entity
 #   proposed m.shift(1, 0)  ->  CALazyMarker <- CAShift      <- entity

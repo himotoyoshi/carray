@@ -1,5 +1,4 @@
-# Y.2 (PROPOSAL_XFER_ADDRS_PER_REGION_GAPS.md §4.1):
-# sequential-run detection in ca_xfer_addrs_dispatch.
+# Sequential-run detection in ca_xfer_addrs_dispatch.
 #
 # These tests pin byte parity for the sequential-run fast path and for
 # the legacy per-cell fallback (= arbitrary / non-sequential addrs).

@@ -335,7 +335,7 @@ rb_offset_wrap (VALUE klass, VALUE parent_obj, VALUE roffset)
   VALUE obj;
 
   rb_check_carray_object(parent_obj);
-  TypedData_Get_Struct(parent_obj, CArray, &carray_data_type, parent);
+  GetCArray(parent_obj, parent);
   if ( parent->data_type != CA_INT32 ) {
     rb_raise(rb_eArgError, "parent must be int32");
   }
@@ -384,7 +384,7 @@ rb_stride_reg_wrap (VALUE klass, VALUE parent_obj)
 
   (void) klass;
   rb_check_carray_object(parent_obj);
-  TypedData_Get_Struct(parent_obj, CArray, &carray_data_type, parent);
+  GetCArray(parent_obj, parent);
 
   ndim = parent->ndim;
   s = parent->bytes;

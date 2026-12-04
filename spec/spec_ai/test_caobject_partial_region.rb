@@ -2,8 +2,6 @@
 #
 # spec_ai/test_caobject_partial_region.rb
 #
-# PROPOSAL_CAOBJECT_PARTIAL_REGION rev3.1 — sub-step O.5.
-#
 # Verify the 8 new Ruby callbacks (copy_block / sync_block / copy_addrs /
 # sync_addrs + 4 mask parallels) plus dispatch correctness, gate routing,
 # fallback chain, empty region, exception propagation, last-writer-wins,

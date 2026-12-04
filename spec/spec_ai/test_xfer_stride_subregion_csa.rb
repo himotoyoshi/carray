@@ -1,4 +1,3 @@
-# X.5 (PROPOSAL_XFER_STRIDE_PER_REGION_GAPS.md §4.5):
 # CASelectAxis (CSA) xfer_stride opportunistic axis_dispatch path
 # correctness pin.
 #

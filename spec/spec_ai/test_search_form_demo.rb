@@ -139,8 +139,7 @@ class TestSearchFormDemo < Test::Unit::TestCase
   end
 
   # ----------------------------------------------------------------
-  # rev4 strict: size-1 broadcast removed -> raise
-  # (= PROPOSAL_LINEAR_INTERP_PER_FIBER_MATCHED rev4 R4)
+  # strict: size-1 broadcast removed -> raise
   # ----------------------------------------------------------------
 
   def test_case_c_general_broadcast_now_raises

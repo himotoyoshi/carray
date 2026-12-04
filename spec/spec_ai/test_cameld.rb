@@ -1,5 +1,4 @@
 # CAMeld v0.1 stub — external-axis (meld_axis == 0) sanity pin.
-# Design ref: devel/MEMO_CAMELD_SEGMENT_MAJOR_ENGINE.md
 # Scope: constructor + uniform check + xfer_all (materialise) + xfer_index
 # (scalar access) + structural xfer_stride (slice) + WRITE + uniform-case
 # parity with CAStack+reshape.  Non-external-axis paths and non-structural
@@ -227,8 +226,7 @@ class TestCAMeld < Test::Unit::TestCase
   # ---------- meld_reduce fast path (per-parent decompose) ----------
   # Fast path for decomposable reductions along the meld axis, matching
   # SRC_ATTACH results within eps-close (SIMD reduce license) or exact
-  # (min/max).  See lib/carray/meld_reduce.rb and
-  # devel/MEMO_CAMELD_SEGMENT_MAJOR_ENGINE.md §8 for the spike outcome.
+  # (min/max).  See lib/carray/meld_reduce.rb.
 
   def build_float_meld
     a = CArray.float64(3, 4) { |i, j| 1.0 + i * 4 + j * 0.1 }
@@ -367,7 +365,7 @@ class TestCAMeld < Test::Unit::TestCase
 
   def test_meld_dispatches_to_reduce_fast_path
     # Result is CAMeld, so mean(axis: 0) must take the decompose fast path
-    # (correctness == eager).  Perf pinned separately in devel/bench.
+    # (correctness == eager).  Perf is measured separately.
     a = CArray.float64(3, 5) { |i, j| i * 5.0 + j }
     b = CArray.float64(2, 5) { |i, j| 100.0 + i * 5.0 + j }
     v = CArray.meld(a, b, axis: 0)
@@ -514,8 +512,8 @@ class TestCAMeld < Test::Unit::TestCase
   end
 
   def test_all_empty_parents_mean_returns_undef
-    # No contributors → mean is undefined → super produces UNDEF per
-    # CLAUDE.md "reduction は寄与ゼロで raise しない (identity or UNDEF)".
+    # No contributors → mean is undefined → super produces UNDEF: a
+    # reduction over no cells does not raise.
     e1 = CArray.float64(0, 3) { 0 }
     e2 = CArray.float64(0, 3) { 0 }
     m = CArray.meld(e1, e2, axis: 0)

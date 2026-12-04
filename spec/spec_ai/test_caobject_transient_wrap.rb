@@ -103,7 +103,7 @@ class TestCAObjectTransientWrap < Test::Unit::TestCase
 
   def test_object_views_over_a_cold_root_survive_collections
     out = IO.popen({ "MallocPreScribble" => "1" },
-                   [RbConfig.ruby, *$LOAD_PATH.grep(/carray/).flat_map { |d| ["-I", d] },
+                   [RbConfig.ruby, *[File.expand_path("../../ext", __dir__), File.expand_path("../../lib", __dir__)].flat_map { |d| ["-I", d] },
                     "-e", SCRIPT], err: [:child, :out], &:read)
     assert_equal("24,48,24", out.strip.lines.last.to_s.strip, out[0, 400])
   end
@@ -195,7 +195,7 @@ class TestCAObjectTransientWrap < Test::Unit::TestCase
 
   def test_a_view_the_hook_kept_reads_the_cells_it_was_given
     out = IO.popen({ "MallocScribble" => "1" },
-                   [RbConfig.ruby, *$LOAD_PATH.grep(/carray/).flat_map { |d| ["-I", d] },
+                   [RbConfig.ruby, *[File.expand_path("../../ext", __dir__), File.expand_path("../../lib", __dir__)].flat_map { |d| ["-I", d] },
                     "-e", VIEW_SCRIPT], err: [:child, :out], &:read)
     lines = out.lines.map(&:chomp)
     assert $?.success?, out[0, 600]

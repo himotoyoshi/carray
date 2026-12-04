@@ -2,10 +2,6 @@
 
 Ruby/CArray is an extension library for the multi-dimensional array class. It provides arrays of a single, uniform data type, with indexing and slicing in many forms, element-wise arithmetic and mathematical functions, reductions and statistics over the whole array or along any axis, and broadcasting between shapes that differ in size-1 axes. The features listed below are in addition to these.
 
-## Status
-
-3.0.x still moves: behavior can change between releases. 3.1 is the first release meant to be depended on. Until then, treat it as a place to try things out.
-
 ## Features
 
 * Every array carries a per-element mask for missing values, respected by reductions and statistics
@@ -13,8 +9,8 @@ Ruby/CArray is an extension library for the multi-dimensional array class. It pr
 * [MemoryView protocol](guides/users/15_memory_view.md) on both sides: share buffers with other numerical libraries without copying
 * Define your own array class in pure Ruby while keeping the full CArray interface
 * Kernel-style iteration: run a Ruby block over each sub-array spanning the axes you choose
-* Faces: array types for time, strings and categories, with methods of their own on top of everything CArray does
-* Comes with a DataFrame ([`CAFrame`](guides/dataframe/README.md)) whose columns are plain CArrays, so masks and views keep working on them
+* Faces: array types for time, strings and categories, with methods of their own on top of everything CArray does (experimental)
+* Comes with a DataFrame ([`CAFrame`](guides/dataframe/README.md)) whose columns are plain CArrays, so masks and views keep working on them (experimental)
 
 Each of these is shown, briefly and with a runnable example, in [A tour of the features](docs/FeatureTour.md).
 
@@ -39,6 +35,8 @@ MAKEFLAGS="-j$(nproc)" gem install carray                     # Linux
 MAKEFLAGS="-j$(sysctl -n hw.ncpu)" gem install carray         # macOS
 ```
 
+If you build the gem on one machine and run it on another, as with a container image, see [Getting started](guides/users/00_getting_started.md#install) for the build option to use.
+
 ## Quick example
 
 ```ruby
@@ -46,65 +44,65 @@ require "carray"
 
 # --- create a 2x3 array ---
 a = CArray.float64(2, 3) { |i, j| i * 3 + j }
-#  => [ [ 0, 1, 2 ],
-#       [ 3, 4, 5 ] ]
+#  => [ [ 0.0, 1.0, 2.0 ],
+#       [ 3.0, 4.0, 5.0 ] ]
 
 # --- reductions over the whole array or along an axis ---
-a.sum                      #  => 15.0          over the whole array
-a.sum(axis: 0)             #  => [ 3, 5, 7 ]   sum down each column
-a.sum(axis: 1)             #  => [ 3, 12 ]     sum across each row
+a.sum                      #  => 15.0                over the whole array
+a.sum(axis: 0)             #  => [ 3.0, 5.0, 7.0 ]   sum down each column
+a.sum(axis: 1)             #  => [ 3.0, 12.0 ]       sum across each row
 
 # --- element-wise operations and functions ---
 a + 1
-#  => [ [ 1, 2, 3 ],
-#       [ 4, 5, 6 ] ]
+#  => [ [ 1.0, 2.0, 3.0 ],
+#       [ 4.0, 5.0, 6.0 ] ]
 
 a.exp
 #  => [ [  1.000,   2.718,   7.389 ],
 #       [ 20.086,  54.598, 148.413 ] ]
 
 # --- select by condition ---
-a[(a % 2).eq(0)]           #  => [ 0, 2, 4 ]   the even elements
+a[(a % 2).eq(0)]           #  => [ 0.0, 2.0, 4.0 ]   the even elements
 
 # --- views share storage with the original ---
 a.reshape(3, 2)
-#  => [ [ 0, 1 ],
-#       [ 2, 3 ],
-#       [ 4, 5 ] ]
+#  => [ [ 0.0, 1.0 ],
+#       [ 2.0, 3.0 ],
+#       [ 4.0, 5.0 ] ]
 
 a.transpose
-#  => [ [ 0, 3 ],
-#       [ 1, 4 ],
-#       [ 2, 5 ] ]
+#  => [ [ 0.0, 3.0 ],
+#       [ 1.0, 4.0 ],
+#       [ 2.0, 5.0 ] ]
 
-a[0, nil]                  #  => [ 0, 1, 2 ]   the first row
-a[nil, 0]                  #  => [ 0, 3 ]      the first column
+a[0, nil]                  #  => [ 0.0, 1.0, 2.0 ]   the first row
+a[nil, 0]                  #  => [ 0.0, 3.0 ]        the first column
 
 a[nil, 1..2]               #  a block view of the last two columns
-#  => [ [ 1, 2 ],
-#       [ 4, 5 ] ]
+#  => [ [ 1.0, 2.0 ],
+#       [ 4.0, 5.0 ] ]
 
 # --- writing through a view updates the original ---
 a[0, nil] = -1
 a
-#  => [ [ -1, -1, -1 ],
-#       [  3,  4,  5 ] ]
+#  => [ [ -1.0, -1.0, -1.0 ],
+#       [  3.0,  4.0,  5.0 ] ]
 
 # --- missing values ---
 b = CArray.float64(2, 3) { |i, j| i * 3 + j }
 b[0, 1] = UNDEF            #  mark some missing values
 b[1, 2] = UNDEF
 b
-#  => [ [ 0, _, 2 ],
-#       [ 3, 4, _ ] ]
+#  => [ [ 0.0, _, 2.0 ],
+#       [ 3.0, 4.0, _ ] ]
 
-b.sum                      #  => 9            missing values are ignored
-b.sum(axis: 0)             #  => [ 3, 4, 2 ]  (column sums)
-b.sum(axis: 1)             #  => [ 2, 7 ]     (row sums)
+b.sum                      #  => 9.0                 missing values are ignored
+b.sum(axis: 0)             #  => [ 3.0, 4.0, 2.0 ]   (column sums)
+b.sum(axis: 1)             #  => [ 2.0, 7.0 ]        (row sums)
 
 # the mask is not NaN: dropping it to NaN lets IEEE rules take over instead
 b.strip_mask(Float::NAN).sum(axis: 0)
-#  => [ 3, NaN, NaN ]      NaN propagates rather than being ignored
+#  => [ 3.0, NaN, NaN ]    NaN propagates rather than being ignored
 ```
 
 ## Documentation
@@ -141,6 +139,14 @@ b.strip_mask(Float::NAN).sum(axis: 0)
 #### Appendix
 
 * [Vocabulary](guides/users/08_vocabulary.md) — the terms used in these documents
+
+## Experimental APIs
+
+The following parts are still experimental:
+
+* Faces: `CATime`, `CATimedelta`, `CACategorical`, the string arrays and record arrays
+* `CAFrame`
+* Grouping along an axis: `axis_group`, a categorical array used as an index, and `axis: :group`
 
 ## Contributing
 

@@ -502,7 +502,7 @@ OBJECT.each do |type1|
          if ( m ) {
            while ( n-- ) {
              if ( !*m ) {
-               VALUE str = *p1;
+               volatile VALUE str = *p1;
                Check_Type(str, T_STRING);
                if ( bytes <= RSTRING_LEN(str) ) {
                  memcpy(p2, StringValuePtr(str), bytes);
@@ -517,7 +517,7 @@ OBJECT.each do |type1|
          }
          else {
          while ( n-- ) {
-           VALUE str = *p1;
+           volatile VALUE str = *p1;
            Check_Type(str, T_STRING);
            if ( bytes <= RSTRING_LEN(str) ) {
              memcpy(p2, StringValuePtr(str), bytes);

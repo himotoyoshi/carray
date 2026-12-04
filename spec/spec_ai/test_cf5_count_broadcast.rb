@@ -1,6 +1,6 @@
 # CF.5: count(v) (β) broadcast when v is a CArray.
 #
-# PROPOSAL_COUNT_FAMILY.md rev3 Q2 confirmed: v.shape appends to the
+# v.shape appends to the
 # trailing axes of the output (same rule as SEARCH_AXIS / LINEAR_INTERP).
 # Each v[k] is counted independently and stacked.
 #

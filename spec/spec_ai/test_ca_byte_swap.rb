@@ -144,7 +144,7 @@ class TestCAByteSwap < Test::Unit::TestCase
     a["x"] = 0x1234
     a["y"] = 0xDEADBEEF
     b = a.swap_bytes
-    # PROPOSAL_DEPRECATE_LEGACY_DATA_CLASS P.5: swap_bytes on a CARecord
+    # swap_bytes on a CARecord
     # parent lifts the CAByteSwap result back into a CARecord so field
     # projection / data_class queries keep working through the view.
     assert_kind_of(CARecord, b)

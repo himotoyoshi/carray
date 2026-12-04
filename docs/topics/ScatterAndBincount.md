@@ -12,7 +12,7 @@ cell via a chosen reduction.
 | `CArray#bincount` | non-negative integer labels | counts (or weighted sum) per label | 1-D output sized `max(label)+1` |
 | `CArray#bincount_nd` | M-tuple of integer labels | joint counts / weighted sum | fiber-shape × per-dim lengths |
 
-The `scatter_*!` family is the low-level building block: you own the
+The `scatter_*!` family is the low-level primitive: you own the
 scratch array, you choose the reduction, and you write in place. The
 `bincount` / `bincount_nd` methods are the packaged special cases when
 the reduction is "count" (or a weighted sum) and the addresses are
@@ -154,12 +154,12 @@ precision.
 `bincount` is exactly this, but faster and safer:
 
 ```ruby
-out = CA_UINT32(k).fill(0)
+out = CArray.uint32(k).fill(0)
 out.scatter_add!(labels, 1)          # counts
 ```
 
 ```ruby
-out = CA_FLOAT64(k).fill(0)
+out = CArray.float64(k).fill(0)
 out.scatter_add!(labels, weights)    # weighted sum
 ```
 
@@ -219,7 +219,7 @@ values   = CA_FLOAT64([1.0, 2.5, 0.5, 4.0, 2.0, 3.0])
 group_id = CA_INT32([0,   1,   0,   2,   1,   0])
 k        = 3
 
-out = CA_FLOAT64(k).fill(0)
+out = CArray.float64(k).fill(0)
 out.scatter_add!(group_id, values)
 out.to_a                              # => [4.5, 4.5, 4.0]
 ```
@@ -233,8 +233,8 @@ Combine two scatters — sum of values into the numerator, count into the
 denominator:
 
 ```ruby
-num = CA_FLOAT64(k).fill(0)
-den = CA_FLOAT64(k).fill(0)
+num = CArray.float64(k).fill(0)
+den = CArray.float64(k).fill(0)
 num.scatter_add!(group_id, values)
 den.scatter_add!(group_id, 1.0)      # broadcast scalar
 mean = num / den
@@ -248,12 +248,12 @@ often cleaner.
 ### 4.3 Group-by min / max / product
 
 ```ruby
-lo = CA_FLOAT64(k).fill(Float::INFINITY)
-hi = CA_FLOAT64(k).fill(-Float::INFINITY)
+lo = CArray.float64(k).fill(Float::INFINITY)
+hi = CArray.float64(k).fill(-Float::INFINITY)
 lo.scatter_min!(group_id, values)
 hi.scatter_max!(group_id, values)
 
-prod = CA_FLOAT64(k).fill(1.0)
+prod = CArray.float64(k).fill(1.0)
 prod.scatter_mul!(group_id, values)
 ```
 
@@ -271,7 +271,7 @@ truth    = CA_INT32([0, 1, 2, 2, 3, 0, 1, 1, 2, 3])
 pred     = CA_INT32([0, 1, 2, 1, 3, 0, 2, 1, 2, 3])
 addr     = truth * k + pred
 
-confusion = CA_INT64(k, k).fill(0)
+confusion = CArray.int64(k, k).fill(0)
 confusion.scatter_add!(addr, 1)
 ```
 
@@ -288,8 +288,8 @@ labels = CA_INT32([0, 2, 1, 2])
 k      = 3
 n      = labels.elements
 
-onehot = CA_UINT8(n, k).fill(0)
-row    = CA_INT32(n).seq             # [0, 1, 2, 3]
+onehot = CArray.uint8(n, k).fill(0)
+row    = CArray.int32(n).seq!            # [0, 1, 2, 3]
 addr   = row * k + labels            # flat address of the "1" per row
 onehot.scatter_replace!(addr, 1)
 ```
@@ -309,7 +309,7 @@ row    = CA_INT32([0, 1, 2, 2, 4])
 col    = CA_INT32([1, 3, 2, 2, 0])
 val    = CA_FLOAT64([1.0, 2.0, 3.0, 4.0, 5.0])
 
-dense = CA_FLOAT64(n_rows, n_cols).fill(0)
+dense = CArray.float64(n_rows, n_cols).fill(0)
 dense.scatter_add!(row * n_cols + col, val)
 ```
 
@@ -323,7 +323,7 @@ accumulate (motion blur / density splat) or replace (paint):
 
 ```ruby
 h = 480; w = 640
-img = CA_FLOAT32(h, w).fill(0)
+img = CArray.float32(h, w).fill(0)
 
 # points (x, y) with intensity
 x  = CA_INT32([10, 20, 10, 100])
@@ -344,7 +344,7 @@ supports. Vote counts are just a scatter-add into a parameter grid:
 ```ruby
 # edge pixels vote for candidate (rho, theta) cells
 n_rho = 200; n_theta = 180
-vote  = CA_INT32(n_rho, n_theta).fill(0)
+vote  = CArray.int32(n_rho, n_theta).fill(0)
 
 rho_idx   = ...                       # per-vote rho bin
 theta_idx = ...                       # per-vote theta bin
@@ -363,10 +363,10 @@ and their gradients must sum, not overwrite:
 ```ruby
 vocab_size = 50_000
 dim        = 128
-grad_table = CA_FLOAT32(vocab_size, dim).fill(0)
+grad_table = CArray.float32(vocab_size, dim).fill(0)
 
 tokens = CA_INT32([...])              # length B
-dy     = CA_FLOAT32(B, dim)           # per-token upstream gradient
+dy     = CArray.float32(B, dim)           # per-token upstream gradient
 
 # One scatter_add! per embedding column keeps the address vector 1-D;
 # the accumulator is fastest when addresses fit L1.
@@ -451,7 +451,7 @@ token_id   = CA_INT32([5, 7, 5, 5, 9, 7, 7, 5, 9])
 vocab_size = 10
 
 # doc-frequency (count of *distinct* docs containing the token):
-seen = CA_UINT8(vocab_size, 3).fill(0)   # 3 = number of docs
+seen = CArray.uint8(vocab_size, 3).fill(0)   # 3 = number of docs
 seen.scatter_replace!(token_id * 3 + doc_id, 1)
 df   = seen.sum(axis: 1)                 # per-token document count
 ```
@@ -502,8 +502,8 @@ For the k-means "sum of samples per cluster" step you actually want a
 weighted scatter into a `(k, d)` array:
 
 ```ruby
-centroid_sum = CA_FLOAT64(k, d).fill(0)
-centroid_cnt = CA_INT64(k).fill(0)
+centroid_sum = CArray.float64(k, d).fill(0)
+centroid_cnt = CArray.int64(k).fill(0)
 d.times do |j|
   centroid_sum.scatter_add!(nearest * d + j, samples[nil, j])
 end
@@ -517,8 +517,8 @@ Sum values into a fixed-size feature vector after hashing keys:
 
 ```ruby
 n_features = 1 << 20
-hashes     = keys.map { |k| k.hash & (n_features - 1) }.to_ca(CA_INT32)
-feat       = CA_FLOAT64(n_features).fill(0)
+hashes     = CA_INT32(keys.map { |k| k.hash & (n_features - 1) })
+feat       = CArray.float64(n_features).fill(0)
 feat.scatter_add!(hashes, values)
 ```
 
@@ -541,7 +541,7 @@ acc.counts
 
 ```ruby
 # scatter_add! streaming (any reduction)
-out = CA_FLOAT64(k).fill(0)
+out = CArray.float64(k).fill(0)
 chunks.each do |chunk|                   # chunk: values + group_ids
   out.scatter_add!(chunk[:groups], chunk[:values])
 end
@@ -576,7 +576,7 @@ per id:
 
 ```ruby
 n_ids  = 10_000
-status = CA_INT32(n_ids).fill(-1)
+status = CArray.int32(n_ids).fill(-1)
 order  = timestamp.sort_index          # visit events oldest-first
 status.scatter_replace!(id[order], status_code[order])
 ```

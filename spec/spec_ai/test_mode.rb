@@ -1,7 +1,7 @@
 # Test for CArray#is_mode (first-class primitive) and CArray#mode (value
 # consumer), the frequency-table members of the value-hash discovery family.
 #
-# Contract (PROPOSAL_MODE_REDUCTION):
+# Contract:
 #   - is_mode returns a shape-preserving boolean: true at every occurrence of
 #     every most-frequent value (ties all marked, never broken).
 #   - axis: nil = whole array; axis: k = per fiber.

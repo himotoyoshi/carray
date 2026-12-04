@@ -160,7 +160,7 @@ class TestCAStructCIFYPhase3 < Test::Unit::TestCase
   # --- @data instance variable is set ------------------------------
 
   def test_data_ivar_is_a_cscalar_sized_for_struct
-    # PROPOSAL_DEPRECATE_LEGACY_DATA_CLASS P.5 (3.0 breaking): data_class
+    # 3.0 breaking: data_class
     # no longer lives on CScalar via @data_class ivar — recoverable via
     # r.class. @data is a plain CScalar entity sized to DATA_SIZE.
     r = S.new(head: 1)

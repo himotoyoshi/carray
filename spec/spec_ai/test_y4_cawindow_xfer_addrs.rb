@@ -1,5 +1,5 @@
-# Y.4 (PROPOSAL_XFER_ADDRS_PER_REGION_GAPS.md §4): CAWindow xfer_addrs
-# interior-only fast path.  Uses embed descriptor + Y.1.e compose-to-root
+# CAWindow xfer_addrs
+# interior-only fast path.  Uses embed descriptor + compose-to-root
 # resolver to dispatch sub-region gather through axis_dispatch engine,
 # skipping per-cell bounds-normalise loop.  Non-interior windows and
 # CAShift OOB cases preserved via legacy per-cell path.

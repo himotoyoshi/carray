@@ -1,6 +1,6 @@
 # Test for CArray#nunique (value-hash discovery family, scalar reduction).
 #
-# Contract (PROPOSAL_VALUE_COUNTS_NUNIQUE):
+# Contract:
 #   - axis: nil (default) returns an Integer count of distinct values over the
 #     whole array. axis: k returns a reduced CA_INT64 CArray (axis k dropped,
 #     or kept length-1 with keep_axis: true).

@@ -787,9 +787,9 @@ The mask travels with the underlying `int64` entity, so everything from [Masks a
 ```ruby
 dt = CArray.time_series("2024-06-15", count: 5, unit: :D)
 dt[2] = UNDEF
-dt.is_masked.to_a    # => [false, false, true, false, false]
-dt.min.to_s          # => "2024-06-15"    (ignores masked elements)
-dt.strip_mask(0)     # => CATime with masked cells filled (0 = the epoch)
+dt.is_masked.to_a             # => [false, false, true, false, false]
+dt.min.to_s                   # => "2024-06-15"    (ignores masked elements)
+dt.strip_mask("1970-01-01")   # => CATime with masked cells filled with that day
 ```
 
 ## Fixed by design

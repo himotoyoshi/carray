@@ -1,7 +1,7 @@
 require "test/unit"
 require "carray"
 
-# CAFrame — minimal vertical spine (MEMO_DATAFRAME_ON_CARRAY.md §3, §13.2, §15).
+# CAFrame — the minimal core.
 #
 # Covers construction + the df[] total function (column escape: one CArray /
 # Array<CArray> / row Hash / positional slice / boolean filter / integer

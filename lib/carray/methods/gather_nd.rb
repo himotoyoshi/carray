@@ -16,7 +16,7 @@ class CArray
 
   # Shared helper: compute the flat-address CArray (shape = outer + rest)
   # for both `gather_nd` and `put_nd`.  Returns `[flat_addr, outer, rest]`.
-  private def gather_nd_flat_addr (indices, name)
+  private def gather_nd_flat_addr(indices, name)
     # Per-axis form: an Array of K coordinate arrays.  Broadcast them to a
     # common outer shape and stack along a new trailing axis, yielding the
     # (*outer, K) stacked form the rest of this helper already handles.
@@ -90,7 +90,7 @@ class CArray
   # implicit align) and stacked along a new trailing axis.  Integer
   # scalars are accepted per axis and expand to the common shape; an
   # all-scalar list yields the 1-D `(K,)` single-coordinate form.
-  private def gather_nd_stack_axes (list, name)
+  private def gather_nd_stack_axes(list, name)
     if list.empty?
       raise ArgumentError, "#{name}: coordinate list must not be empty"
     end
@@ -173,7 +173,7 @@ class CArray
   #     size outside `[1, ndim]`.
   #   @raise [IndexError] when `indices` is not an integer CArray, or a
   #     coordinate is out of range on any axis.
-  def gather_nd (indices)
+  def gather_nd(indices)
     flat_addr, outer, rest = gather_nd_flat_addr(indices, "gather_nd")
     out_shape = outer + rest
     # flatten + 1-D fancy indexing -> CAGrid view -> materialise via .copy.
@@ -203,7 +203,7 @@ class CArray
   #   @return [self]
   #   @raise [TypeError, ArgumentError, IndexError] on the same conditions
   #     as {#gather_nd}.
-  def put_nd (indices, values)
+  def put_nd(indices, values)
     # The write goes through a flattened view, which carries a frozen
     # array's read-only flag but not its frozenness; say what the array is.
     raise FrozenError.new("can't modify frozen #{self.class}", receiver: self) if frozen?

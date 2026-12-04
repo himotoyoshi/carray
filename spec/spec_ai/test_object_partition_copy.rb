@@ -1,8 +1,8 @@
 # partition_copy CA_OBJECT branch tests.
 #
-# PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH Phase 5b 第一段: partition_copy
-# (= hand-written in ext/carray_order.c) に CA_OBJECT branch 追加。中身は
-# Phase 2 で CA_OBJECT 対応済の partition_index_ki + take_along_axis + copy。
+# partition_copy (hand-written in ext/carray_order.c) has a CA_OBJECT
+# branch, built from partition_index_ki (which supports CA_OBJECT),
+# take_along_axis and copy.
 #
 # median 内部 escape (= __median_axis_object / __median_flat_object) は
 # partition_copy が masked input を reject するため keep、別途維持。

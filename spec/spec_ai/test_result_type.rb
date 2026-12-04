@@ -128,7 +128,7 @@ class TestResultType < Test::Unit::TestCase
   # ---------- return form ----------
 
   def test_returns_symbol_usable_downstream
-    # PROPOSAL_DTYPE_SYMBOL_FLIP rev3: result_type returns Symbol so
+    # result_type returns Symbol so
     # the API family matches CArray.value_to_data_type and ca.data_type.
     t = CArray.result_type(:int32, :float32)
     assert_kind_of Symbol, t

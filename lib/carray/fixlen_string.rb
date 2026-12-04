@@ -17,7 +17,7 @@ class CArray
   #   CArray.fixlen_string(["ab", "cde"])             # width = max bytesize
   #   CArray.fixlen_string([a, nil, b], bytes: 8)     # nil → masked element
   #
-  # The bounded slot width is the storage seam CAFixlenString exposes.
+  # CAFixlenString exposes the bounded slot width of its storage.
   # `truncate:` controls what happens when
   # a value exceeds `bytes` (only reachable when `bytes` is given explicitly;
   # the auto width can never overflow):
@@ -48,7 +48,7 @@ class CArray
   #   @param bytes [Integer, nil] slot width; defaults to the max bytesize.
   #   @param truncate [Symbol] `:error` or `:silent`.
   #   @return [CAFixlenString]
-  def self.fixlen_string (arg, bytes: nil, truncate: :error, &block)
+  def self.fixlen_string(arg, bytes: nil, truncate: :error, &block)
     if arg.is_a?(CArray)
       return string_face_of(arg, "CArray.fixlen_string").to_fixlen_string(bytes: bytes, truncate: truncate)
     end
@@ -103,14 +103,14 @@ class CAFixlenString
   # CAFixlenString of the same shape or one String.  The result is as wide as
   # the wider of the two.
   # @return [CAFixlenString]
-  def pmax (other)
+  def pmax(other)
     refuse_unordered_operands(__callee__, other)
     pick_by_order(__callee__, other) { |a, b| a.lt(b) }
   end
 
   # The lesser String of each cell and `other`; see {#pmax}.
   # @return [CAFixlenString]
-  def pmin (other)
+  def pmin(other)
     refuse_unordered_operands(__callee__, other)
     pick_by_order(__callee__, other) { |a, b| a.gt(b) }
   end
@@ -121,13 +121,13 @@ class CAFixlenString
 
   # @overload min_addr(axis: nil)
   #   @return [Integer, CArray] the flat address of the smallest String.
-  def min_addr (*args, **kw)
+  def min_addr(*args, **kw)
     to_string.min_addr(*args, **kw)
   end
 
   # @overload max_addr(axis: nil)
   #   @return [Integer, CArray] the flat address of the largest String.
-  def max_addr (*args, **kw)
+  def max_addr(*args, **kw)
     to_string.max_addr(*args, **kw)
   end
 
@@ -137,7 +137,7 @@ class CAFixlenString
               [:eq, :ne, :count, :search, :search_addr, :is_in, :union, :difference, :intersection],
               :through_strings_unless_text, super_block: true)
 
-  private def through_strings_unless_text (op, args, kw)
+  private def through_strings_unless_text(op, args, kw)
     v = args[0]
     return yield(*args, **kw) if args.empty? || v.is_a?(String) || v.is_a?(CArray) ||
                                  v.is_a?(Array) || UNDEF.equal?(v)
@@ -147,7 +147,7 @@ class CAFixlenString
   # `other` where the block says self's cell loses to it, else self's cell.
   # Another array of Strings (a CAString, a CAConstString, an object array)
   # is taken as fixed-length strings, so the result is one.
-  private def pick_by_order (verb, other)
+  private def pick_by_order(verb, other)
     raise ArgumentError, "#{verb}: comparison of String with UNDEF failed" if UNDEF.equal?(other)
     if other.is_a?(CArray) && !other.is_a?(CAFixlenString)
       other = CArray.string(other) if other.data_type == CA_OBJECT && !other.face?
@@ -157,7 +157,7 @@ class CAFixlenString
   end
 
   # Both branches of a selection at the width of the wider one.
-  private def branches_in_common (x, y)
+  private def branches_in_common(x, y)
     width = [x, y].map { |v|
       case v
       when CArray then v.bytes
@@ -173,7 +173,7 @@ class CAFixlenString
   # The encoding a column of these strings holds its text in: that of the
   # strings beyond ASCII, UTF-8 if none is, and BINARY if they disagree,
   # since the column cannot read them all back.
-  private_class_method def self.encoding_of_strings (values)
+  private_class_method def self.encoding_of_strings(values)
     text = values.compact.map(&:to_s).reject(&:ascii_only?).map(&:encoding).uniq
     text.size > 1 ? Encoding::BINARY : (text.first || Encoding::UTF_8)
   end
@@ -196,28 +196,28 @@ class CAFixlenString
 
   # @return [Array(String, String), Array(CAFixlenString, CAFixlenString)]
   #   `[min, max]`, with the keywords of {CArray#min} / {CArray#max}.
-  def minmax (*args, **kw)
+  def minmax(*args, **kw)
     [min(*args, **kw), max(*args, **kw)]
   end
 
   # @return [CAFixlenString] the running maximum, as {CArray#cummax}.
-  def cummax (*args, **kw)
+  def cummax(*args, **kw)
     to_string.cummax(*args, **kw).to_fixlen_string(bytes: bytes)
   end
 
   # @return [CAFixlenString] the running minimum, as {CArray#cummin}.
-  def cummin (*args, **kw)
+  def cummin(*args, **kw)
     to_string.cummin(*args, **kw).to_fixlen_string(bytes: bytes)
   end
 
   # A String has no distance, so there is no nearest one; refused in the
   # words CAString uses.
-  def search_nearest (*args, **kw)
+  def search_nearest(*args, **kw)
     to_string.search_nearest(*args, **kw)
   end
 
   # @see #search_nearest
-  def search_nearest_addr (*args, **kw)
+  def search_nearest_addr(*args, **kw)
     to_string.search_nearest_addr(*args, **kw)
   end
 end

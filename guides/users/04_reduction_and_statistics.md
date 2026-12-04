@@ -210,16 +210,16 @@ c = CArray.int32(2, 2, 2).seq!
 #         [ 6, 7 ] ] ]
 
 c.sum(axis: 0)
-#  => [ [ 4.0,  6.0 ],
-#       [ 8.0, 10.0 ] ]    axis 0 removed, a 2x2 result
+#  => [ [ 4,  6 ],
+#       [ 8, 10 ] ]    axis 0 removed, a 2x2 result
 
 c.sum(axis: 1)
-#  => [ [  2.0,  4.0 ],
-#       [ 10.0, 12.0 ] ]   axis 1 removed
+#  => [ [  2,  4 ],
+#       [ 10, 12 ] ]   axis 1 removed
 
 c.sum(axis: 2)
-#  => [ [ 1.0,  5.0 ],
-#       [ 9.0, 13.0 ] ]    axis 2 removed
+#  => [ [ 1,  5 ],
+#       [ 9, 13 ] ]    axis 2 removed
 
 c.max(axis: 2)
 #  => [ [ 1, 3 ],
@@ -230,10 +230,10 @@ You can reduce several axes at once by passing an array of axis numbers. The lis
 
 ```ruby
 c.sum(axis: [1, 2])
-#  => [ 6.0, 22.0 ]    axes 1 and 2 removed, a length-2 result
+#  => [ 6, 22 ]    axes 1 and 2 removed, a length-2 result
 
 c.sum(axis: [0, 1])
-#  => [ 12.0, 16.0 ]   axes 0 and 1 removed
+#  => [ 12, 16 ]   axes 0 and 1 removed
 ```
 
 ## Keeping the reduced axis with `keep_axis:`
@@ -300,7 +300,7 @@ A natural use is a frequency table. The mean of the original data is the weighte
 data = CA_INT32([1, 2, 2, 2, 0, 0, 0, 2, 1, 2, 0, 0, 0, 3, 2, 3, 2, 1, 0, 0, 0])
 freq = data.bincount           #  => [ 9, 3, 7, 2 ]   counts of 0, 1, 2, 3
 
-freq.index.wmean(freq)         #  => 1.0952380952380953
+freq.coordinate.wmean(freq)    #  => 1.0952380952380953
 data.mean                      #  => 1.0952380952380953   the same, computed directly
 ```
 

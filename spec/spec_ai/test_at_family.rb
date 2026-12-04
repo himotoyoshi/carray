@@ -1,5 +1,4 @@
-# PROPOSAL_AT_FAMILY G.1: scatter_add! tests.
-# Covers PROPOSAL §3 axes 1-9 + §4 acceptance criteria.
+# scatter_add! tests.
 #
 # G.2 will extend this file to cover scatter_sub! / scatter_min! / scatter_max!.
 
@@ -27,7 +26,7 @@ class TestAtFamily < Test::Unit::TestCase
   # ---- §3.3 (axis 3): duplicate addrs are unbuffered (sequential) ----
 
   def test_scatter_add_duplicates_unbuffered
-    # PROPOSAL §3.3 example: addrs=[1,1,1], vals=[10,20,30] → [0,60,0]
+    # addrs=[1,1,1], vals=[10,20,30] → [0,60,0]
     a = CA_FLOAT64([0, 0, 0])
     a.scatter_add!(CA_SIZE([1, 1, 1]), CA_FLOAT64([10, 20, 30]))
     assert_equal([0.0, 60.0, 0.0], a.to_a)

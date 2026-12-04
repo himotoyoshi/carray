@@ -524,13 +524,13 @@ ca_operation_function_t ca_tile_func = {
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_tile_new (VALUE cary, ca_size_t *reps)
+rb_ca_tile_new (volatile VALUE cary, ca_size_t *reps)
 {
   volatile VALUE obj;
   CArray *parent;
   CATile *ca;
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
   ca  = ca_tile_new(parent, reps);
   obj = ca_wrap_struct(ca);
   rb_ca_set_parent(obj, cary);
@@ -547,13 +547,14 @@ rb_ca_tile_new (VALUE cary, ca_size_t *reps)
      a.tile([2, 3])    # 2D, OK (Array form, single arg)
      a.tile(3)         # 2D, raises ArgumentError (argc != ndim) */
 static VALUE
-rb_ca_tile (int argc, VALUE *argv, VALUE self)
+rb_ca_tile (int argc, VALUE *argv, volatile VALUE self)
 {
   CArray *ca;
   ca_size_t reps[CA_RANK_MAX];
   int8_t i;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  rb_reject_options(rb_pop_options(&argc, &argv));
+  GetCArray(self, ca);
 
   /* Single-arg Array form: a.tile([2, 3]) */
   if ( argc == 1 && rb_obj_is_kind_of(argv[0], rb_cArray) ) {
@@ -595,7 +596,7 @@ rb_ca_tile_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_tile_initialize_copy (VALUE self, VALUE other)
+rb_ca_tile_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CATile *ca, *cs;
   TypedData_Get_Struct(self,  CATile, &catile_data_type, ca);
@@ -610,12 +611,13 @@ rb_ca_tile_initialize_copy (VALUE self, VALUE other)
 /* Debug-only accessor returning the tile descriptor as a Hash.
    Naming: leading underscore signals internal use. */
 static VALUE
-rb_ca_tile_descriptor (VALUE self)
+rb_ca_tile_descriptor (volatile VALUE self)
 {
-  CATile *ca = (CATile *) DATA_PTR(self);
+  CATile *ca;
   VALUE hash, reps_ary;
   int8_t k;
   ca_size_t total = 1;
+  TypedData_Get_Struct(self, CATile, &catile_data_type, ca);
 
   reps_ary = rb_ary_new_capa(ca->ndim);
   for ( k = 0; k < ca->ndim; k++ ) {

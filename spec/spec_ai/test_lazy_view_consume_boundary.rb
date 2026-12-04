@@ -1,8 +1,8 @@
 # ---------------------------------------------------------------------------
 # spec_ai/test_lazy_view_consume_boundary.rb
 #
-# Formal regression pin for the INTEROP_AUDIT boundary matrix
-# (= devel/AUDIT_VIEW_CONSUME_MATRIX.md).  Covers the lazy view × consumer
+# Formal regression pin for the lazy view consume boundary matrix.
+# Covers the lazy view × consumer
 # view × .to_a cells confirmed BUG pre-fix and OK post-N1+N2-fix.
 #
 # Lazy entry note (= INTEROP_AUDIT 反転 #5 教訓):

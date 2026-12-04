@@ -63,7 +63,7 @@
 #define DEFINE_SORT_MERGE(TYPE, SUFFIX)                                     \
                                                                             \
 /* insertion-sort pre-pass on a[lo..hi-1] (half-open).  R-wide blocks.    \
-   Writes only into `a` (no buffer juggling).  Body is intentionally       \
+   Writes only into `a` (no extra buffers).  Body is intentionally         \
    identical to the quicksort insertion base. */                           \
 static void                                                                 \
 ca_sort_merge_##SUFFIX##_inspass (TYPE *a, ca_size_t n)                     \
@@ -170,11 +170,12 @@ ca_sort_quick_##SUFFIX##_range (TYPE *a, ca_size_t lo, ca_size_t hi,        \
       /* Depth-limit escape: mergesort the remaining subrange.              \
          The surrounding quicksort loop has already partitioned the         \
          higher subranges, so only this [lo, hi] window needs the aux       \
-         buffer (local malloc/free). */                                     \
+         buffer. */                                                         \
       ca_size_t n_remain = hi - lo + 1;                                     \
-      TYPE *aux = (TYPE *) xmalloc((size_t) n_remain * sizeof(TYPE));       \
+      volatile VALUE haux = 0;                                              \
+      TYPE *aux = ALLOCV_N(TYPE, haux, n_remain);                           \
       ca_sort_merge_##SUFFIX(a + lo, aux, n_remain);                        \
-      xfree(aux);                                                           \
+      ALLOCV_END(haux);                                                     \
       return;                                                               \
     }                                                                       \
     depth_limit--;                                                          \
@@ -339,10 +340,10 @@ ca_sort_quick_pair_##SUFFIX##_range (ca_pair_##SUFFIX *a,                   \
   while ( hi - lo > CA_SORT_INSERTION_THRESHOLD ) {                         \
     if ( depth_limit <= 0 ) {                                               \
       ca_size_t n_remain = hi - lo + 1;                                     \
-      ca_pair_##SUFFIX *aux =                                               \
-        (ca_pair_##SUFFIX *) xmalloc((size_t) n_remain * sizeof(ca_pair_##SUFFIX)); \
+      volatile VALUE haux = 0;                                              \
+      ca_pair_##SUFFIX *aux = ALLOCV_N(ca_pair_##SUFFIX, haux, n_remain);   \
       ca_sort_merge_pair_##SUFFIX(a + lo, aux, n_remain);                   \
-      xfree(aux);                                                           \
+      ALLOCV_END(haux);                                                     \
       return;                                                               \
     }                                                                       \
     depth_limit--;                                                          \
@@ -537,9 +538,10 @@ ca_partition_quick_##SUFFIX##_range (TYPE *a, ca_size_t lo, ca_size_t hi,   \
          ends up correct as a side-effect.  Cheaper than continuing to      \
          degrade on adversarial input. */                                   \
       ca_size_t n_remain = hi - lo + 1;                                     \
-      TYPE *aux = (TYPE *) xmalloc((size_t) n_remain * sizeof(TYPE));       \
+      volatile VALUE haux = 0;                                              \
+      TYPE *aux = ALLOCV_N(TYPE, haux, n_remain);                           \
       ca_sort_merge_##SUFFIX(a + lo, aux, n_remain);                        \
-      xfree(aux);                                                           \
+      ALLOCV_END(haux);                                                     \
       return;                                                               \
     }                                                                       \
     depth_limit--;                                                          \
@@ -576,7 +578,7 @@ ca_partition_quick_##SUFFIX##_range (TYPE *a, ca_size_t lo, ca_size_t hi,   \
   }                                                                         \
   /* insertion-sort the residual base window so a[kth] is exact within      \
      [lo, hi].  Cheaper than another quickselect step and gives the         \
-     partition contract for free across the small window. */                \
+     partition contract across the small window. */                         \
   for ( ca_size_t k = lo + 1; k <= hi; k++ ) {                              \
     TYPE v = a[k];                                                          \
     ca_size_t m = k;                                                        \

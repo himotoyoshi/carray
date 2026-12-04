@@ -2,7 +2,7 @@
 
   mock_unattachable.c
 
-  Test fixture for PROPOSAL_EAGER_ELEMENTWISE_NO_ATTACH (E.1, 2026-06-10).
+  Test fixture for the eager element-wise driver's no-attach invariant.
 
   Defines a CArray view class `CAMockUnattachable < CAStride` whose
   `attach` / `allocate` op-table slots raise an exception when called.
@@ -17,7 +17,7 @@
                # E.2 post: succeeds (driver consumes mock via xfer_stride
                             per-region, no operand attach)
 
-  This pins the core invariant of PROPOSAL_EAGER_ELEMENTWISE_NO_ATTACH:
+  This pins the core invariant of the eager element-wise driver:
   "driver does not attach input-only operands".
 
 ---------------------------------------------------------------------------- */
@@ -70,7 +70,7 @@ rb_ca_mock_wrap (VALUE self_class, VALUE parent_obj)
 
   (void) self_class;
   rb_check_carray_object(parent_obj);
-  TypedData_Get_Struct(parent_obj, CArray, &carray_data_type, parent);
+  GetCArray(parent_obj, parent);
 
   ndim = parent->ndim;
   s = parent->bytes;

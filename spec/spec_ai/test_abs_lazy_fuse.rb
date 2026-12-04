@@ -5,8 +5,7 @@
 # - Lazy numeric abs returns CAMonOp single node
 # - Lazy complex abs returns CAMonOp 2-node chain (abs_i + cast_f64)
 # - 3-stage chain (a.lazy - b).abs.<predicate> streams (memory peak proven
-#   structurally via parity + class assertions; bench in
-#   devel/bench_is_close_chain.rb)
+#   structurally via parity + class assertions)
 # - reductions over abs chain fuse
 
 require 'test/unit'
@@ -74,7 +73,7 @@ class TestAbsLazyFuse < Test::Unit::TestCase
 
   def test_chain_abs_is_close_count
     # 3-stage chain that benchmarks proved streams at +0 KB at N=10M.
-    # Correctness pin here; perf in devel/bench_is_close_chain.rb.
+    # Correctness pin here; perf is measured separately.
     a = CArray.float64(1000) { |i| i * 0.001 }
     b = CArray.float64(1000) { |i| i * 0.001 + 0.0001 }
     count = (a.lazy - b).abs.is_close(0.0, 0.001).count(true)

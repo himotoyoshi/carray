@@ -313,7 +313,7 @@ group_op_code (VALUE vop)
    n < 2 UNDEF, n >= 2 the formula.
 */
 static VALUE
-rb_ca_axis_group_reduce (VALUE self, VALUE vgaxes, VALUE vbundles, VALUE vop)
+rb_ca_axis_group_reduce (volatile VALUE self, VALUE vgaxes, VALUE vbundles, VALUE vop)
 {
   CArray *src, *ca, *co;
   int     op = group_op_code(vop);
@@ -487,7 +487,7 @@ rb_ca_axis_group_reduce (VALUE self, VALUE vgaxes, VALUE vbundles, VALUE vop)
   else if ( op == GR_ACCUM )              out_dt = src->data_type;
   else if ( op == GR_MIN || op == GR_MAX )
     out_dt = ( src->data_type == CA_BOOLEAN ) ? CA_UINT64 : src->data_type;
-  VALUE vout = rb_carray_new(out_dt, ondim, odim, 0, NULL);
+  volatile VALUE vout = rb_carray_new(out_dt, ondim, odim, 0, NULL);
   GetCArray(vout, co);
 
   /* --- accumulator buffers (only those the op needs; all O(nout)) --- */
@@ -682,7 +682,6 @@ rb_ca_axis_group_reduce (VALUE self, VALUE vgaxes, VALUE vbundles, VALUE vop)
   ALLOCV_END(h_band);
   for ( int bi = 0; bi < n_bundles; bi++ ) ALLOCV_END(h_codes[bi]);
 
-  RB_GC_GUARD(keep);
   return vout;
 }
 
@@ -1146,7 +1145,7 @@ group_scan_op_code (VALUE vop)
    UNDEF.  A cell excluded from every group (composite code out of [0,k)) belongs
    to no group and stays UNDEF. */
 static VALUE
-rb_ca_axis_group_scan (VALUE self, VALUE vgaxes, VALUE vbundles, VALUE vop)
+rb_ca_axis_group_scan (volatile VALUE self, VALUE vgaxes, VALUE vbundles, VALUE vop)
 {
   CArray *src, *ca, *co;
   int     op = group_scan_op_code(vop);
@@ -1306,7 +1305,7 @@ rb_ca_axis_group_scan (VALUE self, VALUE vgaxes, VALUE vbundles, VALUE vop)
   /* --- source-shaped output --- */
   ca_size_t odim[CA_RANK_MAX];
   for ( int8_t i = 0; i < src->ndim; i++ ) odim[i] = src->dim[i];
-  VALUE vout = rb_carray_new(out_dt, src->ndim, odim, 0, NULL);
+  volatile VALUE vout = rb_carray_new(out_dt, src->ndim, odim, 0, NULL);
   GetCArray(vout, co);
 
   /* --- band raveled base address per band flat index (same construction as
@@ -1413,7 +1412,6 @@ rb_ca_axis_group_scan (VALUE self, VALUE vgaxes, VALUE vbundles, VALUE vop)
   ALLOCV_END(h_accn);  ALLOCV_END(h_seen);  ALLOCV_END(h_acco);
   for ( int bi = 0; bi < n_bundles; bi++ ) ALLOCV_END(h_codes[bi]);
 
-  RB_GC_GUARD(keep);
   return vout;
 }
 

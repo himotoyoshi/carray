@@ -7,8 +7,6 @@
 # (no 30.5-day drift), fixed units via exact Rational-second Time.at.  to_s is
 # unit-aware so (value, unit) stays recoverable.  CATimedelta#to_seconds is
 # exact for fixed units and raises for calendar units.
-#
-# See devel/PROPOSAL_DATETIME64_SCALAR.md (S1).
 
 require "test/unit"
 require "carray"

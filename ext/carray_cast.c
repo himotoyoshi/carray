@@ -564,7 +564,7 @@ ca_decimal_read_bytes_as (const char *s, long n, int8_t data_type, void *out)
 }
 
 static int
-ca_decimal_string_read (VALUE str, int8_t data_type, void *out)
+ca_decimal_string_read (volatile VALUE str, int8_t data_type, void *out)
 {
   return ca_decimal_read_bytes_as(RSTRING_PTR(str), RSTRING_LEN(str), data_type, out);
 }
@@ -597,7 +597,7 @@ ca_decimal_string_store (VALUE str, int8_t data_type, void *out)
    any case, with spaces around them ignored, as CAFrame#cast reads a text
    column.  1 with the value at out, 0 for any other text. */
 static int
-ca_boolean_text_read (VALUE str, boolean8_t *out)
+ca_boolean_text_read (volatile VALUE str, boolean8_t *out)
 {
   const char *p = RSTRING_PTR(str);
   long n = RSTRING_LEN(str);
@@ -734,6 +734,7 @@ void
 ca_refuse_non_number_elements (int8_t data_type, VALUE ary)
 {
   long i, n = RARRAY_LEN(ary);
+  ca_check_stack_room();
   for (i = 0; i < n; i++) {
     VALUE e = RARRAY_AREF(ary, i);
     if ( RB_TYPE_P(e, T_ARRAY) ) {
@@ -894,7 +895,7 @@ ca_kernel_integer (VALUE v)
    first character and not an exponent's.  Returns 0 when the text is not
    of that form. */
 static int
-ca_str_to_cmplx_nonfinite (VALUE str, double complex *out)
+ca_str_to_cmplx_nonfinite (volatile VALUE str, double complex *out)
 {
   const char *s = RSTRING_PTR(str);
   long n = RSTRING_LEN(str), k;
@@ -932,7 +933,7 @@ ca_kernel_complex (VALUE str)
 
 /* A real is read as a decimal number; anything else goes to Complex(). */
 double complex
-ca_str_to_cmplx (VALUE str)
+ca_str_to_cmplx (volatile VALUE str)
 {
   volatile VALUE rstr;
   volatile VALUE c;
@@ -1396,7 +1397,7 @@ ca_ptr2val (void *ap1, void *ptr1, int8_t data_type, void *ptr2)
 {
   CArray *ca1 = (CArray *)ap1;
   static CArray dummy;
-  CA_CHECK_DATA_TYPE_GIVEN(data_type);
+  CA_CHECK_DATA_TYPE(data_type);
   dummy.data_type = data_type;
   ca_cast_func_table[ca1->data_type][data_type](1, ca1, ptr1, &dummy, ptr2, NULL);
   return;
@@ -1407,7 +1408,7 @@ ca_val2ptr (int8_t data_type, void *ptr1, void *ap2, void *ptr2)
 {
   CArray *ca2 = (CArray *)ap2;
   static CArray dummy;
-  CA_CHECK_DATA_TYPE_GIVEN(data_type);
+  CA_CHECK_DATA_TYPE(data_type);
   dummy.data_type = data_type;
   ca_cast_func_table[data_type][ca2->data_type](1, &dummy, ptr1, ca2, ptr2, NULL);
   return;
@@ -1417,8 +1418,8 @@ void
 ca_val2val (int8_t data_type1, void *ptr1, int8_t data_type2, void *ptr2)
 {
   static CArray dummy1, dummy2;
-  CA_CHECK_DATA_TYPE_GIVEN(data_type1);
-  CA_CHECK_DATA_TYPE_GIVEN(data_type2);
+  CA_CHECK_DATA_TYPE(data_type1);
+  CA_CHECK_DATA_TYPE(data_type2);
   dummy1.data_type = data_type1;
   dummy2.data_type = data_type2;
   ca_cast_func_table[data_type1][data_type2](1, &dummy1, ptr1, &dummy2, ptr2, NULL);
@@ -1436,13 +1437,13 @@ ca_val2val (int8_t data_type1, void *ptr1, int8_t data_type2, void *ptr2)
    the storage instead is `.parent`, which stays available and explicit.  Mask
    and shape carry. */
 static VALUE
-rb_ca_surface_to_object (VALUE self)
+rb_ca_surface_to_object (volatile VALUE self)
 {
   volatile VALUE obj;
   CArray *ca;
   ca_size_t i;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   if ( ca_is_scalar(ca) ) {
     obj = rb_cscalar_new(CA_OBJECT, 0, ca->mask);
@@ -1478,7 +1479,7 @@ static VALUE
 rb_ca_face_numeric_projection (VALUE self, CArray *ca)
 {
   static ID id_to_numeric = 0;
-  VALUE num;
+  volatile VALUE num;
   CArray *cn;
 
   if ( id_to_numeric == 0 ) {
@@ -1501,7 +1502,7 @@ rb_ca_face_numeric_projection (VALUE self, CArray *ca)
              rb_obj_class(self), rb_obj_class(num));
   }
 
-  TypedData_Get_Struct(num, CArray, &carray_data_type, cn);
+  GetCArray(num, cn);
 
   if ( ca_is_face(cn) ) {
     rb_raise(rb_eTypeError,
@@ -1520,14 +1521,14 @@ rb_ca_face_numeric_projection (VALUE self, CArray *ca)
 }
 
 static VALUE
-rb_ca_object_to_data_class (VALUE self, VALUE rtype, ca_size_t bytes) 
+rb_ca_object_to_data_class (volatile VALUE self, VALUE rtype, ca_size_t bytes) 
 {
   volatile VALUE obj, rval;
   CArray *ca;
   ca_size_t i;
   ID id_encode = rb_intern("encode");
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   /* Each cell is an instance of the class, or a String of its bytes.  The
      check runs before the result is made, so a refusal leaves nothing
@@ -1657,6 +1658,7 @@ ca_to_type_cast (VALUE arg)
     ca_size_t i;
     boolean8_t any = 0;
     boolean8_t *scratch;
+    /* buffer: kept in the context, so ca_to_type_release frees it when the cast raises */
     c->scratch = scratch = ALLOC_N(boolean8_t, ne > 0 ? ne : 1);
     if ( cb->mask ) {
       memcpy(scratch, cb->mask->ptr, ne);   /* copy of source mask */
@@ -1725,18 +1727,20 @@ rb_ca_to_type_internal (int argc, VALUE *argv, VALUE self)
   return obj;
 }
 
+/* recursion: re-enters once, with the target type resolved */
 static VALUE
-rb_ca_to_type_convert (int argc, VALUE *argv, VALUE self)
+rb_ca_to_type_convert (int argc, VALUE *argv, volatile VALUE self)
 {
-  volatile VALUE obj, rtype = Qnil, ropt, rbytes = Qnil;
+  volatile VALUE obj;
+  VALUE rtype = Qnil, ropt, rbytes = Qnil;
   CArray *ca, *cb;
   ca_to_type_ctx_t ctx;
   int8_t data_type;
   ca_size_t bytes;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
-  rb_scan_args(argc, argv, "11", (VALUE *) &rtype, (VALUE *) &ropt);
+  rb_scan_args(argc, argv, "11", &rtype, &ropt);
   rb_scan_options(ropt, "bytes", &rbytes);
 
   rb_ca_guess_type_and_bytes(rtype, rbytes, &data_type, &bytes);
@@ -1771,12 +1775,12 @@ rb_ca_to_type_convert (int argc, VALUE *argv, VALUE self)
   }
 
 
-  TypedData_Get_Struct(obj, CArray, &carray_data_type, cb);
+  GetCArray(obj, cb);
 
   ctx.ca      = ca;
   ctx.cb      = cb;
   ctx.scratch = NULL;
-  ca_attach(ca);   /* window: released by ca_to_type_release under rb_ensure */
+  ca_attach(ca);   /* attach: released by ca_to_type_release under rb_ensure */
   rb_ensure(ca_to_type_cast, (VALUE) &ctx, ca_to_type_release, (VALUE) &ctx);
 
   /* When rtype is a data_class (e.g. CAStruct subclass), wrap the
@@ -1904,9 +1908,6 @@ VALUE rb_ca_to_VALUE (VALUE self)
 
 /* CArray#as_type */
 
-/* Forward declaration: CAMonOp builder (ext/ca_obj_monop.c).  */
-extern VALUE rb_ca_monop_build (VALUE cary, uint16_t op_id);
-
 /* Forward declaration: clip kernel (ext/carray_kernels.c, generated).  */
 extern VALUE rb_ca_clip (VALUE self, VALUE lo, VALUE hi);
 
@@ -1935,11 +1936,11 @@ enum {
    or the Face's own #to_numeric for a numeric target.  as_type and
    wrap_writable have no honest answer and say so.  */
 static VALUE
-ca_type_adapt_view (VALUE obj, VALUE rtype, int8_t data_type, int mode)
+ca_type_adapt_view (volatile VALUE obj, VALUE rtype, int8_t data_type, int mode)
 {
   CArray *ca;
 
-  TypedData_Get_Struct(obj, CArray, &carray_data_type, ca);
+  GetCArray(obj, ca);
 
   /* Same split the eager cast makes: :object is the Face's surface for every
      Face, and a NonNumeric Face (CA_FIXLEN surface) has no reading of its
@@ -1978,11 +1979,12 @@ ca_type_adapt_view (VALUE obj, VALUE rtype, int8_t data_type, int mode)
 static VALUE
 rb_ca_as_type_internal (int argc, VALUE *argv, VALUE self)
 {
-  volatile VALUE obj, rtype = Qnil, ropt, rbytes = Qnil;
+  volatile VALUE obj;
+  VALUE rtype = Qnil, ropt, rbytes = Qnil;
   int8_t data_type;
   ca_size_t bytes;
 
-  rb_scan_args(argc, argv, "11", (VALUE *) &rtype, (VALUE *) &ropt);
+  rb_scan_args(argc, argv, "11", &rtype, &ropt);
   rb_scan_options(ropt, "bytes", &rbytes);
 
   rb_ca_guess_type_and_bytes(rtype, rbytes, &data_type, &bytes);
@@ -2029,9 +2031,10 @@ rb_ca_as_type (VALUE self, VALUE rtype, VALUE rbytes)
 VALUE
 rb_ca_as_fixlen (int argc, VALUE *argv, VALUE self)
 {
-  volatile VALUE rtype, ropt = rb_pop_options(&argc, &argv);
+  VALUE rtype;
+  volatile VALUE ropt = rb_pop_options(&argc, &argv);
   VALUE list[2];
-  rb_scan_args(argc, argv, "01", (VALUE *)  &rtype);
+  rb_scan_args(argc, argv, "01", &rtype);
   list[0] = ( NIL_P(rtype) ) ? ID2SYM(ca_data_type_sym[CA_FIXLEN]) : rtype;
   list[1] = ropt;
   return rb_ca_as_type_internal(2, list, self);
@@ -2124,12 +2127,12 @@ VALUE rb_ca_as_VALUE (VALUE self)
 /* ------------------------------------------------------------------------*/
 
 VALUE
-rb_ca_cast_block (ca_size_t n, VALUE ra1, void *ptr1,
-                  VALUE ra2, void *ptr2)
+rb_ca_cast_block (ca_size_t n, volatile VALUE ra1, void *ptr1,
+                  volatile VALUE ra2, void *ptr2)
 {
   CArray *ca1, *ca2;
-  TypedData_Get_Struct(ra1, CArray, &carray_data_type, ca1);
-  TypedData_Get_Struct(ra2, CArray, &carray_data_type, ca2);
+  GetCArray(ra1, ca1);
+  GetCArray(ra2, ca2);
   if ( n < 0 ) {
     rb_raise(rb_eRuntimeError, "[BUG] in rb_ca_cast_block: negative count");
   }
@@ -2138,11 +2141,11 @@ rb_ca_cast_block (ca_size_t n, VALUE ra1, void *ptr1,
 }
 
 VALUE
-rb_ca_ptr2ptr (VALUE ra1, void *ptr1, VALUE ra2, void *ptr2)
+rb_ca_ptr2ptr (volatile VALUE ra1, void *ptr1, volatile VALUE ra2, void *ptr2)
 {
   CArray *ca1, *ca2;
-  TypedData_Get_Struct(ra1, CArray, &carray_data_type, ca1);
-  TypedData_Get_Struct(ra2, CArray, &carray_data_type, ca2);
+  GetCArray(ra1, ca1);
+  GetCArray(ra2, ca2);
   ca_cast_func_table[ca1->data_type][ca2->data_type](1, ca1, ptr1, ca2, ptr2, NULL);
   return Qnil;
 }
@@ -2152,12 +2155,12 @@ rb_ca_ptr2ptr (VALUE ra1, void *ptr1, VALUE ra2, void *ptr2)
    steps of ca[i]: a boolean is 0 or 1 and a Face cell is its storage
    value.  The element readers call this, check the mask, then decode. */
 VALUE
-rb_ca_ptr2obj_storage (VALUE self, void *ptr)
+rb_ca_ptr2obj_storage (volatile VALUE self, void *ptr)
 {
   volatile VALUE obj;
   static CArray dummy;
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   dummy.data_type = CA_OBJECT;
   ca_cast_func_table[ca->data_type][CA_OBJECT](1, ca, ptr, &dummy, (void*)&obj, NULL);
   if ( ca_is_fixlen_type(ca) ) {
@@ -2169,11 +2172,11 @@ rb_ca_ptr2obj_storage (VALUE self, void *ptr)
 }
 
 VALUE
-rb_ca_ptr2obj (VALUE self, void *ptr)
+rb_ca_ptr2obj (volatile VALUE self, void *ptr)
 {
   CArray *ca;
   VALUE obj = rb_ca_ptr2obj_storage(self, ptr);
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   CA_FACE_STORAGE_TO_ELEMENT_IF_FACE(obj, self, ca);
   if ( ca->data_type == CA_BOOLEAN &&
        ( obj == INT2FIX(0) || obj == INT2FIX(1) ) ) {
@@ -2213,11 +2216,11 @@ ca_face_element_to_storage (VALUE self, CArray *ca, VALUE obj)
 }
 
 VALUE
-rb_ca_obj2ptr (VALUE self, VALUE obj, void *ptr)
+rb_ca_obj2ptr (volatile VALUE self, VALUE obj, void *ptr)
 {
   static CArray dummy;
   CArray *ca;
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( obj == CA_UNDEF ) {
     memset(ptr, 0, ca->bytes);
   }
@@ -2263,7 +2266,7 @@ rb_ca_wrap_writable (VALUE arg, VALUE rtype)
   int8_t data_type;
 
   if ( rb_obj_is_carray(obj) ) {                    /* obj == carray */
-    TypedData_Get_Struct(obj, CArray, &carray_data_type, ca);
+    GetCArray(obj, ca);
     if ( ca_is_readonly(ca) ) {
       ca_refuse_read_only();
     }
@@ -2286,16 +2289,15 @@ rb_ca_wrap_writable (VALUE arg, VALUE rtype)
        only produce a copy raises rather than swallowing them.  An object
        whose to_ca predates the keyword raises ArgumentError here, which is
        the honest report that it does not implement writable intake. */
-    volatile VALUE kw = rb_hash_new();
+    VALUE kw = rb_hash_new();
     rb_hash_aset(kw, ID2SYM(rb_intern("writable")), Qtrue);
-    obj = rb_funcallv_kw(obj, rb_intern("to_ca"), 1, (VALUE *) &kw,
-                         RB_PASS_KEYWORDS);
+    obj = rb_funcallv_kw(obj, rb_intern("to_ca"), 1, &kw, RB_PASS_KEYWORDS);
     if ( ! rb_obj_is_carray(obj) ) {
       volatile VALUE inspect = rb_inspect(CLASS_OF(arg));
       rb_raise(rb_eTypeError,
                "%s#to_ca did not return a CArray", StringValuePtr(inspect));
     }
-    TypedData_Get_Struct(obj, CArray, &carray_data_type, ca);
+    GetCArray(obj, ca);
     if ( ca_is_readonly(ca) ) {
       ca_refuse_read_only();
     }
@@ -2313,7 +2315,7 @@ rb_ca_wrap_writable (VALUE arg, VALUE rtype)
   else if ( rb_memory_view_available_p(obj) ) {     /* MemoryView producer */
     obj = ca_mv_wrap(obj, Qnil, rb_cCAWrap, -1,
                      NIL_P(rtype) ? -1 : rb_ca_guess_type(rtype), 1);
-    TypedData_Get_Struct(obj, CArray, &carray_data_type, ca);
+    GetCArray(obj, ca);
     if ( NIL_P(rtype) ) {
       data_type = ca->data_type;
     }
@@ -2342,8 +2344,8 @@ rb_ca_wrap_writable (VALUE arg, VALUE rtype)
 static VALUE
 rb_ca_s_wrap_writable (int argc, VALUE *argv, VALUE klass)
 {
-  volatile VALUE obj, rtype;
-  rb_scan_args(argc, argv, "11", (VALUE *) &obj, (VALUE *) &rtype);
+  VALUE obj, rtype;
+  rb_scan_args(argc, argv, "11", &obj, &rtype);
   ca_refuse_type_number(rtype);
   if ( RTEST(rb_obj_is_data_class(rtype)) ) {
     return ca_record_view_of(obj, rtype, "wrap_writable");
@@ -2359,7 +2361,7 @@ rb_ca_wrap_readonly (VALUE arg, VALUE rtype)
   int8_t data_type;
 
   if ( rb_obj_is_carray(obj) ) {                     /* carray */
-    TypedData_Get_Struct(obj, CArray, &carray_data_type, ca);
+    GetCArray(obj, ca);
     if ( NIL_P(rtype) ) {
       data_type = ca->data_type;
     }
@@ -2384,7 +2386,7 @@ rb_ca_wrap_readonly (VALUE arg, VALUE rtype)
       ca_refuse_non_number_elements(rb_ca_guess_type(rtype), obj);
     }
     obj = rb_funcall(obj, rb_intern("to_ca"), 0);
-    TypedData_Get_Struct(obj, CArray, &carray_data_type, ca);
+    GetCArray(obj, ca);
     if ( NIL_P(rtype) ) {
       data_type = CA_OBJECT;
     }
@@ -2410,7 +2412,7 @@ rb_ca_wrap_readonly (VALUE arg, VALUE rtype)
       CArray *ca_tmp;
       volatile VALUE ref = obj;
       ca_size_t bytes = ca_sizeof[data_type];
-      CA_CHECK_BYTES_GIVEN(data_type, bytes);
+      CA_CHECK_BYTES(data_type, bytes);
       ca_size_t dim;
       /* The String is the bytes of the cells; a length that is no whole
          number of cells would leave bytes unread. */
@@ -2423,7 +2425,7 @@ rb_ca_wrap_readonly (VALUE arg, VALUE rtype)
       }
       dim = RSTRING_LEN(ref)/bytes;
       obj = rb_carray_new(data_type, 1, &dim, 0, NULL);
-      TypedData_Get_Struct(obj, CArray, &carray_data_type, ca_tmp);
+      GetCArray(obj, ca_tmp);
       memcpy(ca_tmp->ptr, RSTRING_PTR(ref), dim * ca_sizeof[data_type]);
     }
   }
@@ -2432,7 +2434,7 @@ rb_ca_wrap_readonly (VALUE arg, VALUE rtype)
   }
   else if ( rb_respond_to(obj, rb_intern("to_ca")) ) {
     obj = rb_funcall(obj, rb_intern("to_ca"), 0);
-    TypedData_Get_Struct(obj, CArray, &carray_data_type, ca);
+    GetCArray(obj, ca);
     if ( NIL_P(rtype) ) {
       data_type = ca->data_type;
     }
@@ -2447,7 +2449,7 @@ rb_ca_wrap_readonly (VALUE arg, VALUE rtype)
   else if ( rb_memory_view_available_p(obj) ) {     /* MemoryView producer */
     obj = ca_mv_wrap(obj, Qnil, rb_cCAWrap, -1,
                      NIL_P(rtype) ? -1 : rb_ca_guess_type(rtype), 0);
-    TypedData_Get_Struct(obj, CArray, &carray_data_type, ca);
+    GetCArray(obj, ca);
     if ( NIL_P(rtype) ) {
       data_type = ca->data_type;
     }
@@ -2479,8 +2481,8 @@ rb_ca_wrap_readonly (VALUE arg, VALUE rtype)
 static VALUE
 rb_ca_s_wrap_readonly (int argc, VALUE *argv, VALUE klass)
 {
-  volatile VALUE obj, rtype;
-  rb_scan_args(argc, argv, "11", (VALUE *) &obj, (VALUE *) &rtype);
+  VALUE obj, rtype;
+  rb_scan_args(argc, argv, "11", &obj, &rtype);
   ca_refuse_type_number(rtype);
   if ( RTEST(rb_obj_is_data_class(rtype)) ) {
     return ca_record_view_of(obj, rtype, "wrap_readonly");
@@ -2548,7 +2550,7 @@ ca_fixlen_scalar_operand (volatile VALUE *scalar, volatile VALUE reference)
   if ( ! RB_TYPE_P(*scalar, T_STRING) || ! rb_obj_is_carray(reference) ) {
     return 0;
   }
-  TypedData_Get_Struct(reference, CArray, &carray_data_type, cr);
+  GetCArray(reference, cr);
   if ( cr->data_type != CA_FIXLEN ) {
     return 0;
   }
@@ -2608,7 +2610,7 @@ ca_check_integer_fits (VALUE v, int8_t dt)
    array) keeps the C conversion.  A non-Integer goes through Integer()
    (1.5 is 1; nil and NaN raise). */
 VALUE
-ca_obj2integer_fitting (VALUE v, int8_t data_type)
+rb_ca_obj2integer_fitting (VALUE v, int8_t data_type)
 {
   VALUE integer;
   if ( RB_TYPE_P(v, T_ARRAY) ) {
@@ -2647,7 +2649,7 @@ ca_obj2integer_store (CArray *dst, VALUE v, int8_t data_type)
   if ( field ) {
     return ca_bitfield_wrap_integer(field, v);
   }
-  return ca_obj2integer_fitting(v, data_type);
+  return rb_ca_obj2integer_fitting(v, data_type);
 }
 
 /* Whether Integer v is in the range of integer data type dt; a Fixnum
@@ -2699,6 +2701,7 @@ ca_integer_wrap_to_type (VALUE v, int8_t dt)
   return ca_integer_wrap_bits(v, (int) ca_sizeof[dt] * 8, sign_extend);
 }
 
+/* recursion: one level per dimension of an array's to_a */
 static VALUE
 ca_integer_tree_wrap (VALUE v, int8_t dt)
 {
@@ -2741,6 +2744,7 @@ ca_integer_type_bound (int8_t dt, int side)
    the type's bound on that side, which the type holds, so it is brought to
    that bound.  One past the other side would be picked in every cell, and
    the type can not hold that answer, so it is refused. */
+/* recursion: one level per dimension of an array's to_a */
 static VALUE
 ca_integer_tree_saturate (VALUE v, int8_t dt, int how)
 {
@@ -2771,7 +2775,7 @@ ca_integer_tree_saturate (VALUE v, int8_t dt, int how)
 }
 
 void
-ca_scalar_operand_for_op (volatile VALUE *scalar, VALUE array, int how)
+ca_scalar_operand_for_op (volatile VALUE *scalar, volatile VALUE array, int how)
 {
   CArray *ca, *cs;
   VALUE value;
@@ -2780,7 +2784,7 @@ ca_scalar_operand_for_op (volatile VALUE *scalar, VALUE array, int how)
   if ( ! rb_obj_is_carray(array) ) {
     return;
   }
-  TypedData_Get_Struct(array, CArray, &carray_data_type, ca);
+  GetCArray(array, ca);
   if ( ca_is_face(ca) ) {
     return;
   }
@@ -2804,7 +2808,7 @@ ca_scalar_operand_for_op (volatile VALUE *scalar, VALUE array, int how)
     if ( ! RTEST(rb_obj_is_cscalar(*scalar)) || RTEST(rb_obj_is_cscalar(array)) ) {
       return;
     }
-    TypedData_Get_Struct(*scalar, CArray, &carray_data_type, cs);
+    GetCArray(*scalar, cs);
     if ( ! ca_is_integer_type(cs) || ca_is_face(cs) || ca_is_any_masked(cs) ||
          ca_integer_type_within(cs->data_type, data_type) ) {
       return;
@@ -2866,7 +2870,7 @@ ca_integer_scalar_operand (volatile VALUE *scalar, volatile VALUE reference)
   if ( ! RB_INTEGER_TYPE_P(*scalar) || ! rb_obj_is_carray(reference) ) {
     return 0;
   }
-  TypedData_Get_Struct(reference, CArray, &carray_data_type, cr);
+  GetCArray(reference, cr);
   if ( ! ca_is_integer_type(cr) || ca_is_face(cr) ) {
     return 0;
   }
@@ -2891,7 +2895,7 @@ ca_refuse_array_operand (VALUE ary, volatile VALUE reference)
   if ( ! RB_TYPE_P(ary, T_ARRAY) || ! rb_obj_is_carray(reference) ) {
     return;
   }
-  TypedData_Get_Struct(reference, CArray, &carray_data_type, cr);
+  GetCArray(reference, cr);
   if ( ca_is_face(cr) || ca_is_object_type(cr) || ca_is_fixlen_type(cr) ) {
     return;
   }
@@ -3082,11 +3086,11 @@ ca_truth_scalar_operand (volatile VALUE *scalar)
    array (a Float scalar keeps float32 there, and a Complex keeps the same
    width), cmplx128 beside anything else. */
 static int8_t
-ca_complex_scalar_type (VALUE array)
+ca_complex_scalar_type (volatile VALUE array)
 {
   if ( rb_obj_is_carray(array) ) {
     CArray *ca;
-    TypedData_Get_Struct(array, CArray, &carray_data_type, ca);
+    GetCArray(array, ca);
     if ( ca->data_type == CA_FLOAT32 ) return CA_CMPLX64;
   }
   return CA_CMPLX128;
@@ -3187,8 +3191,8 @@ rb_ca_cast_self_or_other (volatile VALUE *self, volatile VALUE *other)
     }
   }
 
-  TypedData_Get_Struct(*self, CArray, &carray_data_type, ca);
-  TypedData_Get_Struct(*other, CArray, &carray_data_type, cb);
+  GetCArray(*self, ca);
+  GetCArray(*other, cb);
 
   /* Implicit size-1 broadcasting (case A only).  No-op if either side
      is scalar, ndim differs, or shapes are already equal.  If shapes
@@ -3196,8 +3200,8 @@ rb_ca_cast_self_or_other (volatile VALUE *self, volatile VALUE *other)
      no-op — the downstream element-count check in ca_set_iterator
      raises with the existing message. */
   ca_broadcast_pair(self, other);
-  TypedData_Get_Struct(*self,  CArray, &carray_data_type, ca);
-  TypedData_Get_Struct(*other, CArray, &carray_data_type, cb);
+  GetCArray(*self, ca);
+  GetCArray(*other, cb);
 
   if ( ca_is_scalar(ca) ^ ca_is_scalar(cb) ||
        self_is_object ||
@@ -3288,11 +3292,11 @@ rb_ca_cast_three (volatile VALUE *v1, volatile VALUE *v2, volatile VALUE *v3)
   rb_ca_cast_self_or_other(v2, v3);
   rb_ca_cast_self_or_other(v1, v2);
 
-  TypedData_Get_Struct(*v1, CArray, &carray_data_type, ca);
+  GetCArray(*v1, ca);
   common = ca->data_type;
   for ( i = 0; i < 3; i++ ) {
     if ( ! rb_obj_is_carray(original[i]) ) continue;
-    TypedData_Get_Struct(original[i], CArray, &carray_data_type, ca);
+    GetCArray(original[i], ca);
     *cast[i] = ( ca->data_type != common && ! ca_is_face(ca) )
                ? rb_ca_wrap_readonly(original[i], INT2NUM(common))
                : original[i];
@@ -3309,11 +3313,11 @@ rb_ca_cast_three (volatile VALUE *v1, volatile VALUE *v2, volatile VALUE *v3)
    the kernel's data_types, so that a pair the eager operator refuses is
    refused the same way. */
 void
-ca_refuse_without_common_type (VALUE self, VALUE other)
+ca_refuse_without_common_type (volatile VALUE self, volatile VALUE other)
 {
   CArray *ca, *cb;
-  TypedData_Get_Struct(self,  CArray, &carray_data_type, ca);
-  TypedData_Get_Struct(other, CArray, &carray_data_type, cb);
+  GetCArray(self, ca);
+  GetCArray(other, cb);
   if ( ca->data_type != cb->data_type
        && ca_cast_table[cb->data_type][ca->data_type] < 0
        && ca_cast_table[ca->data_type][cb->data_type] < 0 ) {
@@ -3330,7 +3334,7 @@ VALUE
 rb_ca_s_cast_self_or_other (VALUE klass, VALUE self, VALUE other)
 {
   rb_ca_cast_self_or_other(&self, &other);
-  return rb_assoc_new(self, other);
+  return rb_ary_new_from_args(2, self, other);
 }
 
 /* Extract a data_type code (0..CA_NTYPE-1) from an argument.
@@ -3343,12 +3347,12 @@ rb_ca_s_cast_self_or_other (VALUE klass, VALUE self, VALUE other)
                                 as a value -> :int64, not as a data_type
                                 code). */
 static int8_t
-ca_arg_to_data_type (VALUE obj)
+ca_arg_to_data_type (volatile VALUE obj)
 {
   int8_t data_type;
   if ( rb_obj_is_carray(obj) ) {
     CArray *ca;
-    TypedData_Get_Struct(obj, CArray, &carray_data_type, ca);
+    GetCArray(obj, ca);
     data_type = ca->data_type;
   }
   else if ( TYPE(obj) == T_SYMBOL || TYPE(obj) == T_STRING ||
@@ -3363,15 +3367,15 @@ ca_arg_to_data_type (VALUE obj)
     /* A MemoryView producer whose format says nothing usable (typeless, the
        other byte order) is read as the operators read it, and refused in
        the same words. */
-    VALUE ca_obj = ca_operand_from_memory_view(obj);
+    volatile VALUE ca_obj = ca_operand_from_memory_view(obj);
     CArray *ca;
-    TypedData_Get_Struct(ca_obj, CArray, &carray_data_type, ca);
+    GetCArray(ca_obj, ca);
     data_type = ca->data_type;
   }
   else {
     data_type = ca_value_to_data_type(obj);
   }
-  CA_CHECK_DATA_TYPE_GIVEN(data_type);
+  CA_CHECK_DATA_TYPE(data_type);
   if ( ! ca_valid[data_type] ) {
     rb_raise(rb_eArgError,
              "data type '%s' is not valid in this build",
@@ -3488,13 +3492,13 @@ ca_value_match_type (int8_t t, int8_t a, int8_t b)
    by ca_value_match_type).  Beside a reference that is not a number, a
    scalar query keeps the reference's type. */
 int8_t
-ca_query_match_type (int8_t ref, VALUE query)
+ca_query_match_type (int8_t ref, volatile VALUE query)
 {
   int ref_int   = ( ref >= CA_INT8 && ref <= CA_UINT64 );
   int ref_float = ( ref == CA_FLOAT32 || ref == CA_FLOAT64 );
   if ( rb_obj_is_carray(query) ) {
     CArray *q;
-    TypedData_Get_Struct(query, CArray, &carray_data_type, q);
+    GetCArray(query, q);
     return ca_value_match_type(ca_promote_type(ref, q->data_type), ref,
                                q->data_type);
   }
@@ -3515,13 +3519,13 @@ ca_query_match_type (int8_t ref, VALUE query)
    cut to the cell: "abX" matches no two-byte cell, as a wider scalar does
    not in `eq`.  Anything else is returned as given. */
 VALUE
-ca_fixlen_widen_for_query (VALUE self, VALUE query)
+ca_fixlen_widen_for_query (volatile VALUE self, VALUE query)
 {
   CArray *ca;
   if ( ! RB_TYPE_P(query, T_STRING) || ! rb_obj_is_carray(self) ) {
     return self;
   }
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
   if ( ca->data_type != CA_FIXLEN || RSTRING_LEN(query) <= ca->bytes ) {
     return self;
   }
@@ -3531,7 +3535,7 @@ ca_fixlen_widen_for_query (VALUE self, VALUE query)
 /* ca.query_match_type(query) -- ca_query_match_type with self as the
    reference, for the set family and locate_addr. */
 static VALUE
-rb_ca_query_match_type (VALUE self, VALUE query)
+rb_ca_query_match_type (volatile VALUE self, VALUE query)
 {
   CArray *ca;
   GetCArray(self, ca);
@@ -3541,7 +3545,7 @@ rb_ca_query_match_type (VALUE self, VALUE query)
 /* ca.value_match_type(t, other_type) -- ca_value_match_type with self's
    data type as the first operand, for the set family and locate_addr. */
 static VALUE
-rb_ca_value_match_type (VALUE self, VALUE vt, VALUE vother)
+rb_ca_value_match_type (volatile VALUE self, VALUE vt, VALUE vother)
 {
   CArray *ca;
   GetCArray(self, ca);
@@ -3553,11 +3557,11 @@ rb_ca_value_match_type (VALUE self, VALUE vt, VALUE vother)
    true, ...) or a CScalar.  The operators let a scalar take the type of the
    array beside it, so result_type does too. */
 static int
-ca_arg_is_scalar (VALUE obj)
+ca_arg_is_scalar (volatile VALUE obj)
 {
   if ( rb_obj_is_carray(obj) ) {
     CArray *ca;
-    TypedData_Get_Struct(obj, CArray, &carray_data_type, ca);
+    GetCArray(obj, ca);
     return ca_is_scalar(ca);
   }
   if ( TYPE(obj) == T_SYMBOL || TYPE(obj) == T_STRING || TYPE(obj) == T_CLASS ) {
@@ -3621,11 +3625,13 @@ rb_ca_s_result_type (int argc, VALUE *argv, VALUE klass)
 {
   int8_t cur = -1;
   int i, has_array = 0;
-  VALUE rest, ropt;
+  VALUE rest_arg, ropt;
+  volatile VALUE rest;
 
   /* Keywords are refused; without this a keyword Hash would be classified
      as one more operand and the answer would turn into object. */
-  rb_scan_args(argc, argv, "*:", &rest, &ropt);
+  rb_scan_args(argc, argv, "*:", &rest_arg, &ropt);
+  rest = rest_arg;
   rb_reject_options(ropt);
   argc = (int) RARRAY_LEN(rest);
   argv = RARRAY_PTR(rest);
@@ -3660,7 +3666,6 @@ rb_ca_s_result_type (int argc, VALUE *argv, VALUE klass)
                                    : "CA_INT64(ary) or CA_FLOAT64(ary)");
   }
   /* argv points into rest, and classifying an argument can allocate */
-  RB_GC_GUARD(rest);
   /* Return Symbol for family consistency with
      CArray.value_to_data_type and ca.data_type. */
   return rb_ca_data_type_to_sym(cur);
@@ -3736,10 +3741,10 @@ rb_ca_s_promote_list (int argc, VALUE *argv, VALUE klass)
      primitive.  Reject if any Face in list. */
   if ( ! NIL_P(data_type) ) {
     for ( i = 0; i < n; i++ ) {
-      VALUE elem = rb_ary_entry(list, i);
+      volatile VALUE elem = rb_ary_entry(list, i);
       CArray *ca;
       rb_check_carray_object(elem);
-      TypedData_Get_Struct(elem, CArray, &carray_data_type, ca);
+      GetCArray(elem, ca);
       if ( ca_is_face(ca) ) {
         rb_raise(rb_eArgError,
                  "promote_list: data_type %"PRIsVALUE" cannot be applied to a list "
@@ -3810,7 +3815,7 @@ rb_ca_cast_other (volatile VALUE *self, volatile VALUE *other)
   CScalar *cs;
   int test0, test1;
 
-  TypedData_Get_Struct(*self, CArray, &carray_data_type, ca);
+  GetCArray(*self, ca);
 
   /* Promote MemoryView-aware operand to CArray (CAWrap or CAStride).
      Excludes T_STRING which has its own legacy interpretation. */
@@ -3855,7 +3860,7 @@ rb_ca_cast_other (volatile VALUE *self, volatile VALUE *other)
 
   }
 
-  TypedData_Get_Struct(*other, CArray, &carray_data_type, cb);
+  GetCArray(*other, cb);
 
   test1 = ca_cast_table[cb->data_type][ca->data_type];
 
@@ -3889,7 +3894,7 @@ rb_ca_cast_with (VALUE self, VALUE other)
   else {
     rb_raise(rb_eTypeError, "first argument should be a carray");
   }
-  return rb_assoc_new(self, other);
+  return rb_ary_new_from_args(2, self, other);
 }
 
 /* -----------------------------------------------------------------------
@@ -3906,7 +3911,7 @@ rb_ca_cast_with (VALUE self, VALUE other)
 ----------------------------------------------------------------------- */
 
 static VALUE
-ca_clip_float_to_integer (VALUE self, int8_t to_dt)
+ca_clip_float_to_integer (volatile VALUE self, int8_t to_dt)
 {
   CArray *ca;
   GetCArray(self, ca);
@@ -3916,7 +3921,7 @@ ca_clip_float_to_integer (VALUE self, int8_t to_dt)
   volatile VALUE vout = rb_carray_new(to_dt, ca->ndim, ca->dim, 0, NULL);
   CArray *out;
   GetCArray(vout, out);
-  ca_attach(src);   /* window: nothing raises inside */
+  ca_attach(src);   /* attach: nothing raises before the detach */
   double *sp = (double *) src->ptr;
   char   *op = out->ptr;
   ca_size_t n = ca->elements;
@@ -3957,7 +3962,7 @@ ca_clip_float_to_integer (VALUE self, int8_t to_dt)
 
 #define CLIP_CAST_FUNC(name, to_dt, lo_expr, hi_expr, cast_func) \
 static VALUE \
-rb_ca_##name (VALUE self) \
+rb_ca_##name (volatile VALUE self) \
 { \
   CArray *ca; \
   GetCArray(self, ca); \
@@ -4016,10 +4021,11 @@ ca_cast_to_type1 (VALUE v, VALUE sym)
   return rb_ca_to_type_internal(1, list, v);
 }
 
+/* recursion: re-enters once, as object */
 static VALUE
 ca_cast_impl (int8_t data_type, int argc, VALUE *argv)
 {
-  VALUE v = ( argc >= 1 ) ? argv[0] : Qnil;
+  volatile VALUE v = ( argc >= 1 ) ? argv[0] : Qnil;
   VALUE sym = ID2SYM(ca_data_type_sym[data_type]);
 
   /* Only the Range branch below reads a second argument (the step), and
@@ -4046,7 +4052,7 @@ ca_cast_impl (int8_t data_type, int argc, VALUE *argv)
   }
   else if ( RTEST(rb_obj_is_kind_of(v, rb_cCArray)) ) {
     CArray *ca;
-    TypedData_Get_Struct(v, CArray, &carray_data_type, ca);
+    GetCArray(v, ca);
     if ( ca->data_type == data_type ) {
       return rb_ca_copy(v);
     }
@@ -4101,9 +4107,9 @@ ca_cast_impl (int8_t data_type, int argc, VALUE *argv)
   else {
     /* Numeric / #to_ca responder */
     if ( rb_respond_to(v, id_to_ca_cast) ) {
-      VALUE ca = rb_funcall(v, id_to_ca_cast, 0);
+      volatile VALUE ca = rb_funcall(v, id_to_ca_cast, 0);
       CArray *cap;
-      TypedData_Get_Struct(ca, CArray, &carray_data_type, cap);
+      GetCArray(ca, cap);
       return ( cap->data_type == data_type ) ? ca : ca_cast_to_type1(ca, sym);
     }
     return rb_cscalar_new_with_value(data_type, 0, v);
@@ -4156,15 +4162,17 @@ ca_cast_to_fixlen (VALUE v, VALUE fixlen_sym, VALUE bytes_v)
 static VALUE
 rb_ca_cast_fixlen (int argc, VALUE *argv, VALUE self)
 {
-  VALUE v, opts = Qnil, bytes_v = Qnil;
+  VALUE v_arg, opts = Qnil, bytes_v = Qnil;
+  volatile VALUE v;
   VALUE fixlen_sym = ID2SYM(ca_data_type_sym[CA_FIXLEN]);
 
-  rb_scan_args(argc, argv, "11", &v, &opts);
+  rb_scan_args(argc, argv, "11", &v_arg, &opts);
   rb_scan_options(opts, "bytes", &bytes_v);
+  v = v_arg;
 
   if ( RTEST(rb_obj_is_kind_of(v, rb_cCArray)) ) {
     CArray *ca;
-    TypedData_Get_Struct(v, CArray, &carray_data_type, ca);
+    GetCArray(v, ca);
     if ( ca->data_type == CA_FIXLEN ) {
       return rb_ca_copy(v);
     }
@@ -4200,9 +4208,9 @@ rb_ca_cast_fixlen (int argc, VALUE *argv, VALUE self)
   }
   else {
     if ( rb_respond_to(v, id_to_ca_cast) ) {
-      VALUE ca = rb_funcall(v, id_to_ca_cast, 0);
+      volatile VALUE ca = rb_funcall(v, id_to_ca_cast, 0);
       CArray *cap;
-      TypedData_Get_Struct(ca, CArray, &carray_data_type, cap);
+      GetCArray(ca, cap);
       return ( cap->data_type == CA_FIXLEN )
                ? ca : ca_cast_to_fixlen(ca, fixlen_sym, bytes_v);
     }
@@ -4252,28 +4260,28 @@ rb_ca_read_text_as_number (int argc, VALUE *argv, VALUE self)
     return Qnil;               /* not a number type: the caller casts */
   }
 
-  TypedData_Get_Struct(src, CArray, &carray_data_type, ca);
+  GetCArray(src, ca);
   if ( ca->data_type != CA_OBJECT ) {
     rb_raise(rb_eArgError, "decimal reading needs an object array");
   }
   /* A Face (CAString) holds no buffer of its own: read the array it is a
      view of. */
   while ( ca_is_face(ca) ) {
-    src = rb_funcall(src, rb_intern("parent"), 0);
-    TypedData_Get_Struct(src, CArray, &carray_data_type, ca);
+    src = rb_ca_parent(src);
+    GetCArray(src, ca);
   }
   if ( ! ca_is_entity(ca) || ! ca->ptr ) {
     src = rb_ca_copy(src);
-    TypedData_Get_Struct(src, CArray, &carray_data_type, ca);
+    GetCArray(src, ca);
   }
 
   out = rb_carray_new(data_type, ca->ndim, ca->dim, 0, NULL);
-  TypedData_Get_Struct(out, CArray, &carray_data_type, co);
+  GetCArray(out, co);
   vmask = rb_carray_new(CA_BOOLEAN, ca->ndim, ca->dim, 0, NULL);
 
   cells = (VALUE *) ca->ptr;
   m_in  = ca_has_mask(ca) ? (boolean8_t *) ca->mask->ptr : NULL;
-  TypedData_Get_Struct(vmask, CArray, &carray_data_type, cmask);
+  GetCArray(vmask, cmask);
   m_out = (boolean8_t *) cmask->ptr;
 
   for (i = 0; i < ca->elements; i++) {
@@ -4321,8 +4329,6 @@ rb_ca_read_text_as_number (int argc, VALUE *argv, VALUE self)
 
   ca_mask_from_bytes(co, m_out);
   rb_ca_inherit_attr(out, self);
-  RB_GC_GUARD(src);
-  RB_GC_GUARD(vmask);
   return out;
 }
 
@@ -4395,25 +4401,25 @@ rb_ca_infer_number_type_of_text (VALUE self)
   ca_size_t i;
   int present = 0, any_float = 0;
 
-  TypedData_Get_Struct(src, CArray, &carray_data_type, ca);
+  GetCArray(src, ca);
   if ( ca->data_type != CA_OBJECT ) {
     rb_raise(rb_eArgError, "type inference needs an object array");
   }
   /* A Face (CAString) copies to a Face, which holds no buffer of its own:
      read the cells of the array it is a view of. */
   while ( ca_is_face(ca) ) {
-    src = rb_funcall(src, rb_intern("parent"), 0);
-    TypedData_Get_Struct(src, CArray, &carray_data_type, ca);
+    src = rb_ca_parent(src);
+    GetCArray(src, ca);
   }
   if ( ! ca_is_entity(ca) || ! ca->ptr ) {
     src = rb_ca_copy(src);
-    TypedData_Get_Struct(src, CArray, &carray_data_type, ca);
+    GetCArray(src, ca);
   }
   cells = (VALUE *) ca->ptr;
   m = ca_has_mask(ca) ? (boolean8_t *) ca->mask->ptr : NULL;
 
   for (i = 0; i < ca->elements; i++) {
-    VALUE v = cells[i];
+    volatile VALUE v = cells[i];
     int kind;
     if ( ( m && m[i] ) || NIL_P(v) ) {
       continue;
@@ -4435,7 +4441,6 @@ rb_ca_infer_number_type_of_text (VALUE self)
       kind = CA_INFER_TEXT;
     }
     if ( kind == CA_INFER_TEXT ) {
-      RB_GC_GUARD(src);
       return Qnil;
     }
     if ( kind != CA_INFER_MISSING ) {
@@ -4443,7 +4448,6 @@ rb_ca_infer_number_type_of_text (VALUE self)
       any_float |= ( kind == CA_INFER_FLOAT );
     }
   }
-  RB_GC_GUARD(src);
   if ( ! present ) {
     return Qnil;
   }
@@ -4455,22 +4459,23 @@ rb_ca_infer_number_type_of_text (VALUE self)
    __infer_number_type_of_text__ / __read_text_as_number__ call them, so
    CAFrame#infer_types and #cast read a text column from a file this way. */
 
-/* The buffer of a CAConstString and an entity of its (start, end) byte
-   ranges, masked where a cell is missing. */
+/* An entity of the (start, end) byte ranges of a CAConstString, masked
+   where a cell is missing; the buffer of the CAConstString goes to
+   *buffer. */
 static VALUE
-ca_const_string_buffer_and_ranges (VALUE cs, VALUE *buffer, CArray **ranges)
+ca_const_string_buffer_and_ranges (VALUE cs, volatile VALUE *buffer)
 {
   volatile VALUE vranges;
+  CArray *ranges;
   VALUE klass = rb_const_get(rb_cObject, rb_intern("CAConstString"));
   if ( ! RTEST(rb_obj_is_kind_of(cs, klass)) ) {
     rb_raise(rb_eTypeError, "needs a CAConstString");
   }
   *buffer = rb_funcall(cs, rb_intern("buffer"), 0);
   vranges = rb_ca_parent(cs);
-  TypedData_Get_Struct(vranges, CArray, &carray_data_type, *ranges);
-  if ( ! ca_is_entity(*ranges) || ! (*ranges)->ptr ) {
+  GetCArray(vranges, ranges);
+  if ( ! ca_is_entity(ranges) || ! ranges->ptr ) {
     vranges = rb_ca_copy(vranges);
-    TypedData_Get_Struct(vranges, CArray, &carray_data_type, *ranges);
   }
   return vranges;
 }
@@ -4479,7 +4484,7 @@ static VALUE
 rb_ca_s_const_string_infer_number_type_of_text (VALUE klass, VALUE cs)
 {
   volatile VALUE src;
-  VALUE buffer;
+  volatile VALUE buffer;
   CArray *pe;
   const char *buf;
   const int64_t *pair;
@@ -4487,7 +4492,8 @@ rb_ca_s_const_string_infer_number_type_of_text (VALUE klass, VALUE cs)
   ca_size_t i;
   int present = 0, any_float = 0;
 
-  src = ca_const_string_buffer_and_ranges(cs, &buffer, &pe);
+  src = ca_const_string_buffer_and_ranges(cs, &buffer);
+  GetCArray(src, pe);
   buf  = RSTRING_PTR(buffer);
   pair = (const int64_t *) pe->ptr;
   m = ca_has_mask(pe) ? (boolean8_t *) pe->mask->ptr : NULL;
@@ -4498,7 +4504,6 @@ rb_ca_s_const_string_infer_number_type_of_text (VALUE klass, VALUE cs)
     }
     kind = ca_infer_decimal_kind_of_bytes(buf + pair[2 * i], (long) ( pair[2 * i + 1] - pair[2 * i] ));
     if ( kind == CA_INFER_TEXT ) {
-      RB_GC_GUARD(src);
       return Qnil;
     }
     if ( kind != CA_INFER_MISSING ) {
@@ -4506,8 +4511,6 @@ rb_ca_s_const_string_infer_number_type_of_text (VALUE klass, VALUE cs)
       any_float |= ( kind == CA_INFER_FLOAT );
     }
   }
-  RB_GC_GUARD(src);
-  RB_GC_GUARD(buffer);
   if ( ! present ) {
     return Qnil;
   }
@@ -4518,7 +4521,7 @@ static VALUE
 rb_ca_s_const_string_read_text_as_number (VALUE klass, VALUE cs, VALUE rtype, VALUE report)
 {
   volatile VALUE src, out;
-  VALUE buffer;
+  volatile VALUE buffer;
   CArray *pe, *co;
   int8_t data_type;
   const char *buf;
@@ -4538,9 +4541,10 @@ rb_ca_s_const_string_read_text_as_number (VALUE klass, VALUE cs, VALUE rtype, VA
   default:
     return Qnil;               /* not a number type: the caller casts */
   }
-  src = ca_const_string_buffer_and_ranges(cs, &buffer, &pe);
+  src = ca_const_string_buffer_and_ranges(cs, &buffer);
+  GetCArray(src, pe);
   out = rb_carray_new(data_type, pe->ndim, pe->dim, 0, NULL);
-  TypedData_Get_Struct(out, CArray, &carray_data_type, co);
+  GetCArray(out, co);
   buf  = RSTRING_PTR(buffer);
   pair = (const int64_t *) pe->ptr;
   m_in = ca_has_mask(pe) ? (boolean8_t *) pe->mask->ptr : NULL;
@@ -4565,8 +4569,6 @@ rb_ca_s_const_string_read_text_as_number (VALUE klass, VALUE cs, VALUE rtype, VA
       }
     }
   }
-  RB_GC_GUARD(src);
-  RB_GC_GUARD(buffer);
   return out;
 }
 
@@ -4575,6 +4577,7 @@ rb_ca_s_const_string_read_text_as_number (VALUE klass, VALUE cs, VALUE rtype, VA
 static VALUE
 rb_ca_to_type_method (int argc, VALUE *argv, VALUE self)
 {
+  /* args: looks at the type only; rb_ca_to_type_internal reads them all */
   if ( argc >= 1 ) {
     ca_refuse_type_number(argv[0]);
   }
@@ -4584,9 +4587,12 @@ rb_ca_to_type_method (int argc, VALUE *argv, VALUE self)
 static VALUE
 rb_ca_as_type_method (int argc, VALUE *argv, VALUE self)
 {
+  /* args: looks at the type only; rb_ca_as_type_internal reads them all */
   if ( argc >= 1 ) {
     ca_refuse_type_number(argv[0]);
     if ( RTEST(rb_obj_is_data_class(argv[0])) ) {
+      rb_reject_options(rb_pop_options(&argc, &argv));
+      rb_check_arity(argc, 1, 1);
       return ca_record_view_of(self, argv[0], "as_type");
     }
   }

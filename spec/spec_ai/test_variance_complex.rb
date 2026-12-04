@@ -149,7 +149,7 @@ class TestVarianceComplex < Test::Unit::TestCase
     assert_in_delta 2.0 / 9.0, a.variancep, 1e-12
   end
 
-  # PROPOSAL_MKKERNEL_OBJECT_DTYPE_BRANCH §4b (a): object variance is now
+  # Object variance is
   # supported (accumulated exactly in the Ruby numeric tower, output
   # :object).  See test_object_variance.rb for the full contract.
   def test_variancep_object_supported

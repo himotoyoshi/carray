@@ -101,26 +101,6 @@ class CArray
   #   @return [self]
   def map_with_index!; end
 
-  # @overload collect!
-  #   Alias of {#map!}.
-  def collect!; end
-
-  # @overload collect_addr!
-  #   Alias of {#map_addr!}.
-  def collect_addr!; end
-
-  # @overload collect_index!
-  #   Alias of {#map_index!}.
-  def collect_index!; end
-
-  # @overload collect_with_addr!
-  #   Alias of {#map_with_addr!}.
-  def collect_with_addr!; end
-
-  # @overload collect_with_index!
-  #   Alias of {#map_with_index!}.
-  def collect_with_index!; end
-
   # @!endgroup
 
   class << self

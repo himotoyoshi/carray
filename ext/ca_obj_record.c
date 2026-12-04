@@ -200,7 +200,7 @@ ca_operation_function_t ca_record_func = {
    the `member` ivar Hash used by rb_ca_face_field as a field-view
    memoisation cache. */
 static VALUE
-ca_record_build (VALUE klass, VALUE data_class, VALUE parent_val)
+ca_record_build (VALUE klass, VALUE data_class, volatile VALUE parent_val)
 {
   CArray   *parent_ca;
   CARecord *ca;
@@ -209,7 +209,7 @@ ca_record_build (VALUE klass, VALUE data_class, VALUE parent_val)
   if ( ! RTEST(rb_obj_is_data_class(data_class)) ) {
     rb_raise(rb_eTypeError, "data_class must be a CAStruct subclass");
   }
-  TypedData_Get_Struct(parent_val, CArray, &carray_data_type, parent_ca);
+  GetCArray(parent_val, parent_ca);
   if ( parent_ca->data_type != CA_FIXLEN ) {
     rb_raise(rb_eTypeError,
              "CARecord requires a CA_FIXLEN parent (got data_type=%d)",
@@ -247,6 +247,7 @@ rb_ca_record_s_new (int argc, VALUE *argv, VALUE klass)
   ca_size_t dim[CA_RANK_MAX];
   int ndim, shape_offset, i;
 
+  rb_reject_options(rb_pop_options(&argc, &argv));
   klass_dc = rb_iv_get(klass, "@data_class");
   if ( ! NIL_P(klass_dc) ) {
     /* subclass with DSL fix: shape args only */
@@ -349,7 +350,7 @@ rb_ca_record_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_record_initialize_copy (VALUE self, VALUE other)
+rb_ca_record_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CARecord *ca, *cs;
   TypedData_Get_Struct(self,  CARecord, &carecord_data_type, ca);
@@ -388,13 +389,13 @@ rb_obj_is_data_class (VALUE rtype)
   VALUE has_encode, has_decode;
   if ( TYPE(rtype) == T_CLASS ) {
     has_data_size    =
-      rb_funcall(rtype, rb_intern("const_defined?"), 1, rb_str_new2("DATA_SIZE"));
+      rb_funcall(rtype, rb_intern("const_defined?"), 1, rb_str_new_cstr("DATA_SIZE"));
     has_member_names =
-      rb_funcall(rtype, rb_intern("const_defined?"), 1, rb_str_new2("MEMBERS"));
+      rb_funcall(rtype, rb_intern("const_defined?"), 1, rb_str_new_cstr("MEMBERS"));
     has_member_table =
-      rb_funcall(rtype, rb_intern("const_defined?"), 1, rb_str_new2("MEMBER_TABLE"));
+      rb_funcall(rtype, rb_intern("const_defined?"), 1, rb_str_new_cstr("MEMBER_TABLE"));
     has_encode       =
-      rb_funcall(rtype, rb_intern("method_defined?"), 1, rb_str_new2("encode"));
+      rb_funcall(rtype, rb_intern("method_defined?"), 1, rb_str_new_cstr("encode"));
     has_decode       = rb_respond_to(rtype, rb_intern("decode"));
     return ( RTEST(has_data_size)    &&
              RTEST(has_member_table) && RTEST(has_member_names) &&
@@ -407,7 +408,7 @@ void
 ca_check_data_class (VALUE rtype)
 {
   if ( ! rb_obj_is_data_class(rtype) ) {
-    VALUE inspect = rb_inspect(rtype);
+    volatile VALUE inspect = rb_inspect(rtype);
     rb_raise(rb_eTypeError,
              "<%s> is not a data_class, which should has the features\n" \
              " * constant data_class::DATA_SIZE    -> integer\n" \
@@ -439,7 +440,7 @@ ca_refuse_data_class (VALUE rtype, const char *method)
 }
 
 VALUE
-ca_record_view_of (VALUE obj, VALUE data_class, const char *method)
+ca_record_view_of (volatile VALUE obj, VALUE data_class, const char *method)
 {
   volatile VALUE base;
   CArray *ca;
@@ -456,7 +457,7 @@ ca_record_view_of (VALUE obj, VALUE data_class, const char *method)
   /* A Face is read as records only when its storage bytes are its values
      (a record, fixed-width bytes): the Faces that MemoryView exports.  A
      const string keeps the positions of its strings there. */
-  TypedData_Get_Struct(obj, CArray, &carray_data_type, ca);
+  GetCArray(obj, ca);
   if ( ca_is_face(ca) && ! ca_face_memory_view_exportable(ca) ) {
     rb_raise(rb_eTypeError,
              "%s: %"PRIsVALUE" has no view of its values in another data_type: "
@@ -465,7 +466,7 @@ ca_record_view_of (VALUE obj, VALUE data_class, const char *method)
   }
   size = NUM2SIZE(rb_const_get(data_class, rb_intern("DATA_SIZE")));
   base = rb_ca_strip_face_value(obj);
-  TypedData_Get_Struct(base, CArray, &carray_data_type, ca);
+  GetCArray(base, ca);
   if ( ca->data_type != CA_FIXLEN || ca->bytes != size ) {
     rb_raise(rb_eCADataTypeError,
              "%s: %"PRIsVALUE" reads fixlen cells of %"PRIsVALUE" bytes, "

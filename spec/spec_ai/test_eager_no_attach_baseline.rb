@@ -1,4 +1,4 @@
-# PROPOSAL_EAGER_ELEMENTWISE_NO_ATTACH — baseline pin tests (E.1)
+# Eager element-wise no-attach baseline pin tests
 #
 # Core invariant: "eager element-wise driver does not attach input-only
 # operand".  This test file uses CAMockUnattachable (= CAStride pass-through
@@ -52,7 +52,7 @@ class TestEagerNoAttachBaseline < Test::Unit::TestCase
     CAMockUnattachable.wrap(entity(seed: seed))
   end
 
-  # C.3 (PROPOSAL_EAGER_SLOWPATH_CHUNKING_ARENA): mock whose parent
+  # Mock whose parent
   # carries a mask.  Exercises ca_mask_overlay_safe path (= operand
   # mask gathered via ca_xfer_all, not ca_attach).  `masked_indices`
   # specifies which cells in the underlying parent are UNDEF.

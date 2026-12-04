@@ -2,8 +2,7 @@
 #
 # Thin loader. The frame is a small Ruby layer over CArray: columns are
 # genuine CArrays, so every CArray operation (mask / view / Face /
-# memory_view) is reachable by escaping to a column. See
-# devel/MEMO_DATAFRAME_ON_CARRAY.md for the design.
+# memory_view) is reachable by escaping to a column.
 
 require 'carray/frame/frame'
 require 'carray/frame/column_verbs'

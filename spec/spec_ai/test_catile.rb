@@ -7,8 +7,6 @@
 # CATile = N-region expansion view (np.tile equivalent).
 # Output shape = parent.dim[k] * reps[k] per axis.
 # Each tile at output offset (i_0*parent.dim[0], ...) is full-parent alias.
-#
-# Reference: devel/PROPOSAL_CATILE.md §1.2 / §1.3 / §3 T.3
 
 require "test/unit"
 require_relative "../../lib/carray"

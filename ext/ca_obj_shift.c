@@ -188,14 +188,14 @@ ca_shift_func_clone (void *ap)
 /* ------------------------------------------------------------------- */
 
 VALUE
-rb_ca_shift_new (VALUE cary, ca_size_t *shift, char *fill, int8_t *roll,
+rb_ca_shift_new (volatile VALUE cary, ca_size_t *shift, char *fill, int8_t *roll,
                  int fill_mask)
 {
   volatile VALUE obj;
   CArray *parent;
   CAShift *ca;
   rb_check_carray_object(cary);
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, parent);
+  GetCArray(cary, parent);
   ca = ca_shift_new(parent, shift, fill, roll, fill_mask);
   obj = ca_wrap_struct(ca);
   rb_ca_set_parent(obj, cary);
@@ -209,9 +209,11 @@ rb_ca_shift_new (VALUE cary, ca_size_t *shift, char *fill, int8_t *roll,
  * them instead.  Raises ArgumentError when the number of shifts is not
  * ndim, and when a block is given. */
 VALUE
-rb_ca_shift (int argc, VALUE *argv, VALUE self)
+rb_ca_shift (int argc, VALUE *argv, volatile VALUE self)
 {
-  volatile VALUE obj, ropt, rfval = CA_UNSPECIFIED, rcs;
+  volatile VALUE obj, ropt;
+  VALUE rfval = CA_UNSPECIFIED;
+  volatile VALUE rcs;
   CArray *ca;
   CScalar *cs;
   ca_size_t shift[CA_RANK_MAX];
@@ -220,7 +222,7 @@ rb_ca_shift (int argc, VALUE *argv, VALUE self)
   int fill_mask = 0;
   int8_t i;
 
-  TypedData_Get_Struct(self, CArray, &carray_data_type, ca);
+  GetCArray(self, ca);
 
   ropt = rb_pop_options(&argc, &argv);
   rb_scan_options(ropt, "fill_value", &rfval);
@@ -287,7 +289,7 @@ rb_ca_shift_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_shift_initialize_copy (VALUE self, VALUE other)
+rb_ca_shift_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CAShift *ca, *cs;
   ca_size_t shift[CA_RANK_MAX];

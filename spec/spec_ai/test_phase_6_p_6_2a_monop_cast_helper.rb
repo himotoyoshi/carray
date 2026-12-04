@@ -175,7 +175,6 @@ class TestPhase6P62aMonopCastHelper < Test::Unit::TestCase
   # it all back, carrying every cell through float64 -> int32 -> float64 on
   # the way.  The fill now descends per cell, so cells outside the range are
   # not read and not rewritten.
-  # See devel/PROPOSAL_PARTIAL_FILL_WHOLE_ROOT_WRITEBACK.md.
 
   def test_p62b3_subview_scalar_fill_propagates_to_parent
     # P.6.2.b.3 fix: `view[range] = scalar` で CABlock-on-CAMonOp(cast)

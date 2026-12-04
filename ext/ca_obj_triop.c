@@ -437,11 +437,11 @@ ca_operation_function_t ca_triop_func = {
 /* ------------------------------------------------------------------- */
 
 static VALUE
-collapse_marker (VALUE cary)
+collapse_marker (volatile VALUE cary)
 {
   CArray *ca;
   if ( ! rb_obj_is_carray(cary) ) return cary;
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, ca);
+  GetCArray(cary, ca);
   if ( ca->obj_type == CA_OBJ_LAZY_MARKER ) {
     return rb_ca_parent(cary);
   }
@@ -451,7 +451,7 @@ collapse_marker (VALUE cary)
 /* Low-level constructor.  Does NOT insert cast nodes; the caller must
    have promoted all three operands to the common data_type. */
 static VALUE
-rb_ca_triop_new (VALUE cary1, VALUE cary2, VALUE cary3, uint16_t op_id)
+rb_ca_triop_new (volatile VALUE cary1, volatile VALUE cary2, volatile VALUE cary3, uint16_t op_id)
 {
   volatile VALUE obj;
   CArray *op1, *op2, *op3;
@@ -459,9 +459,9 @@ rb_ca_triop_new (VALUE cary1, VALUE cary2, VALUE cary3, uint16_t op_id)
   rb_check_carray_object(cary1);
   rb_check_carray_object(cary2);
   rb_check_carray_object(cary3);
-  TypedData_Get_Struct(cary1, CArray, &carray_data_type, op1);
-  TypedData_Get_Struct(cary2, CArray, &carray_data_type, op2);
-  TypedData_Get_Struct(cary3, CArray, &carray_data_type, op3);
+  GetCArray(cary1, op1);
+  GetCArray(cary2, op2);
+  GetCArray(cary3, op3);
   ca  = ca_triop_new(op1, op2, op3, op_id);
   obj = ca_wrap_struct(ca);
   rb_ca_set_parent(obj, cary1);
@@ -474,15 +474,13 @@ rb_ca_triop_new (VALUE cary1, VALUE cary2, VALUE cary3, uint16_t op_id)
 
 /* Insert a cast node if operand's data_type differs from target. */
 static VALUE
-insert_cast (VALUE cary, int8_t target_dt, CArray **ca_out)
+insert_cast (volatile VALUE cary, int8_t target_dt, CArray **ca_out)
 {
   CArray *ca;
-  TypedData_Get_Struct(cary, CArray, &carray_data_type, ca);
+  GetCArray(cary, ca);
   if ( ca->data_type != target_dt ) {
-    VALUE cast_op = INT2NUM(CA_MONOP_CAST_BASE + target_dt);
-    cary = rb_funcall(rb_const_get(rb_cObject, rb_intern("CAMonOp")),
-                      rb_intern("__build__"), 2, cary, cast_op);
-    TypedData_Get_Struct(cary, CArray, &carray_data_type, ca);
+    cary = rb_ca_monop_build(cary, CA_MONOP_CAST_BASE + target_dt);
+    GetCArray(cary, ca);
   }
   *ca_out = ca;
   return cary;
@@ -552,9 +550,9 @@ rb_ca_triop_build (VALUE cary1, VALUE cary2, VALUE cary3, uint16_t op_id)
   ca_refuse_without_common_type(r1, r2);
   ca_refuse_without_common_type(r1, r3);
   ca_refuse_without_common_type(r2, r3);
-  TypedData_Get_Struct(r1, CArray, &carray_data_type, op1);
-  TypedData_Get_Struct(r2, CArray, &carray_data_type, op2);
-  TypedData_Get_Struct(r3, CArray, &carray_data_type, op3);
+  GetCArray(r1, op1);
+  GetCArray(r2, op2);
+  GetCArray(r3, op3);
 
   /* Step 1: cast to common data_type. */
   ca_triop_kernel_input_data_types(op_id,
@@ -600,10 +598,10 @@ rb_ca_triop_build (VALUE cary1, VALUE cary2, VALUE cary3, uint16_t op_id)
         for ( k = 0; k < anchor_ndim - 1; k++ ) count[k] = 1;
         count[anchor_ndim - 1] = 0;
         r1 = rb_ca_repeat_new(r1, anchor_ndim, count);
-        TypedData_Get_Struct(r1, CArray, &carray_data_type, op1);
+        GetCArray(r1, op1);
       }
       r1 = ca_broadcast_view(r1, anchor_ndim, anchor->dim);
-      TypedData_Get_Struct(r1, CArray, &carray_data_type, op1);
+      GetCArray(r1, op1);
       (void) r_anchor;
     }
   }
@@ -615,9 +613,9 @@ rb_ca_triop_build (VALUE cary1, VALUE cary2, VALUE cary3, uint16_t op_id)
   ca_broadcast_pair(&r1, &r3);
   ca_broadcast_pair(&r2, &r3);
   ca_broadcast_pair(&r1, &r2);
-  TypedData_Get_Struct(r1, CArray, &carray_data_type, op1);
-  TypedData_Get_Struct(r2, CArray, &carray_data_type, op2);
-  TypedData_Get_Struct(r3, CArray, &carray_data_type, op3);
+  GetCArray(r1, op1);
+  GetCArray(r2, op2);
+  GetCArray(r3, op3);
 
   /* Step 3: each of op2 / op3 must match op1's element count OR be a
      1-element CScalar (kernel walks with element_step = 0 in that case).
@@ -650,7 +648,7 @@ rb_ca_triop_s_build (VALUE klass, VALUE cary1, VALUE cary2, VALUE cary3,
    than computing them: a kernel that can raise on a cell or calls Ruby
    for it.  CArray::Fusion reads it so a plan carries the same rule. */
 static VALUE
-rb_ca_triop_trapping (VALUE self)
+rb_ca_triop_trapping (volatile VALUE self)
 {
   CATriOp *to;
   TypedData_Get_Struct(self, CATriOp, &catriop_data_type, to);
@@ -659,7 +657,7 @@ rb_ca_triop_trapping (VALUE self)
 }
 
 static VALUE
-rb_ca_triop_op_id (VALUE self)
+rb_ca_triop_op_id (volatile VALUE self)
 {
   CATriOp *to;
   TypedData_Get_Struct(self, CATriOp, &catriop_data_type, to);
@@ -719,7 +717,7 @@ rb_ca_triop_s_allocate (VALUE klass)
 }
 
 static VALUE
-rb_ca_triop_initialize_copy (VALUE self, VALUE other)
+rb_ca_triop_initialize_copy (volatile VALUE self, volatile VALUE other)
 {
   CATriOp *ca, *cs;
   TypedData_Get_Struct(self,  CATriOp, &catriop_data_type, ca);

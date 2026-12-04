@@ -38,7 +38,7 @@
   `_pool` is NULL.  This kept the migration incremental and
   remains safe in mixed object-graph scenarios.
 
-  See devel/PROPOSAL_CARRAY_POOL_STANDARDIZATION.md for the design.
+  guides/devel/03_memory_management.md describes the pool framework.
 
 ---------------------------------------------------------------------------- */
 

@@ -59,6 +59,31 @@ class CArray::UndefClass
   #   Returns `UNDEF` itself, as {#dup} does.
   #   @return [CArray::UndefClass] `UNDEF`.
   def clone(freeze: nil); end
+
+  # @!group Serialization hooks
+
+  # @overload _dump(limit)
+  #   Returns the empty String Marshal stores for `UNDEF`.  Marshal calls
+  #   this; `Marshal.load` returns `UNDEF` itself.
+  #   @param limit [Integer] unused.
+  #   @return [String]
+  def _dump(limit); end
+
+  # @overload _load(string)
+  #   Returns `UNDEF`.  Marshal calls this when it reads what {#_dump}
+  #   wrote.
+  #   @param string [String] unused.
+  #   @return [CArray::UndefClass] `UNDEF`.
+  def self._load(string); end
+
+  # @overload encode_with(coder)
+  #   Refuses to write `UNDEF` as YAML, which could not bring `UNDEF`
+  #   itself back.  Psych calls this.
+  #   @param coder [Psych::Coder]
+  #   @raise [TypeError] always.
+  def encode_with(coder); end
+
+  # @!endgroup
 end
 
 # Top-level sentinel used by mask-bearing CArray APIs to mean

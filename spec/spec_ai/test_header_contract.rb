@@ -129,7 +129,7 @@ class TestHeaderContract < Test::Unit::TestCase
         puts e.message
       end
     RUBY
-    inc = $LOAD_PATH.grep(/carray/).flat_map { |d| ["-I", d] }
+    inc = [File.expand_path("../../ext", __dir__), File.expand_path("../../lib", __dir__)].flat_map { |d| ["-I", d] }
     out, status = Open3.capture2e(RbConfig.ruby, *inc, "-e", script)
     assert status.success?, out
     last, message = out.lines.map(&:chomp)
@@ -349,6 +349,22 @@ class TestHeaderContract < Test::Unit::TestCase
   def test_the_kept_names_are_declared_to_an_extension
     lines = probe_lines(KEPT_TYPES, KEPT_TAGS, KEPT_CLASSES, KEPT_FUNCTIONS)
     assert_equal [], compile_probe(lines)
+  end
+
+  # The parts that the core's own idioms name are declared to an extension,
+  # so an extension can write the same shapes as carray's own sources.
+  IDIOM_FUNCTIONS = %w[ca_calling_method_name ca_check_rank_fits
+                       ca_attach_window rb_ca_normalize_axis_arg
+                       rb_ca_obj2integer_fitting ca_index_out_of_range_at]
+  IDIOM_LINES = [
+    "ca_size_t probe_in_range (ca_size_t i) { return ca_index_in_range(i, 3, \"index\") + ca_index_in_range_at(i, 3, 0); }",
+    "int probe_empty (const ca_size_t *c) { return ca_region_is_empty(1, c); }",
+    "void probe_checks (int8_t t, int8_t n, ca_size_t *d, ca_size_t b) { CA_CHECK_DATA_TYPE(t); CA_CHECK_DATA_TYPE_NUMERIC(t); CA_CHECK_RANK(n); CA_CHECK_DIM(n, d); CA_CHECK_BYTES(t, b); }",
+  ]
+
+  def test_the_idiom_parts_are_declared_to_an_extension
+    lines = probe_lines([], [], [], IDIOM_FUNCTIONS) + IDIOM_LINES
+    assert_equal [], compile_probe(lines).map { |i| lines[i] }
   end
 
   # The bodies of Ruby methods are not declared to an extension; the C

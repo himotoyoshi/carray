@@ -1,8 +1,7 @@
 # ---------------------------------------------------------------------------
 # spec_ai/test_window_cold_parent_borrow.rb
 #
-# CAWindow / CAShift over an unattached parent
-# (= devel/PROPOSAL_LAZY_MARKER_LIFT.md case D).
+# CAWindow / CAShift over an unattached parent.
 #
 # The transfer slots used to branch on "does the parent have a ptr right
 # now", so any parent that happened to be cold -- a plain a[nil, nil], a

@@ -4,8 +4,6 @@
 #
 # D6 unit tests: per-axis descriptor broadcast-fill engine.
 #
-# See devel/PROPOSAL_AXIS_DESCRIPTOR_FRAMEWORK.md §4 D6 / §6 R6.
-#
 # Correctness criterion: broadcasting a single value via
 # ca_axis_dispatch_fill_value must produce the same final parent
 # state as the view's existing fill path (CSA: ca_select_axis_fill_with;

@@ -101,8 +101,8 @@ demo_cslab_3_r (VALUE self, VALUE r_out, VALUE r_a, VALUE r_b, VALUE r_scale)
      chunk never moves a base either way. */
   gathered = ( ud.chunks < 2 ) ? Qnil
            : ( ud.first_base == ud.second_base ? Qtrue : Qfalse );
-  return rb_ary_new3(4, r_out,
-                     SIZE2NUM(ud.chunks), SIZE2NUM(ud.chunk_n_max), gathered);
+  return rb_ary_new_from_args(4, r_out,
+                              SIZE2NUM(ud.chunks), SIZE2NUM(ud.chunk_n_max), gathered);
 }
 
 /* The same arithmetic through the per-cell family, so example.rb can time
@@ -167,7 +167,7 @@ demo_cslab_1_1_r (VALUE self, VALUE r_x, VALUE r_scale)
   y = ca_call_cslab_1_1_r(CA_FLOAT64, CA_FLOAT64, slab_scale, r_x, &ud);
   gathered = ( ud.chunks < 2 ) ? Qnil
            : ( ud.first_base == ud.second_base ? Qtrue : Qfalse );
-  return rb_ary_new3(3, y, SIZE2NUM(ud.chunks), gathered);
+  return rb_ary_new_from_args(3, y, SIZE2NUM(ud.chunks), gathered);
 }
 
 /* The same through the per-cell typed dispatcher, so the two can be timed

@@ -1,6 +1,6 @@
 # spec_ai/test_sort_kind_kwarg.rb
 #
-# PROPOSAL_PORTABLE_TEXTBOOK_SORT section 9.5.2 Option gamma acceptance pin.
+# Acceptance pin for the kind: keyword of the sort family.
 #
 # Contract:
 #   sort_addr / sort_index / rank_index / sort_addr accept `kind:` kwarg

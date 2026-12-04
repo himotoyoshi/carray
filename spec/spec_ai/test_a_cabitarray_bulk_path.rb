@@ -1,4 +1,3 @@
-# A.3.1 / A.3.2 (PROPOSAL_CABITARRAY_REDESIGN.md §4):
 # CABitarray xfer_addrs / xfer_stride whole-view fast path.
 # Bulk bit-unpack/pack primitive replaces per-cell remap loop.
 

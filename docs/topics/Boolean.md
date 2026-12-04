@@ -88,8 +88,8 @@ Text is read by its words, `1` / `0` / `true` / `false` in any case with
 spaces around them ignored, as a numeric type reads its numbers:
 
 ```ruby
-CA_BOOLEAN("1 0 1")                          # => [true, false, true]
-CA_BOOLEAN("true FALSE; 1 _")                # => [[true, false], [true, UNDEF]]
+CA_BOOLEAN("1 0 1")                          # => [ 1, 0, 1 ]
+CA_BOOLEAN("true FALSE; 1 _")                # => [ [ 1, 0 ], [ 1, _ ] ]
 CA_BOOLEAN("101")                            # ArgumentError (one word, not 0 or 1)
 CA_OBJECT(["1", "no"]).to_type(:boolean)     # => [true, UNDEF]  (a word that does not read is UNDEF)
 CA_OBJECT(["1", "no"]).as_type(:boolean)     # reading "no" raises ArgumentError
@@ -153,6 +153,11 @@ c = CA_BOOLEAN([1, 1, 0, 1, 0])
 (~b)        # boolean [0, 1, 0, 0, 1]   (bitwise-not on 0/1 = logical negation)
 b.not       # boolean [0, 1, 0, 0, 1]   (same result, spelled as a method)
 ```
+
+Write the array on the left of a Ruby `true` or `false`. `b & true` is a
+boolean array, but `true & b` is Ruby's own operator, which does not ask the
+array: it answers one `true` or `false` (`true & b` is `true`, `false | b` is
+`true`, `true ^ b` is `false`).
 
 ### ⚠️ `!b` and `b == c` are *not* elementwise
 
@@ -405,8 +410,8 @@ operand of a boolean array: `b & UNDEF`, `b | UNDEF` and `b ^ UNDEF` raise
 ```ruby
 b = CA_BOOLEAN([true, false])
 s = CScalar.new(:boolean); s[0] = UNDEF
-b & s           # => [UNDEF, false]
-b | s           # => [true, UNDEF]
+b & s           # => [ _, 0 ]
+b | s           # => [ 1, _ ]
 b & UNDEF       # TypeError
 ```
 
@@ -468,6 +473,7 @@ x.ne(0)               # arbitrary numeric → boolean
 | `b + b` stays boolean | No — arithmetic promotes to `int64`. `& | ^` stay boolean. |
 | `CA_INT32([2,0]).boolean` | Raises — cast is strict 0/1. Use `x.ne(0)` / `x > 0`. |
 | `true & UNDEF` | Silently `true` (Ruby semantics). Do Kleene on arrays, not scalar `UNDEF`. |
+| `true & b` with the array on the right | One `true` or `false`, not an array (Ruby's `true & x`). Write `b & true`. |
 | `a && b` / `a \|\| b` to combine conditions | Ruby's own operators look only at whether `a` exists, so `a && b` is `b` whole: the first condition is dropped without a word. Use `a & b` / `a \| b`. |
 | `&` and `.and` are the same | Not where a cell is masked: `&` / `\|` are three-valued (§9; `false & U` is `false`, so `(false & U).not` is `true`); `.and` / `.or` are two-valued (`false.and(U)` is `U`). They agree wherever both sides are known. |
 | `count(1.0)` on boolean | Raises — only `true`/`false`/`1`/`0` are accepted. |

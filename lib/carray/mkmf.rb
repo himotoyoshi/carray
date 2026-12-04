@@ -27,7 +27,7 @@ def have_carray
 end
 
 # @!visibility private
-def possible_prefix (*postfixes)
+def possible_prefix(*postfixes)
   # In the home directory only ~/.local is probed, on the ground of the XDG
   # Base Directory layout, which puts a user's own files under ~/.local
   # (~/.local/bin, ~/.local/share).  XDG says nothing of lib or include;
@@ -53,7 +53,7 @@ def possible_prefix (*postfixes)
 end
 
 # @!visibility private
-def possible_libs (*postfixes)
+def possible_libs(*postfixes)
   dirs = possible_prefix().map{|prefix| File.join(prefix, "lib") }
   if postfixes
     dirs = postfixes.inject(dirs) { |list, postfix|
@@ -64,7 +64,7 @@ def possible_libs (*postfixes)
 end
 
 # @!visibility private
-def possible_includes (*postfixes)
+def possible_includes(*postfixes)
   dirs = possible_prefix().map{|prefix| File.join(prefix, "include") }
   if postfixes
     dirs = postfixes.inject(dirs) { |list, postfix|
@@ -86,7 +86,7 @@ end
 #   carray_dir_config("nn")            # no .pc -> possible_* probe
 #   carray_dir_config("foo", "libfoo") # search foo.pc / libfoo.pc as "libfoo"
 #
-def carray_dir_config (name, pkg = name)
+def carray_dir_config(name, pkg = name)
   return true if pkg_config(pkg)
   dir_config(name, possible_includes, possible_libs)
   true
@@ -95,7 +95,7 @@ end
 # --- pluggable Fortran backend registry
 #
 # CArray no longer tries to enumerate every Fortran compiler.  Only
-# gfortran ships out of the box.  A companion gem (or a user's extconf)
+# gfortran is supported by default.  A companion gem (or a user's extconf)
 # that needs another compiler registers a backend *before* calling
 # check_fortran:
 #
@@ -113,7 +113,7 @@ end
 FORTRAN_BACKENDS = {}
 
 # Registers a Fortran runtime backend for {check_fortran} to pick up.  Only
-# gfortran ships out of the box; a companion gem that needs another compiler
+# gfortran is supported by default; a companion gem that needs another compiler
 # registers its own before calling {check_fortran}.  The block receives the
 # compiler command and is responsible only for linking that compiler's
 # runtime library (`dir_config` + `have_library`).
@@ -121,11 +121,11 @@ FORTRAN_BACKENDS = {}
 # @param pattern [Regexp] matched against the configured compiler command.
 # @yieldparam fc [String] the compiler command.
 # @return [void]
-def register_fortran_backend (pattern, &block)
+def register_fortran_backend(pattern, &block)
   FORTRAN_BACKENDS[pattern] = block
 end
 
-# gfortran: the one compiler CArray supports out of the box.
+# gfortran: the one compiler CArray supports by default.
 register_fortran_backend(/gfortran/) do |fc|
   libdir = File.dirname(`#{fc} --print-file-name=libgfortran.a`.strip)
   dir_config("gfortran", possible_includes, [libdir] + possible_libs)

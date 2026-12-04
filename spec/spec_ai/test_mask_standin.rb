@@ -145,8 +145,8 @@ class TestMaskStandin < Test::Unit::TestCase
   # given a mask, answers as over a parent that had one all along.  The
   # methods are found, not listed, so a new reader is covered as it lands.
   # Left out: answers that depend on the object rather than its cells, and
-  # the attach lifecycle (__attach__ and the like, dev build), which opens a
-  # window the reader would leave open.
+  # the attach lifecycle (__attach__ and the like, dev build), which
+  # attaches an array the reader would leave attached.
   IDENTITY = %i[object_id hash singleton_class random shuffle to_frame
                 display tap then yield_self itself freeze dup clone
                 attach attach!].freeze

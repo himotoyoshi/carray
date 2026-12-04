@@ -1,8 +1,8 @@
-# PROPOSAL_PORTABLE_TEXTBOOK_SORT P.6 -- kind: kwarg dispatch for sort_copy.
+# kind: kwarg dispatch for sort_copy.
 #
 # Scope at landing: sort_copy(kind: :quick | :stable).  sort_index kind:
 # is deferred (= argsort is already algorithmically stable via index
-# tie-break; the perf-tuning split is future work, see proposal §3.6).
+# tie-break; the perf-tuning split is future work).
 #
 # Tests:
 #   - default kind == :quick (= byte-equal to no-kwarg form)

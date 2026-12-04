@@ -15,7 +15,7 @@ class CArray
   #   @param argv [Array<CArray, Object>] per-cell CArrays and/or broadcast scalars.
   #   @return [CAString]
   #   @raise [ArgumentError] when no CArray argument is given, or CArray shapes differ.
-  def self.format (fmt, *argv)
+  def self.format(fmt, *argv)
     cas = argv.select { |a| a.is_a?(CArray) }
     raise ArgumentError, "CArray.format: at least one CArray argument is required" if cas.empty?
     shape = cas.first.shape
@@ -50,7 +50,7 @@ class CArray
   #   @param argv [Array<CArray, Object>] additional per-cell CArrays / broadcast scalars.
   #   @return [CAString]
   #   @raise [ArgumentError] when a CArray argument's shape differs from self.
-  def format (fmt, *argv)
+  def format(fmt, *argv)
     CArray.format(fmt, self, *argv)
   end
 

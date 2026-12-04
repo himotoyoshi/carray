@@ -33,7 +33,7 @@ class CArray
   #   @raise [TypeError] when `n` or `axis` is not an Integer.
   #   @raise [ArgumentError] when `axis` is out of range, or left out for an
   #     array of more than one dimension.
-  def lag (n = 1, axis: nil)
+  def lag(n = 1, axis: nil)
     unless n.is_a?(Integer)
       raise TypeError, "lag: n must be an Integer (got #{n.class})"
     end

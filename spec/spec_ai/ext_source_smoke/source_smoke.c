@@ -2,7 +2,7 @@
 
   source_smoke.c
 
-  Test fixture for CASource (devel/PROPOSAL_CASOURCE.md).
+  Test fixture for CASource.
 
   Defines `CASmokeSource < CASource`: an external-bridge source over a
   buffer owned by a foreign object (here a Ruby String standing in for an
@@ -163,8 +163,8 @@ smoke_func_detach (void *ap)
   ca->n_detach++;
   /* CAREFUL: back to cold once the last holder leaves.  While ptr is
      published the core's dispatchers move bytes through it directly and
-     the re-resolution in the slots below never runs — so a published ptr
-     is a window with the guard switched off, and it must close. */
+     the re-resolution in the slots below never runs — so while the ptr is
+     published the guard is switched off, and the source must be detached. */
   if ( ca->holds > 0 && --ca->holds == 0 ) {
     ca->ptr = NULL;
   }
@@ -477,7 +477,7 @@ static VALUE
 rb_smoke_source_s_entity_p (VALUE klass, VALUE obj)
 {
   CArray *ca;
-  TypedData_Get_Struct(obj, CArray, &carray_data_type, ca);
+  GetCArray(obj, ca);
   return ca_is_entity(ca) ? Qtrue : Qfalse;
 }
 

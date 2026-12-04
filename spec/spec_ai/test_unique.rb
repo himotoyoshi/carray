@@ -1,6 +1,6 @@
 # Test for CArray#unique (value-hash discovery family, compressing member).
 #
-# Contract (PROPOSAL_UNIQ):
+# Contract:
 #   - Returns a 1-D CArray of distinct values in first-appearance order.
 #   - sort: true returns them ascending.
 #   - Masked cells never appear; all-masked yields an empty CArray.
