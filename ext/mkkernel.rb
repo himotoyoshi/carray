@@ -2118,17 +2118,6 @@ module MkKernel
       io.puts "  }" if li_gate
     end
 
-    if view_flat
-      # :view_flat semantics: kernel writes view-flat addresses
-      # (= row-major position in ca's shape, 0..elements-1).  Only
-      # naxes == 1 needs transformation; naxes == ca->ndim is identity
-      # (slab walks the whole array in view-flat row-major); other
-      # naxes are rejected at entry.
-      io.puts "  if ( naxes != 1 && naxes != ca->ndim ) {"
-      io.puts %Q[    rb_raise(rb_eArgError, "%s: view_flat semantics requires single-axis or full reduction (got naxes=%d for ndim=%d)", ca_calling_method_name(), (int)naxes, (int)ca->ndim);]
-      io.puts "  }"
-    end
-
     io.puts <<~C
         volatile VALUE vout  = rb_ca_new_reduced(self, slab_axes, naxes, #{oi[:ca]}, keep_axis);
         CArray *co;
@@ -2149,20 +2138,28 @@ module MkKernel
     if view_flat
       # Build view-flat stride table + per-slab outer index counter
       # (= same pattern as sort form's :view_flat path, see
-      # emit_sort_native).  For naxes == ca->ndim (= identity case),
-      # the transform reduces to no-op so we set transform_active = 0
-      # to skip the per-slab arithmetic.
+      # emit_sort_native).  The kernel's answer is a position in the slab,
+      # row-major over the slab axes; it is taken apart into one index per
+      # slab axis and each index is weighted by that axis's view-flat
+      # stride.  For naxes == ca->ndim (= identity case) the slab is the
+      # whole array, so transform_active = 0 skips the per-slab arithmetic.
       io.puts "      ca_size_t vstride[CA_RANK_MAX];"
       io.puts "      ca_size_t cur_outer_idx[CA_RANK_MAX];"
-      io.puts "      ca_size_t axis_vstride = 1;"
-      io.puts "      int       transform_active = (naxes == 1);"
+      io.puts "      int8_t    vf_slab_axes[CA_RANK_MAX];   /* the slab axes in the order the slab is walked */"
+      io.puts "      int       transform_active = (naxes != ca->ndim);"
       io.puts "      if ( transform_active ) {"
+      io.puts "        /* The slab is walked in ascending axis order whatever order the"
+      io.puts "           caller named the axes in, so the slab axes are read here as"
+      io.puts "           the axes st.outer_axes leaves out. */"
+      io.puts "        for ( int8_t mm = 0, oo = 0, nn = 0; mm < ca->ndim; mm++ ) {"
+      io.puts "          if ( oo < st.outer_ndim && st.outer_axes[oo] == mm ) oo++;"
+      io.puts "          else vf_slab_axes[nn++] = mm;"
+      io.puts "        }"
       io.puts "        ca_size_t s = 1;"
       io.puts "        for ( int8_t mm = (int8_t)(ca->ndim - 1); mm >= 0; mm-- ) {"
       io.puts "          vstride[mm] = s;"
       io.puts "          s *= ca->dim[mm];"
       io.puts "        }"
-      io.puts "        axis_vstride = vstride[slab_axes[0]];"
       io.puts "        for ( int8_t mm = 0; mm < st.outer_ndim; mm++ ) cur_outer_idx[mm] = 0;"
       io.puts "      }"
     end
@@ -2249,9 +2246,8 @@ module MkKernel
                 end
       trigger = "(#{trigger}) || #{all_nan_flag}" if all_nan_flag
       trigger = "(#{trigger}) || (#{k[:undefined_if]})" if k[:undefined_if]
-      finish_emit = view_flat \
-        ? "(transform_active ? (outer_off + ((ca_size_t)(#{finish_expr})) * axis_vstride) : ((ca_size_t)(#{finish_expr})))" \
-        : "(#{finish_expr})"
+      finish_emit = view_flat ? "vf_addr" : "(#{finish_expr})"
+      emit_view_flat_address(io, finish_expr) if view_flat
       io.puts "      if ( #{trigger} ) {"
       io.puts "        if ( ! op_mask ) {"
       io.puts "          ca_create_mask(co);"
@@ -2285,9 +2281,8 @@ module MkKernel
           io.puts "      (void) __sr_throwaway_mc;"
         end
       end
-      finish_emit = view_flat \
-        ? "(transform_active ? (outer_off + ((ca_size_t)(#{finish_expr})) * axis_vstride) : ((ca_size_t)(#{finish_expr})))" \
-        : "(#{finish_expr})"
+      finish_emit = view_flat ? "vf_addr" : "(#{finish_expr})"
+      emit_view_flat_address(io, finish_expr) if view_flat
       io.puts "      op[out_i++] = (#{oi[:c]}) #{finish_emit};"
     end
     if view_flat
@@ -2704,6 +2699,22 @@ module MkKernel
   # is the loop interchange's (same reduction kinds, no mask, an alias
   # attach); a fiber longer than 32 cells (16 for min / max) goes to the
   # general walk, which is already faster than this loop there.
+  # The view-flat address of a slab position.  `pos` is the kernel's answer,
+  # row-major over the slab axes (slab axis k has st.slab_dims[k] cells and
+  # is axis vf_slab_axes[k] of the source).  A negative position (no cell
+  # taken) is passed through; the caller masks that output cell.
+  def self.emit_view_flat_address(io, finish_expr)
+    io.puts "      ca_size_t vf_addr = (ca_size_t)(#{finish_expr});"
+    io.puts "      if ( transform_active && vf_addr >= 0 ) {"
+    io.puts "        ca_size_t vf_pos = vf_addr;"
+    io.puts "        vf_addr = outer_off;"
+    io.puts "        for ( int8_t kk = (int8_t)(naxes - 1); kk >= 0; kk-- ) {"
+    io.puts "          vf_addr += (vf_pos % st.slab_dims[kk]) * vstride[vf_slab_axes[kk]];"
+    io.puts "          vf_pos  /= st.slab_dims[kk];"
+    io.puts "        }"
+    io.puts "      }"
+  end
+
   def self.emit_reduce_short_fiber(io, k, si, oi, src, reduce_stmt, finish_expr,
                                    multi_finishes: nil)
     buf_kinds = %i[plus star min max]
@@ -5594,19 +5605,25 @@ module MkKernel
                    end
 
     # Per-cell write block for case B/C (CArray query).  `flat` is the output
-    # cursor, `co` the output CArray.  Reached only by fiber_local kernels
-    # (view_flat raises NotImpError for CArray query), so result is the
-    # axis-local position with no view-flat transform.
+    # cursor, `co` the output CArray.  A fiber_local kernel writes the
+    # axis-local position.  A view_flat kernel writes the row-major address
+    # in self: self is attached, so `self_slab_offset / ca->bytes` is the
+    # address of the fiber's first cell and `slab_mask_stride` is the number
+    # of cells one step along the axis covers.  The no_match sentinel is
+    # written unchanged.
+    write_expr_bc = view_flat \
+      ? "(result == (#{oi[:c]})(#{no_match})) ? (#{oi[:c]})(#{no_match}) : (#{oi[:c]})(self_slab_offset / ca->bytes + (ca_size_t)result * slab_mask_stride)" \
+      : "result"
     case_bc_write = if undef_nm
                       "if ( #{nm_cond} ) {\n" \
                       "            if ( ! op_mask ) { ca_create_mask(co); op_mask = (boolean8_t *) co->mask->ptr; }\n" \
                       "            op_mask[flat] = 1;\n" \
                       "            op[flat] = (#{oi[:c]}) 0;   /* sentinel; mask bit is what counts */\n" \
                       "          } else {\n" \
-                      "            op[flat] = result;\n" \
+                      "            op[flat] = #{write_expr_bc};\n" \
                       "          }"
                     else
-                      "op[flat] = result;"
+                      "op[flat] = #{write_expr_bc};"
                     end
 
     # Scalar (ndim == 1) no-match test: with undef_no_match the masked cell
@@ -5725,17 +5742,6 @@ module MkKernel
           return vout;
         }
     C
-
-    if view_flat
-      # view_flat case B/C (CArray val with broadcast) deferred --
-      # scalar val covers the common consumer pattern; broadcast path
-      # would need per-element outer_off + result * axis_vstride
-      # transformation in two more inner loops.
-      io.puts <<~C
-              /* view_flat semantics + CArray val: NotImpError (deferred). */
-              rb_raise(rb_eNotImpError, "%s: view_flat semantics with CArray val (broadcast) not yet supported", ca_calling_method_name());
-      C
-    end
 
     io.puts <<~C
         /* ===== case B/C: CArray val =====
@@ -7766,13 +7772,12 @@ MkKernel.reduce :argmax,
 # address: the dual API is `_index` for an axis-local position, `_addr`
 # for a view-flat one.
 #
-# Runtime constraints:
-#   - naxes == 1 (single-axis reduce): view-flat transform applied
+# At run time:
+#   - naxes < ca->ndim (one axis or several): the position in the slab is
+#     taken apart into one index per slab axis and turned into a view-flat
+#     address
 #   - naxes == ca->ndim (full reduce): identity (slab walk ==
 #     view-flat row-major), no transform needed
-#   - 1 < naxes < ndim: raises ArgumentError (multi-axis partial
-#     view_flat would require slab→view-flat decomposition; not
-#     implemented)
 #
 # Replaces a Ruby-side _argaddr_along_axis helper (now removed).
 
@@ -8569,10 +8574,9 @@ MkKernel.search :search_nearest,
 # positions per the dual `_index` / `_addr` API: `_index` for an
 # axis-local position, `_addr` for a view-flat one).
 #
-# Scope: scalar val path only (= case A).  CArray val + broadcast
-# path (case B/C) raises NotImpError until extended (= the per-element
-# inner loops would need the same outer_off + result * axis_vstride
-# transform).
+# A scalar val (case A) and a CArray val (case B/C) both answer with
+# view-flat addresses; the output shape is the one the `_index` method
+# gives for the same val.
 MkKernel.search :bsearch_addr,
   source:    MkKernel::ALL_NUMERIC + [:bool, :object, :fixlen],
   output:    :ca_size,

@@ -170,7 +170,8 @@ class CArray
   #   @return [Integer, CArray, nil]
   # @overload bsearch_addr(val, axis:)
   #   Per-fiber binary search along `axis`, returning flat addresses
-  #   rather than axis-local positions.
+  #   rather than axis-local positions. `val` may be an array, as for
+  #   {#bsearch}; the result has the shape {#bsearch} gives for it.
   #   @param val [Numeric, CArray]
   #   @param axis [Integer]
   #   @return [CArray]
@@ -226,7 +227,9 @@ class CArray
   #   @return [Integer, nil]
   # @overload search_addr(val, tol: nil, axis:)
   #   Per-fiber linear search along `axis`, returning flat
-  #   addresses rather than axis-local positions.
+  #   addresses rather than axis-local positions. `val` may be an
+  #   array, as for {#search}; the result has the shape {#search} gives
+  #   for it.
   #   @return [CArray]
   def search_addr(val, tol: nil, axis: nil); end
 
@@ -257,7 +260,9 @@ class CArray
   #   @return [Integer, nil]
   # @overload search_nearest_addr(val, axis:)
   #   Per-fiber nearest-value search along `axis`, returning flat
-  #   addresses rather than axis-local positions.
+  #   addresses rather than axis-local positions. `val` may be an
+  #   array, as for {#search_nearest}; the result has the shape
+  #   {#search_nearest} gives for it.
   #   @return [CArray]
   def search_nearest_addr(val, axis: nil); end
 

@@ -282,6 +282,41 @@ class CArray
   #   @raise [CArray::DataTypeError] for a complex `data_type`.
   def max_index(axis: nil, keep_axis: false, min_count: 0, fill_value: nil); end
 
+  # @overload min_addr(axis: nil, keep_axis: false, min_count: 0, fill_value: nil)
+  #   Returns the flat address of the smallest element of `self`.
+  #
+  #   Without `axis`, the answer is one Integer, the same as
+  #   {#min_index} gives. With `axis`, an int64 `CArray` holds, for each
+  #   group of cells reduced together, the address in `self` (row-major)
+  #   of its smallest element, so that `self[address]` reads that
+  #   element; {#min_index} gives the position within the group instead.
+  #   `axis` may name one axis or several. Masked cells and NaN are passed
+  #   over as {#min} passes over them; a group with no cells gives
+  #   `UNDEF`. The other keywords work as in {#sum}.
+  #   @param axis [Integer, Array<Integer>, nil]
+  #   @param keep_axis [Boolean]
+  #   @param min_count [Integer]
+  #   @param fill_value [Object, nil]
+  #   @return [Integer, CArray]
+  #   @raise [CArray::DataTypeError] for a complex `data_type`.
+  #   @example
+  #     m = CA_INT32([[3, 1, 4], [1, 5, 9]])
+  #     m.min_addr             # => 1
+  #     m.min_addr(axis: 1)    # => [ 1, 3 ]
+  #     m.min_index(axis: 1)   # => [ 1, 0 ]
+  def min_addr(axis: nil, keep_axis: false, min_count: 0, fill_value: nil); end
+
+  # @overload max_addr(axis: nil, keep_axis: false, min_count: 0, fill_value: nil)
+  #   Returns the flat address of the largest element of `self`. Works as
+  #   {#min_addr} does, for the largest value.
+  #   @param axis [Integer, Array<Integer>, nil]
+  #   @param keep_axis [Boolean]
+  #   @param min_count [Integer]
+  #   @param fill_value [Object, nil]
+  #   @return [Integer, CArray]
+  #   @raise [CArray::DataTypeError] for a complex `data_type`.
+  def max_addr(axis: nil, keep_axis: false, min_count: 0, fill_value: nil); end
+
   # @!endgroup
 
   # @!group Statistics
