@@ -7,7 +7,6 @@ describe "CArray#elements" do
   example "should return element number of array" do
     ca = CArray.int32(2,3,4)
     is_asserted_by { ca.elements == 2*3*4 }
-    is_asserted_by { ca.length == 2*3*4 }
     is_asserted_by { ca.size == 2*3*4 }
   end
 

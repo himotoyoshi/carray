@@ -104,7 +104,7 @@ CArray.string(["banana", "raspberry"]).rindex("a")
 CArray.string(["12", "x", "34"]).to_i   #  => [12, 0, 34]     (also to_f)
 ```
 
-Two naming quirks are worth calling out. Methods use the plain Ruby `String` name where it does not collide with a CArray method (`upcase`, `strip`, `start_with?`, `to_i`, …). The few names that clash keep a `str_` prefix: `str_len` and `str_index`, because `#length` and `#index` already mean array-level things (element count, first-occurrence flat address).
+Two naming quirks are worth calling out. Methods use the plain Ruby `String` name where it does not collide with a CArray method (`upcase`, `strip`, `start_with?`, `to_i`, …). The few names that clash keep a `str_` prefix: `str_index`, because `#index` already means an array-level thing (first-occurrence flat address), and `str_len` beside it.
 
 On a `CAString`, the operators work cell by cell as a `String`'s do, and give a `CAString`: `s + "!"`, `s + other`, `s * 2`, `s % args`, and `pmax` / `pmin` (also named `maximum` / `minimum`). `CAFixlenString` has `pmax` / `pmin` too, and gives a `CAFixlenString` as wide as the wider operand; it takes no other operator, nor does `CAConstString`. `to_string` gives a `CAString` that does.
 

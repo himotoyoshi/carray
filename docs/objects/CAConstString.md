@@ -87,7 +87,7 @@ ct = CArray.const_string(["Foo", "bar", "BAZ"])
 ct.upcase            # => CAString ["FOO", "BAR", "BAZ"]   (transforms -> CAString)
 ct.start_with?("B")  # => :boolean [0, 0, 1]
 ct.in?("bar", "BAZ") # => :boolean [0, 1, 1]  (marks every matching cell)
-ct.str_len           # => :int32 per-cell character length  (#length = element count)
+ct.str_len           # => :int32 per-cell character length  (#elements = element count)
 ```
 
 - **In-place ops (`upcase!`, `strip!`, …) are not available** — those exist only
@@ -99,8 +99,8 @@ ct.str_len           # => :int32 per-cell character length  (#length = element c
   call the same method.
 - **Naming.** Methods use the bare `String` name where it does not collide with a
   `CArray` method (`upcase`, `start_with?`, …); the few that clash keep a `str_`
-  prefix (`str_len`, `str_index`), because `#length` / `#index` already mean
-  array-level things.
+  prefix: `str_index`, because `#index` already means an array-level thing, and
+  `str_len` beside it.
 
 To turn a **numeric** array into strings, stringify explicitly with
 `#format` / `CArray.format` (the string builders reject numeric arrays):

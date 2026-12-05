@@ -158,7 +158,7 @@ s.end_with?("Z")     # also: include?(sub), match?(regexp)
 s.in?("bar", "BAZ")  # => [ 0, 1, 1 ]
 
 # lengths / positions -> :int32      (str_ prefix where a bare name is an array op)
-s.str_len            # per-cell character length   (#length/#size = element count)
+s.str_len            # per-cell character length   (#elements/#size = element count)
 s.bytesize
 s.str_index("a")     # per-cell substring position (#index is an array method)
 s.rindex("a")
@@ -169,8 +169,8 @@ CArray.string(["12", "x", "34"]).to_i   # => [12, 0, 34]     (also to_f)
 
 - **Naming.** Methods use the bare `String` name where it does not collide with
   a `CArray` method (`upcase`, `strip`, `start_with?`, `to_i`, …); the few that
-  clash keep a `str_` prefix (`str_len`, `str_index`), because `#length` /
-  `#index` already mean array-level things.
+  clash keep a `str_` prefix: `str_index`, because `#index` already means an
+  array-level thing, and `str_len` beside it.
 - **Operators** on a `CAString` work cell by cell as a `String`'s do and give
   a `CAString`: `s + "x"`, `s + other`, `s * 2`, `s % args`, and `pmax` /
   `pmin` (also named `maximum` / `minimum`).  `CAFixlenString` has `pmax` /

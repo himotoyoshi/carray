@@ -59,25 +59,13 @@ class CArray
   #   @return [Integer]
   def size; end
 
-  # @overload length
-  #   @deprecated Use {#elements} or {#size}.
-  #   @return [Integer]
-  def length; end
-
   # @overload shape
   #   Returns a freshly allocated Array containing the dimensional
   #   shape of `self` (e.g. `[2, 3]` for a 2×3 array).
-  #
-  #   This is the recommended accessor. {#dim} is a legacy alias.
   #   @return [Array<Integer>]
   #   @example
   #     CArray.float64(2, 3).shape  # => [2, 3]
   def shape; end
-
-  # @overload dim
-  #   @deprecated Use {#shape}.
-  #   @return [Array<Integer>]
-  def dim; end
 
   # @overload parent
   #   Returns the parent CArray of `self`, or `nil` if `self` has no
