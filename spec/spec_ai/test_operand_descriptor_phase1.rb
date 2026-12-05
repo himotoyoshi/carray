@@ -231,9 +231,9 @@ class TestOperandDescriptorPhase1 < Test::Unit::TestCase
     m = CArray.boolean(5).tap { |__a| __a[] = [1, 0, 1, 1, 0] }
     v = a[m, nil, nil]
     v.attach! do
-      v.dim[0].times do |i|
-        v.dim[1].times do |j|
-          v.dim[2].times do |k|
+      v.shape[0].times do |i|
+        v.shape[1].times do |j|
+          v.shape[2].times do |k|
             v[i, j, k] = v[i, j, k] + 1000.0
           end
         end

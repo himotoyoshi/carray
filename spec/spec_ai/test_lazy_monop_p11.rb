@@ -36,7 +36,7 @@ class TestLazyMonopP11 < Test::Unit::TestCase
     v = a.lazy.sqrt
     assert_equal CAMonOp, v.class
     assert_equal CA_FLOAT64, v.data_type
-    assert_equal a.dim, v.dim
+    assert_equal a.shape, v.shape
   end
 
   def test_camonop_readonly

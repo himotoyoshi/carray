@@ -54,7 +54,7 @@ class TestF2InnermostStride < Test::Unit::TestCase
     # no outer SHIFT → L2_ALIASABLE.
     a = CArray.float64(8, 8).seq
     v = a.window(1..6, 2..5)
-    assert_equal [6, 4], v.dim.to_a
+    assert_equal [6, 4], v.shape.to_a
     r = CArray.t1_smoke_strided(v)
     assert_equal OK,            r[:rc]
     assert_equal ALIAS_STRIDED, r[:alias_mode]
@@ -67,7 +67,7 @@ class TestF2InnermostStride < Test::Unit::TestCase
     # Innermost interior STRIDE, outer also STRIDE (full range nil).
     a = CArray.int32(5, 7).seq
     v = a.window(nil, 1..5)        # axis 0 STRIDE (full), axis 1 STRIDE
-    assert_equal [5, 5], v.dim.to_a
+    assert_equal [5, 5], v.shape.to_a
     r = CArray.t1_smoke_strided(v)
     assert_equal OK,            r[:rc]
     assert_equal ALIAS_STRIDED, r[:alias_mode]
@@ -107,7 +107,7 @@ class TestF2InnermostStride < Test::Unit::TestCase
     a = CArray.float64(6, 4).seq
     m = CA_BOOLEAN([true, false, true, true, false, true])
     v = a[m, nil]
-    assert_equal [4, 4], v.dim.to_a
+    assert_equal [4, 4], v.shape.to_a
     r = CArray.t1_smoke_strided(v)
     assert_equal OK,            r[:rc]
     assert_equal ALIAS_STRIDED, r[:alias_mode]
@@ -121,7 +121,7 @@ class TestF2InnermostStride < Test::Unit::TestCase
     a = CArray.float64(5, 3, 4).seq
     m = CA_BOOLEAN([true, false, true, true, false])
     v = a[m, nil, nil]
-    assert_equal [3, 3, 4], v.dim.to_a
+    assert_equal [3, 3, 4], v.shape.to_a
     r = CArray.t1_smoke_strided(v)
     assert_equal OK,            r[:rc]
     assert_equal ALIAS_STRIDED, r[:alias_mode]
@@ -135,7 +135,7 @@ class TestF2InnermostStride < Test::Unit::TestCase
     a = CArray.float64(3, 5, 4).seq
     m = CA_BOOLEAN([true, false, true, true, false])
     v = a[nil, m, nil]
-    assert_equal [3, 3, 4], v.dim.to_a
+    assert_equal [3, 3, 4], v.shape.to_a
     r = CArray.t1_smoke_strided(v)
     assert_equal OK,            r[:rc]
     assert_equal ALIAS_STRIDED, r[:alias_mode]
@@ -149,7 +149,7 @@ class TestF2InnermostStride < Test::Unit::TestCase
     a = CArray.float64(3, 4, 5).seq
     m = CA_BOOLEAN([true, false, true, true, false])
     v = a[nil, nil, m]
-    assert_equal [3, 4, 3], v.dim.to_a
+    assert_equal [3, 4, 3], v.shape.to_a
     r = CArray.t1_smoke_strided(v)
     assert_equal OK,         r[:rc]
     assert_equal ALIAS_PER_SLAB, r[:alias_mode] unless CArray.__iter_by_transfer_only__   # gathered one row at a time
@@ -165,7 +165,7 @@ class TestF2InnermostStride < Test::Unit::TestCase
     a = CArray.int32(6, 5).seq
     idx = CA_INT32([0, 2, 4, 5])
     v = a[idx, nil]
-    assert_equal [4, 5], v.dim.to_a
+    assert_equal [4, 5], v.shape.to_a
     r = CArray.t1_smoke_strided(v)
     assert_equal OK,            r[:rc]
     assert_equal ALIAS_STRIDED, r[:alias_mode]
@@ -178,7 +178,7 @@ class TestF2InnermostStride < Test::Unit::TestCase
     a = CArray.int32(5, 3, 4).seq
     idx = CA_INT32([0, 2, 4])
     v = a[idx, nil, nil]
-    assert_equal [3, 3, 4], v.dim.to_a
+    assert_equal [3, 3, 4], v.shape.to_a
     r = CArray.t1_smoke_strided(v)
     assert_equal OK,            r[:rc]
     assert_equal ALIAS_STRIDED, r[:alias_mode]
@@ -191,7 +191,7 @@ class TestF2InnermostStride < Test::Unit::TestCase
     a = CArray.int32(4, 6).seq
     idx = CA_INT32([0, 2, 4, 5])
     v = a[nil, idx]
-    assert_equal [4, 4], v.dim.to_a
+    assert_equal [4, 4], v.shape.to_a
     r = CArray.t1_smoke_strided(v)
     assert_equal OK,         r[:rc]
     assert_equal ALIAS_PER_SLAB, r[:alias_mode] unless CArray.__iter_by_transfer_only__   # gathered one row at a time

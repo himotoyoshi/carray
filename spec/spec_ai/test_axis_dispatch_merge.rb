@@ -36,19 +36,19 @@ class TestAxisDispatchMerge < Test::Unit::TestCase
   # any internal attach path.
   def csa_2axis_gt (parent, mask, inner_arg)
     idx0 = []
-    mask.dim[0].times { |i| idx0 << i if mask[i] }
+    mask.shape[0].times { |i| idx0 << i if mask[i] }
     inner = case inner_arg
-            when nil then (0...parent.dim[1]).to_a
+            when nil then (0...parent.shape[1]).to_a
             when Range
               from = inner_arg.first
-              from = parent.dim[1] + from if from < 0
+              from = parent.shape[1] + from if from < 0
               to   = inner_arg.last
-              to   = parent.dim[1] + to   if to < 0
+              to   = parent.shape[1] + to   if to < 0
               to  -= 1 if inner_arg.exclude_end?
               (from..to).to_a
             when Integer
               i = inner_arg
-              i = parent.dim[1] + i if i < 0
+              i = parent.shape[1] + i if i < 0
               [i]
             end
     out = CArray.new(parent.data_type, [idx0.size, inner.size])
@@ -270,7 +270,7 @@ class TestAxisDispatchMerge < Test::Unit::TestCase
     v = a[m, nil, nil]
     # attach -> mutate -> sync; both gather and scatter go through merge.
     v.attach! do
-      shape = v.dim
+      shape = v.shape
       shape[0].times do |i|
         shape[1].times do |j|
           shape[2].times do |k|
@@ -279,7 +279,7 @@ class TestAxisDispatchMerge < Test::Unit::TestCase
         end
       end
     end
-    idx0 = []; m.dim[0].times { |i| idx0 << i if m[i] }
+    idx0 = []; m.shape[0].times { |i| idx0 << i if m[i] }
     idx0.each_with_index do |i, _vi|
       3.times do |j|
         5.times do |k|

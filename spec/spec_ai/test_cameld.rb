@@ -233,7 +233,7 @@ class TestCAMeld < Test::Unit::TestCase
     b = CArray.float64(5, 4) { |i, j| 100.0 + i * 4 + j * 0.1 }
     c = CArray.float64(1, 4) { |i, j| 300.0 + j * 0.1 }
     [CAMeld.new([a, b, c], axis: 0), CArray.float64(9, 4).tap { |e|
-      [a, b, c].each_with_index.inject(0) { |off, (p, _)| e[off...off+p.dim[0], nil] = p; off + p.dim[0] }
+      [a, b, c].each_with_index.inject(0) { |off, (p, _)| e[off...off+p.shape[0], nil] = p; off + p.shape[0] }
     }]
   end
 
@@ -409,7 +409,7 @@ class TestCAMeld < Test::Unit::TestCase
     c = CArray.float64(1, 4) { |i, j| 200.0 + j }
     eager = CArray.float64(9, 4)
     off = 0
-    [a, b, c].each { |p| eager[off...off + p.dim[0], nil] = p; off += p.dim[0] }
+    [a, b, c].each { |p| eager[off...off + p.shape[0], nil] = p; off += p.shape[0] }
     [CAMeld.new([a, b, c], axis: 0), eager]
   end
 
@@ -628,7 +628,7 @@ class TestCAMeld < Test::Unit::TestCase
     m = CAMeld.new([a, b, c], axis: 0)
     eager = CArray.float64(7, 3)
     off = 0
-    [a, b, c].each { |p| eager[off...off+p.dim[0], nil] = p; off += p.dim[0] }
+    [a, b, c].each { |p| eager[off...off+p.shape[0], nil] = p; off += p.shape[0] }
     %i[sum mean].each do |op|
       diff = m.send(op, axis: 0).to_a.zip(eager.send(op, axis: 0).to_a).map { |x,y| (x-y).abs }.max
       assert(diff < 1e-10, "#{op}(axis: 0) ragged diverges by #{diff}")

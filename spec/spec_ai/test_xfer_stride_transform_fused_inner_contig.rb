@@ -112,7 +112,7 @@ class TestXferStrideTransformFusedInnerContig < Test::Unit::TestCase
       expected.transpose.endian(:big),
     ].each do |view|
       mat = view.to_ca
-      assert_equal view.dim, mat.dim
+      assert_equal view.shape, mat.shape
       view.shape[0].times do |i|
         view.shape[1].times do |j|
           assert_equal view[i, j], mat[i, j]

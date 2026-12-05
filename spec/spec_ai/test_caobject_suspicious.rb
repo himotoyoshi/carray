@@ -307,7 +307,7 @@ class TestDupSharesIvars < Test::Unit::TestCase
   def test_dup_preserves_shape_and_type
     a = AddrOnlyArr.new([3, 4])
     b = a.dup
-    assert_equal a.dim, b.dim
+    assert_equal a.shape, b.shape
     assert_equal a.data_type, b.data_type
   end
 

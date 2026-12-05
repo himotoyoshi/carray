@@ -247,7 +247,7 @@ class TestPercentileMedianAxis < Test::Unit::TestCase
     a = CArray.float64(5)
     [1.0, 5.0, 3.0, 2.0, 4.0].each_with_index { |v, i| a[i] = v }
     result = a.percentile(0, 50, 100)
-    assert_equal(3, result.length)
+    assert_equal(3, result.elements)
     assert_in_delta(1.0, result[0], 1e-12)
     assert_in_delta(3.0, result[1], 1e-12)
     assert_in_delta(5.0, result[2], 1e-12)

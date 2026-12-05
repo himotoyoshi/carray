@@ -366,7 +366,7 @@ class TestT1KernelIterator < Test::Unit::TestCase
     v = a[nil, 0..3, 1..2]
     r = CArray.t1_smoke_strided(v)
     assert_equal OK,            r[:rc]
-    assert_equal v.dim[0] * v.dim[1], r[:slabs]
+    assert_equal v.shape[0] * v.shape[1], r[:slabs]
     assert_equal v.elements,    r[:total_elems]
     assert_equal ALIAS_STRIDED, r[:alias_mode]
     assert_equal v.to_ca.dump_binary, r[:data]

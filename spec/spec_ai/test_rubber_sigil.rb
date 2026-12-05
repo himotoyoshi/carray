@@ -34,7 +34,7 @@ class TestRubberSigilIndexer < Test::Unit::TestCase
   def test_single_all
     assert_equal @a[].to_a,      @a[:~].to_a
     assert_equal @a[false].to_a, @a[:~].to_a
-    assert_equal @a.dim,         @a[:~].dim
+    assert_equal @a.shape,         @a[:~].shape
   end
 
   # AC4: newaxis (:_) × rubber (:~) mix -> IndexError
@@ -51,8 +51,8 @@ class TestRubberSigilReshape < Test::Unit::TestCase
 
   # AC5: reshape infer == -1
   def test_infer_equals_minus_one
-    assert_equal @a.reshape(-1, 3, 2).dim, @a.reshape(:~, 3, 2).dim
-    assert_equal @a.reshape(4, -1).dim,    @a.reshape(4, :~).dim
+    assert_equal @a.reshape(-1, 3, 2).shape, @a.reshape(:~, 3, 2).shape
+    assert_equal @a.reshape(4, -1).shape,    @a.reshape(4, :~).shape
     assert_equal [4, 3, 2], @a.reshape(:~, 3, 2).shape
   end
 
@@ -64,8 +64,8 @@ class TestRubberSigilReshape < Test::Unit::TestCase
 
   # AC7: :~ / nil mix == -1 / nil mix, always element-preserving
   def test_infer_nil_mix
-    assert_equal @a.reshape(nil, -1).dim, @a.reshape(nil, :~).dim   # [2,12]
-    assert_equal @a.reshape(-1, nil).dim, @a.reshape(:~, nil).dim   # [6,4]
+    assert_equal @a.reshape(nil, -1).shape, @a.reshape(nil, :~).shape   # [2,12]
+    assert_equal @a.reshape(-1, nil).shape, @a.reshape(:~, nil).shape   # [6,4]
     assert_equal 24, @a.reshape(nil, :~).elements
     assert_equal 24, @a.reshape(:~, nil).elements
   end

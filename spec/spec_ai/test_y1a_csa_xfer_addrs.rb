@@ -27,8 +27,8 @@ class TestY1aCASelectAxisXferAddrs < Test::Unit::TestCase
 
   def test_csa_whole_view_put_round_trip
     csa = @parent.dup[@mask, nil]
-    payload = CArray.int64(csa.dim[0], csa.dim[1])
-    csa.dim[0].times { |i| csa.dim[1].times { |j| payload[i, j] = 7000 + i * 10 + j } }
+    payload = CArray.int64(csa.shape[0], csa.shape[1])
+    csa.shape[0].times { |i| csa.shape[1].times { |j| payload[i, j] = 7000 + i * 10 + j } }
     addrs = (0...csa.elements).to_a
     CArray.bench_xfer_addrs_put_addrs(csa, addrs, payload.dump_binary)
     assert_equal payload.to_a, csa.to_a

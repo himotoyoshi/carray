@@ -85,7 +85,7 @@ class TestOrderAxis < Test::Unit::TestCase
   def test_axis_output_shape_equals_input
     a = CArray.int32(2, 3, 4).seq
     o = a.rank_index(axis: 1)
-    assert_equal(a.dim.to_a, o.dim.to_a)
+    assert_equal(a.shape.to_a, o.shape.to_a)
   end
 
   def test_axis_output_data_type_is_int64

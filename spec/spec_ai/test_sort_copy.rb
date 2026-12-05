@@ -144,7 +144,7 @@ class TestPartitionCopy < Test::Unit::TestCase
     a = CArray.int32(3, 5) { |i, j| (i + 2 * j) % 7 }
     p = a.partition_copy(2, axis: 1)
     assert_equal CArray, p.class
-    assert_equal a.dim, p.dim
+    assert_equal a.shape, p.shape
     assert_equal a.data_type, p.data_type
   end
 

@@ -357,7 +357,7 @@ class TestCAFacePhase2 < Test::Unit::TestCase
     dt = CATime.wrap(raw, unit: :ns)
     assert_equal raw.bytes, dt.bytes, "Face must share storage byte size"
     assert_equal raw.ndim,  dt.ndim,  "Face must share ndim"
-    assert_equal raw.dim,   dt.dim,   "Face must share shape"
+    assert_equal raw.shape,   dt.shape,   "Face must share shape"
   end
 
   def test_l0_no_value_conversion_through_face

@@ -236,7 +236,7 @@ class TestCASlabAxesT2 < Test::Unit::TestCase
     ref = a.sum(axis: 1)  # ca.sum returns ints
     got = a.sum(axis: 1)
     # got is float64 reduction; values should match numerically
-    [ref.dim[0], ref.dim[1]].each_with_index { |_, _| }
+    [ref.shape[0], ref.shape[1]].each_with_index { |_, _| }
     refresh = ref.to_ca(CA_FLOAT64) rescue ref
     assert_close(refresh, got)
   end

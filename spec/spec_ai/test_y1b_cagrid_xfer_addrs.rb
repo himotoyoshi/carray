@@ -28,8 +28,8 @@ class TestY1bCAGridXferAddrs < Test::Unit::TestCase
     8.times { |j| mask[j] = (j % 2 == 0 ? 1 : 0) }
     parent = @parent.dup
     g = parent[nil, mask]
-    payload = CArray.int64(g.dim[0], g.dim[1])
-    g.dim[0].times { |i| g.dim[1].times { |j| payload[i, j] = 9000 + i * 10 + j } }
+    payload = CArray.int64(g.shape[0], g.shape[1])
+    g.shape[0].times { |i| g.shape[1].times { |j| payload[i, j] = 9000 + i * 10 + j } }
     addrs = (0...g.elements).to_a
     CArray.bench_xfer_addrs_put_addrs(g, addrs, payload.dump_binary)
     assert_equal payload.to_a, g.to_a

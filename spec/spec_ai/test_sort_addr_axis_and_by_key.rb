@@ -55,7 +55,7 @@ class TestSortAddrAxisAndByKey < Test::Unit::TestCase
 
   def test_sort_addr_signature_parity_with_sort_index_shape
     a = CA_FLOAT64([[3,1,2],[6,4,5]])
-    assert_equal a.sort_index(axis: 1).dim, a.sort_addr(axis: 1).dim
+    assert_equal a.sort_index(axis: 1).shape, a.sort_addr(axis: 1).shape
   end
 
   # ---- sort_addr: masked_position: -----------------------------------------

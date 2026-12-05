@@ -27,7 +27,7 @@ class TestMaskDuplicatesAxis < Test::Unit::TestCase
   def test_uniq_flat_1d_no_mask
     a = CArray.int32(8) { |i| [3, 1, 4, 1, 5, 9, 2, 6][i] }
     u = a.mask_duplicates
-    assert_equal a.dim, u.dim
+    assert_equal a.shape, u.shape
     assert_equal [3, 1, 4, UNDEF, 5, 9, 2, 6], u.to_a
     assert_equal [false, false, false, true, false, false, false, false], u.mask.to_a
   end
@@ -184,7 +184,7 @@ class TestMaskDuplicatesAxis < Test::Unit::TestCase
     # Each axis: check shape preserved + at least some duplicates masked
     [0, 1, 2].each do |ax|
       u = a.mask_duplicates(axis: ax)
-      assert_equal a.dim, u.dim
+      assert_equal a.shape, u.shape
     end
   end
 

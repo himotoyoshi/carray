@@ -192,7 +192,7 @@ class TestMapSlabBeta2 < Test::Unit::TestCase
   def test_multi_axis_map_slab_works
     a = CArray.float64(2, 3, 4).seq!
     out = a.map_slab(axis: [1, 2]) { |slab| slab + 100 }
-    assert_equal a.dim.to_a, out.dim.to_a
+    assert_equal a.shape.to_a, out.shape.to_a
     assert_equal [100.0, 101.0, 102.0, 103.0], out[0, 0, nil].to_a
   end
 

@@ -30,7 +30,7 @@ class TestLazyCmpP41 < Test::Unit::TestCase
     view = @a.lazy < @b
     assert_kind_of CABinCmp, view
     assert_equal CA_BOOLEAN, view.data_type
-    assert_equal @a.dim, view.dim
+    assert_equal @a.shape, view.shape
   end
 
   def test_lt_byte_parity_vs_eager

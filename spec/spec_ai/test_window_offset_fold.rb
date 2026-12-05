@@ -31,7 +31,7 @@ class TestWindowOffsetFold < Test::Unit::TestCase
     got  = iterator.send(op, **kw)
     want = delegated(iterator, op, **kw)
     assert_equal want.data_type, got.data_type
-    assert_equal want.dim, got.dim
+    assert_equal want.shape, got.shape
     assert_equal want.count_masked, got.count_masked
     assert_equal want.is_masked.to_a, got.is_masked.to_a if want.has_mask?
     # Compare the cells that have a value; a masked one carries no number.

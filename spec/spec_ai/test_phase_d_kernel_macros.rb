@@ -446,9 +446,9 @@ class TestPhaseDKernelMacros < Test::Unit::TestCase
     a = CArray.float64(2, 3, 4).seq
     # axis 1 = middle.  For each (i, k), the max is at j=2.
     result = a.argmax_ki(1)
-    assert_equal([2, 4], result.dim)
-    a.dim[0].times do |i|
-      a.dim[2].times do |k|
+    assert_equal([2, 4], result.shape)
+    a.shape[0].times do |i|
+      a.shape[2].times do |k|
         assert_equal(2, result[i, k],
                      "expected argmax along axis 1 = 2 for cell (#{i}, #{k})")
       end

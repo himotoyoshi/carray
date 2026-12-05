@@ -30,14 +30,14 @@ class TestCARoll < Test::Unit::TestCase
   def test_shape_preserved_1d
     a = CArray.int32(5).seq
     v = a.roll(2)
-    assert_equal a.dim, v.dim
+    assert_equal a.shape, v.shape
     assert_equal a.elements, v.elements
   end
 
   def test_shape_preserved_2d
     a = CArray.int32(3, 4).seq
     v = a.roll(1, 2)
-    assert_equal a.dim, v.dim
+    assert_equal a.shape, v.shape
   end
 
   # ------------------------------------------------------------------

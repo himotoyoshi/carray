@@ -25,26 +25,26 @@ class TestCAHelpers < Test::Unit::TestCase
   def test_partial_reduce_single_axis_inner
     ca = CArray.float64(2, 3, 4, 5).seq
     out = CArray.t1_test_new_reduced(ca, CA_FLOAT64, 3)
-    assert_equal([2, 3, 4], out.dim)
+    assert_equal([2, 3, 4], out.shape)
     assert_equal(CA_FLOAT64, out.data_type)
   end
 
   def test_partial_reduce_single_axis_outer
     ca = CArray.float64(2, 3, 4, 5).seq
     out = CArray.t1_test_new_reduced(ca, CA_FLOAT64, 0)
-    assert_equal([3, 4, 5], out.dim)
+    assert_equal([3, 4, 5], out.shape)
   end
 
   def test_partial_reduce_multi_axis_contiguous
     ca = CArray.float64(2, 3, 4, 5).seq
     out = CArray.t1_test_new_reduced(ca, CA_FLOAT64, 2, 3)
-    assert_equal([2, 3], out.dim)
+    assert_equal([2, 3], out.shape)
   end
 
   def test_partial_reduce_multi_axis_non_adjacent
     ca = CArray.float64(2, 3, 4, 5).seq
     out = CArray.t1_test_new_reduced(ca, CA_FLOAT64, 0, 2)
-    assert_equal([3, 5], out.dim)
+    assert_equal([3, 5], out.shape)
   end
 
   def test_partial_reduce_canonicalises_order
@@ -52,22 +52,22 @@ class TestCAHelpers < Test::Unit::TestCase
     ca = CArray.float64(2, 3, 4, 5).seq
     a = CArray.t1_test_new_reduced(ca, CA_FLOAT64, 3, 0, 2)
     b = CArray.t1_test_new_reduced(ca, CA_FLOAT64, 0, 2, 3)
-    assert_equal(a.dim, b.dim)
-    assert_equal([3], a.dim)  # only axis 1 survives
+    assert_equal(a.shape, b.shape)
+    assert_equal([3], a.shape)  # only axis 1 survives
   end
 
   def test_full_reduce_returns_shape_1
     # All axes reduced → output is shape [1] 1-D (D2.2)
     ca = CArray.float64(2, 3, 4, 5).seq
     out = CArray.t1_test_new_reduced(ca, CA_FLOAT64, 0, 1, 2, 3)
-    assert_equal([1], out.dim)
+    assert_equal([1], out.shape)
     assert_equal(1, out.ndim)
   end
 
   def test_full_reduce_1d_source
     ca = CArray.float64(10).seq
     out = CArray.t1_test_new_reduced(ca, CA_FLOAT64, 0)
-    assert_equal([1], out.dim)
+    assert_equal([1], out.shape)
   end
 
   # ---- data_type handling --------------------------------------------------
@@ -76,7 +76,7 @@ class TestCAHelpers < Test::Unit::TestCase
     ca = CArray.int32(4, 5).seq
     out = CArray.t1_test_new_reduced(ca, CA_INT32, 1)
     assert_equal(CA_INT32, out.data_type)
-    assert_equal([4], out.dim)
+    assert_equal([4], out.shape)
   end
 
   def test_data_type_change_int_to_float
@@ -84,7 +84,7 @@ class TestCAHelpers < Test::Unit::TestCase
     ca = CArray.int32(4, 5).seq
     out = CArray.t1_test_new_reduced(ca, CA_FLOAT64, 1)
     assert_equal(CA_FLOAT64, out.data_type)
-    assert_equal([4], out.dim)
+    assert_equal([4], out.shape)
   end
 
   def test_data_type_widen_int32_to_int64
@@ -92,7 +92,7 @@ class TestCAHelpers < Test::Unit::TestCase
     ca = CArray.int32(4, 5).seq
     out = CArray.t1_test_new_reduced(ca, CA_INT64, 0)
     assert_equal(CA_INT64, out.data_type)
-    assert_equal([5], out.dim)
+    assert_equal([5], out.shape)
   end
 
   # ---- error rejects --------------------------------------------------
@@ -248,7 +248,7 @@ class TestCAHelpers < Test::Unit::TestCase
     b = CArray.wrap_readonly(a, CA_INT32)
     assert_kind_of(CAMonOp, b)
     assert_equal(CA_INT32, b.data_type)
-    assert_equal(a.dim, b.dim)
+    assert_equal(a.shape, b.shape)
   end
 
   def test_wrap_readonly_widening_int_to_float
@@ -305,7 +305,7 @@ class TestCAHelpers < Test::Unit::TestCase
     # Ruby Array → CArray (via .to_ca + optional CAFake cast)
     v = CArray.wrap_readonly([1.0, 2.0, 3.0], CA_FLOAT64)
     assert_kind_of(CArray, v)
-    assert_equal([3], v.dim)
+    assert_equal([3], v.shape)
   end
 
   def test_wrap_readonly_zero_overhead_on_match_for_sum_ki
@@ -328,7 +328,7 @@ class TestCAHelpers < Test::Unit::TestCase
     # representative case (= dry-run of the A.4 sum_ki rewrite pattern).
     ca = CArray.float64(2, 3, 4).seq
     out = CArray.t1_test_new_reduced(ca, CA_FLOAT64, 1, 2)  # reduce axes 1,2 → shape [2]
-    assert_equal([2], out.dim)
+    assert_equal([2], out.shape)
 
     # Hand-compute reference: ca[i, j, k] = i*12 + j*4 + k
     # sum over (j,k) for each i = sum over 12 cells

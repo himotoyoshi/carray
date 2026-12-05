@@ -13,8 +13,8 @@ class TestBroadcastStrictNdim < Test::Unit::TestCase
     a = CArray.int32(3, 3).seq
     b = CArray.int32(1, 3).seq
     aa, bb = CArray.broadcast(a, b)
-    assert_equal a.dim, aa.dim
-    assert_equal a.dim, bb.dim
+    assert_equal a.shape, aa.shape
+    assert_equal a.shape, bb.shape
   end
 
   # AC2: cross-ndim raises ArgumentError with shape info + :_ hint
@@ -45,7 +45,7 @@ class TestBroadcastStrictNdim < Test::Unit::TestCase
     a = CArray.int32(3, 3).seq
     b = CA_INT32(7)  # CScalar
     aa, bb = CArray.broadcast(a, b)
-    assert_equal a.dim, aa.dim
+    assert_equal a.shape, aa.shape
     assert_kind_of CScalar, bb
     assert_equal 7, bb[0]
   end
@@ -55,8 +55,8 @@ class TestBroadcastStrictNdim < Test::Unit::TestCase
     a = CArray.int32(2, 3).seq
     b = CA_INT32(5)  # CScalar
     aa, bb = CArray.broadcast(a, b, expand_scalar: true)
-    assert_equal a.dim, aa.dim
-    assert_equal a.dim, bb.dim
+    assert_equal a.shape, aa.shape
+    assert_equal a.shape, bb.shape
     assert_equal 5, bb[1, 2]
   end
 
@@ -66,7 +66,7 @@ class TestBroadcastStrictNdim < Test::Unit::TestCase
     b = CArray.int32(1, 3).seq
     result = CArray.broadcast(a, b) { |aa, bb| aa + bb }
     assert_kind_of CArray, result
-    assert_equal a.dim, result.dim
+    assert_equal a.shape, result.shape
   end
 
   # AC6: all non-CArray early returns argv
@@ -94,7 +94,7 @@ class TestBroadcastStrictNdim < Test::Unit::TestCase
     a = CArray.int32(2, 3).seq
     list = CArray.broadcast(a)
     assert_equal 1, list.size
-    assert_equal a.dim, list[0].dim
+    assert_equal a.shape, list[0].shape
   end
 
   # Edge: 1-D + 1-D same shape works

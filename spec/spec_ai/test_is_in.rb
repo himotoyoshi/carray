@@ -28,7 +28,7 @@ class TestIsIn < Test::Unit::TestCase
   def test_shape_preserved
     m = CA_INT32([[1, 2], [3, 4]])
     assert_equal [[true, false], [false, true]], m.is_in([1, 4]).to_a
-    assert_equal m.dim, m.is_in([1]).dim
+    assert_equal m.shape, m.is_in([1]).shape
   end
 
   def test_carray_set_argument

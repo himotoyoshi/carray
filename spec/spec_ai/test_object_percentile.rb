@@ -18,7 +18,7 @@ class TestObjectPercentile < Test::Unit::TestCase
   def test_object_percentile_flat_multi_p
     a = CA_OBJECT([1, 2, 3, 4, 5])
     result = a.percentile(0, 25, 50, 75, 100)
-    assert_equal 5, result.length
+    assert_equal 5, result.elements
     assert_equal 1.0, result[0]
     assert_equal 3.0, result[2]
     assert_equal 5.0, result[4]

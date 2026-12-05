@@ -128,7 +128,7 @@ class TestSlabMultiAxisBetaXc < Test::Unit::TestCase
     a = CArray.float64(2, 3, 4).seq!
     out = a.map_slab(axis: [1, 2]) { |slab| slab + 100 }
     # Output shape = src shape; cell (i,k,j) = a(i,k,j) + 100
-    assert_equal a.dim.to_a, out.dim.to_a
+    assert_equal a.shape.to_a, out.shape.to_a
     assert_equal [100.0, 101.0, 102.0, 103.0], out[0, 0, nil].to_a
     assert_equal [120.0, 121.0, 122.0, 123.0], out[1, 2, nil].to_a
   end

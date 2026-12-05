@@ -137,7 +137,7 @@ class TestSortIndexKi < Test::Unit::TestCase
   def test_output_shape_equals_input
     a = CArray.int32(4, 5, 3).seq
     σ = a.send(:sort_index_ki, 1)
-    assert_equal(a.dim.to_a, σ.dim.to_a)
+    assert_equal(a.shape.to_a, σ.shape.to_a)
   end
 
   def test_output_data_type_is_ca_size

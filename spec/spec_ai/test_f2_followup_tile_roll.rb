@@ -37,7 +37,7 @@ class TestF2FollowupTileRoll < Test::Unit::TestCase
   def test_catile_1d_l1
     a = CArray.int32(4).seq
     v = a.tile(3)               # parent=[0,1,2,3] -> [0,1,2,3,0,1,2,3,0,1,2,3]
-    assert_equal [12], v.dim.to_a
+    assert_equal [12], v.shape.to_a
     r = CArray.t1_smoke(v)
     assert_equal OK,           r[:rc]
     assert_equal ALIAS_NONE, r[:alias_mode]  # was ALIAS_ATTACH; SRC_ATTACH uses iter-owned scratch + xfer_all since 2026-05-31
@@ -47,7 +47,7 @@ class TestF2FollowupTileRoll < Test::Unit::TestCase
   def test_catile_2d_l1
     a = CArray.float64(3, 2).seq
     v = a.tile(2, 3)
-    assert_equal [6, 6], v.dim.to_a
+    assert_equal [6, 6], v.shape.to_a
     r = CArray.t1_smoke(v)
     assert_equal OK,           r[:rc]
     assert_equal ALIAS_NONE, r[:alias_mode]  # was ALIAS_ATTACH; SRC_ATTACH uses iter-owned scratch + xfer_all since 2026-05-31
@@ -69,7 +69,7 @@ class TestF2FollowupTileRoll < Test::Unit::TestCase
   def test_caroll_1d_l1
     a = CArray.int32(5).seq
     v = a.roll(2)               # [0,1,2,3,4] -> [3,4,0,1,2]
-    assert_equal [5], v.dim.to_a
+    assert_equal [5], v.shape.to_a
     r = CArray.t1_smoke(v)
     assert_equal OK,           r[:rc]
     assert_equal ALIAS_NONE, r[:alias_mode]  # was ALIAS_ATTACH; SRC_ATTACH uses iter-owned scratch + xfer_all since 2026-05-31
@@ -79,7 +79,7 @@ class TestF2FollowupTileRoll < Test::Unit::TestCase
   def test_caroll_2d_l1
     a = CArray.float64(4, 5).seq
     v = a.roll(1, 2)
-    assert_equal [4, 5], v.dim.to_a
+    assert_equal [4, 5], v.shape.to_a
     r = CArray.t1_smoke(v)
     assert_equal OK,           r[:rc]
     assert_equal ALIAS_NONE, r[:alias_mode]  # was ALIAS_ATTACH; SRC_ATTACH uses iter-owned scratch + xfer_all since 2026-05-31
